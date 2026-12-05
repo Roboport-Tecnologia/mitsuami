@@ -1,7 +1,7 @@
 //! `GpuSurface`: a widget that keeps the space, and over it a surface of
 //! our own (`mitsuami-linux`) which the app presents to: a desync
 //! subsurface of the window's surface on Wayland, a child window of the
-//! window's on X11. It's placed after each of the window's frames, so it
+//! window's on X11. It's placed in each of the window's frames, so it
 //! follows the widget wherever layout or scrolling moves it.
 //!
 //! The surface takes no input, so keys and the pointer reach the widget,
@@ -80,7 +80,9 @@ struct AreaState {
     native: Option<Native>,
     /// Given up when the node is destroyed; the app may keep its own.
     handle: Option<SurfaceHandle>,
-    after_paint: Option<(gdk::FrameClock, glib::SignalHandlerId)>,
+    /// The window's frame clock while mapped, and its `layout` and
+    /// `after-paint` handlers, which place the surface.
+    frame: Option<(gdk::FrameClock, [glib::SignalHandlerId; 2])>,
     /// The window it's in while mapped, and its `is-active` handler.
     window: Option<(gtk::Window, glib::SignalHandlerId)>,
     /// What the app set; `None` until it did.
@@ -147,7 +149,7 @@ impl SurfaceArea {
             key,
             native: None,
             handle: None,
-            after_paint: None,
+            frame: None,
             window: None,
             takes_input: None,
             pointer_lock: None,
@@ -392,14 +394,28 @@ impl AreaState {
                 (Native::X11(child), Parent::X11(xid)) => child.attach(xid),
                 _ => {}
             }
+            // Placed after the frame's layout, before its paint: on Wayland
+            // a subsurface's position is the window surface's state, which
+            // takes effect when GDK commits the frame it paints. Placed
+            // after the paint, a move would wait for a later commit, and a
+            // frame that damages nothing doesn't commit (GSK skips it), so
+            // the surface would sit where the widget was (off by the old
+            // shadow when the window is maximized or tiled) until something
+            // else in the window repaints. GDK lays the window's widgets
+            // out from its surface's `layout`, connected when the surface
+            // was made, so before this. After the paint too, for whatever
+            // the paint itself moved; that move shows with the next frame.
             if let Some(clock) = area.frame_clock() {
-                let (s, a) = (Rc::downgrade(this), area.downgrade());
-                let handler = clock.connect_after_paint(move |_| {
-                    if let (Some(s), Some(a)) = (s.upgrade(), a.upgrade()) {
-                        s.borrow().place(&a);
+                let place = |s: Weak<RefCell<AreaState>>, a: glib::WeakRef<gtk::DrawingArea>| {
+                    move |_: &gdk::FrameClock| {
+                        if let (Some(s), Some(a)) = (s.upgrade(), a.upgrade()) {
+                            s.borrow().place(&a);
+                        }
                     }
-                });
-                state.after_paint = Some((clock, handler));
+                };
+                let layout = clock.connect_layout(place(Rc::downgrade(this), area.downgrade()));
+                let after_paint = clock.connect_after_paint(place(Rc::downgrade(this), area.downgrade()));
+                state.frame = Some((clock, [layout, after_paint]));
             }
             // The lock and the grab last while the window is the active one.
             if let Some(window) = area.root().and_downcast::<gtk::Window>() {
@@ -427,8 +443,10 @@ impl AreaState {
     }
 
     fn unmapped(&mut self) {
-        if let Some((clock, handler)) = self.after_paint.take() {
-            clock.disconnect(handler);
+        if let Some((clock, handlers)) = self.frame.take() {
+            for handler in handlers {
+                clock.disconnect(handler);
+            }
         }
         if let Some((window, handler)) = self.window.take() {
             window.disconnect(handler);
@@ -467,7 +485,9 @@ impl AreaState {
             self.events.emit(self.id, UiEvent::SurfaceResized(size));
         }
         match native_surface {
-            // A move takes effect with the window's next commit.
+            // A move takes effect with the window's next commit: this
+            // frame's when placed before its paint. A frame asked for here
+            // commits only if something in it is damaged.
             Native::Wayland(subsurface) => {
                 if subsurface.place(x as i32, y as i32, width, height) {
                     area.queue_draw();
