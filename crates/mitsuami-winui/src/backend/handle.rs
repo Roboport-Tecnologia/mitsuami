@@ -10,7 +10,7 @@ use windows_core::Interface;
 use super::focus::{report_focus, resolve, restore_focus};
 use super::menus::refresh_menu;
 use super::new_window::{icon_size, request_close};
-use super::windows::{apply_full_screen, apply_maximized, apply_min_size, place_window, resize_client};
+use super::windows::{apply_full_screen, apply_maximized, apply_min_size, overlapped, place_window, resize_client};
 use super::{State, Widget, WinUiHandle, WindowParts};
 use crate::bindings as w;
 use crate::runtime;
@@ -98,7 +98,7 @@ impl WinUiHandle {
                 presized.push(id);
                 continue;
             }
-            self.make_modal(id);
+            let owned = self.make_modal(id);
             let mut state = self.state.borrow_mut();
             let (by_element, emitter) = (state.by_element.clone(), state.emitter.clone());
             if let Some(Widget::Window(parts)) = state.nodes.get_mut(&id).map(|n| &mut n.widget) {
@@ -114,6 +114,11 @@ impl WinUiHandle {
                     _ = parts.window.cast::<w::IWindow>().and_then(|w| w.Activate());
                 }
                 unsafe { _ = w::SetForegroundWindow(parts.hwnd) };
+                // `IsModal` disables the owner only when set on a shown
+                // window: set before, it reads back true and blocks nothing.
+                if owned && let Some(presenter) = overlapped(&parts.app_window) {
+                    _ = presenter.SetIsModal(true);
+                }
                 // Full screen, or maximized, asked for before it was shown.
                 apply_full_screen(parts);
                 apply_maximized(parts);
@@ -153,14 +158,15 @@ impl WinUiHandle {
 
     /// The Windows App SDK's way: owned by its window (`GWLP_HWNDPARENT`,
     /// how a WinUI 3 window gets an owner), centred on it, and `IsModal`,
-    /// which disables the owner while it's shown; a dialog's presenter
+    /// which disables the owner while it's shown (set once it's shown,
+    /// for which this says whether it has an owner); a dialog's presenter
     /// can't be minimized or maximized. Application-modal (or without an
     /// owner, where `IsModal` can't apply), it also disables the app's
     /// other windows, as Win32 apps do, until it closes.
-    fn make_modal(&self, id: NodeId) {
+    fn make_modal(&self, id: NodeId) -> bool {
         let mut state = self.state.borrow_mut();
-        let Some(Widget::Window(parts)) = state.nodes.get(&id).map(|n| &n.widget) else { return };
-        let Some((owner, modality)) = parts.modal else { return };
+        let Some(Widget::Window(parts)) = state.nodes.get(&id).map(|n| &n.widget) else { return false };
+        let Some((owner, modality)) = parts.modal else { return false };
         let (hwnd, app_window) = (parts.hwnd, parts.app_window.clone());
         let owner = owner.and_then(|o| match state.nodes.get(&o).map(|n| &n.widget) {
             Some(Widget::Window(owner)) => Some((owner.hwnd, owner.app_window.clone())),
@@ -193,13 +199,12 @@ impl WinUiHandle {
         {
             _ = presenter.SetIsMinimizable(false);
             _ = presenter.SetIsMaximizable(false);
-            if owner.is_some() {
-                _ = presenter.SetIsModal(true);
-            }
         }
+        let owner_hwnd = owner.as_ref().map(|(hwnd, _)| *hwnd);
         let mut disabled = Vec::new();
         if modality == Modality::Application || owner.is_none() {
-            for other in others {
+            // The owner is `IsModal`'s.
+            for other in others.into_iter().filter(|o| Some(*o) != owner_hwnd) {
                 // Already disabled (by another modal window): not ours to enable.
                 if unsafe { w::IsWindowEnabled(other) }.as_bool() {
                     unsafe { _ = w::EnableWindow(other, false.into()) };
@@ -210,6 +215,7 @@ impl WinUiHandle {
         if let Some(Widget::Window(parts)) = state.nodes.get_mut(&id).map(|n| &mut n.widget) {
             parts.disabled = disabled;
         }
+        owner.is_some()
     }
 
     /// Escape hatch: the XAML window of a window node.

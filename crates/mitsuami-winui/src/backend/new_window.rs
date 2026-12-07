@@ -357,8 +357,16 @@ impl State {
                 } else {
                     let (emitter, by_element, focus, tab_order, root) =
                         (emitter.clone(), by_element.clone(), focus.clone(), tab_order.clone(), root.clone());
-                    let restore: Box<dyn FnOnce()> =
-                        Box::new(move || restore_focus(&root, &by_element, &focus, &tab_order.borrow(), &emitter));
+                    // Only if it's still the active window, and not blocked
+                    // by a modal one: focusing a control activates its
+                    // window, which would take activation back from the
+                    // window that took it meanwhile (a dialog opening).
+                    let restore: Box<dyn FnOnce()> = Box::new(move || {
+                        let active = unsafe { w::GetActiveWindow() } == hwnd;
+                        if active && unsafe { w::IsWindowEnabled(hwnd) }.as_bool() {
+                            restore_focus(&root, &by_element, &focus, &tab_order.borrow(), &emitter);
+                        }
+                    });
                     // After XAML's own restore, which follows `Activated`.
                     if let Ok(queue) = w::DispatcherQueue::GetForCurrentThread() {
                         let ticket = crate::later::park_until(&queue, restore);

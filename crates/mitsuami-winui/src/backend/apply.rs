@@ -279,10 +279,16 @@ impl State {
                     }
                 }
                 if let Widget::Window(parts) = node.widget {
-                    let WindowParts { window, menu_revokers, modal, disabled, .. } = *parts;
+                    let WindowParts { window, app_window, menu_revokers, modal, disabled, .. } = *parts;
                     drop(menu_revokers);
                     // What it disabled comes back before it closes, so its
-                    // owner is the window that becomes active.
+                    // owner is the window that becomes active: `IsModal`
+                    // enables the owner as it's cleared.
+                    if modal.is_some()
+                        && let Some(presenter) = super::windows::overlapped(&app_window)
+                    {
+                        _ = presenter.SetIsModal(false);
+                    }
                     for other in disabled {
                         unsafe { _ = w::EnableWindow(other, true.into()) };
                     }
