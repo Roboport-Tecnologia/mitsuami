@@ -108,6 +108,27 @@ async fn a_select_all_box_follows_the_boxes_it_stands_for(app: TestApp) {
     assert!(props(&app, "All fruit").contains(&Prop::Mixed(true)));
 }
 
+/// A box with no label (one beside its own text or slider) is just the box
+/// on every platform, and gets wider once it has a label. WinUI's template
+/// keeps 120 for a label, which left a gap beside a label-less box.
+#[mitsuami_test::test]
+async fn a_box_with_no_label_is_just_the_box(app: TestApp) {
+    let label = signal(String::new());
+    app.mount(move || Row::new().children((Checkbox::new(label).a11y_label("Bare").test_id("bare"),)));
+    app.settle().await;
+    let bare = app.get_by_test_id("bare").frame();
+    assert!(bare.width() > 0.0 && bare.width() < bare.height() * 2.0, "{bare:?}");
+
+    label.set("Show the preview".to_string());
+    app.settle().await;
+    let labelled = app.get_by_test_id("bare").frame();
+    assert!(labelled.width() > bare.width(), "{labelled:?} after {bare:?}");
+
+    label.set(String::new());
+    app.settle().await;
+    assert_eq!(app.get_by_test_id("bare").frame().width(), bare.width());
+}
+
 /// Logs whether the native checkbox is enabled, each time the tweak runs.
 fn log_enabled(log: Rc<RefCell<Vec<bool>>>) -> Tweak<Checkbox> {
     platform! {

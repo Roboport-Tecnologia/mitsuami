@@ -391,6 +391,7 @@ Microsoft.UI.Xaml.Controls.IBorder::{get_Child, put_Child, get_CornerRadius, put
 Microsoft.UI.Xaml.Controls.Border::BackgroundProperty
 Microsoft.UI.Xaml.Controls.Control::BackgroundProperty
 Microsoft.UI.Xaml.Controls.Control::PaddingProperty
+Microsoft.UI.Xaml.FrameworkElement::MinWidthProperty
 Microsoft.UI.Xaml.Controls.Panel::BackgroundProperty
 Microsoft.UI.Xaml.DependencyProperty::UnsetValue
 Microsoft.UI.Xaml.IDependencyObject::{RegisterPropertyChangedCallback, UnregisterPropertyChangedCallback, ReadLocalValue, ClearValue}

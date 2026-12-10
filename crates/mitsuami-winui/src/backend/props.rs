@@ -221,8 +221,19 @@ impl State {
                 node.icon_only = Some(*only);
                 set_button_content(node)?;
             }
+            // A box with no label is just the box, as on the other
+            // platforms: the template's `MinWidth` (120) is room for a
+            // label, and left a wide gap beside a label-less box. A label
+            // gives the template's own back.
             (Prop::Label(t), Widget::Checkbox(_)) => {
-                node.element.cast::<w::IContentControl>()?.SetContent(&boxed(t))?
+                node.element.cast::<w::IContentControl>()?.SetContent(&boxed(t))?;
+                if t.is_empty() {
+                    node.element.cast::<w::IFrameworkElement>()?.SetMinWidth(0.0)?;
+                } else {
+                    node.element
+                        .cast::<w::IDependencyObject>()?
+                        .ClearValue(&w::FrameworkElement::MinWidthProperty()?)?;
+                }
             }
             (Prop::Icon(name), Widget::Icon(icon)) => {
                 node.icon = name.clone();

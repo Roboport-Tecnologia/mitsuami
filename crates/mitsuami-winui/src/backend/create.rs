@@ -213,6 +213,8 @@ impl State {
             }
             WidgetKind::Checkbox => {
                 let checkbox = w::CheckBox::new()?;
+                // No label yet: just the box (`props.rs`, `Prop::Label`).
+                checkbox.cast::<w::IFrameworkElement>()?.SetMinWidth(0.0)?;
                 let toggle: w::IToggleButton = checkbox.cast()?;
                 for checked in [true, false] {
                     let (emitter, shown, mixed) = (emitter.clone(), shown_checked.clone(), shown_mixed.clone());

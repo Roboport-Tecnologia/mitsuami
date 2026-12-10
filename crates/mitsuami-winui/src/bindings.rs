@@ -4077,6 +4077,25 @@ impl windows_core::RuntimeType for FontWeight {
 pub struct FrameworkElement(windows_core::IUnknown);
 windows_core::imp::interface_hierarchy!(FrameworkElement, windows_core::IUnknown, windows_core::IInspectable);
 windows_core::imp::required_hierarchy!(FrameworkElement, UIElement, DependencyObject);
+impl FrameworkElement {
+    pub fn MinWidthProperty() -> windows_core::Result<DependencyProperty> {
+        Self::IFrameworkElementStatics(|this| unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).MinWidthProperty)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::Type::from_abi(result__))
+        })
+    }
+    fn IFrameworkElementStatics<R, F: FnOnce(&IFrameworkElementStatics) -> windows_core::Result<R>>(
+        callback: F,
+    ) -> windows_core::Result<R> {
+        static SHARED: windows_core::imp::FactoryCache<FrameworkElement, IFrameworkElementStatics> =
+            windows_core::imp::FactoryCache::new();
+        SHARED.call(callback)
+    }
+}
 impl windows_core::RuntimeType for FrameworkElement {
     const SIGNATURE: windows_core::imp::ConstBuffer =
         windows_core::imp::ConstBuffer::for_class::<Self, IFrameworkElement>();
@@ -10457,6 +10476,26 @@ pub struct IFrameworkElementAutomationPeerStatics_Vtbl {
         *mut core::ffi::c_void,
         *mut *mut core::ffi::c_void,
     ) -> windows_core::HRESULT,
+}
+windows_core::imp::define_interface!(
+    IFrameworkElementStatics,
+    IFrameworkElementStatics_Vtbl,
+    0x894e2704_14e7_569a_b21e_afc7df7145a1
+);
+impl windows_core::RuntimeType for IFrameworkElementStatics {
+    const SIGNATURE: windows_core::imp::ConstBuffer = windows_core::imp::ConstBuffer::for_interface::<Self>();
+}
+#[repr(C)]
+pub struct IFrameworkElementStatics_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+    TagProperty: usize,
+    LanguageProperty: usize,
+    ActualWidthProperty: usize,
+    ActualHeightProperty: usize,
+    WidthProperty: usize,
+    HeightProperty: usize,
+    pub MinWidthProperty:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut *mut core::ffi::c_void) -> windows_core::HRESULT,
 }
 windows_core::imp::define_interface!(
     IFrameworkTemplate,
