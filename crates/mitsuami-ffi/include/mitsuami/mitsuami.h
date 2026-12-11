@@ -1815,6 +1815,17 @@ bool mitsuami_set_native_tweak(uint32_t id,
 MITSUAMI_API uint32_t mitsuami_create_native_view(void *(*create)(void *user), void *user);
 
 /**
+ * On Qt (the `kde` build), makes a QML item from `qml`, with mitsuami's
+ * imports in front (`QQC2.SpinBox { to: 5 }`), and returns its
+ * `QObject *` for `mitsuami_create_native_view`'s `create` to return.
+ * Null on other platforms, and if the QML doesn't load.
+ *
+ * # Safety
+ * `qml` is as [`string`] says.
+ */
+MITSUAMI_API void *mitsuami_qml_load(struct MitsuamiStr qml);
+
+/**
  * Makes a node of `kind` (a `MitsuamiKind`), in no tree yet; 0 if it
  * fails.
  */

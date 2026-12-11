@@ -95,3 +95,29 @@ pub extern "C" fn mitsuami_create_native_view(
     })
     .unwrap_or(0)
 }
+
+/// On Qt (the `kde` build), makes a QML item from `qml`, with mitsuami's
+/// imports in front (`QQC2.SpinBox { to: 5 }`), and returns its
+/// `QObject *` for `mitsuami_create_native_view`'s `create` to return.
+/// Null on other platforms, and if the QML doesn't load.
+///
+/// # Safety
+/// `qml` is as [`string`] says.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mitsuami_qml_load(qml: MitsuamiStr) -> *mut c_void {
+    guard(|| {
+        ui()?;
+        let qml = unsafe { string(qml.ptr, qml.len)? };
+        #[cfg(all(target_os = "linux", feature = "kde"))]
+        {
+            let item = mitsuami::kirigami::QmlObject::load(&qml).as_ptr();
+            if item.is_null() { Err(format!("the QML didn't load: {qml}")) } else { Ok(item) }
+        }
+        #[cfg(not(all(target_os = "linux", feature = "kde")))]
+        {
+            let _ = qml;
+            Err("QML views are only on Qt".to_string())
+        }
+    })
+    .unwrap_or(std::ptr::null_mut())
+}

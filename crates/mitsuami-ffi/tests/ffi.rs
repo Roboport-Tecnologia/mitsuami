@@ -2644,6 +2644,8 @@ async fn native_tweaks_run_on_the_view_after_props(app: TestApp) {
 
 thread_local! {
     static NATIVE_LABEL: Cell<usize> = const { Cell::new(0) };
+    #[cfg(all(target_os = "linux", feature = "kde"))]
+    static NATIVE_ITEM: Cell<Option<mitsuami::kirigami::QmlObject>> = const { Cell::new(None) };
 }
 
 extern "C" fn make_native(_user: *mut c_void) -> *mut c_void {
@@ -2658,7 +2660,9 @@ extern "C" fn make_native(_user: *mut c_void) -> *mut c_void {
     }
     #[cfg(all(target_os = "linux", feature = "kde"))]
     {
-        mitsuami::kirigami::QmlObject::load("Text { text: \"native\" }").as_ptr()
+        let item = unsafe { mitsuami_qml_load(str("Text { text: \"native\" }")) };
+        NATIVE_ITEM.with(|i| i.set(unsafe { mitsuami::kirigami::QmlObject::from_ptr(item) }));
+        item
     }
     #[cfg(not(target_os = "linux"))]
     {
@@ -2696,5 +2700,10 @@ async fn native_views_host_the_apps_own_view(app: TestApp) {
     #[cfg(all(target_os = "linux", not(feature = "kde")))]
     if let Some(label) = label {
         assert!(label.upgrade().is_none(), "the native view outlived its node");
+    }
+    #[cfg(all(target_os = "linux", feature = "kde"))]
+    if !app.is_headless() {
+        let item = NATIVE_ITEM.with(|i| i.get()).expect("the item");
+        assert!(!item.is_alive(), "the native view outlived its node");
     }
 }
