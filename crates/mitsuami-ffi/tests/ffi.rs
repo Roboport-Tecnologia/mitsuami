@@ -1995,3 +1995,56 @@ async fn images_show_files_fitted_and_file_icons_previews(app: TestApp) {
     assert!(props.contains(&Prop::ImageFit(mitsuami::core::ImageFit::Stretch)), "{props:?}");
     assert!(app.ui().props(NodeId::from_raw(icon)).contains(&Prop::Thumbnail(true)));
 }
+
+thread_local! {
+    static OUTCOMES: RefCell<Vec<u32>> = const { RefCell::new(Vec::new()) };
+}
+
+extern "C" fn launched(_user: *mut c_void, outcome: u32, _message: *const u8, _len: usize) {
+    OUTCOMES.with(|o| o.borrow_mut().push(outcome));
+}
+
+/// A launch reports how it went; an open dialog offers kinds of file.
+#[mitsuami_test::test]
+async fn launches_report_back_and_open_dialogs_filter(app: TestApp) {
+    attach(app.ui());
+    heard();
+    let window = app.window().raw();
+    assert!(unsafe {
+        mitsuami_launch_then(window, str("/tmp/Mystery.unknown"), false, launched, std::ptr::null_mut())
+    });
+    assert!(unsafe { mitsuami_launch_then(window, str("https://example.com"), true, launched, std::ptr::null_mut()) });
+    app.settle().await;
+    app.services().take_launch().expect("the file").respond(Err(mitsuami::core::services::ServiceError::Unavailable));
+    app.services().take_launch().expect("the link").respond(Ok(()));
+    app.settle().await;
+    assert_eq!(OUTCOMES.with(|o| o.take()), [2, 0]);
+
+    let extensions = strs(&["iso", "cue"]);
+    let filters = [
+        MitsuamiFileFilter { name: str("Disc images"), extensions: extensions.as_ptr(), count: 2 },
+        MitsuamiFileFilter { name: str("All files"), extensions: std::ptr::null(), count: 0 },
+    ];
+    assert!(unsafe {
+        mitsuami_open_file_filtered(
+            window,
+            str("Add disc images"),
+            false,
+            true,
+            str(""),
+            filters.as_ptr(),
+            2,
+            open_answer,
+            std::ptr::null_mut(),
+        )
+    });
+    app.settle().await;
+    let open = app.services().take_open_file().expect("an open dialog");
+    assert_eq!(open.request.filters.len(), 2);
+    assert_eq!(open.request.filters[0].name, "Disc images");
+    assert_eq!(open.request.filters[0].extensions, ["iso", "cue"]);
+    assert!(open.request.filters[1].extensions.is_empty() && open.request.multiple);
+    open.respond(Some(vec!["/tmp/a.iso".into()]));
+    app.settle().await;
+    assert_eq!(heard(), ["paths /tmp/a.iso"]);
+}

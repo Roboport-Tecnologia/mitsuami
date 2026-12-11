@@ -25,8 +25,8 @@ use std::task::{Poll, Waker};
 use mitsuami::App;
 use mitsuami::core::draw::Path;
 use mitsuami::core::services::{
-    Alert, AlertStyle, Launch, Menu, MenuBar, MenuCheck, MenuData, MenuEntry, MenuItem, MenuItemData, MenuOnOpen,
-    MenuRole, OpenFile, SaveFile, Shortcut,
+    Alert, AlertStyle, FileFilter, Launch, Menu, MenuBar, MenuCheck, MenuData, MenuEntry, MenuItem, MenuItemData,
+    MenuOnOpen, MenuRole, OpenFile, SaveFile, ServiceError, Shortcut,
 };
 use mitsuami::core::style::{Display, Edges, Position, TextDirection, Track};
 use mitsuami::core::{
@@ -3323,6 +3323,40 @@ pub unsafe extern "C" fn mitsuami_open_file(
     answer: extern "C" fn(*mut c_void, *const MitsuamiStr, usize),
     user: *mut c_void,
 ) -> bool {
+    unsafe {
+        mitsuami_open_file_filtered(window, title, folders, multiple, start_folder, std::ptr::null(), 0, answer, user)
+    }
+}
+
+/// A kind of file an open dialog offers: its name, and its extensions
+/// (without the dot); none: every file, as an "All files" choice after the
+/// others.
+#[repr(C)]
+pub struct MitsuamiFileFilter {
+    pub name: MitsuamiStr,
+    pub extensions: *const MitsuamiStr,
+    pub count: usize,
+}
+
+/// As [`mitsuami_open_file`], with the kinds of file the dialog offers, the
+/// first chosen to start with.
+///
+/// # Safety
+/// As [`mitsuami_open_file`]'s, and `filters` points to `filter_count`
+/// filters, each to its `count` extensions.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn mitsuami_open_file_filtered(
+    window: u32,
+    title: MitsuamiStr,
+    folders: bool,
+    multiple: bool,
+    start_folder: MitsuamiStr,
+    filters: *const MitsuamiFileFilter,
+    filter_count: usize,
+    answer: extern "C" fn(*mut c_void, *const MitsuamiStr, usize),
+    user: *mut c_void,
+) -> bool {
     let user = user as usize;
     guard(|| {
         let ui = ui()?;
@@ -3334,6 +3368,13 @@ pub unsafe extern "C" fn mitsuami_open_file(
         request.directories = folders;
         request.multiple = multiple;
         request.start_folder = (!start.is_empty()).then(|| start.into());
+        let filters =
+            if filter_count == 0 { &[][..] } else { unsafe { std::slice::from_raw_parts(filters, filter_count) } };
+        for filter in filters {
+            let name = unsafe { string(filter.name.ptr, filter.name.len)? };
+            let extensions = unsafe { strings(filter.extensions, filter.count)? };
+            request = request.filter(FileFilter::new(name, extensions));
+        }
         let reply = ui.open_file((window != 0).then(|| node(window)), request);
         ui.spawn_local(async move {
             let paths: Vec<String> =
@@ -3531,6 +3572,52 @@ pub unsafe extern "C" fn mitsuami_launch(window: u32, target: MitsuamiStr, url: 
         ui.spawn_local(async move {
             if let Err(e) = done.await {
                 eprintln!("mitsuami: launching failed: {e:?}");
+            }
+        });
+        Ok(())
+    })
+    .is_some()
+}
+
+/// As [`mitsuami_launch`], then `done(user, outcome, message, len)` once the
+/// platform has answered: `outcome` 0 opened, 1 the user cancelled (the
+/// platform asked which app), 2 no app opens it, 3 it failed, `message`
+/// saying why.
+///
+/// # Safety
+/// As [`mitsuami_launch`]'s.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mitsuami_launch_then(
+    window: u32,
+    target: MitsuamiStr,
+    url: bool,
+    done: extern "C" fn(*mut c_void, u32, *const u8, usize),
+    user: *mut c_void,
+) -> bool {
+    let user = user as usize;
+    guard(|| {
+        let ui = ui()?;
+        let target = unsafe { string(target.ptr, target.len)? };
+        let target = match url {
+            true => Launch::Url(target),
+            false => Launch::Path(target.into()),
+        };
+        let opening = ui.launch((window != 0).then(|| node(window)), target);
+        ui.spawn_local(async move {
+            let (outcome, message) = match opening.await {
+                Ok(()) => (0, String::new()),
+                Err(ServiceError::Cancelled) => (1, String::new()),
+                Err(ServiceError::Unavailable) => (2, String::new()),
+                Err(ServiceError::Failed(why)) => (3, why),
+                Err(other) => (3, other.to_string()),
+            };
+            if guard(|| {
+                done(user as *mut c_void, outcome, message.as_ptr(), message.len());
+                Ok(())
+            })
+            .is_none()
+            {
+                eprintln!("mitsuami: a launch callback panicked");
             }
         });
         Ok(())

@@ -1041,6 +1041,17 @@ typedef struct MitsuamiColor {
   uint8_t a;
 } MitsuamiColor;
 
+/**
+ * A kind of file an open dialog offers: its name, and its extensions
+ * (without the dot); none: every file, as an "All files" choice after the
+ * others.
+ */
+typedef struct MitsuamiFileFilter {
+  struct MitsuamiStr name;
+  const struct MitsuamiStr *extensions;
+  size_t count;
+} MitsuamiFileFilter;
+
 #ifdef __cplusplus
 extern "C" {
 #endif // __cplusplus
@@ -1851,6 +1862,25 @@ bool mitsuami_open_file(uint32_t window,
                         void *user);
 
 /**
+ * As [`mitsuami_open_file`], with the kinds of file the dialog offers, the
+ * first chosen to start with.
+ *
+ * # Safety
+ * As [`mitsuami_open_file`]'s, and `filters` points to `filter_count`
+ * filters, each to its `count` extensions.
+ */
+MITSUAMI_API
+bool mitsuami_open_file_filtered(uint32_t window,
+                                 struct MitsuamiStr title,
+                                 bool folders,
+                                 bool multiple,
+                                 struct MitsuamiStr start_folder,
+                                 const struct MitsuamiFileFilter *filters,
+                                 size_t filter_count,
+                                 void (*answer)(void*, const struct MitsuamiStr*, size_t),
+                                 void *user);
+
+/**
  * The keys a container, list or table takes while it, or a control in
  * it, has keyboard focus and the focused control doesn't use them: each
  * is reported as a `Key` event with its index here. On a text input or
@@ -1906,6 +1936,22 @@ bool mitsuami_clipboard_text(void (*answer)(void*, const struct MitsuamiStr*, si
  * The target is as [`string`] says.
  */
 MITSUAMI_API bool mitsuami_launch(uint32_t window, struct MitsuamiStr target, bool url);
+
+/**
+ * As [`mitsuami_launch`], then `done(user, outcome, message, len)` once the
+ * platform has answered: `outcome` 0 opened, 1 the user cancelled (the
+ * platform asked which app), 2 no app opens it, 3 it failed, `message`
+ * saying why.
+ *
+ * # Safety
+ * As [`mitsuami_launch`]'s.
+ */
+MITSUAMI_API
+bool mitsuami_launch_then(uint32_t window,
+                          struct MitsuamiStr target,
+                          bool url,
+                          void (*done)(void*, uint32_t, const uint8_t*, size_t),
+                          void *user);
 
 /**
  * Captures a window's content, offscreen, as the platform draws it, and
