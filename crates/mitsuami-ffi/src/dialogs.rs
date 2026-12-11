@@ -116,12 +116,8 @@ pub unsafe extern "C" fn mitsuami_open_file_filtered(
         request.directories = folders;
         request.multiple = multiple;
         request.start_folder = (!start.is_empty()).then(|| start.into());
-        let filters =
-            if filter_count == 0 { &[][..] } else { unsafe { std::slice::from_raw_parts(filters, filter_count) } };
-        for filter in filters {
-            let name = unsafe { string(filter.name.ptr, filter.name.len)? };
-            let extensions = unsafe { strings(filter.extensions, filter.count)? };
-            request = request.filter(FileFilter::new(name, extensions));
+        for filter in unsafe { file_filters(filters, filter_count)? } {
+            request = request.filter(filter);
         }
         let reply = ui.open_file((window != 0).then(|| node(window)), request);
         ui.spawn_local(async move {
@@ -233,6 +229,28 @@ pub unsafe extern "C" fn mitsuami_save_file(
     answer: extern "C" fn(*mut c_void, *const MitsuamiStr, usize),
     user: *mut c_void,
 ) -> bool {
+    unsafe { mitsuami_save_file_filtered(window, title, name, start_folder, std::ptr::null(), 0, answer, user) }
+}
+
+/// As [`mitsuami_save_file`], with the kinds of file the dialog offers
+/// to save as, the first chosen to start with, as
+/// [`mitsuami_open_file_filtered`] takes them.
+///
+/// # Safety
+/// As [`mitsuami_save_file`]'s, and `filters` as
+/// [`mitsuami_open_file_filtered`]'s.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn mitsuami_save_file_filtered(
+    window: u32,
+    title: MitsuamiStr,
+    name: MitsuamiStr,
+    start_folder: MitsuamiStr,
+    filters: *const MitsuamiFileFilter,
+    filter_count: usize,
+    answer: extern "C" fn(*mut c_void, *const MitsuamiStr, usize),
+    user: *mut c_void,
+) -> bool {
     let user = user as usize;
     guard(|| {
         let ui = ui()?;
@@ -247,6 +265,9 @@ pub unsafe extern "C" fn mitsuami_save_file(
             request = request.name(name);
         }
         request.start_folder = (!start.is_empty()).then(|| start.into());
+        for filter in unsafe { file_filters(filters, filter_count)? } {
+            request = request.filter(filter);
+        }
         let reply = ui.save_file((window != 0).then(|| node(window)), request);
         ui.spawn_local(async move {
             let path = reply.await.map(|p| p.to_string_lossy().into_owned());
@@ -477,4 +498,20 @@ pub(crate) fn write_png(path: &str, width: u32, height: u32, rgba: &[u8]) -> Res
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_depth(png::BitDepth::Eight);
     encoder.write_header()?.write_image_data(rgba)
+}
+
+/// The C ABI's file filters as the dialogs take them.
+///
+/// # Safety
+/// `filters` points to `count` filters, each to its `count` extensions.
+pub(crate) unsafe fn file_filters(filters: *const MitsuamiFileFilter, count: usize) -> Result<Vec<FileFilter>, String> {
+    let filters = if count == 0 { &[][..] } else { unsafe { std::slice::from_raw_parts(filters, count) } };
+    filters
+        .iter()
+        .map(|filter| {
+            let name = unsafe { string(filter.name.ptr, filter.name.len)? };
+            let extensions = unsafe { strings(filter.extensions, filter.count)? };
+            Ok(FileFilter::new(name, extensions))
+        })
+        .collect()
 }

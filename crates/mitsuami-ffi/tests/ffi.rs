@@ -2578,3 +2578,31 @@ async fn window_frames_placement_and_the_tray(app: TestApp) {
     assert!(app.services().tray().is_none());
     assert!(!mitsuami_remove_tray());
 }
+
+/// A save dialog offers kinds of file to save as, as an open one does.
+#[mitsuami_test::test]
+async fn save_dialogs_offer_kinds_of_file(app: TestApp) {
+    attach(app.ui());
+    heard();
+    let extensions = strs(&["zip"]);
+    let filters = [MitsuamiFileFilter { name: str("ZIP archives"), extensions: extensions.as_ptr(), count: 1 }];
+    assert!(unsafe {
+        mitsuami_save_file_filtered(
+            app.window().raw(),
+            str("Archive"),
+            str("main.zip"),
+            no_str(),
+            filters.as_ptr(),
+            1,
+            open_answer,
+            std::ptr::null_mut(),
+        )
+    });
+    app.settle().await;
+    let save = app.services().take_save_file().expect("a save dialog");
+    assert_eq!(save.request.filters.len(), 1);
+    assert_eq!(save.request.filters[0].extensions, ["zip"]);
+    save.respond(Some("/tmp/main.zip".into()));
+    app.settle().await;
+    assert_eq!(heard(), ["paths /tmp/main.zip"]);
+}

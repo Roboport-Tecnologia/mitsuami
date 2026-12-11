@@ -1446,6 +1446,25 @@ bool mitsuami_save_file(uint32_t window,
                         void *user);
 
 /**
+ * As [`mitsuami_save_file`], with the kinds of file the dialog offers
+ * to save as, the first chosen to start with, as
+ * [`mitsuami_open_file_filtered`] takes them.
+ *
+ * # Safety
+ * As [`mitsuami_save_file`]'s, and `filters` as
+ * [`mitsuami_open_file_filtered`]'s.
+ */
+MITSUAMI_API
+bool mitsuami_save_file_filtered(uint32_t window,
+                                 struct MitsuamiStr title,
+                                 struct MitsuamiStr name,
+                                 struct MitsuamiStr start_folder,
+                                 const struct MitsuamiFileFilter *filters,
+                                 size_t filter_count,
+                                 void (*answer)(void*, const struct MitsuamiStr*, size_t),
+                                 void *user);
+
+/**
  * Puts `text` on the clipboard. The write is issued right away; one the
  * platform refuses is only logged, as there's nothing the app could do.
  *
