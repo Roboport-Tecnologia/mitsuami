@@ -2707,3 +2707,22 @@ async fn native_views_host_the_apps_own_view(app: TestApp) {
         assert!(!item.is_alive(), "the native view outlived its node");
     }
 }
+
+/// QML items are Qt's: elsewhere loading one fails with a reason, and
+/// QML that doesn't load fails on Qt too.
+#[mitsuami_test::test]
+async fn qml_loads_only_on_qt(app: TestApp) {
+    attach(app.ui());
+    #[cfg(not(all(target_os = "linux", feature = "kde")))]
+    {
+        assert!(unsafe { mitsuami_qml_load(str("Item {}")) }.is_null());
+        assert_eq!(last_error(), "QML views are only on Qt");
+    }
+    #[cfg(all(target_os = "linux", feature = "kde"))]
+    if !app.is_headless() {
+        assert!(!unsafe { mitsuami_qml_load(str("Item {}")) }.is_null());
+        assert!(unsafe { mitsuami_qml_load(str("Not QML {")) }.is_null());
+        let error = last_error();
+        assert!(error.contains("QML error"), "{error}");
+    }
+}
