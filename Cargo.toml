@@ -46,6 +46,8 @@ fluent-langneg = { version = "0.13", features = ["cldr"] }
 unic-langid = "0.9"
 intl-memoizer = "0.5"
 pkg-config = "0.3"
+# The C header, generated from mitsuami-ffi's source (its tests/header.rs).
+cbindgen = { version = "0.29", default-features = false }
 
 objc2 = "0.6"
 objc2-foundation = "0.3"

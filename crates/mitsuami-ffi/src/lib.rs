@@ -153,6 +153,13 @@ pub mod extend {
     }
 }
 
+/// mitsuami-ffi's version, as a NUL-terminated string that lives as long as
+/// the library: for an app to check the library it runs with.
+#[unsafe(no_mangle)]
+pub extern "C" fn mitsuami_version() -> *const std::ffi::c_char {
+    concat!(env!("CARGO_PKG_VERSION"), "\0").as_ptr().cast()
+}
+
 /// The last error on this thread, as UTF-8: its length, with `*ptr` set to
 /// its bytes, valid until the next call that fails.
 ///

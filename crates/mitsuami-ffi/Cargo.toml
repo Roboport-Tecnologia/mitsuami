@@ -10,6 +10,8 @@ repository.workspace = true
 homepage.workspace = true
 # Not published until the ABI settles.
 publish = false
+# Its C header, for crates that package it (`DEP_MITSUAMI_INCLUDE`).
+links = "mitsuami"
 
 [lib]
 name = "mitsuami_ffi"
@@ -25,7 +27,12 @@ png.workspace = true
 
 [dev-dependencies]
 mitsuami-test.workspace = true
+cbindgen.workspace = true
 
 [[test]]
 name = "ffi"
+harness = false
+
+[[test]]
+name = "header"
 harness = false
