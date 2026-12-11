@@ -6,8 +6,10 @@ use super::*;
 /// and again whenever they change, so what it sets wins: keep it
 /// idempotent. `native` is the view itself: a `GtkWidget *` on GTK, an
 /// `NSView *` on macOS, a `QObject *` (the item) with the `kde` build, and
-/// a `UIElement`'s `IInspectable *` on Windows, borrowed for the call. A
-/// later call replaces the earlier one. Headless tests don't run it.
+/// a `UIElement`'s `IInspectable *` on Windows, borrowed for the call. It's
+/// the control a `Tweak` gets: on GTK a list's or text area's own view,
+/// not the scrolled window around it, and a group's card. A later call
+/// replaces the earlier one. Headless tests don't run it.
 #[unsafe(no_mangle)]
 pub extern "C" fn mitsuami_set_native_tweak(
     id: u32,
