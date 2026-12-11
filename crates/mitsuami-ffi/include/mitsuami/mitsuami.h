@@ -315,6 +315,11 @@ enum MitsuamiNumberProp
    * 0 shows them all.
    */
   MITSUAMI_NUMBER_PROP_MAX_LINES = 3,
+  /**
+   * How many lines tall a text area is at its natural size; it scrolls
+   * past them.
+   */
+  MITSUAMI_NUMBER_PROP_LINES = 4,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L
@@ -1035,6 +1040,24 @@ MITSUAMI_API bool mitsuami_set_menu_bar_place(uint32_t place);
  * Calls `callback(user)` on the UI thread soon. Any thread may call it.
  */
 MITSUAMI_API void mitsuami_post(void (*callback)(void*), void *user);
+
+/**
+ * Calls `callback(user)` on the UI thread after `ms` milliseconds, and
+ * again every `ms` while `repeat`, until `mitsuami_cancel_timer`: what a
+ * C app has in place of mitsuami's `sleep` in a task. Returns the timer,
+ * never 0; 0 if it fails.
+ */
+MITSUAMI_API
+uint64_t mitsuami_set_timer(uint32_t ms,
+                            bool repeat,
+                            void (*callback)(void*),
+                            void *user);
+
+/**
+ * Stops a timer: its callback isn't called again. False if it has
+ * already fired (one that doesn't repeat) or was cancelled.
+ */
+MITSUAMI_API bool mitsuami_cancel_timer(uint64_t timer);
 
 /**
  * Makes a node of `kind` (a `MitsuamiKind`), in no tree yet; 0 if it

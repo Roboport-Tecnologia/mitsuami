@@ -1793,3 +1793,54 @@ async fn text_fields_say_what_they_are_for(app: TestApp) {
     assert!(props.contains(&Prop::InputPurpose(mitsuami::core::InputPurpose::Email)), "{props:?}");
     assert!(!mitsuami_set_enum(field, MitsuamiEnumProp::InputPurpose as u32, 4));
 }
+
+thread_local! {
+    static TICKS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+extern "C" fn tick(_user: *mut c_void) {
+    TICKS.with(|t| t.set(t.get() + 1));
+}
+
+fn ticks() -> u32 {
+    TICKS.with(|t| t.replace(0))
+}
+
+/// Timers call back on the UI thread's clock: once, or every interval
+/// until they're cancelled.
+#[mitsuami_test::test]
+async fn timers_call_back_once_or_until_cancelled(app: TestApp) {
+    attach(app.ui());
+    ticks();
+    let once = mitsuami_set_timer(100, false, tick, std::ptr::null_mut());
+    let every = mitsuami_set_timer(250, true, tick, std::ptr::null_mut());
+    assert!(once != 0 && every != 0 && once != every);
+
+    app.advance(std::time::Duration::from_millis(99)).await;
+    assert_eq!(ticks(), 0);
+    app.advance(std::time::Duration::from_millis(1)).await;
+    assert_eq!(ticks(), 1);
+    // Fired, so there's nothing to cancel.
+    assert!(!mitsuami_cancel_timer(once));
+    for _ in 0..3 {
+        app.advance(std::time::Duration::from_millis(250)).await;
+    }
+    assert_eq!(ticks(), 3);
+    assert!(mitsuami_cancel_timer(every));
+    app.advance(std::time::Duration::from_millis(1000)).await;
+    assert_eq!(ticks(), 0);
+    assert!(!mitsuami_cancel_timer(every));
+}
+
+/// A text area's height in lines.
+#[mitsuami_test::test]
+async fn text_areas_are_as_tall_as_their_lines(app: TestApp) {
+    attach(app.ui());
+    let area = create(MitsuamiKind::TextArea);
+    set_text(area, MitsuamiTextProp::A11yLabel, "Message");
+    assert!(mitsuami_set_number(area, MitsuamiNumberProp::Lines as u32, 5.0));
+    assert!(!mitsuami_set_number(area, MitsuamiNumberProp::Lines as u32, 0.0));
+    app.mount(move || Adopt(area));
+    app.expect(by_role(Role::TextArea, "Message")).to_be_visible().await;
+    assert!(app.ui().native_state(NodeId::from_raw(area)).unwrap().props.contains(&Prop::Lines(5)));
+}
