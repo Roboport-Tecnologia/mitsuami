@@ -455,6 +455,12 @@ enum MitsuamiEnumProp
    * the app's language's), `LeftToRight`, `RightToLeft`, 0 to 2.
    */
   MITSUAMI_ENUM_PROP_DIRECTION = 13,
+  /**
+   * What a text field is for, which the platform uses to pick an
+   * on-screen keyboard and to offer autofill: `Text`, `Email`, `Url`,
+   * `Phone`, 0 to 3.
+   */
+  MITSUAMI_ENUM_PROP_INPUT_PURPOSE = 14,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L

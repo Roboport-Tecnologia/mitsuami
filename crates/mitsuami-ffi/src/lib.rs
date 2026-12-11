@@ -31,11 +31,11 @@ use mitsuami::core::services::{
 use mitsuami::core::style::{Display, Edges, Position, TextDirection, Track};
 use mitsuami::core::{
     A11yAction, A11yProps, Align, ButtonRole, ButtonStyle, Canvas, Color, Custom, CustomWidget, DocumentTabsStyle,
-    Drawn, EventValue, FileDrop, FileLookup, FlexDirection, HeaderEdge, ImageSource, Justify, Key, Length, List,
-    ListHandle, ListStyle, MeasureRequest, Modality, NodeId, PathStep, Pixels, PlatformMetrics, Point, PointerKind,
-    Prop, Rect, Render, Renderer, Role, RowDrop, RowMoves, ScrollAxes, SelectionMode, Shape, SidebarItemData,
-    SidebarSectionData, Size, Sort, SortOrder, Spacing, Table, TableColumn, TextAlign, TextStyle, Tree, Truncation, Ui,
-    UiEvent, VectorIcon, View, WeakUi, WidgetKind, WindowSize,
+    Drawn, EventValue, FileDrop, FileLookup, FlexDirection, HeaderEdge, ImageSource, InputPurpose, Justify, Key,
+    Length, List, ListHandle, ListStyle, MeasureRequest, Modality, NodeId, PathStep, Pixels, PlatformMetrics, Point,
+    PointerKind, Prop, Rect, Render, Renderer, Role, RowDrop, RowMoves, ScrollAxes, SelectionMode, Shape,
+    SidebarItemData, SidebarSectionData, Size, Sort, SortOrder, Spacing, Table, TableColumn, TextAlign, TextStyle,
+    Tree, Truncation, Ui, UiEvent, VectorIcon, View, WeakUi, WidgetKind, WindowSize,
 };
 use mitsuami::reactive::{Owner, Signal, on_cleanup, signal, watch};
 
@@ -1390,6 +1390,10 @@ pub enum MitsuamiEnumProp {
     /// Which way a node and what's in it run: `Inherit` (its parent's, or
     /// the app's language's), `LeftToRight`, `RightToLeft`, 0 to 2.
     Direction = 13,
+    /// What a text field is for, which the platform uses to pick an
+    /// on-screen keyboard and to offer autofill: `Text`, `Email`, `Url`,
+    /// `Phone`, 0 to 3.
+    InputPurpose = 14,
 }
 
 #[unsafe(no_mangle)]
@@ -1474,6 +1478,13 @@ pub extern "C" fn mitsuami_set_enum(id: u32, prop: u32, value: u32) -> bool {
                 0 => Truncation::Start,
                 1 => Truncation::Middle,
                 2 => Truncation::End,
+                _ => return Err(bad()),
+            }),
+            14 => Prop::InputPurpose(match value {
+                0 => InputPurpose::Text,
+                1 => InputPurpose::Email,
+                2 => InputPurpose::Url,
+                3 => InputPurpose::Phone,
                 _ => return Err(bad()),
             }),
             // Style, which the core resolves against the direction.

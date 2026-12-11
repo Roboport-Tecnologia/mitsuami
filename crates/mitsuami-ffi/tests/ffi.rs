@@ -1778,3 +1778,18 @@ async fn texts_take_italics_truncation_alignment_and_direction(app: TestApp) {
     assert!(props.contains(&Prop::LayoutDirection(mitsuami::core::LayoutDirection::RightToLeft)), "{props:?}");
     assert!(!mitsuami_set_enum(text, MitsuamiEnumProp::Direction as u32, 3));
 }
+
+/// A field for an email address says so, for the platform's keyboard and
+/// autofill.
+#[mitsuami_test::test]
+async fn text_fields_say_what_they_are_for(app: TestApp) {
+    attach(app.ui());
+    let field = create(MitsuamiKind::TextInput);
+    set_text(field, MitsuamiTextProp::A11yLabel, "Email");
+    assert!(mitsuami_set_enum(field, MitsuamiEnumProp::InputPurpose as u32, 1));
+    app.mount(move || Adopt(field));
+    app.expect(by_role(Role::TextField, "Email")).to_be_visible().await;
+    let props = app.ui().native_state(NodeId::from_raw(field)).unwrap().props;
+    assert!(props.contains(&Prop::InputPurpose(mitsuami::core::InputPurpose::Email)), "{props:?}");
+    assert!(!mitsuami_set_enum(field, MitsuamiEnumProp::InputPurpose as u32, 4));
+}
