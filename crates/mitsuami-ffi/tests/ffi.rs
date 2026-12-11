@@ -1739,3 +1739,18 @@ async fn checkboxes_show_the_mixed_state(app: TestApp) {
     app.settle().await;
     assert!(!app.ui().props(id).contains(&Prop::Mixed(true)));
 }
+
+/// A number field that wraps round, from its maximum to its minimum.
+#[mitsuami_test::test]
+async fn number_fields_wrap_round_when_asked(app: TestApp) {
+    attach(app.ui());
+    let field = create(MitsuamiKind::NumberInput);
+    set_text(field, MitsuamiTextProp::Label, "Hour");
+    assert!(mitsuami_set_range(field, 0.0, 23.0, 1.0));
+    assert!(mitsuami_set_number(field, MitsuamiNumberProp::Number as u32, 23.0));
+    assert!(mitsuami_set_bool(field, MitsuamiBoolProp::WrapAround as u32, true));
+    app.mount(move || Adopt(field));
+    app.expect(by_role(Role::SpinButton, "Hour")).to_be_visible().await;
+    let id = NodeId::from_raw(field);
+    assert!(app.ui().native_state(id).unwrap().props.contains(&Prop::WrapAround(true)));
+}

@@ -854,6 +854,9 @@ pub enum MitsuamiBoolProp {
     /// over `Checked`. A click leaves it wherever the platform lands, and
     /// reports `Changed`; the app clears it then.
     Mixed = 18,
+    /// A number field goes from its maximum to its minimum when stepped
+    /// past it, and back.
+    WrapAround = 19,
 }
 
 #[unsafe(no_mangle)]
@@ -879,6 +882,7 @@ pub extern "C" fn mitsuami_set_bool(id: u32, prop: u32, value: bool) -> bool {
             16 => Prop::Hover(value),
             17 => Prop::SidebarShown(value),
             18 => Prop::Mixed(value),
+            19 => Prop::WrapAround(value),
             _ => return Err(format!("unknown bool prop {prop}")),
         };
         ui()?.set_prop(node(id), prop);

@@ -274,6 +274,11 @@ enum MitsuamiBoolProp
    * reports `Changed`; the app clears it then.
    */
   MITSUAMI_BOOL_PROP_MIXED = 18,
+  /**
+   * A number field goes from its maximum to its minimum when stepped
+   * past it, and back.
+   */
+  MITSUAMI_BOOL_PROP_WRAP_AROUND = 19,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L
