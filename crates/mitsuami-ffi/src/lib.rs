@@ -31,9 +31,9 @@ use mitsuami::core::services::{
 use mitsuami::core::style::{Display, Edges, Position, TextDirection, Track};
 use mitsuami::core::{
     A11yAction, A11yProps, Align, ButtonRole, ButtonStyle, Canvas, Color, Custom, CustomWidget, DocumentTabsStyle,
-    Drawn, EventValue, FileDrop, FileLookup, FlexDirection, HeaderEdge, ImageSource, InputPurpose, Justify, Key,
-    Length, List, ListHandle, ListStyle, MeasureRequest, Modality, NodeId, PathStep, Pixels, PlatformMetrics, Point,
-    PointerKind, Prop, Rect, Render, Renderer, Role, RowDrop, RowMoves, ScrollAxes, SelectionMode, Shape,
+    Drawn, EventValue, FileDrop, FileLookup, FlexDirection, HeaderEdge, ImageFit, ImageSource, InputPurpose, Justify,
+    Key, Length, List, ListHandle, ListStyle, MeasureRequest, Modality, NodeId, PathStep, Pixels, PlatformMetrics,
+    Point, PointerKind, Prop, Rect, Render, Renderer, Role, RowDrop, RowMoves, ScrollAxes, SelectionMode, Shape,
     SidebarItemData, SidebarSectionData, Size, Sort, SortOrder, Spacing, Table, TableColumn, TextAlign, TextStyle,
     Tree, Truncation, Ui, UiEvent, VectorIcon, View, WeakUi, WidgetKind, WindowSize,
 };
@@ -738,6 +738,22 @@ pub unsafe extern "C" fn mitsuami_set_image(
     .is_some()
 }
 
+/// What an image shows: an image file the platform decodes (PNG and JPEG
+/// everywhere, other formats where the platform reads them), read now. An
+/// image that can't be read shows nothing.
+///
+/// # Safety
+/// The path is as [`string`] says.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mitsuami_set_image_file(id: u32, path: MitsuamiStr) -> bool {
+    guard(|| {
+        let path = unsafe { string(path.ptr, path.len)? };
+        ui()?.set_prop(node(id), Prop::Image(ImageSource::File(path.into())));
+        Ok(())
+    })
+    .is_some()
+}
+
 /// Puts `child` in `parent` at `index`, or last if `index` is past the end.
 #[unsafe(no_mangle)]
 pub extern "C" fn mitsuami_insert_child(parent: u32, child: u32, index: usize) -> bool {
@@ -968,6 +984,9 @@ pub enum MitsuamiBoolProp {
     /// double-clicked (a control inside keeps its clicks): a name renamed
     /// in place. Pointers only.
     DoubleClick = 23,
+    /// A file icon shows a preview of what's in the file (a picture, a
+    /// PDF), where the platform makes one, and its icon elsewhere.
+    Thumbnail = 24,
 }
 
 #[unsafe(no_mangle)]
@@ -998,6 +1017,7 @@ pub extern "C" fn mitsuami_set_bool(id: u32, prop: u32, value: bool) -> bool {
             21 => Prop::Running(value),
             22 => Prop::ScrollBars(value),
             23 => Prop::DoubleClick(value),
+            24 => Prop::Thumbnail(value),
             _ => return Err(format!("unknown bool prop {prop}")),
         };
         ui()?.set_prop(node(id), prop);
@@ -1519,6 +1539,9 @@ pub enum MitsuamiEnumProp {
     /// on-screen keyboard and to offer autofill: `Text`, `Email`, `Url`,
     /// `Phone`, 0 to 3.
     InputPurpose = 14,
+    /// How an image fills a frame of another shape: `Contain` (as large as
+    /// fits, keeping its proportions), `Stretch` (the whole frame), 0 to 1.
+    ImageFit = 15,
 }
 
 #[unsafe(no_mangle)]
@@ -1610,6 +1633,11 @@ pub extern "C" fn mitsuami_set_enum(id: u32, prop: u32, value: u32) -> bool {
                 1 => InputPurpose::Email,
                 2 => InputPurpose::Url,
                 3 => InputPurpose::Phone,
+                _ => return Err(bad()),
+            }),
+            15 => Prop::ImageFit(match value {
+                0 => ImageFit::Contain,
+                1 => ImageFit::Stretch,
                 _ => return Err(bad()),
             }),
             // Style, which the core resolves against the direction.

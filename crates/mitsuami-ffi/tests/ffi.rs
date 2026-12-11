@@ -1969,3 +1969,29 @@ async fn groups_box_their_children_under_a_heading(app: TestApp) {
     let frame = app.ui().frame(id).unwrap();
     assert!(first.y() > frame.y() && first.x() > frame.x(), "{frame:?} {first:?}");
 }
+
+/// An image from a file, fitted to a frame of another shape; a file
+/// icon's preview.
+#[mitsuami_test::test]
+async fn images_show_files_fitted_and_file_icons_previews(app: TestApp) {
+    attach(app.ui());
+    let image = create(MitsuamiKind::Image);
+    set_text(image, MitsuamiTextProp::Label, "A PNG file");
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../mitsuami/tests/assets/blue-red-20x10.png");
+    assert!(unsafe { mitsuami_set_image_file(image, str(path)) });
+    assert!(mitsuami_set_enum(image, MitsuamiEnumProp::ImageFit as u32, 1));
+    assert!(!mitsuami_set_enum(image, MitsuamiEnumProp::ImageFit as u32, 2));
+    assert!(mitsuami_set_size(image, px(240.0), px(80.0)));
+    let icon = create(MitsuamiKind::FileIcon);
+    set_text(icon, MitsuamiTextProp::File, path);
+    assert!(mitsuami_set_bool(icon, MitsuamiBoolProp::Thumbnail as u32, true));
+    let column = create(MitsuamiKind::Container);
+    assert!(mitsuami_append_child(column, image));
+    assert!(mitsuami_append_child(column, icon));
+    app.mount(move || Adopt(column));
+    app.settle().await;
+    let props = app.ui().props(NodeId::from_raw(image));
+    assert!(props.contains(&Prop::Image(ImageSource::File(path.into()))), "{props:?}");
+    assert!(props.contains(&Prop::ImageFit(mitsuami::core::ImageFit::Stretch)), "{props:?}");
+    assert!(app.ui().props(NodeId::from_raw(icon)).contains(&Prop::Thumbnail(true)));
+}

@@ -303,6 +303,11 @@ enum MitsuamiBoolProp
    * in place. Pointers only.
    */
   MITSUAMI_BOOL_PROP_DOUBLE_CLICK = 23,
+  /**
+   * A file icon shows a preview of what's in the file (a picture, a
+   * PDF), where the platform makes one, and its icon elsewhere.
+   */
+  MITSUAMI_BOOL_PROP_THUMBNAIL = 24,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L
@@ -497,6 +502,11 @@ enum MitsuamiEnumProp
    * `Phone`, 0 to 3.
    */
   MITSUAMI_ENUM_PROP_INPUT_PURPOSE = 14,
+  /**
+   * How an image fills a frame of another shape: `Contain` (as large as
+   * fits, keeping its proportions), `Stretch` (the whole frame), 0 to 1.
+   */
+  MITSUAMI_ENUM_PROP_IMAGE_FIT = 15,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L
@@ -1227,6 +1237,16 @@ bool mitsuami_set_image(uint32_t id,
                         float scale,
                         const uint8_t *rgba,
                         size_t len);
+
+/**
+ * What an image shows: an image file the platform decodes (PNG and JPEG
+ * everywhere, other formats where the platform reads them), read now. An
+ * image that can't be read shows nothing.
+ *
+ * # Safety
+ * The path is as [`string`] says.
+ */
+MITSUAMI_API bool mitsuami_set_image_file(uint32_t id, struct MitsuamiStr path);
 
 /**
  * Puts `child` in `parent` at `index`, or last if `index` is past the end.
