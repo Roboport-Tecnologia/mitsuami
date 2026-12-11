@@ -283,6 +283,10 @@ enum MitsuamiBoolProp
    * A text in italics.
    */
   MITSUAMI_BOOL_PROP_ITALIC = 20,
+  /**
+   * A spinner spins. Stopped, it shows nothing but keeps its place.
+   */
+  MITSUAMI_BOOL_PROP_RUNNING = 21,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L
@@ -320,6 +324,12 @@ enum MitsuamiNumberProp
    * past them.
    */
   MITSUAMI_NUMBER_PROP_LINES = 4,
+  /**
+   * How far along a progress bar is, from 0 to 1 (clamped); NaN or a
+   * negative value: not known, an indeterminate bar the platform
+   * animates.
+   */
+  MITSUAMI_NUMBER_PROP_PROGRESS = 5,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L

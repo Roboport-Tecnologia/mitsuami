@@ -1844,3 +1844,32 @@ async fn text_areas_are_as_tall_as_their_lines(app: TestApp) {
     app.expect(by_role(Role::TextArea, "Message")).to_be_visible().await;
     assert!(app.ui().native_state(NodeId::from_raw(area)).unwrap().props.contains(&Prop::Lines(5)));
 }
+
+/// A bar's progress, known or not, and a spinner stopped and started.
+#[mitsuami_test::test]
+async fn progress_bars_and_spinners_show_their_state(app: TestApp) {
+    attach(app.ui());
+    let bar = create(MitsuamiKind::Progress);
+    set_text(bar, MitsuamiTextProp::Label, "Download");
+    assert!(mitsuami_set_number(bar, MitsuamiNumberProp::Progress as u32, 0.25));
+    let spinner = create(MitsuamiKind::Spinner);
+    set_text(spinner, MitsuamiTextProp::Label, "Loading");
+    assert!(mitsuami_set_bool(spinner, MitsuamiBoolProp::Running as u32, false));
+    let column = create(MitsuamiKind::Container);
+    assert!(mitsuami_append_child(column, bar));
+    assert!(mitsuami_append_child(column, spinner));
+    app.mount(move || Adopt(column));
+    app.settle().await;
+    let (bar_id, spinner_id) = (NodeId::from_raw(bar), NodeId::from_raw(spinner));
+    assert!(app.ui().native_state(bar_id).unwrap().props.contains(&Prop::Progress(Some(0.25))));
+    assert!(app.ui().native_state(spinner_id).unwrap().props.contains(&Prop::Running(false)));
+
+    assert!(mitsuami_set_number(bar, MitsuamiNumberProp::Progress as u32, f64::NAN));
+    assert!(mitsuami_set_bool(spinner, MitsuamiBoolProp::Running as u32, true));
+    app.settle().await;
+    assert!(app.ui().native_state(bar_id).unwrap().props.contains(&Prop::Progress(None)));
+    assert!(app.ui().native_state(spinner_id).unwrap().props.contains(&Prop::Running(true)));
+    assert!(mitsuami_set_number(bar, MitsuamiNumberProp::Progress as u32, 3.0));
+    app.settle().await;
+    assert!(app.ui().props(bar_id).contains(&Prop::Progress(Some(1.0))));
+}

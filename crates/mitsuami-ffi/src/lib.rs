@@ -926,6 +926,8 @@ pub enum MitsuamiBoolProp {
     WrapAround = 19,
     /// A text in italics.
     Italic = 20,
+    /// A spinner spins. Stopped, it shows nothing but keeps its place.
+    Running = 21,
 }
 
 #[unsafe(no_mangle)]
@@ -953,6 +955,7 @@ pub extern "C" fn mitsuami_set_bool(id: u32, prop: u32, value: bool) -> bool {
             18 => Prop::Mixed(value),
             19 => Prop::WrapAround(value),
             20 => Prop::Italic(value),
+            21 => Prop::Running(value),
             _ => return Err(format!("unknown bool prop {prop}")),
         };
         ui()?.set_prop(node(id), prop);
@@ -976,6 +979,10 @@ pub enum MitsuamiNumberProp {
     /// How many lines tall a text area is at its natural size; it scrolls
     /// past them.
     Lines = 4,
+    /// How far along a progress bar is, from 0 to 1 (clamped); NaN or a
+    /// negative value: not known, an indeterminate bar the platform
+    /// animates.
+    Progress = 5,
 }
 
 #[unsafe(no_mangle)]
@@ -987,6 +994,7 @@ pub extern "C" fn mitsuami_set_number(id: u32, prop: u32, value: f64) -> bool {
             2 => Prop::IconSize(value as f32),
             3 => Prop::MaxLines((value >= 1.0).then_some(value as u32)),
             4 if value >= 1.0 => Prop::Lines(value as u32),
+            5 => Prop::Progress((value >= 0.0).then(|| value.min(1.0))),
             _ => return Err(format!("unknown number prop {prop}")),
         };
         ui()?.set_prop(node(id), prop);
