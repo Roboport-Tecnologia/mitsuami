@@ -132,6 +132,13 @@ enum MitsuamiKind
    * bar's trailing end. Destroy it to take it away.
    */
   MITSUAMI_KIND_TOOLBAR_ITEM = 29,
+  /**
+   * A native surface the app presents to with its own GPU API (Vulkan,
+   * Metal, Direct3D, OpenGL), from any thread: it reports
+   * `SurfaceReady` once the native surface exists, then its size in
+   * pixels as `SurfaceResized`. See `mitsuami_surface_handles`.
+   */
+  MITSUAMI_KIND_GPU_SURFACE = 30,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L
@@ -664,6 +671,18 @@ enum MitsuamiEventKind
    * did; not reported for the app's own `Maximized`.
    */
   MITSUAMI_EVENT_KIND_MAXIMIZED_CHANGED = 27,
+  /**
+   * A GPU surface's native surface exists: `index` is its handle, for
+   * `mitsuami_surface_handles` and `mitsuami_surface_size` from any
+   * thread, until `mitsuami_surface_release`. Reported once, before any
+   * `SurfaceResized`.
+   */
+  MITSUAMI_EVENT_KIND_SURFACE_READY = 28,
+  /**
+   * A GPU surface's size in pixels changed (`x` by `y`), or its scale
+   * (`number`, pixels to a point).
+   */
+  MITSUAMI_EVENT_KIND_SURFACE_RESIZED = 29,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L
@@ -760,6 +779,22 @@ typedef uint32_t MitsuamiKey;
  * Where a drawn widget draws, while its `draw` runs.
  */
 typedef struct MitsuamiCanvas MitsuamiCanvas;
+
+/**
+ * A GPU surface's native handles, as `raw-window-handle` describes them,
+ * for a GPU API to make its surface on: `platform` is `None`, `Wayland`
+ * (`display` the `wl_display`, `window` the `wl_surface`), `Xlib`
+ * (`display` the `Display`, `window_id` the window), `Xcb` (`display` the
+ * connection, `window_id` the window), `AppKit` (`window` the `NSView`,
+ * layer-backed), `Win32` (`window` the `HWND`, `display` the
+ * `HINSTANCE`), 0 to 5.
+ */
+typedef struct MitsuamiSurfaceHandles {
+  uint32_t platform;
+  void *display;
+  void *window;
+  uint64_t window_id;
+} MitsuamiSurfaceHandles;
 
 /**
  * A string a caller gives: UTF-8, a pointer and a length.
@@ -1203,6 +1238,32 @@ MITSUAMI_API uint64_t mitsuami_observe_size(uint32_t id, void (*callback)(void*,
  * if it's gone already.
  */
 MITSUAMI_API bool mitsuami_unobserve(uint64_t observer);
+
+/**
+ * A GPU surface's native handles, from any thread; they stay valid until
+ * `mitsuami_surface_release`, even after the widget is gone. False if the
+ * handle is unknown or the platform's is none of these (a headless one).
+ *
+ * # Safety
+ * `out` is valid for a write.
+ */
+MITSUAMI_API bool mitsuami_surface_handles(uint64_t id, struct MitsuamiSurfaceHandles *out);
+
+/**
+ * A GPU surface's size in pixels, and its scale (pixels to a point), into
+ * `out` (width, height, scale), from any thread: a render thread reads it
+ * before each frame. False if the handle is unknown.
+ *
+ * # Safety
+ * `out` holds three floats.
+ */
+MITSUAMI_API bool mitsuami_surface_size(uint64_t id, float *out);
+
+/**
+ * Lets a GPU surface's handle go, once the app's GPU surface on it is
+ * gone: the native surface lives until then. Any thread.
+ */
+MITSUAMI_API bool mitsuami_surface_release(uint64_t id);
 
 /**
  * The app's translations, and the language shown when none of the user's

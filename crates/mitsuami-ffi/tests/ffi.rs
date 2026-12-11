@@ -2353,3 +2353,56 @@ async fn a_toolbar_status_set_after_its_made_shows_first(app: TestApp) {
     assert!(frame.width() > 0.0, "{frame:?}");
     app.expect(by_text("Ready")).to_be_visible().await;
 }
+
+thread_local! {
+    static SURFACE: std::cell::Cell<(u64, f32, f32)> = const { std::cell::Cell::new((0, 0.0, 0.0)) };
+}
+
+extern "C" fn surface_events(_user: *mut c_void, _node: u32, event: *const MitsuamiEvent) {
+    let event = unsafe { &*event };
+    if event.kind == MitsuamiEventKind::SurfaceReady as u32 {
+        SURFACE.with(|s| s.set((event.index, 0.0, 0.0)));
+    } else if event.kind == MitsuamiEventKind::SurfaceResized as u32 {
+        SURFACE.with(|s| s.set((s.get().0, event.x, event.y)));
+    }
+}
+
+/// A GPU surface hands out its handle once it's there, then its size in
+/// pixels; the handle is read from any thread until it's let go. Headless
+/// and the private displays Linux tests run on have no native surface, so
+/// no raw handles; a native one has.
+#[mitsuami_test::test]
+async fn gpu_surfaces_hand_out_their_handle_and_size(app: TestApp) {
+    attach(app.ui());
+    let gpu = create(MitsuamiKind::GpuSurface);
+    assert!(mitsuami_set_size(gpu, px(200.0), px(100.0)));
+    assert!(mitsuami_on_event(gpu, surface_events, std::ptr::null_mut()));
+    app.mount(move || Adopt(gpu));
+    app.settle().await;
+    let (handle, width, height) = SURFACE.with(|s| s.get());
+    assert_ne!(handle, 0);
+    assert!(width > 0.0 && height > 0.0, "{width}x{height}");
+
+    // From another thread, as a render thread reads it.
+    let size = std::thread::spawn(move || {
+        let mut size = [0f32; 3];
+        assert!(unsafe { mitsuami_surface_size(handle, size.as_mut_ptr()) });
+        size
+    })
+    .join()
+    .unwrap();
+    assert_eq!((size[0], size[1]), (width, height));
+    let mut handles = MitsuamiSurfaceHandles {
+        platform: 0,
+        display: std::ptr::null_mut(),
+        window: std::ptr::null_mut(),
+        window_id: 0,
+    };
+    let described = unsafe { mitsuami_surface_handles(handle, &mut handles) };
+    assert_eq!(described, app.has_surface_handles());
+    if described {
+        assert!(handles.platform != 0 && (!handles.window.is_null() || handles.window_id != 0));
+    }
+    assert!(mitsuami_surface_release(handle));
+    assert!(!mitsuami_surface_release(handle));
+}
