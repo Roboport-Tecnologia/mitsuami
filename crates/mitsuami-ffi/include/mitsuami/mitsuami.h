@@ -287,6 +287,11 @@ enum MitsuamiBoolProp
    * A spinner spins. Stopped, it shows nothing but keeps its place.
    */
   MITSUAMI_BOOL_PROP_RUNNING = 21,
+  /**
+   * A scroll view shows its scroll bars, as the platform shows them (it
+   * does unless set false). Without them it still scrolls.
+   */
+  MITSUAMI_BOOL_PROP_SCROLL_BARS = 22,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L
@@ -374,6 +379,11 @@ enum MitsuamiStringsProp
    * A drop-down's options, in order.
    */
   MITSUAMI_STRINGS_PROP_OPTIONS = 1,
+  /**
+   * Tabs' icons, a name in the platform's own set per tab, in order (an
+   * empty one: none), where the platform's tabs show one.
+   */
+  MITSUAMI_STRINGS_PROP_TAB_ICONS = 2,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L
@@ -580,6 +590,11 @@ enum MitsuamiEventKind
    * choosing it: `index` is which, counting across sections.
    */
   MITSUAMI_EVENT_KIND_SIDEBAR_ITEM_ACTIVATED = 21,
+  /**
+   * A scroll view's offset changed, by the user or `mitsuami_scroll_to`:
+   * `x` and `y` are where its content is scrolled to.
+   */
+  MITSUAMI_EVENT_KIND_SCROLLED = 22,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L

@@ -57,6 +57,7 @@ extern "C" fn record(_user: *mut c_void, _node: u32, event: *const MitsuamiEvent
         19 => format!("pointer over {}", event.flag),
         20 => format!("sidebar shown {}", event.flag),
         21 => format!("activated {}", event.index),
+        22 => format!("scrolled to {}", event.y),
         // Where focus goes on a click differs per platform.
         3 | 4 => return,
         kind => format!("event {kind}"),
@@ -1872,4 +1873,52 @@ async fn progress_bars_and_spinners_show_their_state(app: TestApp) {
     assert!(mitsuami_set_number(bar, MitsuamiNumberProp::Progress as u32, 3.0));
     app.settle().await;
     assert!(app.ui().props(bar_id).contains(&Prop::Progress(Some(1.0))));
+}
+
+/// A scroll view without scroll bars still scrolls, and reports where to.
+#[mitsuami_test::test]
+async fn scroll_views_report_their_offset_with_or_without_bars(app: TestApp) {
+    attach(app.ui());
+    heard();
+    let mut content = 0;
+    let scroll = unsafe { mitsuami_create_scroll_view(0, &mut content) };
+    for i in 0..40 {
+        let line = create(MitsuamiKind::Text);
+        set_text(line, MitsuamiTextProp::Text, &format!("Row {i}"));
+        assert!(mitsuami_append_child(content, line));
+    }
+    assert!(mitsuami_set_bool(scroll, MitsuamiBoolProp::ScrollBars as u32, false));
+    assert!(mitsuami_set_size(scroll, px(200.0), px(120.0)));
+    assert!(mitsuami_on_event(scroll, record, std::ptr::null_mut()));
+    app.mount(move || Adopt(scroll));
+    app.settle().await;
+    let id = NodeId::from_raw(scroll);
+    assert!(app.ui().native_state(id).unwrap().props.contains(&Prop::ScrollBars(false)));
+
+    assert!(mitsuami_scroll_to(scroll, 0.0, 50.0));
+    app.settle().await;
+    assert!(heard().contains(&"scrolled to 50".to_string()));
+}
+
+/// Tabs with an icon each, where the platform's tabs show one.
+#[mitsuami_test::test]
+async fn tabs_take_an_icon_each(app: TestApp) {
+    attach(app.ui());
+    let tabs = create(MitsuamiKind::Tabs);
+    let titles = strs(&["General", "Advanced"]);
+    let icons = strs(&["emblem-system-symbolic", ""]);
+    assert!(unsafe { mitsuami_set_strings(tabs, MitsuamiStringsProp::TabTitles as u32, titles.as_ptr(), 2) });
+    assert!(unsafe { mitsuami_set_strings(tabs, MitsuamiStringsProp::TabIcons as u32, icons.as_ptr(), 2) });
+    for text in ["Name", "Logging"] {
+        let page = create(MitsuamiKind::Container);
+        let label = create(MitsuamiKind::Text);
+        set_text(label, MitsuamiTextProp::Text, text);
+        assert!(mitsuami_append_child(page, label));
+        assert!(mitsuami_append_child(tabs, page));
+    }
+    assert!(mitsuami_set_size(tabs, px(400.0), px(200.0)));
+    app.mount(move || Adopt(tabs));
+    app.expect(by_text("Name")).to_be_visible().await;
+    let want = Prop::TabIcons(vec!["emblem-system-symbolic".to_string(), String::new()]);
+    assert!(app.ui().native_state(NodeId::from_raw(tabs)).unwrap().props.contains(&want));
 }

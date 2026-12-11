@@ -928,6 +928,9 @@ pub enum MitsuamiBoolProp {
     Italic = 20,
     /// A spinner spins. Stopped, it shows nothing but keeps its place.
     Running = 21,
+    /// A scroll view shows its scroll bars, as the platform shows them (it
+    /// does unless set false). Without them it still scrolls.
+    ScrollBars = 22,
 }
 
 #[unsafe(no_mangle)]
@@ -956,6 +959,7 @@ pub extern "C" fn mitsuami_set_bool(id: u32, prop: u32, value: bool) -> bool {
             19 => Prop::WrapAround(value),
             20 => Prop::Italic(value),
             21 => Prop::Running(value),
+            22 => Prop::ScrollBars(value),
             _ => return Err(format!("unknown bool prop {prop}")),
         };
         ui()?.set_prop(node(id), prop);
@@ -1363,6 +1367,9 @@ pub enum MitsuamiStringsProp {
     TabTitles = 0,
     /// A drop-down's options, in order.
     Options = 1,
+    /// Tabs' icons, a name in the platform's own set per tab, in order (an
+    /// empty one: none), where the platform's tabs show one.
+    TabIcons = 2,
 }
 
 /// # Safety
@@ -1374,6 +1381,7 @@ pub unsafe extern "C" fn mitsuami_set_strings(id: u32, prop: u32, values: *const
         let prop = match prop {
             0 => Prop::TabTitles(values),
             1 => Prop::Options(values),
+            2 => Prop::TabIcons(values),
             _ => return Err(format!("unknown strings prop {prop}")),
         };
         ui()?.set_prop(node(id), prop);
@@ -2026,6 +2034,9 @@ pub enum MitsuamiEventKind {
     /// The user activated a sidebar's item (a double-click, Return), after
     /// choosing it: `index` is which, counting across sections.
     SidebarItemActivated = 21,
+    /// A scroll view's offset changed, by the user or `mitsuami_scroll_to`:
+    /// `x` and `y` are where its content is scrolled to.
+    Scrolled = 22,
 }
 
 #[repr(u32)]
@@ -2088,6 +2099,7 @@ pub extern "C" fn mitsuami_on_event(
                 UiEvent::Hover(_) => MitsuamiEventKind::Hover,
                 UiEvent::SidebarShownChanged(_) => MitsuamiEventKind::SidebarShownChanged,
                 UiEvent::SidebarItemActivated(_) => MitsuamiEventKind::SidebarItemActivated,
+                UiEvent::Scrolled(_) => MitsuamiEventKind::Scrolled,
                 UiEvent::FilesDropped(_) => MitsuamiEventKind::FilesDropped,
                 UiEvent::Pointer(_) => MitsuamiEventKind::Pointer,
                 UiEvent::Custom(value) if value.downcast_ref::<DrawnAction>().is_some() => {
@@ -2154,6 +2166,7 @@ pub extern "C" fn mitsuami_on_event(
                     out.index = *from as u64;
                     out.to = *to as u64;
                 }
+                UiEvent::Scrolled(at) => (out.x, out.y) = (at.x, at.y),
                 UiEvent::Pointer(pointer) => {
                     out.value_kind = MitsuamiValueKind::Bool as u32;
                     out.flag = pointer.kind == PointerKind::Down;
