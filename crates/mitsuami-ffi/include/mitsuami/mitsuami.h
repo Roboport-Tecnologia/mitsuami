@@ -781,6 +781,47 @@ typedef uint32_t MitsuamiKey;
 typedef struct MitsuamiCanvas MitsuamiCanvas;
 
 /**
+ * A string a caller gives: UTF-8, a pointer and a length.
+ */
+typedef struct MitsuamiStr {
+  const uint8_t *ptr;
+  size_t len;
+} MitsuamiStr;
+
+/**
+ * How the app runs, for `mitsuami_run_app`. Empty strings are unset.
+ */
+typedef struct MitsuamiAppOptions {
+  /**
+   * Its id, reverse-DNS (`com.example.App`).
+   */
+  struct MitsuamiStr id;
+  /**
+   * Its name, as the platform shows it.
+   */
+  struct MitsuamiStr name;
+  /**
+   * Its icon in the user's icon theme, by name, as Linux apps give
+   * theirs; `icon_file` where there's no theme.
+   */
+  struct MitsuamiStr icon_name;
+  /**
+   * Its icon, an image file.
+   */
+  struct MitsuamiStr icon_file;
+  /**
+   * One process per id and user session: launching it again hands the
+   * launch to the running one (`mitsuami_on_reopen`), and the new one
+   * ends.
+   */
+  bool single_instance;
+  /**
+   * It keeps running while no window is open, until `mitsuami_quit`.
+   */
+  bool runs_without_windows;
+} MitsuamiAppOptions;
+
+/**
  * A GPU surface's native handles, as `raw-window-handle` describes them,
  * for a GPU API to make its surface on: `platform` is `None`, `Wayland`
  * (`display` the `wl_display`, `window` the `wl_surface`), `Xlib`
@@ -795,14 +836,6 @@ typedef struct MitsuamiSurfaceHandles {
   void *window;
   uint64_t window_id;
 } MitsuamiSurfaceHandles;
-
-/**
- * A string a caller gives: UTF-8, a pointer and a length.
- */
-typedef struct MitsuamiStr {
-  const uint8_t *ptr;
-  size_t len;
-} MitsuamiStr;
 
 /**
  * One language's translations: its tag (`pt-BR`) and a Fluent file's text.
@@ -1188,6 +1221,23 @@ bool mitsuami_run(const uint8_t *id,
                   void *user);
 
 /**
+ * As [`mitsuami_run`], with the app's other options.
+ *
+ * # Safety
+ * `options` points to options whose strings are as [`string`] says;
+ * `setup` is a valid function.
+ */
+MITSUAMI_API
+bool mitsuami_run_app(const struct MitsuamiAppOptions *options,
+                      void (*setup)(void*),
+                      void *user);
+
+/**
+ * Ends the app once this turn is done, windows open or not.
+ */
+MITSUAMI_API bool mitsuami_quit(void);
+
+/**
  * Where WinUI's windows show the app's menus: 0 a bar on its own row
  * under the title bar (the default), 1 a bar in the title bar after the
  * title, 2 a bar at the title bar's start, 3 a button at the title bar's
@@ -1264,6 +1314,52 @@ MITSUAMI_API bool mitsuami_surface_size(uint64_t id, float *out);
  * gone: the native surface lives until then. Any thread.
  */
 MITSUAMI_API bool mitsuami_surface_release(uint64_t id);
+
+/**
+ * Shows a notification outside the app's windows, as the platform shows
+ * its apps': `title`, and `body` and `id` unless empty. A notification
+ * with the id of one still there replaces it. `done(user, outcome,
+ * message, len)` as for [`mitsuami_launch_then`], once the platform has it
+ * (2: the platform shows none, or the user turned them off).
+ *
+ * # Safety
+ * The strings are as [`string`] says.
+ */
+MITSUAMI_API
+bool mitsuami_notify(struct MitsuamiStr id,
+                     struct MitsuamiStr title,
+                     struct MitsuamiStr body,
+                     void (*done)(void*, uint32_t, const uint8_t*, size_t),
+                     void *user);
+
+/**
+ * Takes away the notification with this id, if it's still there.
+ *
+ * # Safety
+ * The id is as [`string`] says.
+ */
+MITSUAMI_API bool mitsuami_withdraw_notification(struct MitsuamiStr id);
+
+/**
+ * Calls `callback(user, id, len)` with a notification's id when the user
+ * clicks it; the platform has brought the app forward. Returns the
+ * observer, stopped with `mitsuami_unobserve`; 0 if it fails.
+ */
+MITSUAMI_API uint64_t mitsuami_on_notification_activated(void (*callback)(void*,
+                                                                          const uint8_t*,
+                                                                          size_t), void *user);
+
+/**
+ * Calls `callback(user, args, count, files, file_count)` in a
+ * single-instance app each time it's launched again: the launch's
+ * arguments, and the files the platform opened it with. Returns the
+ * observer, stopped with `mitsuami_unobserve`; 0 if it fails.
+ */
+MITSUAMI_API uint64_t mitsuami_on_reopen(void (*callback)(void*,
+                                                          const struct MitsuamiStr*,
+                                                          size_t,
+                                                          const struct MitsuamiStr*,
+                                                          size_t), void *user);
 
 /**
  * The app's translations, and the language shown when none of the user's
@@ -1384,6 +1480,12 @@ uint32_t mitsuami_create_window(const uint8_t *title,
                                 size_t title_len,
                                 float width,
                                 float height);
+
+/**
+ * The smallest content size the user can make a window, in points; a
+ * window smaller when it's set grows to it.
+ */
+MITSUAMI_API bool mitsuami_set_window_min_size(uint32_t window, float width, float height);
 
 /**
  * Whether the app decides if `window` closes. While it does, the user's asking to close it

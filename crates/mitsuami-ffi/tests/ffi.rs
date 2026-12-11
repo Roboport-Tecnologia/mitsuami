@@ -2406,3 +2406,65 @@ async fn gpu_surfaces_hand_out_their_handle_and_size(app: TestApp) {
     assert!(mitsuami_surface_release(handle));
     assert!(!mitsuami_surface_release(handle));
 }
+
+thread_local! {
+    static NOTICED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
+extern "C" fn notification_clicked(_user: *mut c_void, id: *const u8, len: usize) {
+    let id = unsafe { std::str::from_utf8(std::slice::from_raw_parts(id, len)).unwrap() };
+    NOTICED.with(|n| n.borrow_mut().push(format!("clicked {id}")));
+}
+
+extern "C" fn reopened(
+    _user: *mut c_void,
+    args: *const MitsuamiStr,
+    count: usize,
+    files: *const MitsuamiStr,
+    file_count: usize,
+) {
+    let read = |all: *const MitsuamiStr, n: usize| -> Vec<String> {
+        (0..n)
+            .map(|i| unsafe {
+                let s = &*all.add(i);
+                std::str::from_utf8(std::slice::from_raw_parts(s.ptr, s.len)).unwrap().to_string()
+            })
+            .collect()
+    };
+    NOTICED.with(|n| n.borrow_mut().push(format!("reopened {:?} {:?}", read(args, count), read(files, file_count))));
+}
+
+/// Notifications shown, replaced by id, clicked and withdrawn; a relaunch
+/// of a single-instance app heard; a window's least size; quitting.
+#[mitsuami_test::test(headless)]
+async fn notifications_relaunches_least_sizes_and_quitting(app: TestApp) {
+    attach(app.ui());
+    let clicks = mitsuami_on_notification_activated(notification_clicked, std::ptr::null_mut());
+    let reopens = mitsuami_on_reopen(reopened, std::ptr::null_mut());
+    assert!(clicks != 0 && reopens != 0);
+    for body in ["Downloading", "Done"] {
+        assert!(unsafe { mitsuami_notify(str("build"), str("Build"), str(body), launched, std::ptr::null_mut()) });
+    }
+    assert!(unsafe { mitsuami_notify(str("other"), str("Other"), no_str(), launched, std::ptr::null_mut()) });
+    app.settle().await;
+    let shown = app.services().notifications();
+    assert_eq!(shown.len(), 2, "{shown:?}");
+    assert_eq!(shown[0].body.as_deref(), Some("Done"));
+    assert_eq!(OUTCOMES.with(|o| o.take()), [0, 0, 0]);
+    assert!(unsafe { mitsuami_withdraw_notification(str("other")) });
+    assert!(app.services().click_notification("build"));
+    app.settle().await;
+    assert!(app.services().notifications().is_empty());
+
+    app.reopen(mitsuami::core::services::Reopen::new(vec!["--new".into()], None, vec!["/tmp/a.txt".into()])).await;
+    assert_eq!(NOTICED.with(|n| n.take()), ["clicked build", r#"reopened ["--new"] ["/tmp/a.txt"]"#]);
+    assert!(mitsuami_unobserve(clicks) && mitsuami_unobserve(reopens));
+
+    assert!(mitsuami_set_window_min_size(app.window().raw(), 320.0, 240.0));
+    assert!(!mitsuami_set_window_min_size(app.window().raw(), -1.0, 240.0));
+    app.settle().await;
+    assert!(app.ui().props(app.window()).contains(&Prop::MinSize(Size::new(320.0, 240.0))));
+    assert!(!app.ui().should_end());
+    assert!(mitsuami_quit());
+    assert!(app.ui().should_end());
+}

@@ -190,9 +190,55 @@ pub unsafe extern "C" fn mitsuami_run(
     setup: extern "C" fn(*mut c_void),
     user: *mut c_void,
 ) -> bool {
+    let empty = MitsuamiStr { ptr: std::ptr::null(), len: 0 };
+    let options = MitsuamiAppOptions {
+        id: MitsuamiStr { ptr: id, len: id_len },
+        name: MitsuamiStr { ptr: name, len: name_len },
+        icon_name: empty,
+        icon_file: empty,
+        single_instance: false,
+        runs_without_windows: false,
+    };
+    unsafe { mitsuami_run_app(&options, setup, user) }
+}
+
+/// How the app runs, for `mitsuami_run_app`. Empty strings are unset.
+#[repr(C)]
+pub struct MitsuamiAppOptions {
+    /// Its id, reverse-DNS (`com.example.App`).
+    pub id: MitsuamiStr,
+    /// Its name, as the platform shows it.
+    pub name: MitsuamiStr,
+    /// Its icon in the user's icon theme, by name, as Linux apps give
+    /// theirs; `icon_file` where there's no theme.
+    pub icon_name: MitsuamiStr,
+    /// Its icon, an image file.
+    pub icon_file: MitsuamiStr,
+    /// One process per id and user session: launching it again hands the
+    /// launch to the running one (`mitsuami_on_reopen`), and the new one
+    /// ends.
+    pub single_instance: bool,
+    /// It keeps running while no window is open, until `mitsuami_quit`.
+    pub runs_without_windows: bool,
+}
+
+/// As [`mitsuami_run`], with the app's other options.
+///
+/// # Safety
+/// `options` points to options whose strings are as [`string`] says;
+/// `setup` is a valid function.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mitsuami_run_app(
+    options: *const MitsuamiAppOptions,
+    setup: extern "C" fn(*mut c_void),
+    user: *mut c_void,
+) -> bool {
     let user = user as usize;
     guard(|| {
-        let (id, name) = unsafe { (string(id, id_len)?, string(name, name_len)?) };
+        let options = unsafe { options.as_ref() }.ok_or("no options")?;
+        let text = |s: MitsuamiStr| unsafe { string(s.ptr, s.len) };
+        let (id, name) = (text(options.id)?, text(options.name)?);
+        let (icon_name, icon_file) = (text(options.icon_name)?, text(options.icon_file)?);
         let mut app = App::new();
         if !id.is_empty() {
             app = app.id(id);
@@ -200,11 +246,36 @@ pub unsafe extern "C" fn mitsuami_run(
         if !name.is_empty() {
             app = app.name(name);
         }
+        let file = (!icon_file.is_empty()).then(|| mitsuami::core::AppIcon::file(icon_file));
+        let icon = match (icon_name.is_empty(), file) {
+            (false, Some(file)) => Some(mitsuami::core::AppIcon::named(icon_name).image(file)),
+            (false, None) => Some(mitsuami::core::AppIcon::named(icon_name)),
+            (true, file) => file,
+        };
+        if let Some(icon) = icon {
+            app = app.icon(icon);
+        }
+        if options.single_instance {
+            app = app.single_instance();
+        }
+        if options.runs_without_windows {
+            app = app.runs_without_windows();
+        }
         app.setup(move |ui| {
             attach(ui);
             setup(user as *mut c_void);
         })
         .run();
+        Ok(())
+    })
+    .is_some()
+}
+
+/// Ends the app once this turn is done, windows open or not.
+#[unsafe(no_mangle)]
+pub extern "C" fn mitsuami_quit() -> bool {
+    guard(|| {
+        ui()?.quit();
         Ok(())
     })
     .is_some()
@@ -520,6 +591,126 @@ pub extern "C" fn mitsuami_surface_release(id: u64) -> bool {
         None => Err(format!("no surface {id}")),
     })
     .is_some()
+}
+
+// Notifications and relaunches.
+
+/// Shows a notification outside the app's windows, as the platform shows
+/// its apps': `title`, and `body` and `id` unless empty. A notification
+/// with the id of one still there replaces it. `done(user, outcome,
+/// message, len)` as for [`mitsuami_launch_then`], once the platform has it
+/// (2: the platform shows none, or the user turned them off).
+///
+/// # Safety
+/// The strings are as [`string`] says.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mitsuami_notify(
+    id: MitsuamiStr,
+    title: MitsuamiStr,
+    body: MitsuamiStr,
+    done: extern "C" fn(*mut c_void, u32, *const u8, usize),
+    user: *mut c_void,
+) -> bool {
+    let user = user as usize;
+    guard(|| {
+        let ui = ui()?;
+        let text = |s: MitsuamiStr| unsafe { string(s.ptr, s.len) };
+        let (id, title, body) = (text(id)?, text(title)?, text(body)?);
+        let mut notification = mitsuami::core::services::Notification::new(title);
+        if !body.is_empty() {
+            notification = notification.body(body);
+        }
+        if !id.is_empty() {
+            notification.id = Some(id);
+        }
+        ui.spawn_local(report_service(ui.notify(notification), done, user, "notification"));
+        Ok(())
+    })
+    .is_some()
+}
+
+/// Takes away the notification with this id, if it's still there.
+///
+/// # Safety
+/// The id is as [`string`] says.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mitsuami_withdraw_notification(id: MitsuamiStr) -> bool {
+    guard(|| {
+        let id = unsafe { string(id.ptr, id.len)? };
+        ui()?.withdraw_notification(&id);
+        Ok(())
+    })
+    .is_some()
+}
+
+/// Calls `callback(user, id, len)` with a notification's id when the user
+/// clicks it; the platform has brought the app forward. Returns the
+/// observer, stopped with `mitsuami_unobserve`; 0 if it fails.
+#[unsafe(no_mangle)]
+pub extern "C" fn mitsuami_on_notification_activated(
+    callback: extern "C" fn(*mut c_void, *const u8, usize),
+    user: *mut c_void,
+) -> u64 {
+    let user = user as usize;
+    guard(|| {
+        let ui = ui()?;
+        let owner = Owner::new_root();
+        owner.with(|| {
+            ui.on_notification_activated(move |id| {
+                if guard(|| {
+                    callback(user as *mut c_void, id.as_ptr(), id.len());
+                    Ok(())
+                })
+                .is_none()
+                {
+                    eprintln!("mitsuami: a notification callback panicked");
+                }
+            })
+        });
+        Ok(keep_observer(owner))
+    })
+    .unwrap_or(0)
+}
+
+/// Calls `callback(user, args, count, files, file_count)` in a
+/// single-instance app each time it's launched again: the launch's
+/// arguments, and the files the platform opened it with. Returns the
+/// observer, stopped with `mitsuami_unobserve`; 0 if it fails.
+#[unsafe(no_mangle)]
+pub extern "C" fn mitsuami_on_reopen(
+    callback: extern "C" fn(*mut c_void, *const MitsuamiStr, usize, *const MitsuamiStr, usize),
+    user: *mut c_void,
+) -> u64 {
+    let user = user as usize;
+    guard(|| {
+        let ui = ui()?;
+        let owner = Owner::new_root();
+        owner.with(|| {
+            ui.on_reopen(move |reopen| {
+                let files: Vec<String> = reopen.files().iter().map(|f| f.to_string_lossy().into_owned()).collect();
+                let strs = |all: &[String]| -> Vec<MitsuamiStr> {
+                    all.iter().map(|a| MitsuamiStr { ptr: a.as_ptr(), len: a.len() }).collect()
+                };
+                let (args, files) = (strs(reopen.args()), strs(&files));
+                if guard(|| {
+                    callback(user as *mut c_void, args.as_ptr(), args.len(), files.as_ptr(), files.len());
+                    Ok(())
+                })
+                .is_none()
+                {
+                    eprintln!("mitsuami: a reopen callback panicked");
+                }
+            })
+        });
+        Ok(keep_observer(owner))
+    })
+    .unwrap_or(0)
+}
+
+fn keep_observer(owner: Owner) -> u64 {
+    let observer = NEXT_OBSERVER.with(|n| n.replace(n.get() + 1));
+    OBSERVERS.with(|o| o.borrow_mut().insert(observer, owner));
+    observer
 }
 
 // Localization.
@@ -965,6 +1156,20 @@ pub unsafe extern "C" fn mitsuami_create_window(title: *const u8, title_len: usi
         Ok(window.raw())
     })
     .unwrap_or(0)
+}
+
+/// The smallest content size the user can make a window, in points; a
+/// window smaller when it's set grows to it.
+#[unsafe(no_mangle)]
+pub extern "C" fn mitsuami_set_window_min_size(window: u32, width: f32, height: f32) -> bool {
+    guard(|| {
+        if !(width >= 0.0 && height >= 0.0) {
+            return Err(format!("bad minimum size {width}×{height}"));
+        }
+        ui()?.set_prop(node(window), Prop::MinSize(Size::new(width, height)));
+        Ok(())
+    })
+    .is_some()
 }
 
 /// Whether the app decides if `window` closes. While it does, the user's asking to close it
