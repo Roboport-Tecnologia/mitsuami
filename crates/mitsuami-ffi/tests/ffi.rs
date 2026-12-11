@@ -2258,8 +2258,8 @@ async fn sizes_are_observed_as_they_change(app: TestApp) {
     assert!(mitsuami_set_size(panel, px(480.0), px(100.0)));
     app.settle().await;
     assert_eq!(SIZES.with(|s| s.take()), [(480.0, 100.0)]);
-    assert!(mitsuami_unobserve_size(observer));
-    assert!(!mitsuami_unobserve_size(observer));
+    assert!(mitsuami_unobserve(observer));
+    assert!(!mitsuami_unobserve(observer));
     assert!(mitsuami_set_size(panel, px(200.0), px(100.0)));
     app.settle().await;
     assert_eq!(SIZES.with(|s| s.take()), Vec::<(f32, f32)>::new());
@@ -2267,6 +2267,60 @@ async fn sizes_are_observed_as_they_change(app: TestApp) {
     let window = mitsuami_observe_size(app.window().raw(), sized, std::ptr::null_mut());
     let size = app.ui().window_size(app.window()).unwrap();
     assert_eq!(SIZES.with(|s| s.take()), [(size.width, size.height)]);
-    assert!(mitsuami_unobserve_size(window));
+    assert!(mitsuami_unobserve(window));
     assert_eq!(mitsuami_observe_size(9_999_999, sized, std::ptr::null_mut()), 0);
+}
+
+const EN: &str =
+    "files = { $count ->\n    [one] One file\n   *[other] { $count } files\n}\ngreeting = Hello, { $name }!\n";
+const DE: &str =
+    "files = { $count ->\n    [one] Eine Datei\n   *[other] { $count } Dateien\n}\ngreeting = Hallo, { $name }!\n";
+
+thread_local! {
+    static LANGUAGES: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
+extern "C" fn language_changed(_user: *mut c_void, language: *const u8, len: usize) {
+    let language = unsafe { std::str::from_utf8(std::slice::from_raw_parts(language, len)).unwrap() };
+    LANGUAGES.with(|l| l.borrow_mut().push(language.to_string()));
+}
+
+fn tr(id: &str, args: &[MitsuamiArg]) -> String {
+    let mut ptr = std::ptr::null();
+    let len = unsafe { mitsuami_tr(str(id), args.as_ptr(), args.len(), &mut ptr) };
+    unsafe { std::str::from_utf8(std::slice::from_raw_parts(ptr, len)).unwrap().to_string() }
+}
+
+/// Translations the app gives, a language it picks, messages with their
+/// plural forms, and the language's changes reported.
+#[mitsuami_test::test]
+async fn messages_are_translated_into_the_apps_language(app: TestApp) {
+    attach(app.ui());
+    let locales = [
+        MitsuamiLocale { language: str("en-US"), source: str(EN) },
+        MitsuamiLocale { language: str("de"), source: str(DE) },
+    ];
+    assert!(unsafe { mitsuami_set_locales(locales.as_ptr(), 2, str("en-US")) });
+    let observer = mitsuami_on_language_changed(language_changed, std::ptr::null_mut());
+    assert_ne!(observer, 0);
+    assert!(unsafe { mitsuami_set_language(str("en-US")) });
+    app.settle().await;
+    let count = |n: f64| MitsuamiArg { name: str("count"), kind: 1, text: no_str(), number: n };
+    assert_eq!(tr("files", &[count(1.0)]), "One file");
+    assert_eq!(tr("files", &[count(3.0)]), "\u{2068}3\u{2069} files");
+    let name = MitsuamiArg { name: str("name"), kind: 0, text: str("Ada"), number: 0.0 };
+    assert_eq!(tr("greeting", &[name]), "Hello, \u{2068}Ada\u{2069}!");
+
+    assert!(unsafe { mitsuami_set_language(str("de")) });
+    app.settle().await;
+    assert_eq!(tr("files", &[count(1.0)]), "Eine Datei");
+    let mut ptr = std::ptr::null();
+    let len = unsafe { mitsuami_language(&mut ptr) };
+    assert_eq!(unsafe { std::slice::from_raw_parts(ptr, len) }, b"de");
+    assert_eq!(LANGUAGES.with(|l| l.take()).last().map(String::as_str), Some("de"));
+    assert!(mitsuami_unobserve(observer));
+
+    let bad = [MitsuamiLocale { language: str("not a tag!"), source: str(EN) }];
+    assert!(!unsafe { mitsuami_set_locales(bad.as_ptr(), 1, str("")) });
+    assert!(unsafe { mitsuami_set_language(str("")) });
 }

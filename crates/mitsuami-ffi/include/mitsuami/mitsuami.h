@@ -770,6 +770,27 @@ typedef struct MitsuamiStr {
 } MitsuamiStr;
 
 /**
+ * One language's translations: its tag (`pt-BR`) and a Fluent file's text.
+ * A language can come more than once, a file each.
+ */
+typedef struct MitsuamiLocale {
+  struct MitsuamiStr language;
+  struct MitsuamiStr source;
+} MitsuamiLocale;
+
+/**
+ * A value passed to a message: `Text` (`text`), `Number` (`number`, which
+ * selects plural forms, and which the platform writes) or `Date`
+ * (`number` seconds since 1970), 0 to 2.
+ */
+typedef struct MitsuamiArg {
+  struct MitsuamiStr name;
+  uint32_t kind;
+  struct MitsuamiStr text;
+  double number;
+} MitsuamiArg;
+
+/**
  * A key and its modifiers. `key` is a `MitsuamiKey`; `ch` is the
  * character for `Char` and the number for `F` (1 for F1).
  */
@@ -1169,7 +1190,7 @@ MITSUAMI_API bool mitsuami_cancel_timer(uint64_t timer);
  * layout that changes it, and now: a container query, as `use_size` is.
  * For a window, its content's size, as `use_viewport` is. Zero until its
  * first layout. Returns the observer, never 0, which goes with the node or
- * with `mitsuami_unobserve_size`; 0 if it fails.
+ * with `mitsuami_unobserve`; 0 if it fails.
  */
 MITSUAMI_API uint64_t mitsuami_observe_size(uint32_t id, void (*callback)(void*,
                                                                           uint32_t,
@@ -1177,10 +1198,74 @@ MITSUAMI_API uint64_t mitsuami_observe_size(uint32_t id, void (*callback)(void*,
                                                                           float), void *user);
 
 /**
- * Stops an observer: its callback isn't called again. False if it's gone
- * already.
+ * Stops an observer (`mitsuami_observe_size`,
+ * `mitsuami_on_language_changed`): its callback isn't called again. False
+ * if it's gone already.
  */
-MITSUAMI_API bool mitsuami_unobserve_size(uint64_t observer);
+MITSUAMI_API bool mitsuami_unobserve(uint64_t observer);
+
+/**
+ * The app's translations, and the language shown when none of the user's
+ * is there (empty: the first one given). The app's language is chosen
+ * from them: the first of the user's they have, or the one
+ * `mitsuami_set_language` asked for. mitsuami's own strings (the app
+ * menu, an alert's OK) follow it. False, with nothing changed, if a tag
+ * isn't a language or a text isn't Fluent.
+ *
+ * # Safety
+ * `locales` points to `count` locales, their strings as [`string`] says.
+ */
+MITSUAMI_API
+bool mitsuami_set_locales(const struct MitsuamiLocale *locales,
+                          size_t count,
+                          struct MitsuamiStr fallback);
+
+/**
+ * Shows the app in this language (the one of its languages that best
+ * matches it), in place of the user's, as an in-app language setting
+ * does; empty goes back to the user's. Every message, the layout's
+ * direction and mitsuami's own strings follow right away.
+ *
+ * # Safety
+ * The tag is as [`string`] says.
+ */
+MITSUAMI_API bool mitsuami_set_language(struct MitsuamiStr language);
+
+/**
+ * The app's language, as a tag: its length, with `*ptr` set to its bytes,
+ * valid until the next call to this or `mitsuami_tr`.
+ *
+ * # Safety
+ * `ptr` is valid for a write.
+ */
+MITSUAMI_API size_t mitsuami_language(const uint8_t **ptr);
+
+/**
+ * A message in the app's language (`id.attribute` for an attribute), with
+ * its arguments: its length, with `*ptr` set to its UTF-8, valid until the
+ * next call to this or `mitsuami_language`. A message missing from every
+ * language is its id. Set texts again when the language changes
+ * (`mitsuami_on_language_changed`).
+ *
+ * # Safety
+ * The strings are as [`string`] says, `args` points to `count` arguments,
+ * and `ptr` is valid for a write.
+ */
+MITSUAMI_API
+size_t mitsuami_tr(struct MitsuamiStr id,
+                   const struct MitsuamiArg *args,
+                   size_t count,
+                   const uint8_t **ptr);
+
+/**
+ * Calls `callback(user, language, len)` with the app's language now and
+ * whenever it changes (the user's settings, `mitsuami_set_language`, new
+ * translations): for the app to set its texts again. Returns the
+ * observer, stopped with `mitsuami_unobserve`; 0 if it fails.
+ */
+MITSUAMI_API
+uint64_t mitsuami_on_language_changed(void (*callback)(void*, const uint8_t*, size_t),
+                                      void *user);
 
 /**
  * Makes a node of `kind` (a `MitsuamiKind`), in no tree yet; 0 if it
