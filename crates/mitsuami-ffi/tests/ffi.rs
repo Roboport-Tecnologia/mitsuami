@@ -2324,3 +2324,32 @@ async fn messages_are_translated_into_the_apps_language(app: TestApp) {
     assert!(!unsafe { mitsuami_set_locales(bad.as_ptr(), 1, str("")) });
     assert!(unsafe { mitsuami_set_language(str("")) });
 }
+
+/// As the C showcase's Toolbar page makes it: the status made empty, then
+/// set, with its tooltip, the items added once the window has settled.
+#[mitsuami_test::test]
+async fn a_toolbar_status_set_after_its_made_shows_first(app: TestApp) {
+    attach(app.ui());
+    let content = create(MitsuamiKind::Text);
+    set_text(content, MitsuamiTextProp::Text, "No machines yet.");
+    app.mount(move || Adopt(content));
+    settings_sidebar(app.window().raw(), &[]);
+    app.settle().await;
+    let status = create(MitsuamiKind::Text);
+    set_text(status, MitsuamiTextProp::Text, "");
+    assert!(mitsuami_set_number(status, MitsuamiNumberProp::MaxLines as u32, 1.0));
+    assert!(mitsuami_set_max_size(status, px(320.0), auto()));
+    set_text(status, MitsuamiTextProp::Text, "Ready");
+    set_text(status, MitsuamiTextProp::Tooltip, "Ready");
+    let button = create(MitsuamiKind::Button);
+    set_text(button, MitsuamiTextProp::Label, "New machine");
+    for child in [status, button] {
+        let item = create(MitsuamiKind::ToolbarItem);
+        assert!(mitsuami_append_child(item, child));
+        assert!(mitsuami_append_child(app.window().raw(), item));
+    }
+    app.expect(by_role(Role::Button, "New machine")).to_be_visible().await;
+    let frame = app.ui().frame(NodeId::from_raw(status)).unwrap();
+    assert!(frame.width() > 0.0, "{frame:?}");
+    app.expect(by_text("Ready")).to_be_visible().await;
+}
