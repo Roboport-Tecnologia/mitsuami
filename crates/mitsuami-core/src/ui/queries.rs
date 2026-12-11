@@ -106,6 +106,10 @@ impl Ui {
         &self,
         id: NodeId,
     ) -> impl std::future::Future<Output = Result<crate::backend::Image, crate::backend::CaptureError>> + use<> {
+        // Changes made this turn (a page just shown) reach the backend when
+        // the turn commits: send them first, or a backend that grabs right
+        // away (Kirigami) captures the tree as it was.
+        self.commit();
         let (reply, image) = reply_future();
         self.inner.borrow_mut().backend.capture(id, reply);
         image
