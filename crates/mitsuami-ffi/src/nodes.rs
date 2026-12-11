@@ -1,0 +1,521 @@
+//! Making nodes, windows and the tree.
+
+use super::*;
+
+/// The widgets the C ABI makes so far.
+#[repr(u32)]
+#[derive(Clone, Copy)]
+pub enum MitsuamiKind {
+    Container = 0,
+    Text = 1,
+    Button = 2,
+    ToggleButton = 3,
+    Checkbox = 4,
+    Switch = 5,
+    TextInput = 6,
+    PasswordInput = 7,
+    SearchInput = 8,
+    TextArea = 9,
+    Separator = 10,
+    Spinner = 11,
+    Progress = 12,
+    /// Tabs for the documents an app has open, as data: the app shows the
+    /// chosen one itself.
+    DocumentTabs = 13,
+    /// The platform's drop-down: one of its options is always chosen.
+    Select = 14,
+    /// An icon: a name in the platform's own set, or the app's own.
+    Icon = 15,
+    /// Two panes, its two children, with a divider the user drags: the
+    /// first pane's length is its `Number`, reported as `Changed` when the
+    /// user moves it; a pane's least width (or height) stops it.
+    Split = 16,
+    /// The platform's tab view: its children are its pages, titled by its
+    /// `TabTitles`, the shown one its `SelectedIndex`, reported as
+    /// `Changed` when the user picks another.
+    Tabs = 17,
+    /// The platform's image view, showing pixels the app gives it
+    /// (`mitsuami_set_image`).
+    Image = 18,
+    /// The platform's button that opens a menu of actions
+    /// (`mitsuami_set_menu`), with a `Button`'s caption, icon and style.
+    MenuButton = 19,
+    /// The platform's popover, shown by its parent (a container) while
+    /// its `PopoverShown`; the user dismisses it (`PopoverShownChanged`).
+    Popover = 20,
+    /// The platform's radio buttons, one per option: its `Options`, the
+    /// chosen one its `SelectedIndex` (none when negative), reported as
+    /// `Changed` when the user picks another.
+    RadioGroup = 21,
+    /// The platform's button with a menu of other actions beside its own
+    /// (`mitsuami_set_menu`): a `Button`'s caption, icon, style and
+    /// `Click`.
+    SplitButton = 22,
+    /// The platform's slider: its `Number` in its range
+    /// (`mitsuami_set_range`), reported as `Changed` when the user moves it.
+    Slider = 23,
+    /// The platform's field for a whole number, with buttons that step it:
+    /// its `Number` in its range, reported as `Changed`.
+    NumberInput = 24,
+    /// The platform's colour well: its colour (`mitsuami_set_color`'s
+    /// `ColorValue`, fixed and opaque), reported as `Changed` with a
+    /// `Color` value when the user picks another.
+    ColorWell = 25,
+    /// A file's or folder's own icon, as the platform's file manager shows
+    /// it: its `File` (`mitsuami_set_text`), in a square of its
+    /// `IconSize`, 16 points unless set; by name (its `FileLookup`), the
+    /// icon of the name's type, or a plain folder's, with nothing read.
+    FileIcon = 26,
+    /// The window's sidebar, as macOS's System Settings and GNOME's
+    /// Settings have: append it to the window itself
+    /// (`mitsuami_append_child(window, sidebar)`), not to its content,
+    /// which is what's beside it. Its items are
+    /// `mitsuami_sidebar_set_sections`'s; the chosen one is its
+    /// `SelectedIndex`, counting across sections (none when negative),
+    /// reported as `Changed` when the user picks another. The platform
+    /// draws and sizes it, and collapses it in a narrow window.
+    Sidebar = 27,
+    /// The platform's box around related content, under a heading if its
+    /// `Title` isn't empty: a column of its children, as a container's.
+    Group = 28,
+    /// A host for one item of its window's toolbar, the bar across the top
+    /// that shows the window's title (the unified NSToolbar, GTK's header
+    /// bar, a CommandBar on WinUI, Kirigami's page toolbar): append what
+    /// it shows to it, and it to the window, after the content. What's in
+    /// it is laid out at its natural size; the platform places it, at the
+    /// bar's trailing end. Destroy it to take it away.
+    ToolbarItem = 29,
+    /// A native surface the app presents to with its own GPU API (Vulkan,
+    /// Metal, Direct3D, OpenGL), from any thread: it reports
+    /// `SurfaceReady` once the native surface exists, then its size in
+    /// pixels as `SurfaceResized`. See `mitsuami_surface_handles`.
+    GpuSurface = 30,
+}
+
+pub(crate) fn widget_kind(kind: u32) -> Result<WidgetKind, String> {
+    Ok(match kind {
+        0 => WidgetKind::Container,
+        1 => WidgetKind::Text,
+        2 => WidgetKind::Button,
+        3 => WidgetKind::ToggleButton,
+        4 => WidgetKind::Checkbox,
+        5 => WidgetKind::Switch,
+        6 => WidgetKind::TextInput,
+        7 => WidgetKind::PasswordInput,
+        8 => WidgetKind::SearchInput,
+        9 => WidgetKind::TextArea,
+        10 => WidgetKind::Separator,
+        11 => WidgetKind::Spinner,
+        12 => WidgetKind::Progress,
+        13 => WidgetKind::DocumentTabs,
+        14 => WidgetKind::Select,
+        15 => WidgetKind::Icon,
+        16 => WidgetKind::Split,
+        17 => WidgetKind::Tabs,
+        18 => WidgetKind::Image,
+        19 => WidgetKind::MenuButton,
+        20 => WidgetKind::Popover,
+        21 => WidgetKind::RadioGroup,
+        22 => WidgetKind::SplitButton,
+        23 => WidgetKind::Slider,
+        24 => WidgetKind::NumberInput,
+        25 => WidgetKind::ColorWell,
+        26 => WidgetKind::FileIcon,
+        27 => WidgetKind::Sidebar,
+        28 => WidgetKind::Group,
+        29 => WidgetKind::ToolbarItem,
+        30 => WidgetKind::GpuSurface,
+        _ => return Err(format!("unknown kind {kind}")),
+    })
+}
+
+/// Makes a node of `kind` (a `MitsuamiKind`), in no tree yet; 0 if it
+/// fails.
+#[unsafe(no_mangle)]
+pub extern "C" fn mitsuami_create(kind: u32) -> u32 {
+    guard(|| {
+        let (ui, kind) = (ui()?, widget_kind(kind)?);
+        let id = ui.create(kind, Vec::new());
+        if kind == WidgetKind::Group {
+            // A column, as the builder's Group is.
+            ui.update_style(id, |s| {
+                s.display = Display::Flex;
+                s.flex_direction = FlexDirection::Column;
+            });
+        }
+        Ok(id.raw())
+    })
+    .unwrap_or(0)
+}
+
+/// Makes a scroll view along `axes` (`Vertical`, `Horizontal`, `Both`: 0
+/// to 2) and the container it scrolls, which `*content` is set to: the
+/// caller adds to that. The content keeps its natural length along the
+/// scrolling axes and stretches across the other, a column unless it
+/// scrolls only sideways. 0 if it fails.
+///
+/// # Safety
+/// `content` is valid for a write.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mitsuami_create_scroll_view(axes: u32, content: *mut u32) -> u32 {
+    guard(|| {
+        let axes = match axes {
+            0 => ScrollAxes::Vertical,
+            1 => ScrollAxes::Horizontal,
+            2 => ScrollAxes::Both,
+            _ => return Err(format!("bad scroll axes {axes}")),
+        };
+        let ui = ui()?;
+        let direction = if axes == ScrollAxes::Horizontal { FlexDirection::Row } else { FlexDirection::Column };
+        let outer = ui.create(WidgetKind::ScrollView, vec![Prop::ScrollAxes(axes)]);
+        ui.update_style(outer, |s| {
+            s.scroll_x = axes.horizontal();
+            s.scroll_y = axes.vertical();
+            s.flex_direction = direction;
+        });
+        let inner = ui.create(WidgetKind::Container, Vec::new());
+        ui.update_style(inner, |s| {
+            s.flex_shrink = 0.0;
+            s.flex_direction = direction;
+            s.align_self = (axes == ScrollAxes::Both).then_some(Align::Start);
+        });
+        ui.append_child(outer, inner);
+        unsafe { *content = inner.raw() };
+        Ok(outer.raw())
+    })
+    .unwrap_or(0)
+}
+
+/// Where a text area's first line starts on this platform, into `out` (top,
+/// end, bottom, start, in points from its edges): what a hint laid over it
+/// lines up with, where the platform's text area shows no placeholder.
+///
+/// # Safety
+/// `out` holds four floats.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mitsuami_text_area_insets(out: *mut f32) -> bool {
+    guard(|| {
+        let insets = ui()?.metrics().text_area_insets;
+        let values = [insets.top, insets.right, insets.bottom, insets.left];
+        unsafe { std::ptr::copy_nonoverlapping(values.as_ptr(), out, 4) };
+        Ok(())
+    })
+    .is_some()
+}
+
+/// A slider's or number field's range, and its step (where `step` is
+/// positive; else the platform's default). Set it before its `Number`,
+/// which it clamps.
+#[unsafe(no_mangle)]
+pub extern "C" fn mitsuami_set_range(id: u32, min: f64, max: f64, step: f64) -> bool {
+    guard(|| {
+        if min > max {
+            return Err(format!("an empty range {min}..{max}"));
+        }
+        let ui = ui()?;
+        ui.set_prop(node(id), Prop::Range { min, max });
+        if step > 0.0 {
+            ui.set_prop(node(id), Prop::Step(Some(step)));
+        }
+        Ok(())
+    })
+    .is_some()
+}
+
+/// Scrolls a scroll view to this offset of its content, in points,
+/// clamped to its content as laid out: past the end is the end. Call it
+/// once layout has run (`mitsuami_frame`).
+#[unsafe(no_mangle)]
+pub extern "C" fn mitsuami_scroll_to(id: u32, x: f32, y: f32) -> bool {
+    guard(|| {
+        let ui = ui()?;
+        if ui.kind(node(id)) != Some(WidgetKind::ScrollView) {
+            return Err(format!("node {id} isn't a scroll view"));
+        }
+        ui.scroll_to(node(id), Point::new(x, y));
+        Ok(())
+    })
+    .is_some()
+}
+
+thread_local! {
+    /// The windows whose app decides whether they close.
+    pub(crate) static ASKING: std::cell::RefCell<std::collections::HashSet<u32>> = Default::default();
+}
+
+/// Opens a window with `title` and a content size in points; a negative
+/// height follows the content's height, as a dialog's does. Closing it
+/// destroys it, unless `mitsuami_set_asks_before_closing` says the app decides;
+/// the app ends with its last window.
+///
+/// # Safety
+/// The title is as [`string`] says.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mitsuami_create_window(title: *const u8, title_len: usize, width: f32, height: f32) -> u32 {
+    guard(|| {
+        let ui = ui()?;
+        let title = unsafe { string(title, title_len)? };
+        let size = if height < 0.0 { WindowSize::FollowHeight(width) } else { Size::new(width, height).into() };
+        let window = ui.create_window(title, size);
+        let weak = ui.downgrade();
+        ui.on_event(window, move |event| {
+            if *event == UiEvent::WindowCloseRequested
+                && !ASKING.with(|asking| asking.borrow().contains(&window.raw()))
+                && let Some(ui) = weak.upgrade()
+            {
+                ui.destroy(window);
+            }
+        });
+        Ok(window.raw())
+    })
+    .unwrap_or(0)
+}
+
+/// The smallest content size the user can make a window, in points; a
+/// window smaller when it's set grows to it.
+#[unsafe(no_mangle)]
+pub extern "C" fn mitsuami_set_window_min_size(window: u32, width: f32, height: f32) -> bool {
+    guard(|| {
+        if !(width >= 0.0 && height >= 0.0) {
+            return Err(format!("bad minimum size {width}×{height}"));
+        }
+        ui()?.set_prop(node(window), Prop::MinSize(Size::new(width, height)));
+        Ok(())
+    })
+    .is_some()
+}
+
+/// Whether the app decides if `window` closes. While it does, the user's asking to close it
+/// (its close button, Escape on a modal one, quitting) only reports `CloseRequested`, and the
+/// window stays until the app destroys it.
+#[unsafe(no_mangle)]
+pub extern "C" fn mitsuami_set_asks_before_closing(window: u32, asks: bool) -> bool {
+    guard(|| {
+        ui()?;
+        ASKING.with(|asking| {
+            let mut asking = asking.borrow_mut();
+            if asks {
+                asking.insert(window);
+            } else {
+                asking.remove(&window);
+            }
+        });
+        Ok(())
+    })
+    .is_some()
+}
+
+/// Makes a window just made modal, before it shows: `modality` 0 blocks
+/// `owner` (a sheet on macOS), 1 the whole app. Without an owner (0), it
+/// blocks the whole app.
+#[unsafe(no_mangle)]
+pub extern "C" fn mitsuami_set_modal(window: u32, owner: u32, modality: u32) -> bool {
+    guard(|| {
+        let owner = (owner != 0).then(|| node(owner));
+        let modality = match (modality, owner) {
+            (0, Some(_)) => Modality::Window,
+            (0 | 1, _) => Modality::Application,
+            _ => return Err(format!("bad modality {modality}")),
+        };
+        ui()?.set_prop(node(window), Prop::Modal { owner, modality });
+        Ok(())
+    })
+    .is_some()
+}
+
+/// The bounds of a path's shapes, in its own units, into `out` (x, y,
+/// width, height): for an app that pads an icon in a view box, to size it
+/// against others. False if the data doesn't parse.
+///
+/// # Safety
+/// The path data is as [`string`] says, and `out` holds four floats.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mitsuami_vector_icon_bounds(data: MitsuamiStr, out: *mut f32) -> bool {
+    guard(|| {
+        let data = unsafe { string(data.ptr, data.len)? };
+        let bounds = VectorIcon::new(&data)?.view_box();
+        let out = unsafe { std::slice::from_raw_parts_mut(out, 4) };
+        out.copy_from_slice(&[bounds.origin.x, bounds.origin.y, bounds.size.width, bounds.size.height]);
+        Ok(())
+    })
+    .is_some()
+}
+
+/// Makes an icon showing the app's own icon, from path data as for
+/// [`mitsuami_set_vector_icon`]; 0 if it fails. WinUI makes an icon a
+/// `FontIcon` or a `PathIcon` by its first props, so an icon that will
+/// show the app's own is made so.
+///
+/// # Safety
+/// The path data is as [`string`] says.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mitsuami_create_vector_icon(
+    data: MitsuamiStr,
+    view_x: f32,
+    view_y: f32,
+    view_width: f32,
+    view_height: f32,
+) -> u32 {
+    guard(|| {
+        let data = unsafe { string(data.ptr, data.len)? };
+        let icon = match view_width > 0.0 {
+            true => VectorIcon::with_view_box(&data, Rect::new(view_x, view_y, view_width, view_height))?,
+            false => VectorIcon::new(&data)?,
+        };
+        Ok(ui()?.create(WidgetKind::Icon, vec![Prop::VectorIcon(Some(icon))]).raw())
+    })
+    .unwrap_or(0)
+}
+
+/// The app's own icon on an icon or a button, from path data in the SVG
+/// syntax, fitted to its view box, or to its bounds if `view_width` isn't
+/// positive. Empty data takes it away. False if the data doesn't parse.
+///
+/// # Safety
+/// The path data is as [`string`] says.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mitsuami_set_vector_icon(
+    id: u32,
+    data: MitsuamiStr,
+    view_x: f32,
+    view_y: f32,
+    view_width: f32,
+    view_height: f32,
+) -> bool {
+    guard(|| {
+        let data = unsafe { string(data.ptr, data.len)? };
+        let icon = match data.trim() {
+            "" => None,
+            _ if view_width > 0.0 => {
+                Some(VectorIcon::with_view_box(&data, Rect::new(view_x, view_y, view_width, view_height))?)
+            }
+            _ => Some(VectorIcon::new(&data)?),
+        };
+        ui()?.set_prop(node(id), Prop::VectorIcon(icon));
+        Ok(())
+    })
+    .is_some()
+}
+
+/// What an image shows: `width × height` pixels of straight RGBA8, top
+/// row first, `scale` pixels to a point (its natural size is the pixels'
+/// over the scale).
+///
+/// # Safety
+/// `rgba` points to `len` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mitsuami_set_image(
+    id: u32,
+    width: u32,
+    height: u32,
+    scale: f32,
+    rgba: *const u8,
+    len: usize,
+) -> bool {
+    guard(|| {
+        if rgba.is_null() || (width as usize).checked_mul(height as usize).and_then(|n| n.checked_mul(4)) != Some(len) {
+            return Err(format!("{width}×{height} RGBA8 pixels take {len} bytes"));
+        }
+        if scale.is_nan() || scale <= 0.0 {
+            return Err(format!("bad image scale {scale}"));
+        }
+        let bytes = unsafe { std::slice::from_raw_parts(rgba, len) };
+        let pixels = Pixels::new(width, height, bytes.to_vec()).scale(scale);
+        ui()?.set_prop(node(id), Prop::Image(ImageSource::Pixels(pixels)));
+        Ok(())
+    })
+    .is_some()
+}
+
+/// What an image shows: an image file the platform decodes (PNG and JPEG
+/// everywhere, other formats where the platform reads them), read now. An
+/// image that can't be read shows nothing.
+///
+/// # Safety
+/// The path is as [`string`] says.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mitsuami_set_image_file(id: u32, path: MitsuamiStr) -> bool {
+    guard(|| {
+        let path = unsafe { string(path.ptr, path.len)? };
+        ui()?.set_prop(node(id), Prop::Image(ImageSource::File(path.into())));
+        Ok(())
+    })
+    .is_some()
+}
+
+/// A GPU surface's cursor, an image of the app's: `width × height` pixels
+/// of straight RGBA8, `scale` pixels to a point, the point that points at
+/// `hotspot_x`, `hotspot_y` points from its top left.
+///
+/// # Safety
+/// `rgba` points to `len` bytes.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn mitsuami_set_cursor_image(
+    id: u32,
+    width: u32,
+    height: u32,
+    scale: f32,
+    rgba: *const u8,
+    len: usize,
+    hotspot_x: f32,
+    hotspot_y: f32,
+) -> bool {
+    guard(|| {
+        if rgba.is_null() || (width as usize).checked_mul(height as usize).and_then(|n| n.checked_mul(4)) != Some(len) {
+            return Err(format!("{width}×{height} RGBA8 pixels take {len} bytes"));
+        }
+        if scale.is_nan() || scale <= 0.0 {
+            return Err(format!("bad cursor scale {scale}"));
+        }
+        let bytes = unsafe { std::slice::from_raw_parts(rgba, len) };
+        let pixels = Pixels::new(width, height, bytes.to_vec()).scale(scale);
+        let cursor = mitsuami::core::Cursor::Image { pixels, hotspot: Point::new(hotspot_x, hotspot_y) };
+        ui()?.set_prop(node(id), Prop::Cursor(cursor));
+        Ok(())
+    })
+    .is_some()
+}
+
+/// Where the caret is on a GPU surface that takes text, in points from its
+/// top left: the input method's candidate window opens by it. A negative
+/// width: none.
+#[unsafe(no_mangle)]
+pub extern "C" fn mitsuami_set_text_cursor(id: u32, x: f32, y: f32, width: f32, height: f32) -> bool {
+    guard(|| {
+        let caret = (width >= 0.0).then(|| Rect::new(x, y, width, height));
+        ui()?.set_prop(node(id), Prop::TextCursor(caret));
+        Ok(())
+    })
+    .is_some()
+}
+
+/// Puts `child` in `parent` at `index`, or last if `index` is past the end.
+#[unsafe(no_mangle)]
+pub extern "C" fn mitsuami_insert_child(parent: u32, child: u32, index: usize) -> bool {
+    guard(|| {
+        ui()?.insert_child(node(parent), node(child), Some(index));
+        Ok(())
+    })
+    .is_some()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn mitsuami_append_child(parent: u32, child: u32) -> bool {
+    guard(|| {
+        ui()?.append_child(node(parent), node(child));
+        Ok(())
+    })
+    .is_some()
+}
+
+/// Destroys a node and everything in it.
+#[unsafe(no_mangle)]
+pub extern "C" fn mitsuami_destroy(id: u32) -> bool {
+    guard(|| {
+        ASKING.with(|asking| asking.borrow_mut().remove(&id));
+        ui()?.destroy(node(id));
+        Ok(())
+    })
+    .is_some()
+}

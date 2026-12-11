@@ -11,6 +11,249 @@
 #define MITSUAMI_API
 #endif
 
+enum MitsuamiKey
+#if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
+  : uint32_t
+#endif // defined(__cplusplus) || __STDC_VERSION__ >= 202311L
+ {
+  MITSUAMI_KEY_CHAR = 0,
+  MITSUAMI_KEY_ENTER = 1,
+  MITSUAMI_KEY_ESCAPE = 2,
+  MITSUAMI_KEY_TAB = 3,
+  /**
+   * The key that deletes backwards: Delete (⌫) on Apple keyboards.
+   */
+  MITSUAMI_KEY_BACKSPACE = 4,
+  /**
+   * The key that deletes forwards.
+   */
+  MITSUAMI_KEY_DELETE = 5,
+  MITSUAMI_KEY_UP = 6,
+  MITSUAMI_KEY_DOWN = 7,
+  MITSUAMI_KEY_LEFT = 8,
+  MITSUAMI_KEY_RIGHT = 9,
+  MITSUAMI_KEY_HOME = 10,
+  MITSUAMI_KEY_END = 11,
+  MITSUAMI_KEY_PAGE_UP = 12,
+  MITSUAMI_KEY_PAGE_DOWN = 13,
+  MITSUAMI_KEY_F = 14,
+};
+#ifndef __cplusplus
+#if __STDC_VERSION__ >= 202311L
+typedef enum MitsuamiKey MitsuamiKey;
+#else
+typedef uint32_t MitsuamiKey;
+#endif // __STDC_VERSION__ >= 202311L
+#endif // __cplusplus
+
+/**
+ * The accessibility actions a drawn widget takes, or-ed: each comes as an
+ * `A11yAction` event with its bit.
+ */
+enum MitsuamiDrawnAction
+#if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
+  : uint32_t
+#endif // defined(__cplusplus) || __STDC_VERSION__ >= 202311L
+ {
+  MITSUAMI_DRAWN_ACTION_ACTIVATE = 1,
+  /**
+   * `text` has the value, as read out.
+   */
+  MITSUAMI_DRAWN_ACTION_SET_VALUE = 2,
+  MITSUAMI_DRAWN_ACTION_INCREMENT = 4,
+  MITSUAMI_DRAWN_ACTION_DECREMENT = 8,
+};
+#ifndef __cplusplus
+#if __STDC_VERSION__ >= 202311L
+typedef enum MitsuamiDrawnAction MitsuamiDrawnAction;
+#else
+typedef uint32_t MitsuamiDrawnAction;
+#endif // __STDC_VERSION__ >= 202311L
+#endif // __cplusplus
+
+enum MitsuamiEventKind
+#if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
+  : uint32_t
+#endif // defined(__cplusplus) || __STDC_VERSION__ >= 202311L
+ {
+  MITSUAMI_EVENT_KIND_CLICK = 0,
+  /**
+   * The user changed the value; `value` has it.
+   */
+  MITSUAMI_EVENT_KIND_CHANGED = 1,
+  /**
+   * Return in a text field.
+   */
+  MITSUAMI_EVENT_KIND_SUBMIT = 2,
+  MITSUAMI_EVENT_KIND_FOCUS_IN = 3,
+  MITSUAMI_EVENT_KIND_FOCUS_OUT = 4,
+  /**
+   * The user asked to close a window, which then closes.
+   */
+  MITSUAMI_EVENT_KIND_CLOSE_REQUESTED = 5,
+  /**
+   * A search field searches, when its platform does: `value` has the
+   * text.
+   */
+  MITSUAMI_EVENT_KIND_SEARCH = 6,
+  /**
+   * The user asked to close a document tab: `index` is which. It stays
+   * until the app takes it away.
+   */
+  MITSUAMI_EVENT_KIND_TAB_CLOSE_REQUESTED = 7,
+  /**
+   * The user moved a document tab from `index` to `to`. It's shown there
+   * already, and the titles and chosen index follow.
+   */
+  MITSUAMI_EVENT_KIND_TAB_MOVED = 8,
+  /**
+   * The user asked for a new document tab.
+   */
+  MITSUAMI_EVENT_KIND_NEW_TAB_REQUESTED = 9,
+  /**
+   * The user chose a context menu's item: `index` is its id.
+   */
+  MITSUAMI_EVENT_KIND_CONTEXT_MENU_ITEM = 10,
+  /**
+   * Files a node takes are over it (`flag`), or have left.
+   */
+  MITSUAMI_EVENT_KIND_DROP_HOVER = 11,
+  /**
+   * Files were dropped on a node that takes them: `text` has their
+   * paths, each ended by a NUL.
+   */
+  MITSUAMI_EVENT_KIND_FILES_DROPPED = 12,
+  /**
+   * The primary button went down (`flag`) or up on a drawn widget, at
+   * `x`, `y` in its coordinates.
+   */
+  MITSUAMI_EVENT_KIND_POINTER = 13,
+  /**
+   * Assistive technology (or a test) acted on a drawn widget: `index`
+   * is the `MitsuamiDrawnAction` bit, `text` a value it set.
+   */
+  MITSUAMI_EVENT_KIND_A11Y_ACTION = 14,
+  /**
+   * The user chose a menu button's item: `index` is its id.
+   */
+  MITSUAMI_EVENT_KIND_MENU_ITEM = 15,
+  /**
+   * The user dismissed a popover (a click outside, Escape): `flag` is
+   * false.
+   */
+  MITSUAMI_EVENT_KIND_POPOVER_SHOWN_CHANGED = 16,
+  /**
+   * The user picked a search field's suggestion: `index` is which.
+   */
+  MITSUAMI_EVENT_KIND_SUGGESTION_CHOSEN = 17,
+  /**
+   * A key the node takes (`mitsuami_set_keys`) was pressed: `index` is
+   * its place in the list the app gave.
+   */
+  MITSUAMI_EVENT_KIND_KEY = 18,
+  /**
+   * The pointer came over a container that reports it (`flag`), or
+   * left.
+   */
+  MITSUAMI_EVENT_KIND_HOVER = 19,
+  /**
+   * The user showed or hid a sidebar (`flag`), the platform's way: its
+   * toggle, its divider dragged away.
+   */
+  MITSUAMI_EVENT_KIND_SIDEBAR_SHOWN_CHANGED = 20,
+  /**
+   * The user activated a sidebar's item (a double-click, Return), after
+   * choosing it: `index` is which, counting across sections.
+   */
+  MITSUAMI_EVENT_KIND_SIDEBAR_ITEM_ACTIVATED = 21,
+  /**
+   * A scroll view's offset changed, by the user or `mitsuami_scroll_to`:
+   * `x` and `y` are where its content is scrolled to.
+   */
+  MITSUAMI_EVENT_KIND_SCROLLED = 22,
+  /**
+   * A container that reports it (`DoubleClick`) was double-clicked.
+   */
+  MITSUAMI_EVENT_KIND_DOUBLE_CLICK = 23,
+  /**
+   * A window's content was resized, by the user or the platform: `x` and
+   * `y` are its new width and height, in points.
+   */
+  MITSUAMI_EVENT_KIND_WINDOW_RESIZED = 24,
+  /**
+   * A window became the active one, taking keys (`flag`), or stopped
+   * being it.
+   */
+  MITSUAMI_EVENT_KIND_WINDOW_ACTIVE_CHANGED = 25,
+  /**
+   * The user put a window in full screen (`flag`) or took it out, or the
+   * platform did; not reported for the app's own `FullScreen`.
+   */
+  MITSUAMI_EVENT_KIND_FULL_SCREEN_CHANGED = 26,
+  /**
+   * The user maximized a window (`flag`) or restored it, or the platform
+   * did; not reported for the app's own `Maximized`.
+   */
+  MITSUAMI_EVENT_KIND_MAXIMIZED_CHANGED = 27,
+  /**
+   * A GPU surface's native surface exists: `index` is its handle, for
+   * `mitsuami_surface_handles` and `mitsuami_surface_size` from any
+   * thread, until `mitsuami_surface_release`. Reported once, before any
+   * `SurfaceResized`.
+   */
+  MITSUAMI_EVENT_KIND_SURFACE_READY = 28,
+  /**
+   * A GPU surface's size in pixels changed (`x` by `y`), or its scale
+   * (`number`, pixels to a point).
+   */
+  MITSUAMI_EVENT_KIND_SURFACE_RESIZED = 29,
+  /**
+   * Keys or the pointer on a GPU surface that takes input:
+   * `surface_input` has them.
+   */
+  MITSUAMI_EVENT_KIND_SURFACE_INPUT = 30,
+  /**
+   * The platform ended a GPU surface's pointer lock, or couldn't make
+   * it.
+   */
+  MITSUAMI_EVENT_KIND_POINTER_LOCK_ENDED = 31,
+  /**
+   * The platform ended a GPU surface's keyboard grab, or couldn't make
+   * it.
+   */
+  MITSUAMI_EVENT_KIND_KEYBOARD_GRAB_ENDED = 32,
+};
+#ifndef __cplusplus
+#if __STDC_VERSION__ >= 202311L
+typedef enum MitsuamiEventKind MitsuamiEventKind;
+#else
+typedef uint32_t MitsuamiEventKind;
+#endif // __STDC_VERSION__ >= 202311L
+#endif // __cplusplus
+
+enum MitsuamiValueKind
+#if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
+  : uint32_t
+#endif // defined(__cplusplus) || __STDC_VERSION__ >= 202311L
+ {
+  MITSUAMI_VALUE_KIND_NONE = 0,
+  MITSUAMI_VALUE_KIND_TEXT = 1,
+  MITSUAMI_VALUE_KIND_BOOL = 2,
+  MITSUAMI_VALUE_KIND_NUMBER = 3,
+  MITSUAMI_VALUE_KIND_INDEX = 4,
+  /**
+   * A colour well's colour, as `0xRRGGBB` in `index`.
+   */
+  MITSUAMI_VALUE_KIND_COLOR = 5,
+};
+#ifndef __cplusplus
+#if __STDC_VERSION__ >= 202311L
+typedef enum MitsuamiValueKind MitsuamiValueKind;
+#else
+typedef uint32_t MitsuamiValueKind;
+#endif // __STDC_VERSION__ >= 202311L
+#endif // __cplusplus
+
 /**
  * The widgets the C ABI makes so far.
  */
@@ -586,249 +829,6 @@ typedef uint32_t MitsuamiEnumProp;
 #endif // __STDC_VERSION__ >= 202311L
 #endif // __cplusplus
 
-enum MitsuamiEventKind
-#if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
-  : uint32_t
-#endif // defined(__cplusplus) || __STDC_VERSION__ >= 202311L
- {
-  MITSUAMI_EVENT_KIND_CLICK = 0,
-  /**
-   * The user changed the value; `value` has it.
-   */
-  MITSUAMI_EVENT_KIND_CHANGED = 1,
-  /**
-   * Return in a text field.
-   */
-  MITSUAMI_EVENT_KIND_SUBMIT = 2,
-  MITSUAMI_EVENT_KIND_FOCUS_IN = 3,
-  MITSUAMI_EVENT_KIND_FOCUS_OUT = 4,
-  /**
-   * The user asked to close a window, which then closes.
-   */
-  MITSUAMI_EVENT_KIND_CLOSE_REQUESTED = 5,
-  /**
-   * A search field searches, when its platform does: `value` has the
-   * text.
-   */
-  MITSUAMI_EVENT_KIND_SEARCH = 6,
-  /**
-   * The user asked to close a document tab: `index` is which. It stays
-   * until the app takes it away.
-   */
-  MITSUAMI_EVENT_KIND_TAB_CLOSE_REQUESTED = 7,
-  /**
-   * The user moved a document tab from `index` to `to`. It's shown there
-   * already, and the titles and chosen index follow.
-   */
-  MITSUAMI_EVENT_KIND_TAB_MOVED = 8,
-  /**
-   * The user asked for a new document tab.
-   */
-  MITSUAMI_EVENT_KIND_NEW_TAB_REQUESTED = 9,
-  /**
-   * The user chose a context menu's item: `index` is its id.
-   */
-  MITSUAMI_EVENT_KIND_CONTEXT_MENU_ITEM = 10,
-  /**
-   * Files a node takes are over it (`flag`), or have left.
-   */
-  MITSUAMI_EVENT_KIND_DROP_HOVER = 11,
-  /**
-   * Files were dropped on a node that takes them: `text` has their
-   * paths, each ended by a NUL.
-   */
-  MITSUAMI_EVENT_KIND_FILES_DROPPED = 12,
-  /**
-   * The primary button went down (`flag`) or up on a drawn widget, at
-   * `x`, `y` in its coordinates.
-   */
-  MITSUAMI_EVENT_KIND_POINTER = 13,
-  /**
-   * Assistive technology (or a test) acted on a drawn widget: `index`
-   * is the `MitsuamiDrawnAction` bit, `text` a value it set.
-   */
-  MITSUAMI_EVENT_KIND_A11Y_ACTION = 14,
-  /**
-   * The user chose a menu button's item: `index` is its id.
-   */
-  MITSUAMI_EVENT_KIND_MENU_ITEM = 15,
-  /**
-   * The user dismissed a popover (a click outside, Escape): `flag` is
-   * false.
-   */
-  MITSUAMI_EVENT_KIND_POPOVER_SHOWN_CHANGED = 16,
-  /**
-   * The user picked a search field's suggestion: `index` is which.
-   */
-  MITSUAMI_EVENT_KIND_SUGGESTION_CHOSEN = 17,
-  /**
-   * A key the node takes (`mitsuami_set_keys`) was pressed: `index` is
-   * its place in the list the app gave.
-   */
-  MITSUAMI_EVENT_KIND_KEY = 18,
-  /**
-   * The pointer came over a container that reports it (`flag`), or
-   * left.
-   */
-  MITSUAMI_EVENT_KIND_HOVER = 19,
-  /**
-   * The user showed or hid a sidebar (`flag`), the platform's way: its
-   * toggle, its divider dragged away.
-   */
-  MITSUAMI_EVENT_KIND_SIDEBAR_SHOWN_CHANGED = 20,
-  /**
-   * The user activated a sidebar's item (a double-click, Return), after
-   * choosing it: `index` is which, counting across sections.
-   */
-  MITSUAMI_EVENT_KIND_SIDEBAR_ITEM_ACTIVATED = 21,
-  /**
-   * A scroll view's offset changed, by the user or `mitsuami_scroll_to`:
-   * `x` and `y` are where its content is scrolled to.
-   */
-  MITSUAMI_EVENT_KIND_SCROLLED = 22,
-  /**
-   * A container that reports it (`DoubleClick`) was double-clicked.
-   */
-  MITSUAMI_EVENT_KIND_DOUBLE_CLICK = 23,
-  /**
-   * A window's content was resized, by the user or the platform: `x` and
-   * `y` are its new width and height, in points.
-   */
-  MITSUAMI_EVENT_KIND_WINDOW_RESIZED = 24,
-  /**
-   * A window became the active one, taking keys (`flag`), or stopped
-   * being it.
-   */
-  MITSUAMI_EVENT_KIND_WINDOW_ACTIVE_CHANGED = 25,
-  /**
-   * The user put a window in full screen (`flag`) or took it out, or the
-   * platform did; not reported for the app's own `FullScreen`.
-   */
-  MITSUAMI_EVENT_KIND_FULL_SCREEN_CHANGED = 26,
-  /**
-   * The user maximized a window (`flag`) or restored it, or the platform
-   * did; not reported for the app's own `Maximized`.
-   */
-  MITSUAMI_EVENT_KIND_MAXIMIZED_CHANGED = 27,
-  /**
-   * A GPU surface's native surface exists: `index` is its handle, for
-   * `mitsuami_surface_handles` and `mitsuami_surface_size` from any
-   * thread, until `mitsuami_surface_release`. Reported once, before any
-   * `SurfaceResized`.
-   */
-  MITSUAMI_EVENT_KIND_SURFACE_READY = 28,
-  /**
-   * A GPU surface's size in pixels changed (`x` by `y`), or its scale
-   * (`number`, pixels to a point).
-   */
-  MITSUAMI_EVENT_KIND_SURFACE_RESIZED = 29,
-  /**
-   * Keys or the pointer on a GPU surface that takes input:
-   * `surface_input` has them.
-   */
-  MITSUAMI_EVENT_KIND_SURFACE_INPUT = 30,
-  /**
-   * The platform ended a GPU surface's pointer lock, or couldn't make
-   * it.
-   */
-  MITSUAMI_EVENT_KIND_POINTER_LOCK_ENDED = 31,
-  /**
-   * The platform ended a GPU surface's keyboard grab, or couldn't make
-   * it.
-   */
-  MITSUAMI_EVENT_KIND_KEYBOARD_GRAB_ENDED = 32,
-};
-#ifndef __cplusplus
-#if __STDC_VERSION__ >= 202311L
-typedef enum MitsuamiEventKind MitsuamiEventKind;
-#else
-typedef uint32_t MitsuamiEventKind;
-#endif // __STDC_VERSION__ >= 202311L
-#endif // __cplusplus
-
-enum MitsuamiValueKind
-#if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
-  : uint32_t
-#endif // defined(__cplusplus) || __STDC_VERSION__ >= 202311L
- {
-  MITSUAMI_VALUE_KIND_NONE = 0,
-  MITSUAMI_VALUE_KIND_TEXT = 1,
-  MITSUAMI_VALUE_KIND_BOOL = 2,
-  MITSUAMI_VALUE_KIND_NUMBER = 3,
-  MITSUAMI_VALUE_KIND_INDEX = 4,
-  /**
-   * A colour well's colour, as `0xRRGGBB` in `index`.
-   */
-  MITSUAMI_VALUE_KIND_COLOR = 5,
-};
-#ifndef __cplusplus
-#if __STDC_VERSION__ >= 202311L
-typedef enum MitsuamiValueKind MitsuamiValueKind;
-#else
-typedef uint32_t MitsuamiValueKind;
-#endif // __STDC_VERSION__ >= 202311L
-#endif // __cplusplus
-
-/**
- * The accessibility actions a drawn widget takes, or-ed: each comes as an
- * `A11yAction` event with its bit.
- */
-enum MitsuamiDrawnAction
-#if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
-  : uint32_t
-#endif // defined(__cplusplus) || __STDC_VERSION__ >= 202311L
- {
-  MITSUAMI_DRAWN_ACTION_ACTIVATE = 1,
-  /**
-   * `text` has the value, as read out.
-   */
-  MITSUAMI_DRAWN_ACTION_SET_VALUE = 2,
-  MITSUAMI_DRAWN_ACTION_INCREMENT = 4,
-  MITSUAMI_DRAWN_ACTION_DECREMENT = 8,
-};
-#ifndef __cplusplus
-#if __STDC_VERSION__ >= 202311L
-typedef enum MitsuamiDrawnAction MitsuamiDrawnAction;
-#else
-typedef uint32_t MitsuamiDrawnAction;
-#endif // __STDC_VERSION__ >= 202311L
-#endif // __cplusplus
-
-enum MitsuamiKey
-#if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
-  : uint32_t
-#endif // defined(__cplusplus) || __STDC_VERSION__ >= 202311L
- {
-  MITSUAMI_KEY_CHAR = 0,
-  MITSUAMI_KEY_ENTER = 1,
-  MITSUAMI_KEY_ESCAPE = 2,
-  MITSUAMI_KEY_TAB = 3,
-  /**
-   * The key that deletes backwards: Delete (⌫) on Apple keyboards.
-   */
-  MITSUAMI_KEY_BACKSPACE = 4,
-  /**
-   * The key that deletes forwards.
-   */
-  MITSUAMI_KEY_DELETE = 5,
-  MITSUAMI_KEY_UP = 6,
-  MITSUAMI_KEY_DOWN = 7,
-  MITSUAMI_KEY_LEFT = 8,
-  MITSUAMI_KEY_RIGHT = 9,
-  MITSUAMI_KEY_HOME = 10,
-  MITSUAMI_KEY_END = 11,
-  MITSUAMI_KEY_PAGE_UP = 12,
-  MITSUAMI_KEY_PAGE_DOWN = 13,
-  MITSUAMI_KEY_F = 14,
-};
-#ifndef __cplusplus
-#if __STDC_VERSION__ >= 202311L
-typedef enum MitsuamiKey MitsuamiKey;
-#else
-typedef uint32_t MitsuamiKey;
-#endif // __STDC_VERSION__ >= 202311L
-#endif // __cplusplus
-
 /**
  * Where a drawn widget draws, while its `draw` runs.
  */
@@ -876,20 +876,127 @@ typedef struct MitsuamiAppOptions {
 } MitsuamiAppOptions;
 
 /**
- * A GPU surface's native handles, as `raw-window-handle` describes them,
- * for a GPU API to make its surface on: `platform` is `None`, `Wayland`
- * (`display` the `wl_display`, `window` the `wl_surface`), `Xlib`
- * (`display` the `Display`, `window_id` the window), `Xcb` (`display` the
- * connection, `window_id` the window), `AppKit` (`window` the `NSView`,
- * layer-backed), `Win32` (`window` the `HWND`, `display` the
- * `HINSTANCE`), 0 to 5.
+ * A kind of file an open dialog offers: its name, and its extensions
+ * (without the dot); none: every file, as an "All files" choice after the
+ * others.
  */
-typedef struct MitsuamiSurfaceHandles {
-  uint32_t platform;
-  void *display;
-  void *window;
-  uint64_t window_id;
-} MitsuamiSurfaceHandles;
+typedef struct MitsuamiFileFilter {
+  struct MitsuamiStr name;
+  const struct MitsuamiStr *extensions;
+  size_t count;
+} MitsuamiFileFilter;
+
+/**
+ * A key and its modifiers. `key` is a `MitsuamiKey`; `ch` is the
+ * character for `Char` and the number for `F` (1 for F1).
+ */
+typedef struct MitsuamiShortcut {
+  uint32_t key;
+  uint32_t ch;
+  /**
+   * ⌘ on macOS, Ctrl elsewhere.
+   */
+  bool primary;
+  bool shift;
+  bool alt;
+} MitsuamiShortcut;
+
+/**
+ * What a drawn widget asks of its caller.
+ */
+typedef struct MitsuamiDrawnCallbacks {
+  /**
+   * Draws the widget, `width` by `height` points, into the canvas with
+   * the `mitsuami_canvas_*` functions, and calls nothing else: the `Ui`
+   * is laying out. It's called again on a new size, new metrics (dark
+   * mode needn't: semantic colours follow it) and after
+   * `mitsuami_drawn_redraw`.
+   */
+  void (*draw)(void*, uint32_t, struct MitsuamiCanvas*, float, float);
+  void *user;
+} MitsuamiDrawnCallbacks;
+
+/**
+ * A colour as for [`mitsuami_set_color`]: `semantic`, or 9 for the fixed
+ * `r`, `g`, `b`, `a`.
+ */
+typedef struct MitsuamiColor {
+  uint32_t semantic;
+  uint8_t r;
+  uint8_t g;
+  uint8_t b;
+  uint8_t a;
+} MitsuamiColor;
+
+/**
+ * Keys or the pointer on a GPU surface that takes input (`TakesInput`).
+ * `kind` says which, and which fields it fills:
+ * - 0 `Key`: `code` (the W3C UI Events name of the key's place, `KeyW`,
+ *   whatever the layout), `native` (the platform's code), `pressed`,
+ *   `repeat`, `modifiers`, `text` (what it typed, on a surface that takes
+ *   text; empty otherwise) and `unmodified` (the character it types with
+ *   no modifiers, 0 for none);
+ * - 1 `Text`: `text` an input method committed;
+ * - 2 `Preedit`: `text`, an input method's composition in progress, and
+ *   `cursor` its caret in bytes (negative: none); empty when it ends;
+ * - 3 `DeleteSurrounding`: `before` and `after` the caret, in characters;
+ * - 4 `PointerMoved`: `x`, `y` in points from the surface's top left,
+ *   and `modifiers`;
+ * - 5 `PointerLeft`;
+ * - 6 `Button`: `button` (`Primary`, `Secondary`, `Middle`, `Back`,
+ *   `Forward`, 0 to 4, or 100 plus the platform's number), `pressed`,
+ *   `x`, `y` and `modifiers`;
+ * - 7 `Scroll`: `x`, `y`, in wheel notches when `lines`, else points;
+ *   positive towards the end; and `modifiers`;
+ * - 8 `Motion`: `x`, `y`, how far the locked pointer moved, in points;
+ * - 9 `RawMotion`: `x`, `y`, the same in the mouse's own counts.
+ *
+ * `modifiers` are bits: Shift 1, Control 2, Alt 4, Meta (Command, Super) 8.
+ */
+typedef struct MitsuamiSurfaceInput {
+  uint32_t kind;
+  struct MitsuamiStr code;
+  uint32_t native;
+  bool pressed;
+  bool repeat;
+  uint32_t modifiers;
+  struct MitsuamiStr text;
+  uint32_t unmodified;
+  ptrdiff_t cursor;
+  size_t before;
+  size_t after;
+  uint32_t button;
+  bool lines;
+  float x;
+  float y;
+} MitsuamiSurfaceInput;
+
+/**
+ * An event, with the value that came with it in the field its
+ * `value_kind` names.
+ */
+typedef struct MitsuamiEvent {
+  uint32_t kind;
+  uint32_t value_kind;
+  const uint8_t *text;
+  size_t text_len;
+  bool flag;
+  double number;
+  uint64_t index;
+  /**
+   * Where a moved tab went.
+   */
+  uint64_t to;
+  /**
+   * Where a pointer event was, in the node's coordinates.
+   */
+  float x;
+  float y;
+  /**
+   * A `SurfaceInput` event's input; null otherwise.
+   */
+  const struct MitsuamiSurfaceInput *surface_input;
+} MitsuamiEvent;
 
 /**
  * One language's translations: its tag (`pt-BR`) and a Fluent file's text.
@@ -913,19 +1020,46 @@ typedef struct MitsuamiArg {
 } MitsuamiArg;
 
 /**
- * A key and its modifiers. `key` is a `MitsuamiKey`; `ch` is the
- * character for `Char` and the number for `F` (1 for F1).
+ * What a list asks of its caller. The list's id comes with each call.
  */
-typedef struct MitsuamiShortcut {
-  uint32_t key;
-  uint32_t ch;
+typedef struct MitsuamiListCallbacks {
   /**
-   * ⌘ on macOS, Ctrl elsewhere.
+   * Builds the row for a key when the platform shows it: a node in no
+   * tree yet (0 for an empty row).
    */
-  bool primary;
-  bool shift;
-  bool alt;
-} MitsuamiShortcut;
+  uint32_t (*build_row)(void*, uint32_t, const uint8_t*, size_t);
+  /**
+   * The platform let a row go: its node is destroyed.
+   */
+  void (*release_row)(void*, uint32_t, uint32_t);
+  /**
+   * The user changed the selection; `mitsuami_list_selected` has it.
+   */
+  void (*selection_changed)(void*, uint32_t);
+  /**
+   * The user activated a row (double-click, Return): its key.
+   */
+  void (*activated)(void*, uint32_t, const uint8_t*, size_t);
+  void *user;
+  /**
+   * Where rows dragged within the list can be dropped: 1 onto rows, 2
+   * between rows, both or-ed; 0, rows don't move.
+   */
+  uint32_t moves;
+  /**
+   * Rows were dragged and dropped (`moves`): their keys, in the list's
+   * order, and where: `to` is 0 onto the row `to_key`, 1 before it, 2
+   * at the end.
+   */
+  void (*moved)(void*, uint32_t, const struct MitsuamiStr*, size_t, uint32_t, const uint8_t*, size_t);
+  /**
+   * Nonzero: rows don't animate in where the platform animates them
+   * (WinUI's list view slides and fades them in, again when they all
+   * change), for lists whose rows move or change wholesale. 0 keeps the
+   * platform's.
+   */
+  uint32_t still;
+} MitsuamiListCallbacks;
 
 /**
  * An entry of a context menu, in a flat list: submenus are a
@@ -1020,116 +1154,77 @@ typedef struct MitsuamiTrack {
 } MitsuamiTrack;
 
 /**
- * Keys or the pointer on a GPU surface that takes input (`TakesInput`).
- * `kind` says which, and which fields it fills:
- * - 0 `Key`: `code` (the W3C UI Events name of the key's place, `KeyW`,
- *   whatever the layout), `native` (the platform's code), `pressed`,
- *   `repeat`, `modifiers`, `text` (what it typed, on a surface that takes
- *   text; empty otherwise) and `unmodified` (the character it types with
- *   no modifiers, 0 for none);
- * - 1 `Text`: `text` an input method committed;
- * - 2 `Preedit`: `text`, an input method's composition in progress, and
- *   `cursor` its caret in bytes (negative: none); empty when it ends;
- * - 3 `DeleteSurrounding`: `before` and `after` the caret, in characters;
- * - 4 `PointerMoved`: `x`, `y` in points from the surface's top left,
- *   and `modifiers`;
- * - 5 `PointerLeft`;
- * - 6 `Button`: `button` (`Primary`, `Secondary`, `Middle`, `Back`,
- *   `Forward`, 0 to 4, or 100 plus the platform's number), `pressed`,
- *   `x`, `y` and `modifiers`;
- * - 7 `Scroll`: `x`, `y`, in wheel notches when `lines`, else points;
- *   positive towards the end; and `modifiers`;
- * - 8 `Motion`: `x`, `y`, how far the locked pointer moved, in points;
- * - 9 `RawMotion`: `x`, `y`, the same in the mouse's own counts.
- *
- * `modifiers` are bits: Shift 1, Control 2, Alt 4, Meta (Command, Super) 8.
+ * A GPU surface's native handles, as `raw-window-handle` describes them,
+ * for a GPU API to make its surface on: `platform` is `None`, `Wayland`
+ * (`display` the `wl_display`, `window` the `wl_surface`), `Xlib`
+ * (`display` the `Display`, `window_id` the window), `Xcb` (`display` the
+ * connection, `window_id` the window), `AppKit` (`window` the `NSView`,
+ * layer-backed), `Win32` (`window` the `HWND`, `display` the
+ * `HINSTANCE`), 0 to 5.
  */
-typedef struct MitsuamiSurfaceInput {
-  uint32_t kind;
-  struct MitsuamiStr code;
-  uint32_t native;
-  bool pressed;
-  bool repeat;
-  uint32_t modifiers;
-  struct MitsuamiStr text;
-  uint32_t unmodified;
-  ptrdiff_t cursor;
-  size_t before;
-  size_t after;
-  uint32_t button;
-  bool lines;
-  float x;
-  float y;
-} MitsuamiSurfaceInput;
+typedef struct MitsuamiSurfaceHandles {
+  uint32_t platform;
+  void *display;
+  void *window;
+  uint64_t window_id;
+} MitsuamiSurfaceHandles;
 
 /**
- * An event, with the value that came with it in the field its
- * `value_kind` names.
+ * What a table asks of its caller. The table's id comes with each call.
  */
-typedef struct MitsuamiEvent {
-  uint32_t kind;
-  uint32_t value_kind;
-  const uint8_t *text;
-  size_t text_len;
-  bool flag;
-  double number;
-  uint64_t index;
+typedef struct MitsuamiTableCallbacks {
   /**
-   * Where a moved tab went.
+   * Builds a row's cell in a column (its index) when the platform shows
+   * the row: a node in no tree yet (0 for an empty cell).
    */
-  uint64_t to;
+  uint32_t (*build_cell)(void*, uint32_t, const uint8_t*, size_t, size_t);
   /**
-   * Where a pointer event was, in the node's coordinates.
+   * The platform let a cell go: its node is destroyed.
    */
-  float x;
-  float y;
+  void (*release_cell)(void*, uint32_t, uint32_t);
   /**
-   * A `SurfaceInput` event's input; null otherwise.
-   */
-  const struct MitsuamiSurfaceInput *surface_input;
-} MitsuamiEvent;
-
-/**
- * What a list asks of its caller. The list's id comes with each call.
- */
-typedef struct MitsuamiListCallbacks {
-  /**
-   * Builds the row for a key when the platform shows it: a node in no
-   * tree yet (0 for an empty row).
-   */
-  uint32_t (*build_row)(void*, uint32_t, const uint8_t*, size_t);
-  /**
-   * The platform let a row go: its node is destroyed.
-   */
-  void (*release_row)(void*, uint32_t, uint32_t);
-  /**
-   * The user changed the selection; `mitsuami_list_selected` has it.
+   * The user changed the selection; `mitsuami_list_selected_key` has it.
    */
   void (*selection_changed)(void*, uint32_t);
   /**
    * The user activated a row (double-click, Return): its key.
    */
   void (*activated)(void*, uint32_t, const uint8_t*, size_t);
+  /**
+   * The user pressed a sortable header: the column, and true if
+   * descending. The caller sorts its rows.
+   */
+  void (*sorted)(void*, uint32_t, size_t, bool);
   void *user;
   /**
-   * Where rows dragged within the list can be dropped: 1 onto rows, 2
-   * between rows, both or-ed; 0, rows don't move.
-   */
-  uint32_t moves;
-  /**
-   * Rows were dragged and dropped (`moves`): their keys, in the list's
-   * order, and where: `to` is 0 onto the row `to_key`, 1 before it, 2
-   * at the end.
-   */
-  void (*moved)(void*, uint32_t, const struct MitsuamiStr*, size_t, uint32_t, const uint8_t*, size_t);
-  /**
-   * Nonzero: rows don't animate in where the platform animates them
-   * (WinUI's list view slides and fades them in, again when they all
-   * change), for lists whose rows move or change wholesale. 0 keeps the
-   * platform's.
+   * As a list's.
    */
   uint32_t still;
-} MitsuamiListCallbacks;
+} MitsuamiTableCallbacks;
+
+/**
+ * A column of a table.
+ */
+typedef struct MitsuamiTableColumn {
+  struct MitsuamiStr title;
+  /**
+   * How wide it starts, in points; 0 or less, the platform's default.
+   */
+  float width;
+  /**
+   * It takes the room left past the other columns' widths.
+   */
+  bool expand;
+  /**
+   * Pressing its header sorts the table by it.
+   */
+  bool sortable;
+  /**
+   * Its cells fill their row, without the platform's padding (a graph
+   * whose lines join from row to row).
+   */
+  bool fills_row;
+} MitsuamiTableColumn;
 
 /**
  * What a tree asks of its caller: a list's, and the user opening and
@@ -1190,101 +1285,6 @@ typedef struct MitsuamiTreeNode {
    */
   uint32_t opens;
 } MitsuamiTreeNode;
-
-/**
- * What a table asks of its caller. The table's id comes with each call.
- */
-typedef struct MitsuamiTableCallbacks {
-  /**
-   * Builds a row's cell in a column (its index) when the platform shows
-   * the row: a node in no tree yet (0 for an empty cell).
-   */
-  uint32_t (*build_cell)(void*, uint32_t, const uint8_t*, size_t, size_t);
-  /**
-   * The platform let a cell go: its node is destroyed.
-   */
-  void (*release_cell)(void*, uint32_t, uint32_t);
-  /**
-   * The user changed the selection; `mitsuami_list_selected_key` has it.
-   */
-  void (*selection_changed)(void*, uint32_t);
-  /**
-   * The user activated a row (double-click, Return): its key.
-   */
-  void (*activated)(void*, uint32_t, const uint8_t*, size_t);
-  /**
-   * The user pressed a sortable header: the column, and true if
-   * descending. The caller sorts its rows.
-   */
-  void (*sorted)(void*, uint32_t, size_t, bool);
-  void *user;
-  /**
-   * As a list's.
-   */
-  uint32_t still;
-} MitsuamiTableCallbacks;
-
-/**
- * A column of a table.
- */
-typedef struct MitsuamiTableColumn {
-  struct MitsuamiStr title;
-  /**
-   * How wide it starts, in points; 0 or less, the platform's default.
-   */
-  float width;
-  /**
-   * It takes the room left past the other columns' widths.
-   */
-  bool expand;
-  /**
-   * Pressing its header sorts the table by it.
-   */
-  bool sortable;
-  /**
-   * Its cells fill their row, without the platform's padding (a graph
-   * whose lines join from row to row).
-   */
-  bool fills_row;
-} MitsuamiTableColumn;
-
-/**
- * What a drawn widget asks of its caller.
- */
-typedef struct MitsuamiDrawnCallbacks {
-  /**
-   * Draws the widget, `width` by `height` points, into the canvas with
-   * the `mitsuami_canvas_*` functions, and calls nothing else: the `Ui`
-   * is laying out. It's called again on a new size, new metrics (dark
-   * mode needn't: semantic colours follow it) and after
-   * `mitsuami_drawn_redraw`.
-   */
-  void (*draw)(void*, uint32_t, struct MitsuamiCanvas*, float, float);
-  void *user;
-} MitsuamiDrawnCallbacks;
-
-/**
- * A colour as for [`mitsuami_set_color`]: `semantic`, or 9 for the fixed
- * `r`, `g`, `b`, `a`.
- */
-typedef struct MitsuamiColor {
-  uint32_t semantic;
-  uint8_t r;
-  uint8_t g;
-  uint8_t b;
-  uint8_t a;
-} MitsuamiColor;
-
-/**
- * A kind of file an open dialog offers: its name, and its extensions
- * (without the dot); none: every file, as an "All files" choice after the
- * others.
- */
-typedef struct MitsuamiFileFilter {
-  struct MitsuamiStr name;
-  const struct MitsuamiStr *extensions;
-  size_t count;
-} MitsuamiFileFilter;
 
 #ifdef __cplusplus
 extern "C" {
@@ -1349,118 +1349,285 @@ MITSUAMI_API bool mitsuami_quit(void);
 MITSUAMI_API bool mitsuami_set_menu_bar_place(uint32_t place);
 
 /**
- * Calls `callback(user)` on the UI thread soon. Any thread may call it.
- */
-MITSUAMI_API void mitsuami_post(void (*callback)(void*), void *user);
-
-/**
- * Calls `callback(user)` on the UI thread after `ms` milliseconds, and
- * again every `ms` while `repeat`, until `mitsuami_cancel_timer`: what a
- * C app has in place of mitsuami's `sleep` in a task. Returns the timer,
- * never 0; 0 if it fails.
+ * Shows an alert on `window` (0: the focused one), its buttons in order
+ * of importance, the first the default; `style` is `Info`, `Warning` or
+ * `Critical`, 0 to 2; `destructive` is the index of the button that
+ * destroys something (Delete), drawn so where the platform's alerts draw
+ * one, or negative for none. `answer(user, index)` gets the button chosen.
+ *
+ * # Safety
+ * The strings are as [`string`] and [`strings`] say.
  */
 MITSUAMI_API
-uint64_t mitsuami_set_timer(uint32_t ms,
-                            bool repeat,
-                            void (*callback)(void*),
-                            void *user);
+bool mitsuami_alert(uint32_t window,
+                    struct MitsuamiStr title,
+                    struct MitsuamiStr message,
+                    const struct MitsuamiStr *buttons,
+                    size_t count,
+                    uint32_t style,
+                    ptrdiff_t destructive,
+                    void (*answer)(void*, size_t),
+                    void *user);
 
 /**
- * Stops a timer: its callback isn't called again. False if it has
- * already fired (one that doesn't repeat) or was cancelled.
- */
-MITSUAMI_API bool mitsuami_cancel_timer(uint64_t timer);
-
-/**
- * Calls `callback(user, id, width, height)` with a node's size after each
- * layout that changes it, and now: a container query, as `use_size` is.
- * For a window, its content's size, as `use_viewport` is. Zero until its
- * first layout. Returns the observer, never 0, which goes with the node or
- * with `mitsuami_unobserve`; 0 if it fails.
- */
-MITSUAMI_API uint64_t mitsuami_observe_size(uint32_t id, void (*callback)(void*,
-                                                                          uint32_t,
-                                                                          float,
-                                                                          float), void *user);
-
-/**
- * Stops an observer (`mitsuami_observe_size`,
- * `mitsuami_on_language_changed`): its callback isn't called again. False
- * if it's gone already.
- */
-MITSUAMI_API bool mitsuami_unobserve(uint64_t observer);
-
-/**
- * A GPU surface's native handles, from any thread; they stay valid until
- * `mitsuami_surface_release`, even after the widget is gone. False if the
- * handle is unknown or the platform's is none of these (a headless one).
- *
- * # Safety
- * `out` is valid for a write.
- */
-MITSUAMI_API bool mitsuami_surface_handles(uint64_t id, struct MitsuamiSurfaceHandles *out);
-
-/**
- * A GPU surface's size in pixels, and its scale (pixels to a point), into
- * `out` (width, height, scale), from any thread: a render thread reads it
- * before each frame. False if the handle is unknown.
- *
- * # Safety
- * `out` holds three floats.
- */
-MITSUAMI_API bool mitsuami_surface_size(uint64_t id, float *out);
-
-/**
- * Lets a GPU surface's handle go, once the app's GPU surface on it is
- * gone: the native surface lives until then. Any thread.
- */
-MITSUAMI_API bool mitsuami_surface_release(uint64_t id);
-
-/**
- * Shows a notification outside the app's windows, as the platform shows
- * its apps': `title`, and `body` and `id` unless empty. A notification
- * with the id of one still there replaces it. `done(user, outcome,
- * message, len)` as for [`mitsuami_launch_then`], once the platform has it
- * (2: the platform shows none, or the user turned them off).
+ * Asks for files to open, or with `folders` for folders, on `window` (0:
+ * the focused one), starting in `start_folder` if it's there.
+ * `answer(user, paths, count)` gets what was chosen: none if cancelled.
  *
  * # Safety
  * The strings are as [`string`] says.
  */
 MITSUAMI_API
-bool mitsuami_notify(struct MitsuamiStr id,
-                     struct MitsuamiStr title,
-                     struct MitsuamiStr body,
-                     void (*done)(void*, uint32_t, const uint8_t*, size_t),
-                     void *user);
+bool mitsuami_open_file(uint32_t window,
+                        struct MitsuamiStr title,
+                        bool folders,
+                        bool multiple,
+                        struct MitsuamiStr start_folder,
+                        void (*answer)(void*, const struct MitsuamiStr*, size_t),
+                        void *user);
 
 /**
- * Takes away the notification with this id, if it's still there.
+ * As [`mitsuami_open_file`], with the kinds of file the dialog offers, the
+ * first chosen to start with.
  *
  * # Safety
- * The id is as [`string`] says.
+ * As [`mitsuami_open_file`]'s, and `filters` points to `filter_count`
+ * filters, each to its `count` extensions.
  */
-MITSUAMI_API bool mitsuami_withdraw_notification(struct MitsuamiStr id);
+MITSUAMI_API
+bool mitsuami_open_file_filtered(uint32_t window,
+                                 struct MitsuamiStr title,
+                                 bool folders,
+                                 bool multiple,
+                                 struct MitsuamiStr start_folder,
+                                 const struct MitsuamiFileFilter *filters,
+                                 size_t filter_count,
+                                 void (*answer)(void*, const struct MitsuamiStr*, size_t),
+                                 void *user);
 
 /**
- * Calls `callback(user, id, len)` with a notification's id when the user
- * clicks it; the platform has brought the app forward. Returns the
- * observer, stopped with `mitsuami_unobserve`; 0 if it fails.
+ * The keys a container, list or table takes while it, or a control in
+ * it, has keyboard focus and the focused control doesn't use them: each
+ * is reported as a `Key` event with its index here. On a text input or
+ * search field, the keys it takes before its own editing (the arrows,
+ * Return, Escape). None: it takes none.
+ *
+ * # Safety
+ * `keys` points to `count` shortcuts.
  */
-MITSUAMI_API uint64_t mitsuami_on_notification_activated(void (*callback)(void*,
-                                                                          const uint8_t*,
-                                                                          size_t), void *user);
+MITSUAMI_API bool mitsuami_set_keys(uint32_t id, const struct MitsuamiShortcut *keys, size_t count);
 
 /**
- * Calls `callback(user, args, count, files, file_count)` in a
- * single-instance app each time it's launched again: the launch's
- * arguments, and the files the platform opened it with. Returns the
- * observer, stopped with `mitsuami_unobserve`; 0 if it fails.
+ * Asks where to save a file, on `window` (0: the focused one), named
+ * `name` and starting in `start_folder` if they're given.
+ * `answer(user, path, count)` gets the path chosen (`count` 1), or none
+ * (`count` 0) if cancelled.
+ *
+ * # Safety
+ * The strings are as [`string`] says.
  */
-MITSUAMI_API uint64_t mitsuami_on_reopen(void (*callback)(void*,
-                                                          const struct MitsuamiStr*,
-                                                          size_t,
-                                                          const struct MitsuamiStr*,
-                                                          size_t), void *user);
+MITSUAMI_API
+bool mitsuami_save_file(uint32_t window,
+                        struct MitsuamiStr title,
+                        struct MitsuamiStr name,
+                        struct MitsuamiStr start_folder,
+                        void (*answer)(void*, const struct MitsuamiStr*, size_t),
+                        void *user);
+
+/**
+ * Puts `text` on the clipboard. The write is issued right away; one the
+ * platform refuses is only logged, as there's nothing the app could do.
+ *
+ * # Safety
+ * The text is as [`string`] says.
+ */
+MITSUAMI_API bool mitsuami_set_clipboard_text(struct MitsuamiStr text);
+
+/**
+ * Reads the clipboard's text: `answer(user, text, count)` gets it
+ * (`count` 1), or none (`count` 0) if it holds no text.
+ */
+MITSUAMI_API
+bool mitsuami_clipboard_text(void (*answer)(void*, const struct MitsuamiStr*, size_t),
+                             void *user);
+
+/**
+ * Opens `target` in another app, for `window` (0: the focused one): with
+ * `url`, a URL in the app set for its scheme (the browser for `https:`);
+ * otherwise a path, a file in the app set for its type, a folder in the
+ * file manager. A launch that fails is only logged.
+ *
+ * # Safety
+ * The target is as [`string`] says.
+ */
+MITSUAMI_API bool mitsuami_launch(uint32_t window, struct MitsuamiStr target, bool url);
+
+/**
+ * As [`mitsuami_launch`], then `done(user, outcome, message, len)` once the
+ * platform has answered: `outcome` 0 opened, 1 the user cancelled (the
+ * platform asked which app), 2 no app opens it, 3 it failed, `message`
+ * saying why.
+ *
+ * # Safety
+ * As [`mitsuami_launch`]'s.
+ */
+MITSUAMI_API
+bool mitsuami_launch_then(uint32_t window,
+                          struct MitsuamiStr target,
+                          bool url,
+                          void (*done)(void*, uint32_t, const uint8_t*, size_t),
+                          void *user);
+
+/**
+ * Moves files and folders to the platform's trash, as its file manager
+ * would (`window` 0: no window), then `done(user, outcome, message,
+ * len)` as for [`mitsuami_launch_then`]: 2 when their disk has no trash,
+ * those before the one that failed being in it already.
+ *
+ * # Safety
+ * `paths` points to `count` strings.
+ */
+MITSUAMI_API
+bool mitsuami_trash(uint32_t window,
+                    const struct MitsuamiStr *paths,
+                    size_t count,
+                    void (*done)(void*, uint32_t, const uint8_t*, size_t),
+                    void *user);
+
+/**
+ * Gives a control keyboard focus, as a click or Tab would: a form's field
+ * left empty, say. Done at the next commit.
+ */
+MITSUAMI_API bool mitsuami_focus(uint32_t id);
+
+/**
+ * Focuses a text field or text area and selects its text from `start`
+ * to `end`, counted in characters as people see them (grapheme
+ * clusters); past its end is cut to it, so `SIZE_MAX` selects to the end.
+ * Other controls are only focused. What's typed then replaces the
+ * selection. Done at the next commit, so a field just made, in a window
+ * just opened, takes it once it's there.
+ */
+MITSUAMI_API bool mitsuami_select_text(uint32_t id, size_t start, size_t end);
+
+/**
+ * Captures a window's content, offscreen, as the platform draws it, and
+ * writes it to `path` as a PNG, in pixels (the window's scale); then
+ * `done(user, ok)`. For tests and tools: no screen-recording permission
+ * is needed.
+ *
+ * # Safety
+ * The path is as [`string`] says.
+ */
+MITSUAMI_API
+bool mitsuami_capture_png(uint32_t window,
+                          struct MitsuamiStr path,
+                          void (*done)(void*, bool),
+                          void *user);
+
+/**
+ * Makes a widget the caller draws, `width` by `height` points unless its
+ * style sizes it; `name` is what trees and snapshots call it. It gets
+ * `Pointer` events, and is a group to assistive technology until
+ * `mitsuami_drawn_set_semantics` says otherwise; 0 if it fails.
+ *
+ * # Safety
+ * The name is as [`string`] says.
+ */
+MITSUAMI_API
+uint32_t mitsuami_create_drawn(struct MitsuamiStr name,
+                               struct MitsuamiDrawnCallbacks callbacks,
+                               float width,
+                               float height);
+
+/**
+ * What a drawn widget is to assistive technology: `role` (`Group`,
+ * `Image`, `Button`, `Slider`: 0 to 3), its value as read out (empty:
+ * none), and the actions it takes (`MitsuamiDrawnAction` bits). Its name
+ * is the `A11yLabel` text prop.
+ *
+ * # Safety
+ * The value is as [`string`] says.
+ */
+MITSUAMI_API
+bool mitsuami_drawn_set_semantics(uint32_t id,
+                                  uint32_t role,
+                                  struct MitsuamiStr value,
+                                  uint32_t actions);
+
+/**
+ * A drawn widget's size, in points, unless its style sizes it.
+ */
+MITSUAMI_API bool mitsuami_drawn_set_size(uint32_t id, float width, float height);
+
+/**
+ * Draws a drawn widget again, once the caller's state has changed.
+ */
+MITSUAMI_API bool mitsuami_drawn_redraw(uint32_t id);
+
+/**
+ * Fills a rectangle, rounded by `radius`, or strokes it with lines
+ * `stroke` points wide if that's positive.
+ *
+ * # Safety
+ * As [`canvas`] says.
+ */
+MITSUAMI_API
+bool mitsuami_canvas_rect(struct MitsuamiCanvas *canvas_,
+                          float x,
+                          float y,
+                          float width,
+                          float height,
+                          float radius,
+                          float stroke,
+                          struct MitsuamiColor color);
+
+/**
+ * Fills the ellipse in a rectangle, or strokes it as for
+ * [`mitsuami_canvas_rect`].
+ *
+ * # Safety
+ * As [`canvas`] says.
+ */
+MITSUAMI_API
+bool mitsuami_canvas_ellipse(struct MitsuamiCanvas *canvas_,
+                             float x,
+                             float y,
+                             float width,
+                             float height,
+                             float stroke,
+                             struct MitsuamiColor color);
+
+/**
+ * Fills a path, or strokes it as for [`mitsuami_canvas_rect`]: path data
+ * as for [`mitsuami_set_vector_icon`], its view box (or its bounds, if
+ * `view_width` isn't positive) fitted in the square of `side` points at
+ * `x`, `y`, as an icon of that size. The non-zero rule fills it.
+ *
+ * # Safety
+ * As [`canvas`] says; the path data is as [`string`] says.
+ */
+MITSUAMI_API
+bool mitsuami_canvas_path(struct MitsuamiCanvas *canvas_,
+                          struct MitsuamiStr data,
+                          float view_x,
+                          float view_y,
+                          float view_width,
+                          float view_height,
+                          float x,
+                          float y,
+                          float side,
+                          float stroke,
+                          struct MitsuamiColor color);
+
+/**
+ * Calls `callback(user, node, event)` for each event on the node that the
+ * C ABI knows. `user` is the caller's, kept as long as the node.
+ */
+MITSUAMI_API
+bool mitsuami_on_event(uint32_t id,
+                       void (*callback)(void*, uint32_t, const struct MitsuamiEvent*),
+                       void *user);
 
 /**
  * The app's translations, and the language shown when none of the user's
@@ -1524,6 +1691,72 @@ size_t mitsuami_tr(struct MitsuamiStr id,
 MITSUAMI_API
 uint64_t mitsuami_on_language_changed(void (*callback)(void*, const uint8_t*, size_t),
                                       void *user);
+
+/**
+ * Makes a list: the platform's own list control, which builds rows (with
+ * `build_row`) only as it shows them. Rows are keyed by strings, unique
+ * in the list. It selects one row at a time until its `SelectionMode`
+ * says otherwise.
+ */
+MITSUAMI_API uint32_t mitsuami_create_list(struct MitsuamiListCallbacks callbacks);
+
+/**
+ * The list's rows, by key, in order.
+ *
+ * # Safety
+ * `keys` points to `count` strings.
+ */
+MITSUAMI_API bool mitsuami_list_set_keys(uint32_t id, const struct MitsuamiStr *keys, size_t count);
+
+/**
+ * What dragging a list's or table's rows carries out of the app: the file
+ * or folder at `paths[i]` for the row `keys[i]`. Dragging a row gives a
+ * copy of its file to the file manager or another app, and dragging a
+ * selected row carries every selected row's, as the platform drags a
+ * selection. Rows without a file don't drag. Set again to change them.
+ *
+ * # Safety
+ * `keys` and `paths` each point to `count` strings.
+ */
+MITSUAMI_API
+bool mitsuami_list_set_row_files(uint32_t id,
+                                 const struct MitsuamiStr *keys,
+                                 const struct MitsuamiStr *paths,
+                                 size_t count);
+
+/**
+ * Selects the rows with these keys.
+ *
+ * # Safety
+ * `keys` points to `count` strings.
+ */
+MITSUAMI_API
+bool mitsuami_list_set_selected(uint32_t id,
+                                const struct MitsuamiStr *keys,
+                                size_t count);
+
+/**
+ * Scrolls a list or table just enough to show the row with this key,
+ * shown yet or not; a key it doesn't have yet is scrolled to once it has.
+ *
+ * # Safety
+ * The key is as [`string`] says.
+ */
+MITSUAMI_API bool mitsuami_list_scroll_to(uint32_t id, struct MitsuamiStr key);
+
+/**
+ * How many rows are selected; `mitsuami_list_selected_key` gives each.
+ */
+MITSUAMI_API size_t mitsuami_list_selected_count(uint32_t id);
+
+/**
+ * The key of the `index`th selected row: its length, with `*ptr` set to
+ * its bytes, valid until the selection changes.
+ *
+ * # Safety
+ * `ptr` is valid for a write.
+ */
+MITSUAMI_API size_t mitsuami_list_selected_key(uint32_t id, size_t index, const uint8_t **ptr);
 
 /**
  * Makes a node of `kind` (a `MitsuamiKind`), in no tree yet; 0 if it
@@ -1713,17 +1946,55 @@ MITSUAMI_API bool mitsuami_append_child(uint32_t parent, uint32_t child);
 MITSUAMI_API bool mitsuami_destroy(uint32_t id);
 
 /**
- * A sidebar's items, in sections, in order. Set again when they change:
- * the chosen index stays as it was, so set it too if the item moved.
+ * Shows a notification outside the app's windows, as the platform shows
+ * its apps': `title`, and `body` and `id` unless empty. A notification
+ * with the id of one still there replaces it. `done(user, outcome,
+ * message, len)` as for [`mitsuami_launch_then`], once the platform has it
+ * (2: the platform shows none, or the user turned them off).
  *
  * # Safety
- * `sections` points to `count` sections, each to its `count` items, with
- * strings as [`string`] says and menus as `mitsuami_set_context_menu`'s.
+ * The strings are as [`string`] says.
  */
 MITSUAMI_API
-bool mitsuami_sidebar_set_sections(uint32_t id,
-                                   const struct MitsuamiSidebarSection *sections,
-                                   size_t count);
+bool mitsuami_notify(struct MitsuamiStr id,
+                     struct MitsuamiStr title,
+                     struct MitsuamiStr body,
+                     void (*done)(void*, uint32_t, const uint8_t*, size_t),
+                     void *user);
+
+/**
+ * Takes away the notification with this id, if it's still there.
+ *
+ * # Safety
+ * The id is as [`string`] says.
+ */
+MITSUAMI_API bool mitsuami_withdraw_notification(struct MitsuamiStr id);
+
+/**
+ * Calls `callback(user, id, len)` with a notification's id when the user
+ * clicks it; the platform has brought the app forward. Returns the
+ * observer, stopped with `mitsuami_unobserve`; 0 if it fails.
+ */
+MITSUAMI_API uint64_t mitsuami_on_notification_activated(void (*callback)(void*,
+                                                                          const uint8_t*,
+                                                                          size_t), void *user);
+
+/**
+ * Calls `callback(user, args, count, files, file_count)` in a
+ * single-instance app each time it's launched again: the launch's
+ * arguments, and the files the platform opened it with. Returns the
+ * observer, stopped with `mitsuami_unobserve`; 0 if it fails.
+ */
+MITSUAMI_API uint64_t mitsuami_on_reopen(void (*callback)(void*,
+                                                          const struct MitsuamiStr*,
+                                                          size_t,
+                                                          const struct MitsuamiStr*,
+                                                          size_t), void *user);
+
+/**
+ * Calls `callback(user)` on the UI thread soon. Any thread may call it.
+ */
+MITSUAMI_API void mitsuami_post(void (*callback)(void*), void *user);
 
 /**
  * # Safety
@@ -1879,6 +2150,38 @@ MITSUAMI_API bool mitsuami_set_index(uint32_t id, uint32_t prop, ptrdiff_t index
 MITSUAMI_API bool mitsuami_set_enum(uint32_t id, uint32_t prop, uint32_t value);
 
 /**
+ * A sidebar's items, in sections, in order. Set again when they change:
+ * the chosen index stays as it was, so set it too if the item moved.
+ *
+ * # Safety
+ * `sections` points to `count` sections, each to its `count` items, with
+ * strings as [`string`] says and menus as `mitsuami_set_context_menu`'s.
+ */
+MITSUAMI_API
+bool mitsuami_sidebar_set_sections(uint32_t id,
+                                   const struct MitsuamiSidebarSection *sections,
+                                   size_t count);
+
+/**
+ * Calls `callback(user, id, width, height)` with a node's size after each
+ * layout that changes it, and now: a container query, as `use_size` is.
+ * For a window, its content's size, as `use_viewport` is. Zero until its
+ * first layout. Returns the observer, never 0, which goes with the node or
+ * with `mitsuami_unobserve`; 0 if it fails.
+ */
+MITSUAMI_API uint64_t mitsuami_observe_size(uint32_t id, void (*callback)(void*,
+                                                                          uint32_t,
+                                                                          float,
+                                                                          float), void *user);
+
+/**
+ * Stops an observer (`mitsuami_observe_size`,
+ * `mitsuami_on_language_changed`): its callback isn't called again. False
+ * if it's gone already.
+ */
+MITSUAMI_API bool mitsuami_unobserve(uint64_t observer);
+
+/**
  * Hides a node, or shows it again: it takes no room while hidden, and
  * keeps its layout for when it's back.
  */
@@ -2030,79 +2333,69 @@ MITSUAMI_API bool mitsuami_set_align_self(uint32_t id, uint32_t align_self);
 MITSUAMI_API bool mitsuami_set_justify(uint32_t id, uint32_t justify);
 
 /**
- * Calls `callback(user, node, event)` for each event on the node that the
- * C ABI knows. `user` is the caller's, kept as long as the node.
+ * A GPU surface's native handles, from any thread; they stay valid until
+ * `mitsuami_surface_release`, even after the widget is gone. False if the
+ * handle is unknown or the platform's is none of these (a headless one).
+ *
+ * # Safety
+ * `out` is valid for a write.
+ */
+MITSUAMI_API bool mitsuami_surface_handles(uint64_t id, struct MitsuamiSurfaceHandles *out);
+
+/**
+ * A GPU surface's size in pixels, and its scale (pixels to a point), into
+ * `out` (width, height, scale), from any thread: a render thread reads it
+ * before each frame. False if the handle is unknown.
+ *
+ * # Safety
+ * `out` holds three floats.
+ */
+MITSUAMI_API bool mitsuami_surface_size(uint64_t id, float *out);
+
+/**
+ * Lets a GPU surface's handle go, once the app's GPU surface on it is
+ * gone: the native surface lives until then. Any thread.
+ */
+MITSUAMI_API bool mitsuami_surface_release(uint64_t id);
+
+/**
+ * Makes a table: the platform's own table control, rows of cells under
+ * these column headers, which builds cells (with `build_cell`) only for
+ * the rows it shows. Its rows, selection and selection mode are set as a
+ * list's, with the `mitsuami_list_*` functions. With sortable columns, it
+ * starts sorted by the first, ascending (`mitsuami_table_set_sort`).
+ *
+ * # Safety
+ * `columns` points to `count` columns, their titles as [`string`] says.
  */
 MITSUAMI_API
-bool mitsuami_on_event(uint32_t id,
-                       void (*callback)(void*, uint32_t, const struct MitsuamiEvent*),
-                       void *user);
+uint32_t mitsuami_create_table(struct MitsuamiTableCallbacks callbacks,
+                               const struct MitsuamiTableColumn *columns,
+                               size_t count);
 
 /**
- * Makes a list: the platform's own list control, which builds rows (with
- * `build_row`) only as it shows them. Rows are keyed by strings, unique
- * in the list. It selects one row at a time until its `SelectionMode`
- * says otherwise.
+ * Shows the table sorted by a sortable column, descending if
+ * `descending`; not reported back as the user's.
  */
-MITSUAMI_API uint32_t mitsuami_create_list(struct MitsuamiListCallbacks callbacks);
+MITSUAMI_API bool mitsuami_table_set_sort(uint32_t id, size_t column, bool descending);
 
 /**
- * The list's rows, by key, in order.
- *
- * # Safety
- * `keys` points to `count` strings.
- */
-MITSUAMI_API bool mitsuami_list_set_keys(uint32_t id, const struct MitsuamiStr *keys, size_t count);
-
-/**
- * What dragging a list's or table's rows carries out of the app: the file
- * or folder at `paths[i]` for the row `keys[i]`. Dragging a row gives a
- * copy of its file to the file manager or another app, and dragging a
- * selected row carries every selected row's, as the platform drags a
- * selection. Rows without a file don't drag. Set again to change them.
- *
- * # Safety
- * `keys` and `paths` each point to `count` strings.
+ * Calls `callback(user)` on the UI thread after `ms` milliseconds, and
+ * again every `ms` while `repeat`, until `mitsuami_cancel_timer`: what a
+ * C app has in place of mitsuami's `sleep` in a task. Returns the timer,
+ * never 0; 0 if it fails.
  */
 MITSUAMI_API
-bool mitsuami_list_set_row_files(uint32_t id,
-                                 const struct MitsuamiStr *keys,
-                                 const struct MitsuamiStr *paths,
-                                 size_t count);
+uint64_t mitsuami_set_timer(uint32_t ms,
+                            bool repeat,
+                            void (*callback)(void*),
+                            void *user);
 
 /**
- * Selects the rows with these keys.
- *
- * # Safety
- * `keys` points to `count` strings.
+ * Stops a timer: its callback isn't called again. False if it has
+ * already fired (one that doesn't repeat) or was cancelled.
  */
-MITSUAMI_API
-bool mitsuami_list_set_selected(uint32_t id,
-                                const struct MitsuamiStr *keys,
-                                size_t count);
-
-/**
- * Scrolls a list or table just enough to show the row with this key,
- * shown yet or not; a key it doesn't have yet is scrolled to once it has.
- *
- * # Safety
- * The key is as [`string`] says.
- */
-MITSUAMI_API bool mitsuami_list_scroll_to(uint32_t id, struct MitsuamiStr key);
-
-/**
- * How many rows are selected; `mitsuami_list_selected_key` gives each.
- */
-MITSUAMI_API size_t mitsuami_list_selected_count(uint32_t id);
-
-/**
- * The key of the `index`th selected row: its length, with `*ptr` set to
- * its bytes, valid until the selection changes.
- *
- * # Safety
- * `ptr` is valid for a write.
- */
-MITSUAMI_API size_t mitsuami_list_selected_key(uint32_t id, size_t index, const uint8_t **ptr);
+MITSUAMI_API bool mitsuami_cancel_timer(uint64_t timer);
 
 /**
  * Makes a tree: the platform's own tree control, which builds rows (with
@@ -2163,299 +2456,6 @@ MITSUAMI_API size_t mitsuami_tree_expanded_count(uint32_t id);
  * `ptr` is valid for a write.
  */
 MITSUAMI_API size_t mitsuami_tree_expanded_key(uint32_t id, size_t index, const uint8_t **ptr);
-
-/**
- * Makes a table: the platform's own table control, rows of cells under
- * these column headers, which builds cells (with `build_cell`) only for
- * the rows it shows. Its rows, selection and selection mode are set as a
- * list's, with the `mitsuami_list_*` functions. With sortable columns, it
- * starts sorted by the first, ascending (`mitsuami_table_set_sort`).
- *
- * # Safety
- * `columns` points to `count` columns, their titles as [`string`] says.
- */
-MITSUAMI_API
-uint32_t mitsuami_create_table(struct MitsuamiTableCallbacks callbacks,
-                               const struct MitsuamiTableColumn *columns,
-                               size_t count);
-
-/**
- * Shows the table sorted by a sortable column, descending if
- * `descending`; not reported back as the user's.
- */
-MITSUAMI_API bool mitsuami_table_set_sort(uint32_t id, size_t column, bool descending);
-
-/**
- * Makes a widget the caller draws, `width` by `height` points unless its
- * style sizes it; `name` is what trees and snapshots call it. It gets
- * `Pointer` events, and is a group to assistive technology until
- * `mitsuami_drawn_set_semantics` says otherwise; 0 if it fails.
- *
- * # Safety
- * The name is as [`string`] says.
- */
-MITSUAMI_API
-uint32_t mitsuami_create_drawn(struct MitsuamiStr name,
-                               struct MitsuamiDrawnCallbacks callbacks,
-                               float width,
-                               float height);
-
-/**
- * What a drawn widget is to assistive technology: `role` (`Group`,
- * `Image`, `Button`, `Slider`: 0 to 3), its value as read out (empty:
- * none), and the actions it takes (`MitsuamiDrawnAction` bits). Its name
- * is the `A11yLabel` text prop.
- *
- * # Safety
- * The value is as [`string`] says.
- */
-MITSUAMI_API
-bool mitsuami_drawn_set_semantics(uint32_t id,
-                                  uint32_t role,
-                                  struct MitsuamiStr value,
-                                  uint32_t actions);
-
-/**
- * A drawn widget's size, in points, unless its style sizes it.
- */
-MITSUAMI_API bool mitsuami_drawn_set_size(uint32_t id, float width, float height);
-
-/**
- * Draws a drawn widget again, once the caller's state has changed.
- */
-MITSUAMI_API bool mitsuami_drawn_redraw(uint32_t id);
-
-/**
- * Fills a rectangle, rounded by `radius`, or strokes it with lines
- * `stroke` points wide if that's positive.
- *
- * # Safety
- * As [`canvas`] says.
- */
-MITSUAMI_API
-bool mitsuami_canvas_rect(struct MitsuamiCanvas *canvas_,
-                          float x,
-                          float y,
-                          float width,
-                          float height,
-                          float radius,
-                          float stroke,
-                          struct MitsuamiColor color);
-
-/**
- * Fills the ellipse in a rectangle, or strokes it as for
- * [`mitsuami_canvas_rect`].
- *
- * # Safety
- * As [`canvas`] says.
- */
-MITSUAMI_API
-bool mitsuami_canvas_ellipse(struct MitsuamiCanvas *canvas_,
-                             float x,
-                             float y,
-                             float width,
-                             float height,
-                             float stroke,
-                             struct MitsuamiColor color);
-
-/**
- * Fills a path, or strokes it as for [`mitsuami_canvas_rect`]: path data
- * as for [`mitsuami_set_vector_icon`], its view box (or its bounds, if
- * `view_width` isn't positive) fitted in the square of `side` points at
- * `x`, `y`, as an icon of that size. The non-zero rule fills it.
- *
- * # Safety
- * As [`canvas`] says; the path data is as [`string`] says.
- */
-MITSUAMI_API
-bool mitsuami_canvas_path(struct MitsuamiCanvas *canvas_,
-                          struct MitsuamiStr data,
-                          float view_x,
-                          float view_y,
-                          float view_width,
-                          float view_height,
-                          float x,
-                          float y,
-                          float side,
-                          float stroke,
-                          struct MitsuamiColor color);
-
-/**
- * Shows an alert on `window` (0: the focused one), its buttons in order
- * of importance, the first the default; `style` is `Info`, `Warning` or
- * `Critical`, 0 to 2; `destructive` is the index of the button that
- * destroys something (Delete), drawn so where the platform's alerts draw
- * one, or negative for none. `answer(user, index)` gets the button chosen.
- *
- * # Safety
- * The strings are as [`string`] and [`strings`] say.
- */
-MITSUAMI_API
-bool mitsuami_alert(uint32_t window,
-                    struct MitsuamiStr title,
-                    struct MitsuamiStr message,
-                    const struct MitsuamiStr *buttons,
-                    size_t count,
-                    uint32_t style,
-                    ptrdiff_t destructive,
-                    void (*answer)(void*, size_t),
-                    void *user);
-
-/**
- * Asks for files to open, or with `folders` for folders, on `window` (0:
- * the focused one), starting in `start_folder` if it's there.
- * `answer(user, paths, count)` gets what was chosen: none if cancelled.
- *
- * # Safety
- * The strings are as [`string`] says.
- */
-MITSUAMI_API
-bool mitsuami_open_file(uint32_t window,
-                        struct MitsuamiStr title,
-                        bool folders,
-                        bool multiple,
-                        struct MitsuamiStr start_folder,
-                        void (*answer)(void*, const struct MitsuamiStr*, size_t),
-                        void *user);
-
-/**
- * As [`mitsuami_open_file`], with the kinds of file the dialog offers, the
- * first chosen to start with.
- *
- * # Safety
- * As [`mitsuami_open_file`]'s, and `filters` points to `filter_count`
- * filters, each to its `count` extensions.
- */
-MITSUAMI_API
-bool mitsuami_open_file_filtered(uint32_t window,
-                                 struct MitsuamiStr title,
-                                 bool folders,
-                                 bool multiple,
-                                 struct MitsuamiStr start_folder,
-                                 const struct MitsuamiFileFilter *filters,
-                                 size_t filter_count,
-                                 void (*answer)(void*, const struct MitsuamiStr*, size_t),
-                                 void *user);
-
-/**
- * The keys a container, list or table takes while it, or a control in
- * it, has keyboard focus and the focused control doesn't use them: each
- * is reported as a `Key` event with its index here. On a text input or
- * search field, the keys it takes before its own editing (the arrows,
- * Return, Escape). None: it takes none.
- *
- * # Safety
- * `keys` points to `count` shortcuts.
- */
-MITSUAMI_API bool mitsuami_set_keys(uint32_t id, const struct MitsuamiShortcut *keys, size_t count);
-
-/**
- * Asks where to save a file, on `window` (0: the focused one), named
- * `name` and starting in `start_folder` if they're given.
- * `answer(user, path, count)` gets the path chosen (`count` 1), or none
- * (`count` 0) if cancelled.
- *
- * # Safety
- * The strings are as [`string`] says.
- */
-MITSUAMI_API
-bool mitsuami_save_file(uint32_t window,
-                        struct MitsuamiStr title,
-                        struct MitsuamiStr name,
-                        struct MitsuamiStr start_folder,
-                        void (*answer)(void*, const struct MitsuamiStr*, size_t),
-                        void *user);
-
-/**
- * Puts `text` on the clipboard. The write is issued right away; one the
- * platform refuses is only logged, as there's nothing the app could do.
- *
- * # Safety
- * The text is as [`string`] says.
- */
-MITSUAMI_API bool mitsuami_set_clipboard_text(struct MitsuamiStr text);
-
-/**
- * Reads the clipboard's text: `answer(user, text, count)` gets it
- * (`count` 1), or none (`count` 0) if it holds no text.
- */
-MITSUAMI_API
-bool mitsuami_clipboard_text(void (*answer)(void*, const struct MitsuamiStr*, size_t),
-                             void *user);
-
-/**
- * Opens `target` in another app, for `window` (0: the focused one): with
- * `url`, a URL in the app set for its scheme (the browser for `https:`);
- * otherwise a path, a file in the app set for its type, a folder in the
- * file manager. A launch that fails is only logged.
- *
- * # Safety
- * The target is as [`string`] says.
- */
-MITSUAMI_API bool mitsuami_launch(uint32_t window, struct MitsuamiStr target, bool url);
-
-/**
- * As [`mitsuami_launch`], then `done(user, outcome, message, len)` once the
- * platform has answered: `outcome` 0 opened, 1 the user cancelled (the
- * platform asked which app), 2 no app opens it, 3 it failed, `message`
- * saying why.
- *
- * # Safety
- * As [`mitsuami_launch`]'s.
- */
-MITSUAMI_API
-bool mitsuami_launch_then(uint32_t window,
-                          struct MitsuamiStr target,
-                          bool url,
-                          void (*done)(void*, uint32_t, const uint8_t*, size_t),
-                          void *user);
-
-/**
- * Moves files and folders to the platform's trash, as its file manager
- * would (`window` 0: no window), then `done(user, outcome, message,
- * len)` as for [`mitsuami_launch_then`]: 2 when their disk has no trash,
- * those before the one that failed being in it already.
- *
- * # Safety
- * `paths` points to `count` strings.
- */
-MITSUAMI_API
-bool mitsuami_trash(uint32_t window,
-                    const struct MitsuamiStr *paths,
-                    size_t count,
-                    void (*done)(void*, uint32_t, const uint8_t*, size_t),
-                    void *user);
-
-/**
- * Gives a control keyboard focus, as a click or Tab would: a form's field
- * left empty, say. Done at the next commit.
- */
-MITSUAMI_API bool mitsuami_focus(uint32_t id);
-
-/**
- * Focuses a text field or text area and selects its text from `start`
- * to `end`, counted in characters as people see them (grapheme
- * clusters); past its end is cut to it, so `SIZE_MAX` selects to the end.
- * Other controls are only focused. What's typed then replaces the
- * selection. Done at the next commit, so a field just made, in a window
- * just opened, takes it once it's there.
- */
-MITSUAMI_API bool mitsuami_select_text(uint32_t id, size_t start, size_t end);
-
-/**
- * Captures a window's content, offscreen, as the platform draws it, and
- * writes it to `path` as a PNG, in pixels (the window's scale); then
- * `done(user, ok)`. For tests and tools: no screen-recording permission
- * is needed.
- *
- * # Safety
- * The path is as [`string`] says.
- */
-MITSUAMI_API
-bool mitsuami_capture_png(uint32_t window,
-                          struct MitsuamiStr path,
-                          void (*done)(void*, bool),
-                          void *user);
 
 #ifdef __cplusplus
 }  // extern "C"
