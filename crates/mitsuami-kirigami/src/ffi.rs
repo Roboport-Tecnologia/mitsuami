@@ -847,6 +847,15 @@ impl QmlObject {
         self.live().is_some()
     }
 
+    /// A handle to a `QObject*` code in another language made, for
+    /// bindings; `None` for null.
+    ///
+    /// # Safety
+    /// `raw` is null or a live `QObject*`, on the UI thread.
+    pub unsafe fn from_ptr(raw: *mut c_void) -> Option<QmlObject> {
+        QmlObject::from_raw(raw)
+    }
+
     /// The `QObject*` itself, for code in other languages; null once it's
     /// gone. Only valid on the UI thread, until Qt deletes the object.
     pub fn as_ptr(self) -> *mut c_void {

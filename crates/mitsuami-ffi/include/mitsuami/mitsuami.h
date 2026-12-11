@@ -1802,6 +1802,19 @@ bool mitsuami_set_native_tweak(uint32_t id,
                                void *user);
 
 /**
+ * Makes a node that hosts a native view of the app's own, for what no
+ * widget covers. `create` runs once, when the backend creates the node,
+ * and returns the view, which the node then owns: a new `GtkWidget *` as
+ * `gtk_*_new` returns it (floating) on GTK, an `NSView *` with a
+ * reference the node takes on macOS, a `QObject *` (a `QQuickItem`) on
+ * Qt, and a `UIElement`'s `IInspectable *` with a reference the node
+ * takes on Windows. Its size is the platform's natural one: set a size
+ * to change it. Null makes an empty view. Headless tests don't call
+ * `create`. 0 if it fails.
+ */
+MITSUAMI_API uint32_t mitsuami_create_native_view(void *(*create)(void *user), void *user);
+
+/**
  * Makes a node of `kind` (a `MitsuamiKind`), in no tree yet; 0 if it
  * fails.
  */

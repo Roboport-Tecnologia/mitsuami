@@ -2,7 +2,7 @@
 //! it are laid out, found, clicked and typed into as any others, and their
 //! events come back through the callback.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -2640,4 +2640,61 @@ async fn native_tweaks_run_on_the_view_after_props(app: TestApp) {
     set_text(button, MitsuamiTextProp::Label, "Share again");
     app.settle().await;
     assert_eq!(heard(), ["tweaked"]);
+}
+
+thread_local! {
+    static NATIVE_LABEL: Cell<usize> = const { Cell::new(0) };
+}
+
+extern "C" fn make_native(_user: *mut c_void) -> *mut c_void {
+    HEARD.with(|h| h.borrow_mut().push("created".into()));
+    #[cfg(all(target_os = "linux", not(feature = "kde")))]
+    {
+        // As C makes it: a floating reference.
+        let text = c"native";
+        let label = unsafe { mitsuami::gtk::gtk::ffi::gtk_label_new(text.as_ptr()) };
+        NATIVE_LABEL.with(|l| l.set(label as usize));
+        label.cast()
+    }
+    #[cfg(all(target_os = "linux", feature = "kde"))]
+    {
+        mitsuami::kirigami::QmlObject::load("Text { text: \"native\" }").as_ptr()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        std::ptr::null_mut()
+    }
+}
+
+/// A native view hosts what the app made, once the backend makes the
+/// node, and lets it go with the node.
+#[mitsuami_test::test]
+async fn native_views_host_the_apps_own_view(app: TestApp) {
+    attach(app.ui());
+    heard();
+    let view = mitsuami_create_native_view(make_native, std::ptr::null_mut());
+    assert_ne!(view, 0);
+    let column = create(MitsuamiKind::Container);
+    assert!(mitsuami_append_child(column, view));
+    app.mount(move || Adopt(column));
+    app.settle().await;
+    if app.is_headless() {
+        assert!(heard().is_empty());
+    } else {
+        assert_eq!(heard(), ["created"]);
+    }
+    // The node holds the only reference: destroying it frees the label.
+    #[cfg(all(target_os = "linux", not(feature = "kde")))]
+    let label = (!app.is_headless()).then(|| {
+        use mitsuami::gtk::gtk::{self, glib::translate::from_glib_none, prelude::*};
+        let ptr = NATIVE_LABEL.with(|l| l.get()) as *mut gtk::ffi::GtkWidget;
+        let label: gtk::Widget = unsafe { from_glib_none(ptr) };
+        label.downgrade()
+    });
+    assert!(mitsuami_destroy(view));
+    app.settle().await;
+    #[cfg(all(target_os = "linux", not(feature = "kde")))]
+    if let Some(label) = label {
+        assert!(label.upgrade().is_none(), "the native view outlived its node");
+    }
 }

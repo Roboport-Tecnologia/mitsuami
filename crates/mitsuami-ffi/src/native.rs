@@ -40,3 +40,58 @@ pub extern "C" fn mitsuami_set_native_tweak(
     })
     .is_some()
 }
+
+/// Makes a node that hosts a native view of the app's own, for what no
+/// widget covers. `create` runs once, when the backend creates the node,
+/// and returns the view, which the node then owns: a new `GtkWidget *` as
+/// `gtk_*_new` returns it (floating) on GTK, an `NSView *` with a
+/// reference the node takes on macOS, a `QObject *` (a `QQuickItem`) on
+/// Qt, and a `UIElement`'s `IInspectable *` with a reference the node
+/// takes on Windows. Its size is the platform's natural one: set a size
+/// to change it. Null makes an empty view. Headless tests don't call
+/// `create`. 0 if it fails.
+#[unsafe(no_mangle)]
+pub extern "C" fn mitsuami_create_native_view(
+    create: extern "C" fn(user: *mut c_void) -> *mut c_void,
+    user: *mut c_void,
+) -> u32 {
+    let user = user as usize;
+    guard(|| {
+        let ui = ui()?;
+        let create = move || create(user as *mut c_void);
+        #[cfg(all(target_os = "linux", not(feature = "kde")))]
+        let view = mitsuami::gtk::NativeView::gtk(move |_| {
+            use mitsuami::gtk::gtk::{self, glib::translate::from_glib_none, prelude::*};
+            match create() {
+                p if p.is_null() => gtk::Box::default().upcast(),
+                // Takes the floating reference.
+                p => unsafe { from_glib_none::<_, gtk::Widget>(p.cast::<gtk::ffi::GtkWidget>()) },
+            }
+        });
+        #[cfg(all(target_os = "linux", feature = "kde"))]
+        let view = mitsuami::kirigami::NativeView::qml(move |cx| {
+            unsafe { mitsuami::kirigami::QmlObject::from_ptr(create()) }.unwrap_or_else(|| cx.load("Item {}"))
+        });
+        #[cfg(target_os = "macos")]
+        let view = mitsuami::appkit::NativeView::appkit(move |_| {
+            use mitsuami::appkit::objc2_app_kit::NSView;
+            unsafe { mitsuami::appkit::objc2::rc::Retained::from_raw(create().cast::<NSView>()) }.unwrap_or_else(|| {
+                NSView::new(mitsuami::appkit::objc2::MainThreadMarker::new().expect("the UI thread"))
+            })
+        });
+        #[cfg(windows)]
+        let view = mitsuami::winui::NativeView::xaml(move |_| {
+            use mitsuami::winui::bindings as w;
+            use mitsuami::winui::windows_core::Interface;
+            match create() {
+                p if p.is_null() => w::Grid::new()?.cast::<w::UIElement>(),
+                p => Ok(unsafe { w::UIElement::from_raw(p) }),
+            }
+        });
+        let owner = Owner::new_root();
+        let id = owner.with(|| view.build(&ui));
+        free_with_node(&ui, id, owner);
+        Ok(id.raw())
+    })
+    .unwrap_or(0)
+}
