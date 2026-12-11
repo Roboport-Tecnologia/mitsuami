@@ -33,8 +33,9 @@ use mitsuami::core::{
     A11yAction, A11yProps, Align, ButtonRole, ButtonStyle, Canvas, Color, Custom, CustomWidget, DocumentTabsStyle,
     Drawn, EventValue, FileDrop, FileLookup, FlexDirection, HeaderEdge, ImageSource, Justify, Key, Length, List,
     ListHandle, ListStyle, MeasureRequest, Modality, NodeId, PathStep, Pixels, PlatformMetrics, Point, PointerKind,
-    Prop, Rect, Render, Renderer, Role, RowDrop, RowMoves, ScrollAxes, SelectionMode, Shape, Size, Sort, SortOrder,
-    Spacing, Table, TableColumn, TextStyle, Tree, Ui, UiEvent, VectorIcon, View, WeakUi, WidgetKind, WindowSize,
+    Prop, Rect, Render, Renderer, Role, RowDrop, RowMoves, ScrollAxes, SelectionMode, Shape, SidebarItemData,
+    SidebarSectionData, Size, Sort, SortOrder, Spacing, Table, TableColumn, TextStyle, Tree, Ui, UiEvent, VectorIcon,
+    View, WeakUi, WidgetKind, WindowSize,
 };
 use mitsuami::reactive::{Owner, Signal, on_cleanup, signal, watch};
 
@@ -337,6 +338,15 @@ pub enum MitsuamiKind {
     /// `IconSize`, 16 points unless set; by name (its `FileLookup`), the
     /// icon of the name's type, or a plain folder's, with nothing read.
     FileIcon = 26,
+    /// The window's sidebar, as macOS's System Settings and GNOME's
+    /// Settings have: append it to the window itself
+    /// (`mitsuami_append_child(window, sidebar)`), not to its content,
+    /// which is what's beside it. Its items are
+    /// `mitsuami_sidebar_set_sections`'s; the chosen one is its
+    /// `SelectedIndex`, counting across sections (none when negative),
+    /// reported as `Changed` when the user picks another. The platform
+    /// draws and sizes it, and collapses it in a narrow window.
+    Sidebar = 27,
 }
 
 fn widget_kind(kind: u32) -> Result<WidgetKind, String> {
@@ -368,6 +378,7 @@ fn widget_kind(kind: u32) -> Result<WidgetKind, String> {
         24 => WidgetKind::NumberInput,
         25 => WidgetKind::ColorWell,
         26 => WidgetKind::FileIcon,
+        27 => WidgetKind::Sidebar,
         _ => return Err(format!("unknown kind {kind}")),
     })
 }
@@ -657,6 +668,77 @@ pub extern "C" fn mitsuami_destroy(id: u32) -> bool {
     .is_some()
 }
 
+// Sidebars.
+
+/// One item of a sidebar.
+#[repr(C)]
+pub struct MitsuamiSidebarItem {
+    pub title: MitsuamiStr,
+    /// The name of its icon in the platform's own set (an SF Symbol, a
+    /// symbolic theme icon, a Segoe Fluent Icons glyph); empty: none.
+    pub icon: MitsuamiStr,
+    /// A second line under the title, in the platform's secondary style;
+    /// empty: none.
+    pub subtitle: MitsuamiStr,
+    /// Its context menu, as `mitsuami_set_context_menu` takes one (no
+    /// entries: none). Choosing an item reports `ContextMenuItem` on the
+    /// sidebar, so ids are unique across its items.
+    pub menu: *const MitsuamiMenuEntry,
+    pub menu_count: usize,
+}
+
+/// A group of a sidebar's items, under a heading unless its title is
+/// empty.
+#[repr(C)]
+pub struct MitsuamiSidebarSection {
+    pub title: MitsuamiStr,
+    pub items: *const MitsuamiSidebarItem,
+    pub count: usize,
+}
+
+/// A sidebar's items, in sections, in order. Set again when they change:
+/// the chosen index stays as it was, so set it too if the item moved.
+///
+/// # Safety
+/// `sections` points to `count` sections, each to its `count` items, with
+/// strings as [`string`] says and menus as `mitsuami_set_context_menu`'s.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mitsuami_sidebar_set_sections(
+    id: u32,
+    sections: *const MitsuamiSidebarSection,
+    count: usize,
+) -> bool {
+    guard(|| {
+        let ui = ui()?;
+        if ui.kind(node(id)) != Some(WidgetKind::Sidebar) {
+            return Err(format!("node {id} isn't a sidebar"));
+        }
+        let optional = |s: MitsuamiStr| unsafe { string(s.ptr, s.len) }.map(|s| (!s.is_empty()).then_some(s));
+        let sections = if count == 0 { &[][..] } else { unsafe { std::slice::from_raw_parts(sections, count) } };
+        let mut data = Vec::with_capacity(sections.len());
+        for section in sections {
+            let items = if section.count == 0 {
+                &[][..]
+            } else {
+                unsafe { std::slice::from_raw_parts(section.items, section.count) }
+            };
+            let mut out = Vec::with_capacity(items.len());
+            for item in items {
+                out.push(SidebarItemData {
+                    title: unsafe { string(item.title.ptr, item.title.len)? },
+                    icon: optional(item.icon)?,
+                    subtitle: optional(item.subtitle)?,
+                    menu: unsafe { menu_entries(item.menu, item.menu_count)? },
+                });
+            }
+            data.push(SidebarSectionData { title: optional(section.title)?, items: out });
+        }
+        ui.set_prop(node(id), Prop::Sections(data));
+        Ok(())
+    })
+    .is_some()
+}
+
 // Props.
 
 #[repr(u32)]
@@ -763,6 +845,11 @@ pub enum MitsuamiBoolProp {
     /// A container reports the pointer coming over it, or anything inside
     /// it, and leaving (`Hover`): a row's buttons that show on hover.
     Hover = 16,
+    /// A sidebar is shown beside the window's content, or hidden, as the
+    /// platform hides one. The user can change it too
+    /// (`SidebarShownChanged`). Where the platform's sidebar can't be
+    /// hidden in a wide window (GTK), it's the page shown in a narrow one.
+    SidebarShown = 17,
 }
 
 #[unsafe(no_mangle)]
@@ -786,6 +873,7 @@ pub extern "C" fn mitsuami_set_bool(id: u32, prop: u32, value: bool) -> bool {
             14 => Prop::LineWrap(value),
             15 => Prop::FollowsEnd(value),
             16 => Prop::Hover(value),
+            17 => Prop::SidebarShown(value),
             _ => return Err(format!("unknown bool prop {prop}")),
         };
         ui()?.set_prop(node(id), prop);
@@ -1775,6 +1863,12 @@ pub enum MitsuamiEventKind {
     /// The pointer came over a container that reports it (`flag`), or
     /// left.
     Hover = 19,
+    /// The user showed or hid a sidebar (`flag`), the platform's way: its
+    /// toggle, its divider dragged away.
+    SidebarShownChanged = 20,
+    /// The user activated a sidebar's item (a double-click, Return), after
+    /// choosing it: `index` is which, counting across sections.
+    SidebarItemActivated = 21,
 }
 
 #[repr(u32)]
@@ -1835,6 +1929,8 @@ pub extern "C" fn mitsuami_on_event(
                 UiEvent::Key(_) => MitsuamiEventKind::Key,
                 UiEvent::DropHover(_) => MitsuamiEventKind::DropHover,
                 UiEvent::Hover(_) => MitsuamiEventKind::Hover,
+                UiEvent::SidebarShownChanged(_) => MitsuamiEventKind::SidebarShownChanged,
+                UiEvent::SidebarItemActivated(_) => MitsuamiEventKind::SidebarItemActivated,
                 UiEvent::FilesDropped(_) => MitsuamiEventKind::FilesDropped,
                 UiEvent::Pointer(_) => MitsuamiEventKind::Pointer,
                 UiEvent::Custom(value) if value.downcast_ref::<DrawnAction>().is_some() => {
@@ -1865,7 +1961,7 @@ pub extern "C" fn mitsuami_on_event(
                     out.value_kind = MitsuamiValueKind::Bool as u32;
                     out.flag = *shown;
                 }
-                UiEvent::DropHover(over) | UiEvent::Hover(over) => {
+                UiEvent::DropHover(over) | UiEvent::Hover(over) | UiEvent::SidebarShownChanged(over) => {
                     out.value_kind = MitsuamiValueKind::Bool as u32;
                     out.flag = *over;
                 }
@@ -1878,7 +1974,7 @@ pub extern "C" fn mitsuami_on_event(
                     out.text = paths.as_ptr();
                     out.text_len = paths.len();
                 }
-                UiEvent::SuggestionChosen(index) => {
+                UiEvent::SuggestionChosen(index) | UiEvent::SidebarItemActivated(index) => {
                     out.value_kind = MitsuamiValueKind::Index as u32;
                     out.index = *index as u64;
                 }

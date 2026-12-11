@@ -107,6 +107,17 @@ enum MitsuamiKind
    * icon of the name's type, or a plain folder's, with nothing read.
    */
   MITSUAMI_KIND_FILE_ICON = 26,
+  /**
+   * The window's sidebar, as macOS's System Settings and GNOME's
+   * Settings have: append it to the window itself
+   * (`mitsuami_append_child(window, sidebar)`), not to its content,
+   * which is what's beside it. Its items are
+   * `mitsuami_sidebar_set_sections`'s; the chosen one is its
+   * `SelectedIndex`, counting across sections (none when negative),
+   * reported as `Changed` when the user picks another. The platform
+   * draws and sizes it, and collapses it in a narrow window.
+   */
+  MITSUAMI_KIND_SIDEBAR = 27,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L
@@ -250,6 +261,13 @@ enum MitsuamiBoolProp
    * it, and leaving (`Hover`): a row's buttons that show on hover.
    */
   MITSUAMI_BOOL_PROP_HOVER = 16,
+  /**
+   * A sidebar is shown beside the window's content, or hidden, as the
+   * platform hides one. The user can change it too
+   * (`SidebarShownChanged`). Where the platform's sidebar can't be
+   * hidden in a wide window (GTK), it's the page shown in a narrow one.
+   */
+  MITSUAMI_BOOL_PROP_SIDEBAR_SHOWN = 17,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L
@@ -501,6 +519,16 @@ enum MitsuamiEventKind
    * left.
    */
   MITSUAMI_EVENT_KIND_HOVER = 19,
+  /**
+   * The user showed or hid a sidebar (`flag`), the platform's way: its
+   * toggle, its divider dragged away.
+   */
+  MITSUAMI_EVENT_KIND_SIDEBAR_SHOWN_CHANGED = 20,
+  /**
+   * The user activated a sidebar's item (a double-click, Return), after
+   * choosing it: `index` is which, counting across sections.
+   */
+  MITSUAMI_EVENT_KIND_SIDEBAR_ITEM_ACTIVATED = 21,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L
@@ -653,6 +681,40 @@ typedef struct MitsuamiMenuEntry {
   bool has_shortcut;
   struct MitsuamiShortcut shortcut;
 } MitsuamiMenuEntry;
+
+/**
+ * One item of a sidebar.
+ */
+typedef struct MitsuamiSidebarItem {
+  struct MitsuamiStr title;
+  /**
+   * The name of its icon in the platform's own set (an SF Symbol, a
+   * symbolic theme icon, a Segoe Fluent Icons glyph); empty: none.
+   */
+  struct MitsuamiStr icon;
+  /**
+   * A second line under the title, in the platform's secondary style;
+   * empty: none.
+   */
+  struct MitsuamiStr subtitle;
+  /**
+   * Its context menu, as `mitsuami_set_context_menu` takes one (no
+   * entries: none). Choosing an item reports `ContextMenuItem` on the
+   * sidebar, so ids are unique across its items.
+   */
+  const struct MitsuamiMenuEntry *menu;
+  size_t menu_count;
+} MitsuamiSidebarItem;
+
+/**
+ * A group of a sidebar's items, under a heading unless its title is
+ * empty.
+ */
+typedef struct MitsuamiSidebarSection {
+  struct MitsuamiStr title;
+  const struct MitsuamiSidebarItem *items;
+  size_t count;
+} MitsuamiSidebarSection;
 
 /**
  * A length: `Auto` (unit 0, so a zeroed length is auto), points (1), a
@@ -1067,6 +1129,19 @@ MITSUAMI_API bool mitsuami_append_child(uint32_t parent, uint32_t child);
  * Destroys a node and everything in it.
  */
 MITSUAMI_API bool mitsuami_destroy(uint32_t id);
+
+/**
+ * A sidebar's items, in sections, in order. Set again when they change:
+ * the chosen index stays as it was, so set it too if the item moved.
+ *
+ * # Safety
+ * `sections` points to `count` sections, each to its `count` items, with
+ * strings as [`string`] says and menus as `mitsuami_set_context_menu`'s.
+ */
+MITSUAMI_API
+bool mitsuami_sidebar_set_sections(uint32_t id,
+                                   const struct MitsuamiSidebarSection *sections,
+                                   size_t count);
 
 /**
  * # Safety

@@ -55,6 +55,8 @@ extern "C" fn record(_user: *mut c_void, _node: u32, event: *const MitsuamiEvent
         17 => format!("suggestion {}", event.index),
         18 => format!("key {}", event.index),
         19 => format!("pointer over {}", event.flag),
+        20 => format!("sidebar shown {}", event.flag),
+        21 => format!("activated {}", event.index),
         // Where focus goes on a click differs per platform.
         3 | 4 => return,
         kind => format!("event {kind}"),
@@ -1569,4 +1571,119 @@ async fn containers_report_the_pointer_over_them(app: TestApp) {
     assert_eq!(heard(), ["pointer over true"]);
     app.move_pointer_away().await;
     assert_eq!(heard(), ["pointer over false"]);
+}
+
+fn no_str() -> MitsuamiStr {
+    MitsuamiStr { ptr: std::ptr::null(), len: 0 }
+}
+
+fn sidebar_item(title: &'static str, menu: &[MitsuamiMenuEntry]) -> MitsuamiSidebarItem {
+    MitsuamiSidebarItem {
+        title: str(title),
+        icon: no_str(),
+        subtitle: no_str(),
+        menu: menu.as_ptr(),
+        menu_count: menu.len(),
+    }
+}
+
+/// A settings window's sidebar, made as a C app makes one: General on its
+/// own, then a Network section, whose Wi-Fi has a context menu.
+fn settings_sidebar(window: u32, wifi_menu: &[MitsuamiMenuEntry]) -> u32 {
+    let sidebar = create(MitsuamiKind::Sidebar);
+    assert!(mitsuami_append_child(window, sidebar));
+    let general = [sidebar_item("General", &[])];
+    let network = [sidebar_item("Wi-Fi", wifi_menu), sidebar_item("Bluetooth", &[])];
+    let sections = [
+        MitsuamiSidebarSection { title: no_str(), items: general.as_ptr(), count: 1 },
+        MitsuamiSidebarSection { title: str("Network"), items: network.as_ptr(), count: 2 },
+    ];
+    assert!(unsafe { mitsuami_sidebar_set_sections(sidebar, sections.as_ptr(), sections.len()) });
+    assert!(mitsuami_set_index(sidebar, MitsuamiIndexProp::SelectedIndex as u32, 0));
+    assert!(mitsuami_on_event(sidebar, record, std::ptr::null_mut()));
+    sidebar
+}
+
+#[mitsuami_test::test]
+async fn a_sidebar_reports_the_item_the_user_picks(app: TestApp) {
+    attach(app.ui());
+    heard();
+    let page = create(MitsuamiKind::Text);
+    set_text(page, MitsuamiTextProp::Text, "Settings");
+    app.mount(move || Adopt(page));
+    let sidebar = settings_sidebar(app.window().raw(), &[]);
+    app.expect(by_role(Role::ListItem, "Bluetooth")).to_be_visible().await;
+    assert!(app.ui().props(NodeId::from_raw(sidebar)).contains(&Prop::SelectedIndex(Some(0))));
+
+    app.get_by_role(Role::ListItem, "Bluetooth").select().await;
+    assert_eq!(heard(), ["chose 2"]);
+
+    // The caller's pick isn't reported back.
+    assert!(mitsuami_set_index(sidebar, MitsuamiIndexProp::SelectedIndex as u32, 1));
+    app.settle().await;
+    assert_eq!(heard(), Vec::<String>::new());
+    let tree = app.a11y_tree();
+    let selected = tree.walk().into_iter().find(|n| n.role == Role::ListItem && n.selected == Some(true));
+    assert_eq!(selected.and_then(|n| n.name.clone()).as_deref(), Some("Wi-Fi"));
+}
+
+#[mitsuami_test::test]
+async fn a_sidebar_s_items_have_menus_and_activate(app: TestApp) {
+    attach(app.ui());
+    heard();
+    let page = create(MitsuamiKind::Text);
+    set_text(page, MitsuamiTextProp::Text, "Settings");
+    app.mount(move || Adopt(page));
+    let menu = [menu_entry(0, 7, "Forget", 0)];
+    settings_sidebar(app.window().raw(), &menu);
+    app.expect(by_role(Role::ListItem, "Wi-Fi")).to_be_visible().await;
+
+    app.get_by_role(Role::ListItem, "Wi-Fi").choose_menu_item(&["Forget"]).await;
+    assert_eq!(heard(), ["menu 7"]);
+    app.get_by_role(Role::ListItem, "Bluetooth").double_click().await;
+    assert_eq!(heard(), ["chose 2", "activated 2"]);
+}
+
+/// Shown or hidden by the app, and by the user, which is reported.
+#[mitsuami_test::test(headless)]
+async fn a_sidebar_is_shown_and_hidden(app: TestApp) {
+    attach(app.ui());
+    heard();
+    let page = create(MitsuamiKind::Text);
+    set_text(page, MitsuamiTextProp::Text, "Settings");
+    app.mount(move || Adopt(page));
+    let sidebar = settings_sidebar(app.window().raw(), &[]);
+    let id = NodeId::from_raw(sidebar);
+
+    assert!(mitsuami_set_bool(sidebar, MitsuamiBoolProp::SidebarShown as u32, false));
+    app.settle().await;
+    assert!(app.ui().native_state(id).unwrap().props.contains(&Prop::SidebarShown(false)));
+    assert_eq!(heard(), Vec::<String>::new());
+
+    app.headless().set_sidebar_shown(id, true);
+    app.settle().await;
+    assert_eq!(heard(), ["sidebar shown true"]);
+}
+
+/// Sections set again replace the items; a node that isn't a sidebar
+/// refuses them.
+#[mitsuami_test::test]
+async fn a_sidebar_s_sections_are_set_again(app: TestApp) {
+    attach(app.ui());
+    let page = create(MitsuamiKind::Text);
+    set_text(page, MitsuamiTextProp::Text, "Machines");
+    app.mount(move || Adopt(page));
+    let sidebar = settings_sidebar(app.window().raw(), &[]);
+    app.expect(by_role(Role::ListItem, "Wi-Fi")).to_be_visible().await;
+
+    let mut item = sidebar_item("Alpha", &[]);
+    item.subtitle = str("Stopped");
+    let items = [item];
+    let sections = [MitsuamiSidebarSection { title: str("Machines"), items: items.as_ptr(), count: 1 }];
+    assert!(unsafe { mitsuami_sidebar_set_sections(sidebar, sections.as_ptr(), 1) });
+    app.expect(by_role(Role::ListItem, "Alpha")).to_be_visible().await;
+    app.expect(by_role(Role::ListItem, "Wi-Fi")).not_to_exist().await;
+
+    assert!(!unsafe { mitsuami_sidebar_set_sections(page, sections.as_ptr(), 1) });
+    assert!(last_error().contains("isn't a sidebar"), "{}", last_error());
 }
