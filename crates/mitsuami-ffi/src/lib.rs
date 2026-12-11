@@ -414,6 +414,9 @@ pub enum MitsuamiKind {
     /// reported as `Changed` when the user picks another. The platform
     /// draws and sizes it, and collapses it in a narrow window.
     Sidebar = 27,
+    /// The platform's box around related content, under a heading if its
+    /// `Title` isn't empty: a column of its children, as a container's.
+    Group = 28,
 }
 
 fn widget_kind(kind: u32) -> Result<WidgetKind, String> {
@@ -446,6 +449,7 @@ fn widget_kind(kind: u32) -> Result<WidgetKind, String> {
         25 => WidgetKind::ColorWell,
         26 => WidgetKind::FileIcon,
         27 => WidgetKind::Sidebar,
+        28 => WidgetKind::Group,
         _ => return Err(format!("unknown kind {kind}")),
     })
 }
@@ -454,7 +458,19 @@ fn widget_kind(kind: u32) -> Result<WidgetKind, String> {
 /// fails.
 #[unsafe(no_mangle)]
 pub extern "C" fn mitsuami_create(kind: u32) -> u32 {
-    guard(|| Ok(ui()?.create(widget_kind(kind)?, Vec::new()).raw())).unwrap_or(0)
+    guard(|| {
+        let (ui, kind) = (ui()?, widget_kind(kind)?);
+        let id = ui.create(kind, Vec::new());
+        if kind == WidgetKind::Group {
+            // A column, as the builder's Group is.
+            ui.update_style(id, |s| {
+                s.display = Display::Flex;
+                s.flex_direction = FlexDirection::Column;
+            });
+        }
+        Ok(id.raw())
+    })
+    .unwrap_or(0)
 }
 
 /// Makes a scroll view along `axes` (`Vertical`, `Horizontal`, `Both`: 0

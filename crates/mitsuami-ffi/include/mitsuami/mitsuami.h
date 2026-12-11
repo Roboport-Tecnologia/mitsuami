@@ -118,6 +118,11 @@ enum MitsuamiKind
    * draws and sizes it, and collapses it in a narrow window.
    */
   MITSUAMI_KIND_SIDEBAR = 27,
+  /**
+   * The platform's box around related content, under a heading if its
+   * `Title` isn't empty: a column of its children, as a container's.
+   */
+  MITSUAMI_KIND_GROUP = 28,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L

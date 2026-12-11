@@ -1946,3 +1946,26 @@ async fn containers_report_double_clicks(app: TestApp) {
     let want = app.ui().metrics().text_area_insets;
     assert_eq!(insets, [want.top, want.right, want.bottom, want.left]);
 }
+
+/// A group: the platform's box under its heading, its children inside.
+#[mitsuami_test::test]
+async fn groups_box_their_children_under_a_heading(app: TestApp) {
+    attach(app.ui());
+    let group = create(MitsuamiKind::Group);
+    set_text(group, MitsuamiTextProp::Title, "CD drive");
+    for text in ["Total Annihilation (1997)", "In the drive"] {
+        let line = create(MitsuamiKind::Text);
+        set_text(line, MitsuamiTextProp::Text, text);
+        assert!(mitsuami_append_child(group, line));
+    }
+    app.mount(move || Adopt(group));
+    app.expect(by_text("In the drive")).to_be_visible().await;
+    let id = NodeId::from_raw(group);
+    assert!(app.ui().native_state(id).unwrap().props.contains(&Prop::Title("CD drive".into())));
+    // A column, inside the box's insets.
+    let (first, second) =
+        (app.get_by_text("Total Annihilation (1997)").frame(), app.get_by_text("In the drive").frame());
+    assert!(second.y() >= first.max_y(), "{first:?} {second:?}");
+    let frame = app.ui().frame(id).unwrap();
+    assert!(first.y() > frame.y() && first.x() > frame.x(), "{frame:?} {first:?}");
+}
