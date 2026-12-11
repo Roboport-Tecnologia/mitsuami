@@ -3603,23 +3603,87 @@ pub unsafe extern "C" fn mitsuami_launch_then(
             false => Launch::Path(target.into()),
         };
         let opening = ui.launch((window != 0).then(|| node(window)), target);
-        ui.spawn_local(async move {
-            let (outcome, message) = match opening.await {
-                Ok(()) => (0, String::new()),
-                Err(ServiceError::Cancelled) => (1, String::new()),
-                Err(ServiceError::Unavailable) => (2, String::new()),
-                Err(ServiceError::Failed(why)) => (3, why),
-                Err(other) => (3, other.to_string()),
-            };
-            if guard(|| {
-                done(user as *mut c_void, outcome, message.as_ptr(), message.len());
-                Ok(())
-            })
-            .is_none()
-            {
-                eprintln!("mitsuami: a launch callback panicked");
-            }
-        });
+        ui.spawn_local(report_service(opening, done, user, "launch"));
+        Ok(())
+    })
+    .is_some()
+}
+
+/// What a service's callback gets: 0 done, 1 the user cancelled, 2 the
+/// platform doesn't offer it here, 3 it failed, with a message.
+async fn report_service(
+    service: impl std::future::Future<Output = Result<(), ServiceError>>,
+    done: extern "C" fn(*mut c_void, u32, *const u8, usize),
+    user: usize,
+    what: &str,
+) {
+    let (outcome, message) = match service.await {
+        Ok(()) => (0, String::new()),
+        Err(ServiceError::Cancelled) => (1, String::new()),
+        Err(ServiceError::Unavailable) => (2, String::new()),
+        Err(ServiceError::Failed(why)) => (3, why),
+        Err(other) => (3, other.to_string()),
+    };
+    if guard(|| {
+        done(user as *mut c_void, outcome, message.as_ptr(), message.len());
+        Ok(())
+    })
+    .is_none()
+    {
+        eprintln!("mitsuami: a {what} callback panicked");
+    }
+}
+
+/// Moves files and folders to the platform's trash, as its file manager
+/// would (`window` 0: no window), then `done(user, outcome, message,
+/// len)` as for [`mitsuami_launch_then`]: 2 when their disk has no trash,
+/// those before the one that failed being in it already.
+///
+/// # Safety
+/// `paths` points to `count` strings.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mitsuami_trash(
+    window: u32,
+    paths: *const MitsuamiStr,
+    count: usize,
+    done: extern "C" fn(*mut c_void, u32, *const u8, usize),
+    user: *mut c_void,
+) -> bool {
+    let user = user as usize;
+    guard(|| {
+        let ui = ui()?;
+        let paths = unsafe { strings(paths, count)? }.into_iter().map(Into::into).collect();
+        let trashing = ui.trash((window != 0).then(|| node(window)), paths);
+        ui.spawn_local(report_service(trashing, done, user, "trash"));
+        Ok(())
+    })
+    .is_some()
+}
+
+/// Gives a control keyboard focus, as a click or Tab would: a form's field
+/// left empty, say. Done at the next commit.
+#[unsafe(no_mangle)]
+pub extern "C" fn mitsuami_focus(id: u32) -> bool {
+    guard(|| {
+        ui()?.focus(node(id));
+        Ok(())
+    })
+    .is_some()
+}
+
+/// Focuses a text field or text area and selects its text from `start`
+/// to `end`, counted in characters as people see them (grapheme
+/// clusters); past its end is cut to it, so `SIZE_MAX` selects to the end.
+/// Other controls are only focused. What's typed then replaces the
+/// selection. Done at the next commit, so a field just made, in a window
+/// just opened, takes it once it's there.
+#[unsafe(no_mangle)]
+pub extern "C" fn mitsuami_select_text(id: u32, start: usize, end: usize) -> bool {
+    guard(|| {
+        if start > end {
+            return Err(format!("an empty range {start}..{end}"));
+        }
+        ui()?.select_text(node(id), start..end);
         Ok(())
     })
     .is_some()

@@ -2048,3 +2048,36 @@ async fn launches_report_back_and_open_dialogs_filter(app: TestApp) {
     app.settle().await;
     assert_eq!(heard(), ["paths /tmp/a.iso"]);
 }
+
+/// A form focuses the field left empty, and a rename selects the name
+/// without its extension; trashing reports back.
+#[mitsuami_test::test]
+async fn fields_take_focus_and_selections_and_files_go_to_the_trash(app: TestApp) {
+    attach(app.ui());
+    let column = create(MitsuamiKind::Container);
+    let (name, file) = (create(MitsuamiKind::TextInput), create(MitsuamiKind::TextInput));
+    set_text(name, MitsuamiTextProp::A11yLabel, "Name");
+    set_text(file, MitsuamiTextProp::A11yLabel, "File name");
+    set_text(file, MitsuamiTextProp::Value, "🌅 Sunrise.jpeg");
+    assert!(mitsuami_append_child(column, name));
+    assert!(mitsuami_append_child(column, file));
+    app.mount(move || Adopt(column));
+    app.expect(by_role(Role::TextField, "Name")).to_be_visible().await;
+
+    assert!(mitsuami_focus(name));
+    app.expect(by_role(Role::TextField, "Name")).to_be_focused().await;
+    // The emoji is one character, as people see it.
+    assert!(mitsuami_select_text(file, 0, 9));
+    app.expect(by_role(Role::TextField, "File name")).to_be_focused().await;
+    assert_eq!(app.get_by_role(Role::TextField, "File name").text_selection(), Some(0..9));
+    assert!(!mitsuami_select_text(file, 3, 1));
+
+    let paths = strs(&["/tmp/Draft.md"]);
+    assert!(unsafe { mitsuami_trash(app.window().raw(), paths.as_ptr(), 1, launched, std::ptr::null_mut()) });
+    app.settle().await;
+    let trash = app.services().take_trash().expect("a request to trash");
+    assert_eq!(trash.request, [std::path::PathBuf::from("/tmp/Draft.md")]);
+    trash.respond(Err(mitsuami::core::services::ServiceError::Cancelled));
+    app.settle().await;
+    assert_eq!(OUTCOMES.with(|o| o.take()), [1]);
+}

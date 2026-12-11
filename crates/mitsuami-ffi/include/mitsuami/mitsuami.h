@@ -1954,6 +1954,38 @@ bool mitsuami_launch_then(uint32_t window,
                           void *user);
 
 /**
+ * Moves files and folders to the platform's trash, as its file manager
+ * would (`window` 0: no window), then `done(user, outcome, message,
+ * len)` as for [`mitsuami_launch_then`]: 2 when their disk has no trash,
+ * those before the one that failed being in it already.
+ *
+ * # Safety
+ * `paths` points to `count` strings.
+ */
+MITSUAMI_API
+bool mitsuami_trash(uint32_t window,
+                    const struct MitsuamiStr *paths,
+                    size_t count,
+                    void (*done)(void*, uint32_t, const uint8_t*, size_t),
+                    void *user);
+
+/**
+ * Gives a control keyboard focus, as a click or Tab would: a form's field
+ * left empty, say. Done at the next commit.
+ */
+MITSUAMI_API bool mitsuami_focus(uint32_t id);
+
+/**
+ * Focuses a text field or text area and selects its text from `start`
+ * to `end`, counted in characters as people see them (grapheme
+ * clusters); past its end is cut to it, so `SIZE_MAX` selects to the end.
+ * Other controls are only focused. What's typed then replaces the
+ * selection. Done at the next commit, so a field just made, in a window
+ * just opened, takes it once it's there.
+ */
+MITSUAMI_API bool mitsuami_select_text(uint32_t id, size_t start, size_t end);
+
+/**
  * Captures a window's content, offscreen, as the platform draws it, and
  * writes it to `path` as a PNG, in pixels (the window's scale); then
  * `done(user, ok)`. For tests and tools: no screen-recording permission
