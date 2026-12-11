@@ -71,7 +71,7 @@ pub use number_field::NumberField;
 #[cfg(target_os = "macos")]
 pub use services::AppKitServices;
 #[cfg(target_os = "macos")]
-pub use tweak::{Tweakable, tweak, tweak_with};
+pub use tweak::{Tweakable, tweak, tweak_any, tweak_with};
 
 // The bindings native renders and native views are written with, at the
 // versions the backend uses.

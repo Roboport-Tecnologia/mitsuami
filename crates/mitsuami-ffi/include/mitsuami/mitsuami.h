@@ -1789,6 +1789,19 @@ MITSUAMI_API size_t mitsuami_list_selected_count(uint32_t id);
 MITSUAMI_API size_t mitsuami_list_selected_key(uint32_t id, size_t index, const uint8_t **ptr);
 
 /**
+ * Runs `apply` on node `id`'s native view after its other props are set,
+ * and again whenever they change, so what it sets wins: keep it
+ * idempotent. `native` is the view itself: a `GtkWidget *` on GTK, an
+ * `NSView *` on macOS, a `QObject *` (the item) with the `kde` build, and
+ * a `UIElement`'s `IInspectable *` on Windows, borrowed for the call. A
+ * later call replaces the earlier one. Headless tests don't run it.
+ */
+MITSUAMI_API
+bool mitsuami_set_native_tweak(uint32_t id,
+                               void (*apply)(void *user, void *native),
+                               void *user);
+
+/**
  * Makes a node of `kind` (a `MitsuamiKind`), in no tree yet; 0 if it
  * fails.
  */

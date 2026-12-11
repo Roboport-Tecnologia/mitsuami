@@ -129,3 +129,11 @@ pub fn tweak_with<W: Tweakable, T: Clone + 'static>(
         Opaque::new("qml tweak", run)
     })
 }
+
+/// For bindings in other languages, which make nodes by kind: settings for
+/// a node of any kind, run on its item as [`tweak`]'s are. Set it with
+/// `Prop::Tweak`.
+pub fn tweak_any(apply: impl Fn(QmlObject) + 'static) -> Opaque {
+    let run: TweakFn = Rc::new(apply);
+    Opaque::new("qml tweak", run)
+}

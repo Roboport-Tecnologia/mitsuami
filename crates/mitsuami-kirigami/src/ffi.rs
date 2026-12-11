@@ -847,6 +847,12 @@ impl QmlObject {
         self.live().is_some()
     }
 
+    /// The `QObject*` itself, for code in other languages; null once it's
+    /// gone. Only valid on the UI thread, until Qt deletes the object.
+    pub fn as_ptr(self) -> *mut c_void {
+        self.live().unwrap_or(std::ptr::null_mut())
+    }
+
     /// Creates an object from QML text, with [`IMPORTS`] in front. Each
     /// distinct text is compiled once.
     ///

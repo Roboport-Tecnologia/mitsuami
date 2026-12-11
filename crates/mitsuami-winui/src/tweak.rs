@@ -177,6 +177,14 @@ pub fn tweak_with<W: Tweakable, T: Clone + 'static>(
     })
 }
 
+/// For bindings in other languages, which make nodes by kind: settings for
+/// a node of any kind, run on its element as [`tweak`]'s are. Set it with
+/// `Prop::Tweak`.
+pub fn tweak_any(apply: impl Fn(&w::UIElement) -> windows_core::Result<()> + 'static) -> Opaque {
+    let run: TweakFn = Rc::new(apply);
+    Opaque::new("xaml tweak", run)
+}
+
 /// A list's, table's or tree's rows without XAML's item animations:
 /// `ListView` slides and fades rows in as they're added, and again when
 /// they're all replaced, as a file manager's are on every folder it opens.

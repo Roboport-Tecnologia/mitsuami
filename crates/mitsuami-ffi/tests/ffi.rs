@@ -2606,3 +2606,38 @@ async fn save_dialogs_offer_kinds_of_file(app: TestApp) {
     app.settle().await;
     assert_eq!(heard(), ["paths /tmp/main.zip"]);
 }
+
+extern "C" fn tweaked(_user: *mut c_void, native: *mut c_void) {
+    assert!(!native.is_null());
+    #[cfg(all(target_os = "linux", not(feature = "kde")))]
+    {
+        use mitsuami::gtk::gtk::{self, glib::translate::from_glib_none, prelude::*};
+        let widget: gtk::Widget = unsafe { from_glib_none(native.cast::<gtk::ffi::GtkWidget>()) };
+        assert_eq!(widget.type_().name(), "GtkButton");
+        widget.add_css_class("tweaked");
+    }
+    HEARD.with(|h| h.borrow_mut().push("tweaked".into()));
+}
+
+/// A native tweak gets the node's own view, after its props and again
+/// when they change.
+#[mitsuami_test::test]
+async fn native_tweaks_run_on_the_view_after_props(app: TestApp) {
+    attach(app.ui());
+    heard();
+    let button = create(MitsuamiKind::Button);
+    app.mount(move || Adopt(button));
+    set_text(button, MitsuamiTextProp::Label, "Share");
+    assert!(mitsuami_set_native_tweak(button, tweaked, std::ptr::null_mut()));
+    app.settle().await;
+    let first = heard();
+    if app.is_headless() {
+        // Headless has no views to tweak.
+        assert!(first.is_empty());
+        return;
+    }
+    assert_eq!(first, ["tweaked"]);
+    set_text(button, MitsuamiTextProp::Label, "Share again");
+    app.settle().await;
+    assert_eq!(heard(), ["tweaked"]);
+}
