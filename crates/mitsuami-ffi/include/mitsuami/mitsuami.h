@@ -1614,6 +1614,22 @@ MITSUAMI_API uint32_t mitsuami_create_list(struct MitsuamiListCallbacks callback
 MITSUAMI_API bool mitsuami_list_set_keys(uint32_t id, const struct MitsuamiStr *keys, size_t count);
 
 /**
+ * What dragging a list's or table's rows carries out of the app: the file
+ * or folder at `paths[i]` for the row `keys[i]`. Dragging a row gives a
+ * copy of its file to the file manager or another app, and dragging a
+ * selected row carries every selected row's, as the platform drags a
+ * selection. Rows without a file don't drag. Set again to change them.
+ *
+ * # Safety
+ * `keys` and `paths` each point to `count` strings.
+ */
+MITSUAMI_API
+bool mitsuami_list_set_row_files(uint32_t id,
+                                 const struct MitsuamiStr *keys,
+                                 const struct MitsuamiStr *paths,
+                                 size_t count);
+
+/**
  * Selects the rows with these keys.
  *
  * # Safety

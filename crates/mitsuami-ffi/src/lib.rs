@@ -2360,6 +2360,8 @@ struct ListState {
     sort: Option<TableSort>,
     /// Scrolls it to a row.
     handle: ListHandle<String>,
+    /// What dragging a row carries out, by its key (lists and tables).
+    files: Option<Signal<HashMap<String, std::path::PathBuf>>>,
 }
 
 /// A table's sort, by column index, and as the caller last set it, so
@@ -2402,8 +2404,9 @@ pub extern "C" fn mitsuami_create_list(callbacks: MitsuamiListCallbacks) -> u32 
         let owner = Owner::new_root();
         let set = Rc::new(RefCell::new(Vec::new()));
         let handle = ListHandle::new();
-        let (keys, selected, list) = owner.with(|| {
+        let (keys, selected, files, list) = owner.with(|| {
             let (keys, selected) = (signal(Vec::<String>::new()), signal(Vec::<String>::new()));
+            let files = signal(HashMap::<String, std::path::PathBuf>::new());
             let (row_cb, row_id) = (cb.clone(), id.clone());
             let (activate_cb, activate_id) = (cb.clone(), id.clone());
             let list = List::new(
@@ -2420,6 +2423,7 @@ pub extern "C" fn mitsuami_create_list(callbacks: MitsuamiListCallbacks) -> u32 
             )
             .selected(selected)
             .handle(handle.clone())
+            .drag_files(move |key: &String| files.with(|f| f.get(key).cloned()))
             .on_activate(move |key: String| {
                 (activate_cb.activated)(activate_cb.user, activate_id.get(), key.as_ptr(), key.len())
             });
@@ -2451,10 +2455,12 @@ pub extern "C" fn mitsuami_create_list(callbacks: MitsuamiListCallbacks) -> u32 
                     }
                 },
             );
-            (keys, selected, list.build(&ui))
+            (keys, selected, files, list.build(&ui))
         });
         id.set(list.raw());
-        LISTS.with(|l| l.borrow_mut().insert(list.raw(), ListState { keys, selected, set, sort: None, handle }));
+        LISTS.with(|l| {
+            l.borrow_mut().insert(list.raw(), ListState { keys, selected, set, sort: None, handle, files: Some(files) })
+        });
         free_with_node(&ui, list, owner);
         Ok(list.raw())
     })
@@ -2470,6 +2476,33 @@ pub unsafe extern "C" fn mitsuami_list_set_keys(id: u32, keys: *const MitsuamiSt
     guard(|| {
         let new = unsafe { strings(keys, count)? };
         list(id, |l| l.keys)?.set(new);
+        Ok(())
+    })
+    .is_some()
+}
+
+/// What dragging a list's or table's rows carries out of the app: the file
+/// or folder at `paths[i]` for the row `keys[i]`. Dragging a row gives a
+/// copy of its file to the file manager or another app, and dragging a
+/// selected row carries every selected row's, as the platform drags a
+/// selection. Rows without a file don't drag. Set again to change them.
+///
+/// # Safety
+/// `keys` and `paths` each point to `count` strings.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mitsuami_list_set_row_files(
+    id: u32,
+    keys: *const MitsuamiStr,
+    paths: *const MitsuamiStr,
+    count: usize,
+) -> bool {
+    guard(|| {
+        let (keys, paths) = unsafe { (strings(keys, count)?, strings(paths, count)?) };
+        let (files, rows) = list(id, |l| (l.files, l.keys))?;
+        let files = files.ok_or_else(|| format!("node {id}'s rows don't drag out"))?;
+        files.set(keys.into_iter().zip(paths.into_iter().map(Into::into)).collect());
+        // The rows are what sends their files: built again, they send these.
+        rows.update(|_| {});
         Ok(())
     })
     .is_some()
@@ -2673,7 +2706,9 @@ pub extern "C" fn mitsuami_create_tree(callbacks: MitsuamiTreeCallbacks) -> u32 
             (keys, selected, nodes, expanded, loading, tree.build(&ui))
         });
         id.set(tree.raw());
-        LISTS.with(|l| l.borrow_mut().insert(tree.raw(), ListState { keys, selected, set, sort: None, handle }));
+        LISTS.with(|l| {
+            l.borrow_mut().insert(tree.raw(), ListState { keys, selected, set, sort: None, handle, files: None })
+        });
         TREES.with(|t| t.borrow_mut().insert(tree.raw(), TreeState { nodes, expanded, loading, set: open_set }));
         free_with_node(&ui, tree, owner);
         Ok(tree.raw())
@@ -2832,14 +2867,16 @@ pub unsafe extern "C" fn mitsuami_create_table(
         let owner = Owner::new_root();
         let set = Rc::new(RefCell::new(Vec::new()));
         let handle = ListHandle::new();
-        let (keys, selected, sort, table) = owner.with(|| {
+        let (keys, selected, sort, files, table) = owner.with(|| {
             let (keys, selected) = (signal(Vec::<String>::new()), signal(Vec::<String>::new()));
+            let files = signal(HashMap::<String, std::path::PathBuf>::new());
             let first_sortable = columns.iter().position(|c| c.sortable);
             let sort = first_sortable.map(|first| {
                 let sort = Sort::ascending(first);
                 (signal(sort), Rc::new(Cell::new(sort)))
             });
-            let mut table = Table::new(keys, |key: &String| key.clone());
+            let mut table = Table::new(keys, |key: &String| key.clone())
+                .drag_files(move |key: &String| files.with(|f| f.get(key).cloned()));
             for (index, (column, title)) in columns.iter().zip(titles).enumerate() {
                 let (cell_cb, cell_id) = (cb.clone(), id.clone());
                 let mut data = TableColumn::new(title, move |key: String| {
@@ -2899,10 +2936,12 @@ pub unsafe extern "C" fn mitsuami_create_table(
                     }
                 },
             );
-            (keys, selected, sort, table.build(&ui))
+            (keys, selected, sort, files, table.build(&ui))
         });
         id.set(table.raw());
-        LISTS.with(|l| l.borrow_mut().insert(table.raw(), ListState { keys, selected, set, sort, handle }));
+        LISTS.with(|l| {
+            l.borrow_mut().insert(table.raw(), ListState { keys, selected, set, sort, handle, files: Some(files) })
+        });
         free_with_node(&ui, table, owner);
         Ok(table.raw())
     })

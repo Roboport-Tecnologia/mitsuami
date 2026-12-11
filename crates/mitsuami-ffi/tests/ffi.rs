@@ -2081,3 +2081,49 @@ async fn fields_take_focus_and_selections_and_files_go_to_the_trash(app: TestApp
     app.settle().await;
     assert_eq!(OUTCOMES.with(|o| o.take()), [1]);
 }
+
+extern "C" fn plain_row(_user: *mut c_void, _list: u32, key: *const u8, len: usize) -> u32 {
+    let key = unsafe { std::str::from_utf8(std::slice::from_raw_parts(key, len)).unwrap() };
+    let text = mitsuami_create(MitsuamiKind::Text as u32);
+    set_text(text, MitsuamiTextProp::Text, key);
+    text
+}
+
+extern "C" fn no_release(_user: *mut c_void, _list: u32, _row: u32) {}
+extern "C" fn no_selection(_user: *mut c_void, _list: u32) {}
+extern "C" fn no_activation(_user: *mut c_void, _list: u32, _key: *const u8, _len: usize) {}
+extern "C" fn no_moves(_: *mut c_void, _: u32, _: *const MitsuamiStr, _: usize, _: u32, _: *const u8, _: usize) {}
+
+/// Rows that drag their files out of the app; a row without one doesn't.
+#[mitsuami_test::test]
+async fn lists_rows_drag_their_files_out(app: TestApp) {
+    attach(app.ui());
+    let list = mitsuami_create_list(MitsuamiListCallbacks {
+        build_row: plain_row,
+        release_row: no_release,
+        selection_changed: no_selection,
+        activated: no_activation,
+        user: std::ptr::null_mut(),
+        moves: 0,
+        moved: no_moves,
+        still: 0,
+    });
+    assert!(mitsuami_set_size(list, px(300.0), px(150.0)));
+    let keys = strs(&["Report.txt", "Notes (no file)"]);
+    assert!(unsafe { mitsuami_list_set_keys(list, keys.as_ptr(), 2) });
+    let (file_keys, paths) = (strs(&["Report.txt"]), strs(&["/tmp/drag/Report.txt"]));
+    assert!(unsafe { mitsuami_list_set_row_files(list, file_keys.as_ptr(), paths.as_ptr(), 1) });
+    app.mount(move || Adopt(list));
+    app.expect(by_text("Notes (no file)")).to_be_visible().await;
+
+    let props = app.ui().native_state(NodeId::from_raw(list)).unwrap().props;
+    let files = props.iter().find_map(|p| match p {
+        Prop::RowFiles(files) => Some(files.clone()),
+        _ => None,
+    });
+    let files = files.expect("the rows' files");
+    assert_eq!(files.len(), 1);
+    assert_eq!(files[0].1, std::path::PathBuf::from("/tmp/drag/Report.txt"));
+    let text = create(MitsuamiKind::Text);
+    assert!(!unsafe { mitsuami_list_set_row_files(text, file_keys.as_ptr(), paths.as_ptr(), 1) });
+}
