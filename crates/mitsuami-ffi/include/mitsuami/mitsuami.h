@@ -1165,6 +1165,24 @@ uint64_t mitsuami_set_timer(uint32_t ms,
 MITSUAMI_API bool mitsuami_cancel_timer(uint64_t timer);
 
 /**
+ * Calls `callback(user, id, width, height)` with a node's size after each
+ * layout that changes it, and now: a container query, as `use_size` is.
+ * For a window, its content's size, as `use_viewport` is. Zero until its
+ * first layout. Returns the observer, never 0, which goes with the node or
+ * with `mitsuami_unobserve_size`; 0 if it fails.
+ */
+MITSUAMI_API uint64_t mitsuami_observe_size(uint32_t id, void (*callback)(void*,
+                                                                          uint32_t,
+                                                                          float,
+                                                                          float), void *user);
+
+/**
+ * Stops an observer: its callback isn't called again. False if it's gone
+ * already.
+ */
+MITSUAMI_API bool mitsuami_unobserve_size(uint64_t observer);
+
+/**
  * Makes a node of `kind` (a `MitsuamiKind`), in no tree yet; 0 if it
  * fails.
  */

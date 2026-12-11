@@ -2233,3 +2233,40 @@ async fn a_toolbar_status_shows_first_in_the_bar(app: TestApp) {
     assert!(frame.width() > 0.0, "{frame:?}");
     app.expect(by_text("Ready")).to_be_visible().await;
 }
+
+thread_local! {
+    static SIZES: RefCell<Vec<(f32, f32)>> = const { RefCell::new(Vec::new()) };
+}
+
+extern "C" fn sized(_user: *mut c_void, _node: u32, width: f32, height: f32) {
+    SIZES.with(|s| s.borrow_mut().push((width, height)));
+}
+
+/// A node's size, now and as it changes: a container query; a window's,
+/// its content's.
+#[mitsuami_test::test]
+async fn sizes_are_observed_as_they_change(app: TestApp) {
+    attach(app.ui());
+    let panel = create(MitsuamiKind::Container);
+    assert!(mitsuami_set_size(panel, px(300.0), px(100.0)));
+    app.mount(move || Adopt(panel));
+    app.settle().await;
+    let observer = mitsuami_observe_size(panel, sized, std::ptr::null_mut());
+    assert_ne!(observer, 0);
+    assert_eq!(SIZES.with(|s| s.take()), [(300.0, 100.0)]);
+
+    assert!(mitsuami_set_size(panel, px(480.0), px(100.0)));
+    app.settle().await;
+    assert_eq!(SIZES.with(|s| s.take()), [(480.0, 100.0)]);
+    assert!(mitsuami_unobserve_size(observer));
+    assert!(!mitsuami_unobserve_size(observer));
+    assert!(mitsuami_set_size(panel, px(200.0), px(100.0)));
+    app.settle().await;
+    assert_eq!(SIZES.with(|s| s.take()), Vec::<(f32, f32)>::new());
+
+    let window = mitsuami_observe_size(app.window().raw(), sized, std::ptr::null_mut());
+    let size = app.ui().window_size(app.window()).unwrap();
+    assert_eq!(SIZES.with(|s| s.take()), [(size.width, size.height)]);
+    assert!(mitsuami_unobserve_size(window));
+    assert_eq!(mitsuami_observe_size(9_999_999, sized, std::ptr::null_mut()), 0);
+}
