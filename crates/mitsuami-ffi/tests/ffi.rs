@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use mitsuami::core::services::{Launch, MenuRole, Shortcut};
 use mitsuami::core::{
-    Color, FileLookup, ImageSource, Modality, NodeId, Pixels, Prop, Size, TextStyle, Ui, VectorIcon, View,
+    Color, FileLookup, ImageSource, Modality, NodeId, Pixels, Prop, Size, TextStyle, Ui, VectorIcon, View, WidgetKind,
 };
 use mitsuami_ffi::*;
 use mitsuami_test::prelude::*;
@@ -2126,4 +2126,32 @@ async fn lists_rows_drag_their_files_out(app: TestApp) {
     assert_eq!(files[0].1, std::path::PathBuf::from("/tmp/drag/Report.txt"));
     let text = create(MitsuamiKind::Text);
     assert!(!unsafe { mitsuami_list_set_row_files(text, file_keys.as_ptr(), paths.as_ptr(), 1) });
+}
+
+/// A toolbar item in the window's bar: its content is laid out, and it
+/// goes when it's destroyed.
+#[mitsuami_test::test]
+async fn toolbar_items_go_in_the_windows_bar(app: TestApp) {
+    attach(app.ui());
+    heard();
+    let content = create(MitsuamiKind::Text);
+    set_text(content, MitsuamiTextProp::Text, "No machines yet.");
+    app.mount(move || Adopt(content));
+    let item = create(MitsuamiKind::ToolbarItem);
+    let button = create(MitsuamiKind::Button);
+    set_text(button, MitsuamiTextProp::Label, "New machine");
+    assert!(mitsuami_on_event(button, record, std::ptr::null_mut()));
+    assert!(mitsuami_append_child(item, button));
+    assert!(mitsuami_append_child(app.window().raw(), item));
+    app.get_by_role(Role::Button, "New machine").click().await;
+    assert_eq!(heard(), ["click"]);
+    let kinds = |app: &TestApp| {
+        let ui = app.ui();
+        ui.native_children(app.window()).into_iter().filter(|c| ui.kind(*c) == Some(WidgetKind::ToolbarItem)).count()
+    };
+    assert_eq!(kinds(&app), 1);
+    assert!(mitsuami_destroy(item));
+    app.settle().await;
+    assert_eq!(kinds(&app), 0);
+    app.expect(by_role(Role::Button, "New machine")).not_to_exist().await;
 }

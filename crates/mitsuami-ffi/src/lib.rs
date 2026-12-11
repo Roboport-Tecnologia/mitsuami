@@ -417,6 +417,13 @@ pub enum MitsuamiKind {
     /// The platform's box around related content, under a heading if its
     /// `Title` isn't empty: a column of its children, as a container's.
     Group = 28,
+    /// A host for one item of its window's toolbar, the bar across the top
+    /// that shows the window's title (the unified NSToolbar, GTK's header
+    /// bar, a CommandBar on WinUI, Kirigami's page toolbar): append what
+    /// it shows to it, and it to the window, after the content. What's in
+    /// it is laid out at its natural size; the platform places it, at the
+    /// bar's trailing end. Destroy it to take it away.
+    ToolbarItem = 29,
 }
 
 fn widget_kind(kind: u32) -> Result<WidgetKind, String> {
@@ -450,6 +457,7 @@ fn widget_kind(kind: u32) -> Result<WidgetKind, String> {
         26 => WidgetKind::FileIcon,
         27 => WidgetKind::Sidebar,
         28 => WidgetKind::Group,
+        29 => WidgetKind::ToolbarItem,
         _ => return Err(format!("unknown kind {kind}")),
     })
 }

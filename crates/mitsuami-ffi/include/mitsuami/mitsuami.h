@@ -123,6 +123,15 @@ enum MitsuamiKind
    * `Title` isn't empty: a column of its children, as a container's.
    */
   MITSUAMI_KIND_GROUP = 28,
+  /**
+   * A host for one item of its window's toolbar, the bar across the top
+   * that shows the window's title (the unified NSToolbar, GTK's header
+   * bar, a CommandBar on WinUI, Kirigami's page toolbar): append what
+   * it shows to it, and it to the window, after the content. What's in
+   * it is laid out at its natural size; the platform places it, at the
+   * bar's trailing end. Destroy it to take it away.
+   */
+  MITSUAMI_KIND_TOOLBAR_ITEM = 29,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L
