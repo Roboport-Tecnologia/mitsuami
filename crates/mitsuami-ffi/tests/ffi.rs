@@ -2146,6 +2146,7 @@ async fn toolbar_items_go_in_the_windows_bar(app: TestApp) {
     assert!(mitsuami_on_event(button, record, std::ptr::null_mut()));
     assert!(mitsuami_append_child(item, button));
     assert!(mitsuami_append_child(app.window().raw(), item));
+    app.expect(by_role(Role::Button, "New machine")).to_be_visible().await;
     app.get_by_role(Role::Button, "New machine").click().await;
     assert_eq!(heard(), ["click"]);
     let kinds = |app: &TestApp| {
@@ -2206,4 +2207,29 @@ async fn windows_report_their_new_size(app: TestApp) {
     app.settle().await;
     assert_eq!(*size, (500.0, 400.0));
     assert!(mitsuami_destroy(window));
+}
+
+/// A status line cut off at one line, first in the bar before a button.
+#[mitsuami_test::test]
+async fn a_toolbar_status_shows_first_in_the_bar(app: TestApp) {
+    attach(app.ui());
+    let content = create(MitsuamiKind::Text);
+    set_text(content, MitsuamiTextProp::Text, "No machines yet.");
+    app.mount(move || Adopt(content));
+    settings_sidebar(app.window().raw(), &[]);
+    let status = create(MitsuamiKind::Text);
+    set_text(status, MitsuamiTextProp::Text, "Ready");
+    assert!(mitsuami_set_number(status, MitsuamiNumberProp::MaxLines as u32, 1.0));
+    assert!(mitsuami_set_max_size(status, px(320.0), auto()));
+    let button = create(MitsuamiKind::Button);
+    set_text(button, MitsuamiTextProp::Label, "New machine");
+    for child in [status, button] {
+        let item = create(MitsuamiKind::ToolbarItem);
+        assert!(mitsuami_append_child(item, child));
+        assert!(mitsuami_append_child(app.window().raw(), item));
+    }
+    app.expect(by_role(Role::Button, "New machine")).to_be_visible().await;
+    let frame = app.ui().frame(NodeId::from_raw(status)).unwrap();
+    assert!(frame.width() > 0.0, "{frame:?}");
+    app.expect(by_text("Ready")).to_be_visible().await;
 }
