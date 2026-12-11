@@ -285,6 +285,63 @@ pub extern "C" fn mitsuami_set_window_min_size(window: u32, width: f32, height: 
     .is_some()
 }
 
+/// Where a window goes and how large it is, as `FrameChanged` and
+/// `mitsuami_window_frame` give it back: an app's saved frame, set as the
+/// window opens. The position (when `has_position`) is the platform's own
+/// desktop coordinates, a value to hand back, not to compute with; the
+/// size is the content's, in points.
+#[unsafe(no_mangle)]
+pub extern "C" fn mitsuami_set_window_frame(
+    window: u32,
+    has_position: bool,
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+) -> bool {
+    guard(|| {
+        if !(width > 0.0 && height > 0.0) {
+            return Err(format!("bad window size {width}×{height}"));
+        }
+        let frame = mitsuami::core::WindowFrame {
+            position: has_position.then(|| Point::new(x, y)),
+            size: Size::new(width, height),
+        };
+        ui()?.set_prop(node(window), Prop::Frame(frame));
+        Ok(())
+    })
+    .is_some()
+}
+
+/// A window's restored frame, as the user last left it (neither maximized
+/// nor full screen), into `out` (x, y, width, height): for the app to save
+/// and set again next time. False until the platform has said where it is;
+/// `*has_position` false where a window can't know (Wayland).
+///
+/// # Safety
+/// `has_position` is valid for a write, `out` holds four floats.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mitsuami_window_frame(window: u32, has_position: *mut bool, out: *mut f32) -> bool {
+    guard(|| {
+        let frame = ui()?
+            .props(node(window))
+            .into_iter()
+            .find_map(|p| match p {
+                Prop::Frame(frame) => Some(frame),
+                _ => None,
+            })
+            .ok_or_else(|| format!("window {window} has no frame yet"))?;
+        let at = frame.position.unwrap_or(Point::new(0.0, 0.0));
+        let values = [at.x, at.y, frame.size.width, frame.size.height];
+        unsafe {
+            *has_position = frame.position.is_some();
+            std::ptr::copy_nonoverlapping(values.as_ptr(), out, 4);
+        }
+        Ok(())
+    })
+    .is_some()
+}
+
 /// Whether the app decides if `window` closes. While it does, the user's asking to close it
 /// (its close button, Escape on a modal one, quitting) only reports `CloseRequested`, and the
 /// window stays until the app destroys it.

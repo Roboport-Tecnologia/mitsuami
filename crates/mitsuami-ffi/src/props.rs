@@ -730,6 +730,10 @@ pub enum MitsuamiEnumProp {
     /// `ResizeNorthEastSouthWest`: 0 to 13. An image of the app's is
     /// `mitsuami_set_cursor_image`.
     Cursor = 16,
+    /// Where a window opens: `System` (where the platform puts it),
+    /// `Centred` on its screen's work area, 0 to 1. Where the platform
+    /// places windows itself (Wayland), it still does.
+    Placement = 17,
 }
 
 #[unsafe(no_mangle)]
@@ -845,6 +849,11 @@ pub extern "C" fn mitsuami_set_enum(id: u32, prop: u32, value: u32) -> bool {
                     n => Cursor::System(*SYSTEM.get(n as usize - 2).ok_or_else(bad)?),
                 })
             }
+            17 => Prop::Placement(match value {
+                0 => mitsuami::core::Placement::System,
+                1 => mitsuami::core::Placement::Centred,
+                _ => return Err(bad()),
+            }),
             15 => Prop::ImageFit(match value {
                 0 => ImageFit::Contain,
                 1 => ImageFit::Stretch,

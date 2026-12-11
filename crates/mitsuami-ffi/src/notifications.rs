@@ -114,6 +114,95 @@ pub extern "C" fn mitsuami_on_reopen(
     .unwrap_or(0)
 }
 
+thread_local! {
+    /// The scope the tray icon was set in: it goes with it.
+    pub(crate) static TRAY: RefCell<Option<Owner>> = const { RefCell::new(None) };
+}
+
+/// The app's icon in the platform's tray (macOS's menu bar extras, Linux's
+/// StatusNotifierItem hosts, Windows' notification area), replacing the
+/// one shown before: `title` its accessible name, an icon by theme name
+/// (`icon_name`, Linux) or image file (`icon_file`), the app's without
+/// either, `tooltip` unless empty, and the menu a click opens, its entries
+/// as `mitsuami_set_menu`'s; choosing an item calls `chosen(user, id)`.
+/// Set again to change it.
+///
+/// # Safety
+/// The strings are as [`string`] says, `entries` as `mitsuami_set_menu`'s.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn mitsuami_set_tray(
+    title: MitsuamiStr,
+    icon_name: MitsuamiStr,
+    icon_file: MitsuamiStr,
+    tooltip: MitsuamiStr,
+    entries: *const MitsuamiMenuEntry,
+    count: usize,
+    chosen: extern "C" fn(*mut c_void, u32),
+    user: *mut c_void,
+) -> bool {
+    let user = user as usize;
+    guard(|| {
+        let ui = ui()?;
+        let text = |s: MitsuamiStr| unsafe { string(s.ptr, s.len) };
+        let (title, icon_name, icon_file, tooltip) = (text(title)?, text(icon_name)?, text(icon_file)?, text(tooltip)?);
+        let entries = unsafe { menu_entries(entries, count)? };
+        let menu = menu_of(MenuData { title: String::new(), entries }, chosen, user);
+        let mut tray = mitsuami::core::services::TrayIcon::new(title).tooltip(tooltip).menu(menu);
+        let file = (!icon_file.is_empty()).then(|| mitsuami::core::AppIcon::file(icon_file));
+        match (icon_name.is_empty(), file) {
+            (false, Some(file)) => tray = tray.icon(mitsuami::core::AppIcon::named(icon_name).image(file)),
+            (false, None) => tray = tray.icon(mitsuami::core::AppIcon::named(icon_name)),
+            (true, Some(file)) => tray = tray.icon(file),
+            (true, None) => {}
+        }
+        let owner = Owner::new_root();
+        owner.with(|| ui.set_tray(tray));
+        if let Some(old) = TRAY.with(|t| t.borrow_mut().replace(owner)) {
+            old.dispose();
+        }
+        Ok(())
+    })
+    .is_some()
+}
+
+/// Takes the tray icon away.
+#[unsafe(no_mangle)]
+pub extern "C" fn mitsuami_remove_tray() -> bool {
+    guard(|| match TRAY.with(|t| t.borrow_mut().take()) {
+        Some(owner) => {
+            owner.dispose();
+            Ok(())
+        }
+        None => Err("no tray icon".to_string()),
+    })
+    .is_some()
+}
+
+/// Whether the tray icon is showing: false before the platform has shown
+/// it, and where nothing shows tray icons (GNOME without its extension).
+#[unsafe(no_mangle)]
+pub extern "C" fn mitsuami_tray_shown() -> bool {
+    guard(|| Ok(ui()?.tray_shown().get_untracked())).unwrap_or(false)
+}
+
+/// Shows an error the app can't start past, in the platform's own dialog,
+/// and returns once the user has read it: callable before `mitsuami_run`,
+/// with no window, as a failure to start is. Where there's no desktop to
+/// show it on, it returns at once: write the message to stderr too.
+///
+/// # Safety
+/// The strings are as [`string`] says.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mitsuami_fatal_error(title: MitsuamiStr, message: MitsuamiStr) -> bool {
+    guard(|| {
+        let (title, message) = unsafe { (string(title.ptr, title.len)?, string(message.ptr, message.len)?) };
+        mitsuami::fatal_error(&title, &message);
+        Ok(())
+    })
+    .is_some()
+}
+
 pub(crate) fn keep_observer(owner: Owner) -> u64 {
     let observer = NEXT_OBSERVER.with(|n| n.replace(n.get() + 1));
     OBSERVERS.with(|o| o.borrow_mut().insert(observer, owner));

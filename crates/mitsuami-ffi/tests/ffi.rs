@@ -2526,3 +2526,56 @@ async fn gpu_surfaces_take_the_pointer_and_keys(app: TestApp) {
     assert!(unsafe { mitsuami_set_cursor_image(gpu, 2, 2, 1.0, cross.as_ptr(), cross.len(), 1.0, 1.0) });
     assert!(!unsafe { mitsuami_set_cursor_image(gpu, 3, 2, 1.0, cross.as_ptr(), cross.len(), 1.0, 1.0) });
 }
+
+thread_local! {
+    static TRAY_CHOSEN: RefCell<Vec<u32>> = const { RefCell::new(Vec::new()) };
+}
+
+extern "C" fn tray_chosen(_user: *mut c_void, id: u32) {
+    TRAY_CHOSEN.with(|t| t.borrow_mut().push(id));
+}
+
+/// A window's frame set and read back, as the user leaves it; where it
+/// opens; and the tray icon with its menu.
+#[mitsuami_test::test(headless)]
+async fn window_frames_placement_and_the_tray(app: TestApp) {
+    attach(app.ui());
+    heard();
+    let window = app.window().raw();
+    assert!(mitsuami_on_event(window, record, std::ptr::null_mut()));
+    assert!(mitsuami_set_window_frame(window, true, 40.0, 60.0, 500.0, 400.0));
+    assert!(!mitsuami_set_window_frame(window, false, 0.0, 0.0, 0.0, 400.0));
+    assert!(mitsuami_set_enum(window, MitsuamiEnumProp::Placement as u32, 1));
+    app.settle().await;
+    app.headless().move_window(app.window(), mitsuami::core::Point::new(100.0, 120.0));
+    app.settle().await;
+    assert!(heard().contains(&"event 33".to_string()));
+    let (mut has_position, mut frame) = (false, [0f32; 4]);
+    assert!(unsafe { mitsuami_window_frame(window, &mut has_position, frame.as_mut_ptr()) });
+    assert!(has_position);
+    assert_eq!(frame[..2], [100.0, 120.0]);
+
+    let menu = [menu_entry(0, 1, "Open Player", 0), menu_entry(1, 0, "", 0), menu_entry(0, 2, "Quit", 0)];
+    assert!(unsafe {
+        mitsuami_set_tray(
+            str("Player"),
+            str("player-symbolic"),
+            no_str(),
+            str("3 songs"),
+            menu.as_ptr(),
+            3,
+            tray_chosen,
+            std::ptr::null_mut(),
+        )
+    });
+    app.settle().await;
+    let tray = app.services().tray().expect("a tray icon");
+    assert_eq!((tray.title.as_str(), tray.tooltip.as_str()), ("Player", "3 songs"));
+    assert!(app.services().choose_tray_item(&["Open Player"]));
+    app.settle().await;
+    assert_eq!(TRAY_CHOSEN.with(|t| t.take()), [1]);
+    assert!(mitsuami_remove_tray());
+    app.settle().await;
+    assert!(app.services().tray().is_none());
+    assert!(!mitsuami_remove_tray());
+}

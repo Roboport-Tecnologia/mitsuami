@@ -90,6 +90,9 @@ pub enum MitsuamiEventKind {
     /// The platform ended a GPU surface's keyboard grab, or couldn't make
     /// it.
     KeyboardGrabEnded = 32,
+    /// A window's restored frame changed, as it showed or as the user moved
+    /// or resized it: `mitsuami_window_frame` has it.
+    FrameChanged = 33,
 }
 
 #[repr(u32)]
@@ -279,6 +282,7 @@ pub extern "C" fn mitsuami_on_event(
                 UiEvent::SurfaceInput(_) => MitsuamiEventKind::SurfaceInput,
                 UiEvent::PointerLockEnded => MitsuamiEventKind::PointerLockEnded,
                 UiEvent::KeyboardGrabEnded => MitsuamiEventKind::KeyboardGrabEnded,
+                UiEvent::FrameChanged(_) => MitsuamiEventKind::FrameChanged,
                 UiEvent::FilesDropped(_) => MitsuamiEventKind::FilesDropped,
                 UiEvent::Pointer(_) => MitsuamiEventKind::Pointer,
                 UiEvent::Custom(value) if value.downcast_ref::<DrawnAction>().is_some() => {

@@ -222,6 +222,11 @@ enum MitsuamiEventKind
    * it.
    */
   MITSUAMI_EVENT_KIND_KEYBOARD_GRAB_ENDED = 32,
+  /**
+   * A window's restored frame changed, as it showed or as the user moved
+   * or resized it: `mitsuami_window_frame` has it.
+   */
+  MITSUAMI_EVENT_KIND_FRAME_CHANGED = 33,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L
@@ -820,6 +825,12 @@ enum MitsuamiEnumProp
    * `mitsuami_set_cursor_image`.
    */
   MITSUAMI_ENUM_PROP_CURSOR = 16,
+  /**
+   * Where a window opens: `System` (where the platform puts it),
+   * `Centred` on its screen's work area, 0 to 1. Where the platform
+   * places windows itself (Wayland), it still does.
+   */
+  MITSUAMI_ENUM_PROP_PLACEMENT = 17,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L
@@ -1822,6 +1833,32 @@ uint32_t mitsuami_create_window(const uint8_t *title,
 MITSUAMI_API bool mitsuami_set_window_min_size(uint32_t window, float width, float height);
 
 /**
+ * Where a window goes and how large it is, as `FrameChanged` and
+ * `mitsuami_window_frame` give it back: an app's saved frame, set as the
+ * window opens. The position (when `has_position`) is the platform's own
+ * desktop coordinates, a value to hand back, not to compute with; the
+ * size is the content's, in points.
+ */
+MITSUAMI_API
+bool mitsuami_set_window_frame(uint32_t window,
+                               bool has_position,
+                               float x,
+                               float y,
+                               float width,
+                               float height);
+
+/**
+ * A window's restored frame, as the user last left it (neither maximized
+ * nor full screen), into `out` (x, y, width, height): for the app to save
+ * and set again next time. False until the platform has said where it is;
+ * `*has_position` false where a window can't know (Wayland).
+ *
+ * # Safety
+ * `has_position` is valid for a write, `out` holds four floats.
+ */
+MITSUAMI_API bool mitsuami_window_frame(uint32_t window, bool *has_position, float *out);
+
+/**
  * Whether the app decides if `window` closes. While it does, the user's asking to close it
  * (its close button, Escape on a modal one, quitting) only reports `CloseRequested`, and the
  * window stays until the app destroys it.
@@ -1990,6 +2027,50 @@ MITSUAMI_API uint64_t mitsuami_on_reopen(void (*callback)(void*,
                                                           size_t,
                                                           const struct MitsuamiStr*,
                                                           size_t), void *user);
+
+/**
+ * The app's icon in the platform's tray (macOS's menu bar extras, Linux's
+ * StatusNotifierItem hosts, Windows' notification area), replacing the
+ * one shown before: `title` its accessible name, an icon by theme name
+ * (`icon_name`, Linux) or image file (`icon_file`), the app's without
+ * either, `tooltip` unless empty, and the menu a click opens, its entries
+ * as `mitsuami_set_menu`'s; choosing an item calls `chosen(user, id)`.
+ * Set again to change it.
+ *
+ * # Safety
+ * The strings are as [`string`] says, `entries` as `mitsuami_set_menu`'s.
+ */
+MITSUAMI_API
+bool mitsuami_set_tray(struct MitsuamiStr title,
+                       struct MitsuamiStr icon_name,
+                       struct MitsuamiStr icon_file,
+                       struct MitsuamiStr tooltip,
+                       const struct MitsuamiMenuEntry *entries,
+                       size_t count,
+                       void (*chosen)(void*, uint32_t),
+                       void *user);
+
+/**
+ * Takes the tray icon away.
+ */
+MITSUAMI_API bool mitsuami_remove_tray(void);
+
+/**
+ * Whether the tray icon is showing: false before the platform has shown
+ * it, and where nothing shows tray icons (GNOME without its extension).
+ */
+MITSUAMI_API bool mitsuami_tray_shown(void);
+
+/**
+ * Shows an error the app can't start past, in the platform's own dialog,
+ * and returns once the user has read it: callable before `mitsuami_run`,
+ * with no window, as a failure to start is. Where there's no desktop to
+ * show it on, it returns at once: write the message to stderr too.
+ *
+ * # Safety
+ * The strings are as [`string`] says.
+ */
+MITSUAMI_API bool mitsuami_fatal_error(struct MitsuamiStr title, struct MitsuamiStr message);
 
 /**
  * Calls `callback(user)` on the UI thread soon. Any thread may call it.
