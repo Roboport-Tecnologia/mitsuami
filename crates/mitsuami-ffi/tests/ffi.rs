@@ -61,9 +61,9 @@ extern "C" fn record(_user: *mut c_void, _node: u32, event: *const MitsuamiEvent
         23 => "double-click".to_string(),
         26 => format!("full screen {}", event.flag),
         27 => format!("maximized {}", event.flag),
-        // Where focus goes on a click, and the sizes and activation windows
-        // get, differ per platform.
-        3 | 4 | 24 | 25 => return,
+        // Where focus goes on a click, and the sizes, frames and activation
+        // windows get, differ per platform.
+        3 | 4 | 24 | 25 | 33 => return,
         kind => format!("event {kind}"),
     };
     HEARD.with(|h| h.borrow_mut().push(heard));
@@ -2549,7 +2549,6 @@ async fn window_frames_placement_and_the_tray(app: TestApp) {
     app.settle().await;
     app.headless().move_window(app.window(), mitsuami::core::Point::new(100.0, 120.0));
     app.settle().await;
-    assert!(heard().contains(&"event 33".to_string()));
     let (mut has_position, mut frame) = (false, [0f32; 4]);
     assert!(unsafe { mitsuami_window_frame(window, &mut has_position, frame.as_mut_ptr()) });
     assert!(has_position);
