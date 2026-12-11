@@ -2468,3 +2468,61 @@ async fn notifications_relaunches_least_sizes_and_quitting(app: TestApp) {
     assert!(mitsuami_quit());
     assert!(app.ui().should_end());
 }
+
+thread_local! {
+    static INPUTS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
+extern "C" fn surface_input(_user: *mut c_void, _node: u32, event: *const MitsuamiEvent) {
+    let event = unsafe { &*event };
+    if event.kind != MitsuamiEventKind::SurfaceInput as u32 {
+        return;
+    }
+    let input = unsafe { &*event.surface_input };
+    // An empty string may be a null pointer.
+    let text = |s: MitsuamiStr| match s.len {
+        0 => "",
+        len => unsafe { std::str::from_utf8(std::slice::from_raw_parts(s.ptr, len)).unwrap() },
+    };
+    let heard = match input.kind {
+        0 => format!("key {} {} {:?}", text(input.code), input.pressed, text(input.text)),
+        6 => format!("button {} {} at {},{}", input.button, input.pressed, input.x, input.y),
+        4 => return,
+        kind => format!("input {kind}"),
+    };
+    INPUTS.with(|i| i.borrow_mut().push(heard));
+}
+
+/// A GPU surface that takes input reports the pointer's buttons and the
+/// keys, and what they type; its cursor and caret are the app's.
+#[mitsuami_test::test]
+async fn gpu_surfaces_take_the_pointer_and_keys(app: TestApp) {
+    attach(app.ui());
+    let gpu = create(MitsuamiKind::GpuSurface);
+    set_text(gpu, MitsuamiTextProp::A11yLabel, "Screen");
+    set_text(gpu, MitsuamiTextProp::TestId, "screen");
+    assert!(mitsuami_set_size(gpu, px(200.0), px(100.0)));
+    assert!(mitsuami_set_bool(gpu, MitsuamiBoolProp::TakesInput as u32, true));
+    assert!(mitsuami_set_bool(gpu, MitsuamiBoolProp::TextInput as u32, true));
+    assert!(mitsuami_on_event(gpu, surface_input, std::ptr::null_mut()));
+    app.mount(move || Adopt(gpu));
+    app.settle().await;
+
+    app.get(by_test_id("screen")).click_at(30.0, 40.0).await;
+    app.get(by_test_id("screen")).press(Key::Char('a')).await;
+    let heard = INPUTS.with(|i| i.take());
+    assert!(heard.contains(&"button 0 true at 30,40".to_string()), "{heard:?}");
+    assert!(heard.contains(&r#"key KeyA true "a""#.to_string()), "{heard:?}");
+
+    let id = NodeId::from_raw(gpu);
+    assert!(mitsuami_set_enum(gpu, MitsuamiEnumProp::Cursor as u32, 6));
+    assert!(!mitsuami_set_enum(gpu, MitsuamiEnumProp::Cursor as u32, 14));
+    assert!(mitsuami_set_text_cursor(gpu, 10.0, 20.0, 1.0, 16.0));
+    app.settle().await;
+    let props = app.ui().props(id);
+    assert!(props.contains(&Prop::Cursor(mitsuami::core::Cursor::System(mitsuami::core::SystemCursor::Crosshair))));
+    assert!(props.contains(&Prop::TextCursor(Some(mitsuami::core::Rect::new(10.0, 20.0, 1.0, 16.0)))));
+    let cross = [255u8; 4 * 4];
+    assert!(unsafe { mitsuami_set_cursor_image(gpu, 2, 2, 1.0, cross.as_ptr(), cross.len(), 1.0, 1.0) });
+    assert!(!unsafe { mitsuami_set_cursor_image(gpu, 3, 2, 1.0, cross.as_ptr(), cross.len(), 1.0, 1.0) });
+}

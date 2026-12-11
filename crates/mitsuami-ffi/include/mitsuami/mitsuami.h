@@ -339,6 +339,36 @@ enum MitsuamiBoolProp
    * The user can resize a window (they can unless set false).
    */
   MITSUAMI_BOOL_PROP_RESIZABLE = 27,
+  /**
+   * A GPU surface takes keys and the pointer (`SurfaceInput`): it takes
+   * focus from a click and from Tab.
+   */
+  MITSUAMI_BOOL_PROP_TAKES_INPUT = 28,
+  /**
+   * A GPU surface holds the pointer, hidden, its moves reported as
+   * `Motion`, while its window is the active one (`PointerLockEnded`).
+   */
+  MITSUAMI_BOOL_PROP_POINTER_LOCK = 29,
+  /**
+   * A GPU surface takes every key while it has focus, the system's
+   * shortcuts too where the platform lets it (`KeyboardGrabEnded`).
+   */
+  MITSUAMI_BOOL_PROP_KEYBOARD_GRAB = 30,
+  /**
+   * A GPU surface that takes input takes text too: its keys report what
+   * they type, and input methods are on while it has focus.
+   */
+  MITSUAMI_BOOL_PROP_TEXT_INPUT = 31,
+  /**
+   * The platform's input methods are on while a GPU surface takes text
+   * (they are unless set false).
+   */
+  MITSUAMI_BOOL_PROP_INPUT_METHOD = 32,
+  /**
+   * A GPU surface lets the window's backdrop show where what the app
+   * presents isn't opaque.
+   */
+  MITSUAMI_BOOL_PROP_TRANSPARENT = 33,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L
@@ -538,6 +568,15 @@ enum MitsuamiEnumProp
    * fits, keeping its proportions), `Stretch` (the whole frame), 0 to 1.
    */
   MITSUAMI_ENUM_PROP_IMAGE_FIT = 15,
+  /**
+   * The pointer's cursor over a GPU surface: `Default`, `Hidden`, then
+   * the platform's own `Text`, `Wait`, `Progress`, `Pointer`,
+   * `Crosshair`, `NotAllowed`, `Help`, `Move`, `ResizeNorthSouth`,
+   * `ResizeEastWest`, `ResizeNorthWestSouthEast`,
+   * `ResizeNorthEastSouthWest`: 0 to 13. An image of the app's is
+   * `mitsuami_set_cursor_image`.
+   */
+  MITSUAMI_ENUM_PROP_CURSOR = 16,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L
@@ -683,6 +722,21 @@ enum MitsuamiEventKind
    * (`number`, pixels to a point).
    */
   MITSUAMI_EVENT_KIND_SURFACE_RESIZED = 29,
+  /**
+   * Keys or the pointer on a GPU surface that takes input:
+   * `surface_input` has them.
+   */
+  MITSUAMI_EVENT_KIND_SURFACE_INPUT = 30,
+  /**
+   * The platform ended a GPU surface's pointer lock, or couldn't make
+   * it.
+   */
+  MITSUAMI_EVENT_KIND_POINTER_LOCK_ENDED = 31,
+  /**
+   * The platform ended a GPU surface's keyboard grab, or couldn't make
+   * it.
+   */
+  MITSUAMI_EVENT_KIND_KEYBOARD_GRAB_ENDED = 32,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L
@@ -966,6 +1020,49 @@ typedef struct MitsuamiTrack {
 } MitsuamiTrack;
 
 /**
+ * Keys or the pointer on a GPU surface that takes input (`TakesInput`).
+ * `kind` says which, and which fields it fills:
+ * - 0 `Key`: `code` (the W3C UI Events name of the key's place, `KeyW`,
+ *   whatever the layout), `native` (the platform's code), `pressed`,
+ *   `repeat`, `modifiers`, `text` (what it typed, on a surface that takes
+ *   text; empty otherwise) and `unmodified` (the character it types with
+ *   no modifiers, 0 for none);
+ * - 1 `Text`: `text` an input method committed;
+ * - 2 `Preedit`: `text`, an input method's composition in progress, and
+ *   `cursor` its caret in bytes (negative: none); empty when it ends;
+ * - 3 `DeleteSurrounding`: `before` and `after` the caret, in characters;
+ * - 4 `PointerMoved`: `x`, `y` in points from the surface's top left,
+ *   and `modifiers`;
+ * - 5 `PointerLeft`;
+ * - 6 `Button`: `button` (`Primary`, `Secondary`, `Middle`, `Back`,
+ *   `Forward`, 0 to 4, or 100 plus the platform's number), `pressed`,
+ *   `x`, `y` and `modifiers`;
+ * - 7 `Scroll`: `x`, `y`, in wheel notches when `lines`, else points;
+ *   positive towards the end; and `modifiers`;
+ * - 8 `Motion`: `x`, `y`, how far the locked pointer moved, in points;
+ * - 9 `RawMotion`: `x`, `y`, the same in the mouse's own counts.
+ *
+ * `modifiers` are bits: Shift 1, Control 2, Alt 4, Meta (Command, Super) 8.
+ */
+typedef struct MitsuamiSurfaceInput {
+  uint32_t kind;
+  struct MitsuamiStr code;
+  uint32_t native;
+  bool pressed;
+  bool repeat;
+  uint32_t modifiers;
+  struct MitsuamiStr text;
+  uint32_t unmodified;
+  ptrdiff_t cursor;
+  size_t before;
+  size_t after;
+  uint32_t button;
+  bool lines;
+  float x;
+  float y;
+} MitsuamiSurfaceInput;
+
+/**
  * An event, with the value that came with it in the field its
  * `value_kind` names.
  */
@@ -986,6 +1083,10 @@ typedef struct MitsuamiEvent {
    */
   float x;
   float y;
+  /**
+   * A `SurfaceInput` event's input; null otherwise.
+   */
+  const struct MitsuamiSurfaceInput *surface_input;
 } MitsuamiEvent;
 
 /**
@@ -1568,6 +1669,36 @@ bool mitsuami_set_image(uint32_t id,
  * The path is as [`string`] says.
  */
 MITSUAMI_API bool mitsuami_set_image_file(uint32_t id, struct MitsuamiStr path);
+
+/**
+ * A GPU surface's cursor, an image of the app's: `width × height` pixels
+ * of straight RGBA8, `scale` pixels to a point, the point that points at
+ * `hotspot_x`, `hotspot_y` points from its top left.
+ *
+ * # Safety
+ * `rgba` points to `len` bytes.
+ */
+MITSUAMI_API
+bool mitsuami_set_cursor_image(uint32_t id,
+                               uint32_t width,
+                               uint32_t height,
+                               float scale,
+                               const uint8_t *rgba,
+                               size_t len,
+                               float hotspot_x,
+                               float hotspot_y);
+
+/**
+ * Where the caret is on a GPU surface that takes text, in points from its
+ * top left: the input method's candidate window opens by it. A negative
+ * width: none.
+ */
+MITSUAMI_API
+bool mitsuami_set_text_cursor(uint32_t id,
+                              float x,
+                              float y,
+                              float width,
+                              float height);
 
 /**
  * Puts `child` in `parent` at `index`, or last if `index` is past the end.

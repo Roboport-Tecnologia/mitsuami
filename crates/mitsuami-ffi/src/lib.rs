@@ -1330,6 +1330,53 @@ pub unsafe extern "C" fn mitsuami_set_image_file(id: u32, path: MitsuamiStr) -> 
     .is_some()
 }
 
+/// A GPU surface's cursor, an image of the app's: `width × height` pixels
+/// of straight RGBA8, `scale` pixels to a point, the point that points at
+/// `hotspot_x`, `hotspot_y` points from its top left.
+///
+/// # Safety
+/// `rgba` points to `len` bytes.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn mitsuami_set_cursor_image(
+    id: u32,
+    width: u32,
+    height: u32,
+    scale: f32,
+    rgba: *const u8,
+    len: usize,
+    hotspot_x: f32,
+    hotspot_y: f32,
+) -> bool {
+    guard(|| {
+        if rgba.is_null() || (width as usize).checked_mul(height as usize).and_then(|n| n.checked_mul(4)) != Some(len) {
+            return Err(format!("{width}×{height} RGBA8 pixels take {len} bytes"));
+        }
+        if scale.is_nan() || scale <= 0.0 {
+            return Err(format!("bad cursor scale {scale}"));
+        }
+        let bytes = unsafe { std::slice::from_raw_parts(rgba, len) };
+        let pixels = Pixels::new(width, height, bytes.to_vec()).scale(scale);
+        let cursor = mitsuami::core::Cursor::Image { pixels, hotspot: Point::new(hotspot_x, hotspot_y) };
+        ui()?.set_prop(node(id), Prop::Cursor(cursor));
+        Ok(())
+    })
+    .is_some()
+}
+
+/// Where the caret is on a GPU surface that takes text, in points from its
+/// top left: the input method's candidate window opens by it. A negative
+/// width: none.
+#[unsafe(no_mangle)]
+pub extern "C" fn mitsuami_set_text_cursor(id: u32, x: f32, y: f32, width: f32, height: f32) -> bool {
+    guard(|| {
+        let caret = (width >= 0.0).then(|| Rect::new(x, y, width, height));
+        ui()?.set_prop(node(id), Prop::TextCursor(caret));
+        Ok(())
+    })
+    .is_some()
+}
+
 /// Puts `child` in `parent` at `index`, or last if `index` is past the end.
 #[unsafe(no_mangle)]
 pub extern "C" fn mitsuami_insert_child(parent: u32, child: u32, index: usize) -> bool {
@@ -1572,6 +1619,24 @@ pub enum MitsuamiBoolProp {
     Maximized = 26,
     /// The user can resize a window (they can unless set false).
     Resizable = 27,
+    /// A GPU surface takes keys and the pointer (`SurfaceInput`): it takes
+    /// focus from a click and from Tab.
+    TakesInput = 28,
+    /// A GPU surface holds the pointer, hidden, its moves reported as
+    /// `Motion`, while its window is the active one (`PointerLockEnded`).
+    PointerLock = 29,
+    /// A GPU surface takes every key while it has focus, the system's
+    /// shortcuts too where the platform lets it (`KeyboardGrabEnded`).
+    KeyboardGrab = 30,
+    /// A GPU surface that takes input takes text too: its keys report what
+    /// they type, and input methods are on while it has focus.
+    TextInput = 31,
+    /// The platform's input methods are on while a GPU surface takes text
+    /// (they are unless set false).
+    InputMethod = 32,
+    /// A GPU surface lets the window's backdrop show where what the app
+    /// presents isn't opaque.
+    Transparent = 33,
 }
 
 #[unsafe(no_mangle)]
@@ -1606,6 +1671,12 @@ pub extern "C" fn mitsuami_set_bool(id: u32, prop: u32, value: bool) -> bool {
             25 => Prop::FullScreen(value),
             26 => Prop::Maximized(value),
             27 => Prop::Resizable(value),
+            28 => Prop::TakesInput(value),
+            29 => Prop::PointerLock(value),
+            30 => Prop::KeyboardGrab(value),
+            31 => Prop::TextInput(value),
+            32 => Prop::InputMethod(value),
+            33 => Prop::Transparent(value),
             _ => return Err(format!("unknown bool prop {prop}")),
         };
         ui()?.set_prop(node(id), prop);
@@ -2130,6 +2201,13 @@ pub enum MitsuamiEnumProp {
     /// How an image fills a frame of another shape: `Contain` (as large as
     /// fits, keeping its proportions), `Stretch` (the whole frame), 0 to 1.
     ImageFit = 15,
+    /// The pointer's cursor over a GPU surface: `Default`, `Hidden`, then
+    /// the platform's own `Text`, `Wait`, `Progress`, `Pointer`,
+    /// `Crosshair`, `NotAllowed`, `Help`, `Move`, `ResizeNorthSouth`,
+    /// `ResizeEastWest`, `ResizeNorthWestSouthEast`,
+    /// `ResizeNorthEastSouthWest`: 0 to 13. An image of the app's is
+    /// `mitsuami_set_cursor_image`.
+    Cursor = 16,
 }
 
 #[unsafe(no_mangle)]
@@ -2223,6 +2301,28 @@ pub extern "C" fn mitsuami_set_enum(id: u32, prop: u32, value: u32) -> bool {
                 3 => InputPurpose::Phone,
                 _ => return Err(bad()),
             }),
+            16 => {
+                use mitsuami::core::{Cursor, SystemCursor as S};
+                const SYSTEM: [S; 12] = [
+                    S::Text,
+                    S::Wait,
+                    S::Progress,
+                    S::Pointer,
+                    S::Crosshair,
+                    S::NotAllowed,
+                    S::Help,
+                    S::Move,
+                    S::ResizeNorthSouth,
+                    S::ResizeEastWest,
+                    S::ResizeNorthWestSouthEast,
+                    S::ResizeNorthEastSouthWest,
+                ];
+                Prop::Cursor(match value {
+                    0 => Cursor::Default,
+                    1 => Cursor::Hidden,
+                    n => Cursor::System(*SYSTEM.get(n as usize - 2).ok_or_else(bad)?),
+                })
+            }
             15 => Prop::ImageFit(match value {
                 0 => ImageFit::Contain,
                 1 => ImageFit::Stretch,
@@ -2713,6 +2813,15 @@ pub enum MitsuamiEventKind {
     /// A GPU surface's size in pixels changed (`x` by `y`), or its scale
     /// (`number`, pixels to a point).
     SurfaceResized = 29,
+    /// Keys or the pointer on a GPU surface that takes input:
+    /// `surface_input` has them.
+    SurfaceInput = 30,
+    /// The platform ended a GPU surface's pointer lock, or couldn't make
+    /// it.
+    PointerLockEnded = 31,
+    /// The platform ended a GPU surface's keyboard grab, or couldn't make
+    /// it.
+    KeyboardGrabEnded = 32,
 }
 
 #[repr(u32)]
@@ -2742,6 +2851,122 @@ pub struct MitsuamiEvent {
     /// Where a pointer event was, in the node's coordinates.
     pub x: f32,
     pub y: f32,
+    /// A `SurfaceInput` event's input; null otherwise.
+    pub surface_input: *const MitsuamiSurfaceInput,
+}
+
+/// Keys or the pointer on a GPU surface that takes input (`TakesInput`).
+/// `kind` says which, and which fields it fills:
+/// - 0 `Key`: `code` (the W3C UI Events name of the key's place, `KeyW`,
+///   whatever the layout), `native` (the platform's code), `pressed`,
+///   `repeat`, `modifiers`, `text` (what it typed, on a surface that takes
+///   text; empty otherwise) and `unmodified` (the character it types with
+///   no modifiers, 0 for none);
+/// - 1 `Text`: `text` an input method committed;
+/// - 2 `Preedit`: `text`, an input method's composition in progress, and
+///   `cursor` its caret in bytes (negative: none); empty when it ends;
+/// - 3 `DeleteSurrounding`: `before` and `after` the caret, in characters;
+/// - 4 `PointerMoved`: `x`, `y` in points from the surface's top left,
+///   and `modifiers`;
+/// - 5 `PointerLeft`;
+/// - 6 `Button`: `button` (`Primary`, `Secondary`, `Middle`, `Back`,
+///   `Forward`, 0 to 4, or 100 plus the platform's number), `pressed`,
+///   `x`, `y` and `modifiers`;
+/// - 7 `Scroll`: `x`, `y`, in wheel notches when `lines`, else points;
+///   positive towards the end; and `modifiers`;
+/// - 8 `Motion`: `x`, `y`, how far the locked pointer moved, in points;
+/// - 9 `RawMotion`: `x`, `y`, the same in the mouse's own counts.
+///
+/// `modifiers` are bits: Shift 1, Control 2, Alt 4, Meta (Command, Super) 8.
+#[repr(C)]
+pub struct MitsuamiSurfaceInput {
+    pub kind: u32,
+    pub code: MitsuamiStr,
+    pub native: u32,
+    pub pressed: bool,
+    pub repeat: bool,
+    pub modifiers: u32,
+    pub text: MitsuamiStr,
+    pub unmodified: u32,
+    pub cursor: isize,
+    pub before: usize,
+    pub after: usize,
+    pub button: u32,
+    pub lines: bool,
+    pub x: f32,
+    pub y: f32,
+}
+
+fn modifier_bits(m: &mitsuami::core::Modifiers) -> u32 {
+    u32::from(m.shift) | u32::from(m.control) << 1 | u32::from(m.alt) << 2 | u32::from(m.meta) << 3
+}
+
+/// The C ABI's form of a surface's input; its strings borrow `input`.
+fn surface_input(input: &mitsuami::core::SurfaceInput) -> MitsuamiSurfaceInput {
+    use mitsuami::core::{MouseButton, ScrollDelta, SurfaceInput};
+    let none = MitsuamiStr { ptr: std::ptr::null(), len: 0 };
+    let text = |t: &str| MitsuamiStr { ptr: t.as_ptr(), len: t.len() };
+    let mut out = MitsuamiSurfaceInput {
+        kind: 0,
+        code: none,
+        native: 0,
+        pressed: false,
+        repeat: false,
+        modifiers: 0,
+        text: none,
+        unmodified: 0,
+        cursor: -1,
+        before: 0,
+        after: 0,
+        button: 0,
+        lines: false,
+        x: 0.0,
+        y: 0.0,
+    };
+    match input {
+        SurfaceInput::Key { code, native, pressed, repeat, modifiers, text: typed, unmodified } => {
+            out.code = text(code.name());
+            (out.native, out.pressed, out.repeat) = (*native, *pressed, *repeat);
+            out.modifiers = modifier_bits(modifiers);
+            out.text = typed.as_deref().map_or(none, text);
+            out.unmodified = unmodified.map_or(0, u32::from);
+        }
+        SurfaceInput::Text(committed) => (out.kind, out.text) = (1, text(committed)),
+        SurfaceInput::Preedit { text: composing, cursor } => {
+            (out.kind, out.text) = (2, text(composing));
+            out.cursor = cursor.map_or(-1, |c| c as isize);
+        }
+        SurfaceInput::DeleteSurrounding { before, after } => (out.kind, out.before, out.after) = (3, *before, *after),
+        SurfaceInput::PointerMoved { position, modifiers } => {
+            (out.kind, out.x, out.y, out.modifiers) = (4, position.x, position.y, modifier_bits(modifiers));
+        }
+        SurfaceInput::PointerLeft => out.kind = 5,
+        SurfaceInput::Button { button, pressed, position, modifiers } => {
+            out.kind = 6;
+            out.button = match button {
+                MouseButton::Primary => 0,
+                MouseButton::Secondary => 1,
+                MouseButton::Middle => 2,
+                MouseButton::Back => 3,
+                MouseButton::Forward => 4,
+                MouseButton::Other(n) => 100 + u32::from(*n),
+                _ => 99,
+            };
+            (out.pressed, out.x, out.y, out.modifiers) = (*pressed, position.x, position.y, modifier_bits(modifiers));
+        }
+        SurfaceInput::Scroll { delta, modifiers } => {
+            out.kind = 7;
+            (out.lines, out.x, out.y) = match delta {
+                ScrollDelta::Lines { x, y } => (true, *x, *y),
+                ScrollDelta::Points { x, y } => (false, *x, *y),
+            };
+            out.modifiers = modifier_bits(modifiers);
+        }
+        SurfaceInput::Motion { dx, dy } => (out.kind, out.x, out.y) = (8, *dx, *dy),
+        SurfaceInput::RawMotion { dx, dy } => (out.kind, out.x, out.y) = (9, *dx, *dy),
+        _ => out.kind = 99,
+    }
+    out
 }
 
 /// Calls `callback(user, node, event)` for each event on the node that the
@@ -2783,6 +3008,9 @@ pub extern "C" fn mitsuami_on_event(
                 UiEvent::MaximizedChanged(_) => MitsuamiEventKind::MaximizedChanged,
                 UiEvent::SurfaceReady(_) => MitsuamiEventKind::SurfaceReady,
                 UiEvent::SurfaceResized(_) => MitsuamiEventKind::SurfaceResized,
+                UiEvent::SurfaceInput(_) => MitsuamiEventKind::SurfaceInput,
+                UiEvent::PointerLockEnded => MitsuamiEventKind::PointerLockEnded,
+                UiEvent::KeyboardGrabEnded => MitsuamiEventKind::KeyboardGrabEnded,
                 UiEvent::FilesDropped(_) => MitsuamiEventKind::FilesDropped,
                 UiEvent::Pointer(_) => MitsuamiEventKind::Pointer,
                 UiEvent::Custom(value) if value.downcast_ref::<DrawnAction>().is_some() => {
@@ -2801,7 +3029,16 @@ pub extern "C" fn mitsuami_on_event(
                 to: 0,
                 x: 0.0,
                 y: 0.0,
+                surface_input: std::ptr::null(),
             };
+            // Lives until the callback returns, as `out` points to it.
+            let input = match event {
+                UiEvent::SurfaceInput(input) => Some(surface_input(input)),
+                _ => None,
+            };
+            if let Some(input) = &input {
+                out.surface_input = input;
+            }
             // Lives until the callback returns, as `out` borrows it.
             let mut paths = String::new();
             match event {
