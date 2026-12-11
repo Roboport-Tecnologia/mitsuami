@@ -177,7 +177,9 @@ jobs:
   # `Theme.fixedWidthFont`), and Arch (the KDE tests') would ask for this
   # month's glibc. GTK's headers are in both: `mitsuami-test`, which the
   # Files example can use (a dev-dependency), has the GTK backend on
-  # Linux; the KDE binary doesn't link it.
+  # Linux; the KDE binary doesn't link it. librsvg2-common is only a
+  # recommends of GTK, so it's named: without its pixbuf loader the
+  # AppImage can't draw the symbolic SVG icons mitsuami writes.
   appimage:
     name: Build for Linux (${{ matrix.toolkit }})
     needs: test
@@ -190,6 +192,7 @@ jobs:
             install: >-
               apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends
               curl ca-certificates git build-essential pkg-config file patchelf libgtk-4-dev libadwaita-1-dev
+              librsvg2-common
           - toolkit: kde
             image: fedora:42
             features: --no-default-features --features kde
