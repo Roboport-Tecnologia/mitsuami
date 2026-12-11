@@ -58,6 +58,7 @@ extern "C" fn record(_user: *mut c_void, _node: u32, event: *const MitsuamiEvent
         20 => format!("sidebar shown {}", event.flag),
         21 => format!("activated {}", event.index),
         22 => format!("scrolled to {}", event.y),
+        23 => "double-click".to_string(),
         // Where focus goes on a click differs per platform.
         3 | 4 => return,
         kind => format!("event {kind}"),
@@ -1921,4 +1922,27 @@ async fn tabs_take_an_icon_each(app: TestApp) {
     app.expect(by_text("Name")).to_be_visible().await;
     let want = Prop::TabIcons(vec!["emblem-system-symbolic".to_string(), String::new()]);
     assert!(app.ui().native_state(NodeId::from_raw(tabs)).unwrap().props.contains(&want));
+}
+
+/// A row that's renamed in place reports a double-click; a text area's
+/// insets are the platform's.
+#[mitsuami_test::test]
+async fn containers_report_double_clicks(app: TestApp) {
+    attach(app.ui());
+    heard();
+    let row = create(MitsuamiKind::Container);
+    let name = create(MitsuamiKind::Text);
+    set_text(name, MitsuamiTextProp::Text, "Windows 98");
+    assert!(mitsuami_append_child(row, name));
+    assert!(mitsuami_set_bool(row, MitsuamiBoolProp::DoubleClick as u32, true));
+    assert!(mitsuami_on_event(row, record, std::ptr::null_mut()));
+    set_text(row, MitsuamiTextProp::TestId, "row");
+    app.mount(move || Adopt(row));
+    app.get(by_test_id("row")).double_click().await;
+    assert_eq!(heard(), ["double-click"]);
+
+    let mut insets = [0f32; 4];
+    assert!(unsafe { mitsuami_text_area_insets(insets.as_mut_ptr()) });
+    let want = app.ui().metrics().text_area_insets;
+    assert_eq!(insets, [want.top, want.right, want.bottom, want.left]);
 }

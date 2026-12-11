@@ -495,6 +495,23 @@ pub unsafe extern "C" fn mitsuami_create_scroll_view(axes: u32, content: *mut u3
     .unwrap_or(0)
 }
 
+/// Where a text area's first line starts on this platform, into `out` (top,
+/// end, bottom, start, in points from its edges): what a hint laid over it
+/// lines up with, where the platform's text area shows no placeholder.
+///
+/// # Safety
+/// `out` holds four floats.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mitsuami_text_area_insets(out: *mut f32) -> bool {
+    guard(|| {
+        let insets = ui()?.metrics().text_area_insets;
+        let values = [insets.top, insets.right, insets.bottom, insets.left];
+        unsafe { std::ptr::copy_nonoverlapping(values.as_ptr(), out, 4) };
+        Ok(())
+    })
+    .is_some()
+}
+
 /// A slider's or number field's range, and its step (where `step` is
 /// positive; else the platform's default). Set it before its `Number`,
 /// which it clamps.
@@ -931,6 +948,10 @@ pub enum MitsuamiBoolProp {
     /// A scroll view shows its scroll bars, as the platform shows them (it
     /// does unless set false). Without them it still scrolls.
     ScrollBars = 22,
+    /// A container reports `DoubleClick` when it, or a label inside it, is
+    /// double-clicked (a control inside keeps its clicks): a name renamed
+    /// in place. Pointers only.
+    DoubleClick = 23,
 }
 
 #[unsafe(no_mangle)]
@@ -960,6 +981,7 @@ pub extern "C" fn mitsuami_set_bool(id: u32, prop: u32, value: bool) -> bool {
             20 => Prop::Italic(value),
             21 => Prop::Running(value),
             22 => Prop::ScrollBars(value),
+            23 => Prop::DoubleClick(value),
             _ => return Err(format!("unknown bool prop {prop}")),
         };
         ui()?.set_prop(node(id), prop);
@@ -2037,6 +2059,8 @@ pub enum MitsuamiEventKind {
     /// A scroll view's offset changed, by the user or `mitsuami_scroll_to`:
     /// `x` and `y` are where its content is scrolled to.
     Scrolled = 22,
+    /// A container that reports it (`DoubleClick`) was double-clicked.
+    DoubleClick = 23,
 }
 
 #[repr(u32)]
@@ -2100,6 +2124,7 @@ pub extern "C" fn mitsuami_on_event(
                 UiEvent::SidebarShownChanged(_) => MitsuamiEventKind::SidebarShownChanged,
                 UiEvent::SidebarItemActivated(_) => MitsuamiEventKind::SidebarItemActivated,
                 UiEvent::Scrolled(_) => MitsuamiEventKind::Scrolled,
+                UiEvent::DoubleClick => MitsuamiEventKind::DoubleClick,
                 UiEvent::FilesDropped(_) => MitsuamiEventKind::FilesDropped,
                 UiEvent::Pointer(_) => MitsuamiEventKind::Pointer,
                 UiEvent::Custom(value) if value.downcast_ref::<DrawnAction>().is_some() => {

@@ -292,6 +292,12 @@ enum MitsuamiBoolProp
    * does unless set false). Without them it still scrolls.
    */
   MITSUAMI_BOOL_PROP_SCROLL_BARS = 22,
+  /**
+   * A container reports `DoubleClick` when it, or a label inside it, is
+   * double-clicked (a control inside keeps its clicks): a name renamed
+   * in place. Pointers only.
+   */
+  MITSUAMI_BOOL_PROP_DOUBLE_CLICK = 23,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L
@@ -595,6 +601,10 @@ enum MitsuamiEventKind
    * `x` and `y` are where its content is scrolled to.
    */
   MITSUAMI_EVENT_KIND_SCROLLED = 22,
+  /**
+   * A container that reports it (`DoubleClick`) was double-clicked.
+   */
+  MITSUAMI_EVENT_KIND_DOUBLE_CLICK = 23,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L
@@ -1101,6 +1111,16 @@ MITSUAMI_API uint32_t mitsuami_create(uint32_t kind);
  * `content` is valid for a write.
  */
 MITSUAMI_API uint32_t mitsuami_create_scroll_view(uint32_t axes, uint32_t *content);
+
+/**
+ * Where a text area's first line starts on this platform, into `out` (top,
+ * end, bottom, start, in points from its edges): what a hint laid over it
+ * lines up with, where the platform's text area shows no placeholder.
+ *
+ * # Safety
+ * `out` holds four floats.
+ */
+MITSUAMI_API bool mitsuami_text_area_insets(float *out);
 
 /**
  * A slider's or number field's range, and its step (where `step` is
