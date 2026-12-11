@@ -173,13 +173,13 @@ async fn nodes_it_makes_are_laid_out_and_found(app: TestApp) {
     let grid = create(MitsuamiKind::Container);
     assert!(unsafe { mitsuami_set_grid_rows(grid, rows.as_ptr(), rows.len()) });
     assert!(unsafe { mitsuami_set_grid_columns(grid, std::ptr::null(), 0) });
-    let bad = [MitsuamiTrack { min: MitsuamiLength { unit: 7, value: 0.0 }, max: auto() }];
+    let bad = [MitsuamiTrack { min: MitsuamiLength { unit: 8, value: 0.0 }, max: auto() }];
     assert!(!unsafe { mitsuami_set_grid_rows(grid, bad.as_ptr(), bad.len()) });
     // A basis: where its size starts before the room is shared.
     assert!(mitsuami_set_basis(title.raw(), px(0.0)));
     assert!(mitsuami_set_basis(title.raw(), auto()));
-    assert!(!mitsuami_set_basis(title.raw(), MitsuamiLength { unit: 7, value: 0.0 }));
-    assert!(!mitsuami_set_max_size(title.raw(), MitsuamiLength { unit: 7, value: 0.0 }, auto()));
+    assert!(!mitsuami_set_basis(title.raw(), MitsuamiLength { unit: 8, value: 0.0 }));
+    assert!(!mitsuami_set_max_size(title.raw(), MitsuamiLength { unit: 8, value: 0.0 }, auto()));
     app.settle().await;
 
     // Lengths in the platform's tokens: a tree's indentation, say.
@@ -1686,4 +1686,56 @@ async fn a_sidebar_s_sections_are_set_again(app: TestApp) {
 
     assert!(!unsafe { mitsuami_sidebar_set_sections(page, sections.as_ptr(), 1) });
     assert!(last_error().contains("isn't a sidebar"), "{}", last_error());
+}
+
+/// A form's grid: labels as wide as the widest, fields sharing the rest
+/// (`1fr`), with a column gap wider than the row gap.
+#[mitsuami_test::test]
+async fn grids_share_free_space_by_fractions_with_their_own_gaps(app: TestApp) {
+    attach(app.ui());
+    let grid = create(MitsuamiKind::Container);
+    let fr = MitsuamiLength { unit: 7, value: 1.0 };
+    let content = MitsuamiLength { unit: 6, value: 0.0 };
+    let columns = [MitsuamiTrack { min: content, max: content }, MitsuamiTrack { min: fr, max: fr }];
+    assert!(unsafe { mitsuami_set_grid_columns(grid, columns.as_ptr(), 2) });
+    assert!(mitsuami_set_gaps(grid, px(4.0), px(20.0)));
+    assert!(mitsuami_set_size(grid, px(400.0), auto()));
+    for (label, field) in [("Name", "Name field"), ("Repository URL", "URL field")] {
+        let text = create(MitsuamiKind::Text);
+        set_text(text, MitsuamiTextProp::Text, label);
+        let input = create(MitsuamiKind::TextInput);
+        set_text(input, MitsuamiTextProp::A11yLabel, field);
+        assert!(mitsuami_append_child(grid, text));
+        assert!(mitsuami_append_child(grid, input));
+    }
+    app.mount(move || Adopt(grid));
+    app.expect(by_text("Repository URL")).to_be_visible().await;
+
+    let label = app.get_by_text("Repository URL").frame();
+    let (name, url) =
+        (app.get_by_role(Role::TextField, "Name field").frame(), app.get_by_role(Role::TextField, "URL field").frame());
+    assert_eq!(url.x(), label.max_x() + 20.0, "{label:?} {url:?}");
+    assert_eq!(url.max_x(), 400.0, "{url:?}");
+    assert_eq!(url.y(), name.max_y() + 4.0, "{name:?} {url:?}");
+}
+
+/// A mixed checkbox: the app sets it and clears it once the user clicks.
+#[mitsuami_test::test]
+async fn checkboxes_show_the_mixed_state(app: TestApp) {
+    attach(app.ui());
+    heard();
+    let all = create(MitsuamiKind::Checkbox);
+    set_text(all, MitsuamiTextProp::Label, "All fruit");
+    assert!(mitsuami_set_bool(all, MitsuamiBoolProp::Mixed as u32, true));
+    assert!(mitsuami_on_event(all, record, std::ptr::null_mut()));
+    app.mount(move || Adopt(all));
+    app.expect(by_role(Role::Checkbox, "All fruit")).to_be_visible().await;
+    let id = NodeId::from_raw(all);
+    assert!(app.ui().native_state(id).unwrap().props.contains(&Prop::Mixed(true)));
+
+    app.get_by_role(Role::Checkbox, "All fruit").click().await;
+    assert_eq!(heard().len(), 1);
+    assert!(mitsuami_set_bool(all, MitsuamiBoolProp::Mixed as u32, false));
+    app.settle().await;
+    assert!(!app.ui().props(id).contains(&Prop::Mixed(true)));
 }

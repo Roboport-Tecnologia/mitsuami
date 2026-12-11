@@ -268,6 +268,12 @@ enum MitsuamiBoolProp
    * hidden in a wide window (GTK), it's the page shown in a narrow one.
    */
   MITSUAMI_BOOL_PROP_SIDEBAR_SHOWN = 17,
+  /**
+   * A checkbox shows the mixed state (some of what it stands for is on),
+   * over `Checked`. A click leaves it wherever the platform lands, and
+   * reports `Changed`; the app clears it then.
+   */
+  MITSUAMI_BOOL_PROP_MIXED = 18,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L
@@ -722,7 +728,8 @@ typedef struct MitsuamiSidebarSection {
  * `Indent` as 0 to 6 in `value`), a percentage of the container (3), or
  * the node's (4, `em`) or the platform body's (5, `rem`) font size, or
  * the node's natural size (6, `MaxContent`: a list's least or most size,
- * as high as its rows).
+ * as high as its rows), or a fraction of a grid's free space (7, `fr`:
+ * grid tracks only, elsewhere `Auto`).
  */
 typedef struct MitsuamiLength {
   uint32_t unit;
@@ -1324,6 +1331,15 @@ MITSUAMI_API bool mitsuami_set_direction(uint32_t id, bool row);
 MITSUAMI_API bool mitsuami_set_gap(uint32_t id, struct MitsuamiLength gap);
 
 /**
+ * The space between a grid's rows and between its columns, or a wrapping
+ * row's lines and its children: CSS's `row-gap` and `column-gap`.
+ */
+MITSUAMI_API
+bool mitsuami_set_gaps(uint32_t id,
+                       struct MitsuamiLength row,
+                       struct MitsuamiLength column);
+
+/**
  * Padding, with start and end following the text's direction.
  */
 MITSUAMI_API
@@ -1830,6 +1846,27 @@ MITSUAMI_INLINE MitsuamiLength mitsuami_percent(float percent)
 {
     MitsuamiLength l = {3, percent};
     return l;
+}
+
+/* The content's natural size: a list as high as its rows. */
+MITSUAMI_INLINE MitsuamiLength mitsuami_max_content(void)
+{
+    MitsuamiLength l = {6, 0};
+    return l;
+}
+
+/* A fraction of a grid's free space: grid tracks only. */
+MITSUAMI_INLINE MitsuamiLength mitsuami_fr(float fraction)
+{
+    MitsuamiLength l = {7, fraction};
+    return l;
+}
+
+/* A grid track of one length: `mitsuami_fr(1)`, `mitsuami_max_content()`. */
+MITSUAMI_INLINE MitsuamiTrack mitsuami_track(MitsuamiLength length)
+{
+    MitsuamiTrack t = {length, length};
+    return t;
 }
 
 MITSUAMI_INLINE bool mitsuami_set_text_c(uint32_t id, uint32_t prop, const char *value)

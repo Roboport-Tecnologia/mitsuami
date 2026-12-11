@@ -43,6 +43,27 @@ MITSUAMI_INLINE MitsuamiLength mitsuami_percent(float percent)
     return l;
 }
 
+/* The content's natural size: a list as high as its rows. */
+MITSUAMI_INLINE MitsuamiLength mitsuami_max_content(void)
+{
+    MitsuamiLength l = {6, 0};
+    return l;
+}
+
+/* A fraction of a grid's free space: grid tracks only. */
+MITSUAMI_INLINE MitsuamiLength mitsuami_fr(float fraction)
+{
+    MitsuamiLength l = {7, fraction};
+    return l;
+}
+
+/* A grid track of one length: `mitsuami_fr(1)`, `mitsuami_max_content()`. */
+MITSUAMI_INLINE MitsuamiTrack mitsuami_track(MitsuamiLength length)
+{
+    MitsuamiTrack t = {length, length};
+    return t;
+}
+
 MITSUAMI_INLINE bool mitsuami_set_text_c(uint32_t id, uint32_t prop, const char *value)
 {
     MitsuamiStr s = mitsuami_str(value);

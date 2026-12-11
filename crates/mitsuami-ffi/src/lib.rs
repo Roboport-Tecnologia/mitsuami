@@ -850,6 +850,10 @@ pub enum MitsuamiBoolProp {
     /// (`SidebarShownChanged`). Where the platform's sidebar can't be
     /// hidden in a wide window (GTK), it's the page shown in a narrow one.
     SidebarShown = 17,
+    /// A checkbox shows the mixed state (some of what it stands for is on),
+    /// over `Checked`. A click leaves it wherever the platform lands, and
+    /// reports `Changed`; the app clears it then.
+    Mixed = 18,
 }
 
 #[unsafe(no_mangle)]
@@ -874,6 +878,7 @@ pub extern "C" fn mitsuami_set_bool(id: u32, prop: u32, value: bool) -> bool {
             15 => Prop::FollowsEnd(value),
             16 => Prop::Hover(value),
             17 => Prop::SidebarShown(value),
+            18 => Prop::Mixed(value),
             _ => return Err(format!("unknown bool prop {prop}")),
         };
         ui()?.set_prop(node(id), prop);
@@ -1464,7 +1469,8 @@ pub extern "C" fn mitsuami_set_enum(id: u32, prop: u32, value: u32) -> bool {
 /// `Indent` as 0 to 6 in `value`), a percentage of the container (3), or
 /// the node's (4, `em`) or the platform body's (5, `rem`) font size, or
 /// the node's natural size (6, `MaxContent`: a list's least or most size,
-/// as high as its rows).
+/// as high as its rows), or a fraction of a grid's free space (7, `fr`:
+/// grid tracks only, elsewhere `Auto`).
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct MitsuamiLength {
@@ -1490,6 +1496,7 @@ fn length(l: MitsuamiLength) -> Result<Length, String> {
         4 => Length::Em(l.value),
         5 => Length::Rem(l.value),
         6 => Length::MaxContent,
+        7 => Length::Fr(l.value),
         other => return Err(format!("bad length unit {other}")),
     })
 }
@@ -1549,11 +1556,18 @@ pub extern "C" fn mitsuami_set_direction(id: u32, row: bool) -> bool {
 /// The space between a container's children.
 #[unsafe(no_mangle)]
 pub extern "C" fn mitsuami_set_gap(id: u32, gap: MitsuamiLength) -> bool {
+    mitsuami_set_gaps(id, gap, gap)
+}
+
+/// The space between a grid's rows and between its columns, or a wrapping
+/// row's lines and its children: CSS's `row-gap` and `column-gap`.
+#[unsafe(no_mangle)]
+pub extern "C" fn mitsuami_set_gaps(id: u32, row: MitsuamiLength, column: MitsuamiLength) -> bool {
     guard(|| {
-        let gap = length(gap)?;
+        let (row, column) = (length(row)?, length(column)?);
         ui()?.update_style(node(id), |s| {
-            s.row_gap = gap;
-            s.column_gap = gap;
+            s.row_gap = row;
+            s.column_gap = column;
         });
         Ok(())
     })
@@ -1689,7 +1703,17 @@ unsafe fn tracks(tracks: *const MitsuamiTrack, count: usize) -> Result<Vec<Track
         return Err("no tracks".into());
     }
     let tracks = unsafe { std::slice::from_raw_parts(tracks, count) };
-    tracks.iter().map(|t| Ok(Track::MinMax(length(t.min)?, length(t.max)?))).collect()
+    tracks
+        .iter()
+        .map(|t| {
+            Ok(match (length(t.min)?, length(t.max)?) {
+                // A fraction can't be a least size: `{fr, fr}` is CSS's
+                // plain `1fr`, which starts from its content's least size.
+                (Length::Fr(min), Length::Fr(max)) if min == max => Track::Size(Length::Fr(min)),
+                (min, max) => Track::MinMax(min, max),
+            })
+        })
+        .collect()
 }
 
 /// A container's grid rows (`mitsuami_set_grid_columns` for its columns),
