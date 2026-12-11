@@ -279,6 +279,10 @@ enum MitsuamiBoolProp
    * past it, and back.
    */
   MITSUAMI_BOOL_PROP_WRAP_AROUND = 19,
+  /**
+   * A text in italics.
+   */
+  MITSUAMI_BOOL_PROP_ITALIC = 20,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L
@@ -436,6 +440,21 @@ enum MitsuamiEnumProp
    * to 2. By name, nothing is read.
    */
   MITSUAMI_ENUM_PROP_FILE_LOOKUP = 10,
+  /**
+   * Where a text cut off at its line limit (`MaxLines`) puts its
+   * ellipsis: `Start`, `Middle`, `End`, 0 to 2.
+   */
+  MITSUAMI_ENUM_PROP_TRUNCATION = 11,
+  /**
+   * Where a text's lines go across its frame: `Start`, `Center`, `End`,
+   * 0 to 2, the start and end following its direction.
+   */
+  MITSUAMI_ENUM_PROP_TEXT_ALIGN = 12,
+  /**
+   * Which way a node and what's in it run: `Inherit` (its parent's, or
+   * the app's language's), `LeftToRight`, `RightToLeft`, 0 to 2.
+   */
+  MITSUAMI_ENUM_PROP_DIRECTION = 13,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L

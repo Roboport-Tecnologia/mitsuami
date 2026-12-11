@@ -28,14 +28,14 @@ use mitsuami::core::services::{
     Alert, AlertStyle, Launch, Menu, MenuBar, MenuCheck, MenuData, MenuEntry, MenuItem, MenuItemData, MenuOnOpen,
     MenuRole, OpenFile, SaveFile, Shortcut,
 };
-use mitsuami::core::style::{Display, Edges, Position, Track};
+use mitsuami::core::style::{Display, Edges, Position, TextDirection, Track};
 use mitsuami::core::{
     A11yAction, A11yProps, Align, ButtonRole, ButtonStyle, Canvas, Color, Custom, CustomWidget, DocumentTabsStyle,
     Drawn, EventValue, FileDrop, FileLookup, FlexDirection, HeaderEdge, ImageSource, Justify, Key, Length, List,
     ListHandle, ListStyle, MeasureRequest, Modality, NodeId, PathStep, Pixels, PlatformMetrics, Point, PointerKind,
     Prop, Rect, Render, Renderer, Role, RowDrop, RowMoves, ScrollAxes, SelectionMode, Shape, SidebarItemData,
-    SidebarSectionData, Size, Sort, SortOrder, Spacing, Table, TableColumn, TextStyle, Tree, Ui, UiEvent, VectorIcon,
-    View, WeakUi, WidgetKind, WindowSize,
+    SidebarSectionData, Size, Sort, SortOrder, Spacing, Table, TableColumn, TextAlign, TextStyle, Tree, Truncation, Ui,
+    UiEvent, VectorIcon, View, WeakUi, WidgetKind, WindowSize,
 };
 use mitsuami::reactive::{Owner, Signal, on_cleanup, signal, watch};
 
@@ -857,6 +857,8 @@ pub enum MitsuamiBoolProp {
     /// A number field goes from its maximum to its minimum when stepped
     /// past it, and back.
     WrapAround = 19,
+    /// A text in italics.
+    Italic = 20,
 }
 
 #[unsafe(no_mangle)]
@@ -883,6 +885,7 @@ pub extern "C" fn mitsuami_set_bool(id: u32, prop: u32, value: bool) -> bool {
             17 => Prop::SidebarShown(value),
             18 => Prop::Mixed(value),
             19 => Prop::WrapAround(value),
+            20 => Prop::Italic(value),
             _ => return Err(format!("unknown bool prop {prop}")),
         };
         ui()?.set_prop(node(id), prop);
@@ -1378,6 +1381,15 @@ pub enum MitsuamiEnumProp {
     /// Where a file icon gets its icon: `Disk`, `FileName`, `Folder`, 0
     /// to 2. By name, nothing is read.
     FileLookup = 10,
+    /// Where a text cut off at its line limit (`MaxLines`) puts its
+    /// ellipsis: `Start`, `Middle`, `End`, 0 to 2.
+    Truncation = 11,
+    /// Where a text's lines go across its frame: `Start`, `Center`, `End`,
+    /// 0 to 2, the start and end following its direction.
+    TextAlign = 12,
+    /// Which way a node and what's in it run: `Inherit` (its parent's, or
+    /// the app's language's), `LeftToRight`, `RightToLeft`, 0 to 2.
+    Direction = 13,
 }
 
 #[unsafe(no_mangle)]
@@ -1458,6 +1470,33 @@ pub extern "C" fn mitsuami_set_enum(id: u32, prop: u32, value: u32) -> bool {
                 2 => FileLookup::Folder,
                 _ => return Err(bad()),
             }),
+            11 => Prop::Truncation(match value {
+                0 => Truncation::Start,
+                1 => Truncation::Middle,
+                2 => Truncation::End,
+                _ => return Err(bad()),
+            }),
+            // Style, which the core resolves against the direction.
+            12 => {
+                let align = match value {
+                    0 => TextAlign::Start,
+                    1 => TextAlign::Center,
+                    2 => TextAlign::End,
+                    _ => return Err(bad()),
+                };
+                ui()?.update_style(node(id), |s| s.text_align = Some(align));
+                return Ok(());
+            }
+            13 => {
+                let direction = match value {
+                    0 => TextDirection::Inherit,
+                    1 => TextDirection::Ltr,
+                    2 => TextDirection::Rtl,
+                    _ => return Err(bad()),
+                };
+                ui()?.update_style(node(id), |s| s.direction = direction);
+                return Ok(());
+            }
             _ => return Err(format!("unknown enum prop {prop}")),
         };
         ui()?.set_prop(node(id), prop);

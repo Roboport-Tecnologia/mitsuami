@@ -1754,3 +1754,27 @@ async fn number_fields_wrap_round_when_asked(app: TestApp) {
     let id = NodeId::from_raw(field);
     assert!(app.ui().native_state(id).unwrap().props.contains(&Prop::WrapAround(true)));
 }
+
+/// A paragraph's italics, cut-off, alignment and direction: the alignment
+/// follows the direction, so right to left its start is the right.
+#[mitsuami_test::test]
+async fn texts_take_italics_truncation_alignment_and_direction(app: TestApp) {
+    attach(app.ui());
+    let text = create(MitsuamiKind::Text);
+    set_text(text, MitsuamiTextProp::Text, "A paragraph long enough to wrap onto a second line and be cut off there");
+    assert!(mitsuami_set_number(text, MitsuamiNumberProp::MaxLines as u32, 1.0));
+    assert!(mitsuami_set_bool(text, MitsuamiBoolProp::Italic as u32, true));
+    assert!(mitsuami_set_enum(text, MitsuamiEnumProp::Truncation as u32, 1));
+    assert!(mitsuami_set_enum(text, MitsuamiEnumProp::TextAlign as u32, 0));
+    assert!(mitsuami_set_enum(text, MitsuamiEnumProp::Direction as u32, 2));
+    assert!(mitsuami_set_size(text, px(200.0), auto()));
+    app.mount(move || Adopt(text));
+    app.settle().await;
+
+    let props = app.ui().native_state(NodeId::from_raw(text)).unwrap().props;
+    assert!(props.contains(&Prop::Italic(true)), "{props:?}");
+    assert!(props.contains(&Prop::Truncation(mitsuami::core::Truncation::Middle)), "{props:?}");
+    assert!(props.contains(&Prop::TextAlign(mitsuami::core::HorizontalAlign::Right)), "{props:?}");
+    assert!(props.contains(&Prop::LayoutDirection(mitsuami::core::LayoutDirection::RightToLeft)), "{props:?}");
+    assert!(!mitsuami_set_enum(text, MitsuamiEnumProp::Direction as u32, 3));
+}
