@@ -317,6 +317,21 @@ enum MitsuamiBoolProp
    * PDF), where the platform makes one, and its icon elsewhere.
    */
   MITSUAMI_BOOL_PROP_THUMBNAIL = 24,
+  /**
+   * A window fills its screen, the platform's own way (a Space of its
+   * own on macOS). The user can change it too (`FullScreenChanged`).
+   */
+  MITSUAMI_BOOL_PROP_FULL_SCREEN = 25,
+  /**
+   * A window fills its screen's working area, as the platform's maximize
+   * (on macOS, zoom) does. The user can change it too
+   * (`MaximizedChanged`).
+   */
+  MITSUAMI_BOOL_PROP_MAXIMIZED = 26,
+  /**
+   * The user can resize a window (they can unless set false).
+   */
+  MITSUAMI_BOOL_PROP_RESIZABLE = 27,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L
@@ -629,6 +644,26 @@ enum MitsuamiEventKind
    * A container that reports it (`DoubleClick`) was double-clicked.
    */
   MITSUAMI_EVENT_KIND_DOUBLE_CLICK = 23,
+  /**
+   * A window's content was resized, by the user or the platform: `x` and
+   * `y` are its new width and height, in points.
+   */
+  MITSUAMI_EVENT_KIND_WINDOW_RESIZED = 24,
+  /**
+   * A window became the active one, taking keys (`flag`), or stopped
+   * being it.
+   */
+  MITSUAMI_EVENT_KIND_WINDOW_ACTIVE_CHANGED = 25,
+  /**
+   * The user put a window in full screen (`flag`) or took it out, or the
+   * platform did; not reported for the app's own `FullScreen`.
+   */
+  MITSUAMI_EVENT_KIND_FULL_SCREEN_CHANGED = 26,
+  /**
+   * The user maximized a window (`flag`) or restored it, or the platform
+   * did; not reported for the app's own `Maximized`.
+   */
+  MITSUAMI_EVENT_KIND_MAXIMIZED_CHANGED = 27,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L

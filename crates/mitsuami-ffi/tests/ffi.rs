@@ -59,8 +59,11 @@ extern "C" fn record(_user: *mut c_void, _node: u32, event: *const MitsuamiEvent
         21 => format!("activated {}", event.index),
         22 => format!("scrolled to {}", event.y),
         23 => "double-click".to_string(),
-        // Where focus goes on a click differs per platform.
-        3 | 4 => return,
+        26 => format!("full screen {}", event.flag),
+        27 => format!("maximized {}", event.flag),
+        // Where focus goes on a click, and the sizes and activation windows
+        // get, differ per platform.
+        3 | 4 | 24 | 25 => return,
         kind => format!("event {kind}"),
     };
     HEARD.with(|h| h.borrow_mut().push(heard));
@@ -2154,4 +2157,53 @@ async fn toolbar_items_go_in_the_windows_bar(app: TestApp) {
     app.settle().await;
     assert_eq!(kinds(&app), 0);
     app.expect(by_role(Role::Button, "New machine")).not_to_exist().await;
+}
+
+/// A window the app maximizes, keeps from resizing or puts in full screen,
+/// and the user's own changes reported back.
+#[mitsuami_test::test(headless)]
+async fn windows_maximize_and_report_the_users_changes(app: TestApp) {
+    attach(app.ui());
+    heard();
+    let title = "Windows 98";
+    let window = unsafe { mitsuami_create_window(title.as_ptr(), title.len(), 360.0, 260.0) };
+    assert!(mitsuami_on_event(window, record, std::ptr::null_mut()));
+    assert!(mitsuami_set_bool(window, MitsuamiBoolProp::Maximized as u32, true));
+    assert!(mitsuami_set_bool(window, MitsuamiBoolProp::Resizable as u32, false));
+    app.settle().await;
+    let id = NodeId::from_raw(window);
+    let props = app.ui().native_state(id).unwrap().props;
+    assert!(props.contains(&Prop::Maximized(true)) && props.contains(&Prop::Resizable(false)), "{props:?}");
+    // The app's own change isn't reported back.
+    assert_eq!(heard(), Vec::<String>::new());
+
+    app.headless().set_maximized(id, false);
+    app.headless().set_full_screen(id, true);
+    app.settle().await;
+    let heard = heard();
+    assert!(heard.contains(&"maximized false".to_string()), "{heard:?}");
+    assert!(heard.contains(&"full screen true".to_string()), "{heard:?}");
+    assert!(mitsuami_destroy(window));
+}
+
+extern "C" fn sizes(user: *mut c_void, _node: u32, event: *const MitsuamiEvent) {
+    let event = unsafe { &*event };
+    if event.kind == MitsuamiEventKind::WindowResized as u32 {
+        unsafe { *(user as *mut (f32, f32)) = (event.x, event.y) };
+    }
+}
+
+/// A window's new size, as the user or the platform gives it.
+#[mitsuami_test::test(headless)]
+async fn windows_report_their_new_size(app: TestApp) {
+    attach(app.ui());
+    let title = "Resized";
+    let window = unsafe { mitsuami_create_window(title.as_ptr(), title.len(), 360.0, 260.0) };
+    let mut size = Box::new((0f32, 0f32));
+    assert!(mitsuami_on_event(window, sizes, &mut *size as *mut (f32, f32) as *mut c_void));
+    app.settle().await;
+    app.headless().resize_window(NodeId::from_raw(window), Size::new(500.0, 400.0));
+    app.settle().await;
+    assert_eq!(*size, (500.0, 400.0));
+    assert!(mitsuami_destroy(window));
 }

@@ -995,6 +995,15 @@ pub enum MitsuamiBoolProp {
     /// A file icon shows a preview of what's in the file (a picture, a
     /// PDF), where the platform makes one, and its icon elsewhere.
     Thumbnail = 24,
+    /// A window fills its screen, the platform's own way (a Space of its
+    /// own on macOS). The user can change it too (`FullScreenChanged`).
+    FullScreen = 25,
+    /// A window fills its screen's working area, as the platform's maximize
+    /// (on macOS, zoom) does. The user can change it too
+    /// (`MaximizedChanged`).
+    Maximized = 26,
+    /// The user can resize a window (they can unless set false).
+    Resizable = 27,
 }
 
 #[unsafe(no_mangle)]
@@ -1026,6 +1035,9 @@ pub extern "C" fn mitsuami_set_bool(id: u32, prop: u32, value: bool) -> bool {
             22 => Prop::ScrollBars(value),
             23 => Prop::DoubleClick(value),
             24 => Prop::Thumbnail(value),
+            25 => Prop::FullScreen(value),
+            26 => Prop::Maximized(value),
+            27 => Prop::Resizable(value),
             _ => return Err(format!("unknown bool prop {prop}")),
         };
         ui()?.set_prop(node(id), prop);
@@ -2113,6 +2125,18 @@ pub enum MitsuamiEventKind {
     Scrolled = 22,
     /// A container that reports it (`DoubleClick`) was double-clicked.
     DoubleClick = 23,
+    /// A window's content was resized, by the user or the platform: `x` and
+    /// `y` are its new width and height, in points.
+    WindowResized = 24,
+    /// A window became the active one, taking keys (`flag`), or stopped
+    /// being it.
+    WindowActiveChanged = 25,
+    /// The user put a window in full screen (`flag`) or took it out, or the
+    /// platform did; not reported for the app's own `FullScreen`.
+    FullScreenChanged = 26,
+    /// The user maximized a window (`flag`) or restored it, or the platform
+    /// did; not reported for the app's own `Maximized`.
+    MaximizedChanged = 27,
 }
 
 #[repr(u32)]
@@ -2177,6 +2201,10 @@ pub extern "C" fn mitsuami_on_event(
                 UiEvent::SidebarItemActivated(_) => MitsuamiEventKind::SidebarItemActivated,
                 UiEvent::Scrolled(_) => MitsuamiEventKind::Scrolled,
                 UiEvent::DoubleClick => MitsuamiEventKind::DoubleClick,
+                UiEvent::WindowResized(_) => MitsuamiEventKind::WindowResized,
+                UiEvent::WindowActiveChanged(_) => MitsuamiEventKind::WindowActiveChanged,
+                UiEvent::FullScreenChanged(_) => MitsuamiEventKind::FullScreenChanged,
+                UiEvent::MaximizedChanged(_) => MitsuamiEventKind::MaximizedChanged,
                 UiEvent::FilesDropped(_) => MitsuamiEventKind::FilesDropped,
                 UiEvent::Pointer(_) => MitsuamiEventKind::Pointer,
                 UiEvent::Custom(value) if value.downcast_ref::<DrawnAction>().is_some() => {
@@ -2244,6 +2272,11 @@ pub extern "C" fn mitsuami_on_event(
                     out.to = *to as u64;
                 }
                 UiEvent::Scrolled(at) => (out.x, out.y) = (at.x, at.y),
+                UiEvent::WindowResized(size) => (out.x, out.y) = (size.width, size.height),
+                UiEvent::WindowActiveChanged(on) | UiEvent::FullScreenChanged(on) | UiEvent::MaximizedChanged(on) => {
+                    out.value_kind = MitsuamiValueKind::Bool as u32;
+                    out.flag = *on;
+                }
                 UiEvent::Pointer(pointer) => {
                     out.value_kind = MitsuamiValueKind::Bool as u32;
                     out.flag = pointer.kind == PointerKind::Down;
