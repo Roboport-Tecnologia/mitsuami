@@ -60,8 +60,11 @@ pub extern "C" fn mimiSetGtkTweakROP(
     let user = userData as usize;
     extend::extension_api(&EXTENSION, "mimiSetGtkTweakROP", &[("node", node.0)], || {
         use mitsuami::gtk::gtk::glib::object::ObjectType;
+        let instance = extend::current_instance();
         let tweak = mitsuami::gtk::tweak_any(move |widget| {
-            if let Some(tweak) = pfnTweak {
+            if let Some(tweak) = pfnTweak
+                && extend::is_live(instance)
+            {
                 unsafe { tweak(node, widget.as_ptr().cast(), user as *mut c_void) };
             }
         });
@@ -93,7 +96,7 @@ pub unsafe extern "C" fn mimiCreateGtkViewROP(
         let user = info.userData as usize;
         let native = mitsuami::gtk::NativeView::gtk(move |_| {
             use mitsuami::gtk::gtk::{self, glib::translate::from_glib_none, prelude::*};
-            match unsafe { create(user as *mut c_void) } {
+            match crate::created(instance, || unsafe { create(user as *mut c_void) }) {
                 p if p.is_null() => gtk::Box::default().upcast(),
                 // Takes the floating reference.
                 p => unsafe { from_glib_none::<_, gtk::Widget>(p.cast::<gtk::ffi::GtkWidget>()) },

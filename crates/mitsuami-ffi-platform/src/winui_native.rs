@@ -59,8 +59,11 @@ pub extern "C" fn mimiSetWinUiTweakROP(
     let user = userData as usize;
     extend::extension_api(&EXTENSION, "mimiSetWinUiTweakROP", &[("node", node.0)], || {
         use mitsuami::winui::windows_core::Interface;
+        let instance = extend::current_instance();
         let tweak = mitsuami::winui::tweak_any(move |element| {
-            if let Some(tweak) = pfnTweak {
+            if let Some(tweak) = pfnTweak
+                && extend::is_live(instance)
+            {
                 unsafe { tweak(node, element.as_raw(), user as *mut c_void) };
             }
             Ok(())
@@ -94,7 +97,7 @@ pub unsafe extern "C" fn mimiCreateWinUiViewROP(
         let native = mitsuami::winui::NativeView::xaml(move |_| {
             use mitsuami::winui::bindings as w;
             use mitsuami::winui::windows_core::Interface;
-            match unsafe { create(user as *mut c_void) } {
+            match crate::created(instance, || unsafe { create(user as *mut c_void) }) {
                 p if p.is_null() => w::Grid::new()?.cast::<w::UIElement>(),
                 p => Ok(unsafe { w::UIElement::from_raw(p) }),
             }

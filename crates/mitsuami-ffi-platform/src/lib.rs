@@ -111,3 +111,12 @@ pub(crate) fn other_platform(platform: &str) -> Error {
 // platform's. MSVC's linker wants one even where nothing reads it.
 #[cfg(test)]
 mitsuami_ffi::extensions![; EXTENSIONS];
+
+/// What the app's `pfnCreate` makes, unless its instance is gone: null
+/// then, which makes an empty view, as a null from the app does.
+pub(crate) fn created(
+    instance: mitsuami_ffi::MimiInstance,
+    create: impl FnOnce() -> *mut std::ffi::c_void,
+) -> *mut std::ffi::c_void {
+    if extend::is_live(instance) { create() } else { std::ptr::null_mut() }
+}

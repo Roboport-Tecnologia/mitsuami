@@ -618,6 +618,14 @@ pub(crate) unsafe fn out_ref<'a, T>(ptr: *mut T, what: &str) -> Result<&'a mut T
     unsafe { ptr.as_mut() }.ok_or_else(|| Error::of(what, "null", format!("{what} is NULL")))
 }
 
+/// Whether `instance` is the live one. What calls the app back from the
+/// platform (a drawing, a row built, a tweak) checks it first: whatever
+/// the platform still holds of an instance after it's destroyed never
+/// reaches the app, whose `userData` may be gone.
+pub(crate) fn is_live(instance: u64) -> bool {
+    instance != 0 && SHARED.lock().ok().and_then(|s| s.as_ref().map(|s| s.instance)) == Some(instance)
+}
+
 /// For the tests, and for hosts that run their own `Ui`.
 #[doc(hidden)]
 pub mod host {

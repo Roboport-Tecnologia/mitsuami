@@ -82,7 +82,11 @@ pub unsafe extern "C" fn mimiCreateList(
                 |key: &u64| *key,
                 move |key: u64| {
                     let list = MimiNode(of_row.get());
-                    rows::Built(move |row| unsafe { build(list, row, key, user as *mut c_void) })
+                    rows::Built(move |row| {
+                        if crate::is_live(instance.0) {
+                            unsafe { build(list, row, key, user as *mut c_void) }
+                        }
+                    })
                 },
             )
             .selected(selected)

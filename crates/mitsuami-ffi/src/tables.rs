@@ -165,7 +165,11 @@ pub unsafe extern "C" fn mimiCreateTable(
                 let column_index = index as u32;
                 let mut column = TableColumn::new(*title, move |key: u64| {
                     let table = MimiNode(of_cell.get());
-                    rows::Built(move |cell| unsafe { build(table, cell, key, column_index, user as *mut c_void) })
+                    rows::Built(move |cell| {
+                        if crate::is_live(instance.0) {
+                            unsafe { build(table, cell, key, column_index, user as *mut c_void) }
+                        }
+                    })
                 });
                 if *width > 0.0 {
                     column = column.width(*width);

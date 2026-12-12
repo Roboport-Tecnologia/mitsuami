@@ -63,8 +63,11 @@ pub extern "C" fn mimiSetQtTweakROP(
 ) -> MimiResult {
     let user = userData as usize;
     extend::extension_api(&EXTENSION, "mimiSetQtTweakROP", &[("node", node.0)], || {
+        let instance = extend::current_instance();
         let tweak = mitsuami::kirigami::tweak_any(move |item| {
-            if let Some(tweak) = pfnTweak {
+            if let Some(tweak) = pfnTweak
+                && extend::is_live(instance)
+            {
                 unsafe { tweak(node, item.as_ptr(), user as *mut c_void) };
             }
         });
@@ -95,7 +98,7 @@ pub unsafe extern "C" fn mimiCreateQtViewROP(
             .ok_or_else(|| extend::Error::of("createInfo.pfnCreate", "null", "createInfo.pfnCreate is NULL"))?;
         let user = info.userData as usize;
         let native = mitsuami::kirigami::NativeView::qml(move |cx| {
-            unsafe { mitsuami::kirigami::QmlObject::from_ptr(create(user as *mut c_void)) }
+            unsafe { mitsuami::kirigami::QmlObject::from_ptr(crate::created(instance, || create(user as *mut c_void))) }
                 .unwrap_or_else(|| cx.load("Item {}"))
         });
         *out = crate::create_view(instance, info.parent, info.userData, native)?;

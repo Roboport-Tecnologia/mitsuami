@@ -134,6 +134,8 @@ struct Callback {
     draw: unsafe extern "C" fn(MimiNode, MimiCanvas, MimiExtent2Df, *mut c_void),
     user: usize,
     node: Cell<u64>,
+    /// The instance it was made in: once it's destroyed, nothing's drawn.
+    instance: u64,
 }
 
 impl PartialEq for DrawnProps {
@@ -184,6 +186,9 @@ impl Drawn for FfiDrawn {
     }
 
     fn draw(props: &DrawnProps, canvas: &mut Canvas) {
+        if !crate::is_live(props.draw.instance) {
+            return;
+        }
         let size = canvas.size();
         let handle = next_handle();
         // The canvas lives as long as this call; its handle, as long as the
@@ -295,7 +300,8 @@ pub unsafe extern "C" fn mimiCreateDrawn(
             None => None,
         };
         let parent = nodes::new_parent(&ui, info.parent, mitsuami::core::WidgetKind::Custom(FfiDrawn::NAME))?;
-        let callback = Rc::new(Callback { draw, user: info.userData as usize, node: Cell::new(0) });
+        let callback =
+            Rc::new(Callback { draw, user: info.userData as usize, node: Cell::new(0), instance: instance.0 });
         let me = Rc::new(Cell::new(0u64));
         let owner = Owner::new_root();
         let (props, id) = owner.with(|| {

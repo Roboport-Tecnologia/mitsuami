@@ -122,6 +122,20 @@ pub fn surface(surface: crate::MimiSurface) -> Result<mitsuami::core::SurfaceHan
     crate::surfaces::acquired(surface)
 }
 
+/// The instance there is, `MIMI_NULL_HANDLE` if none: for a callback set
+/// with no instance at hand (a tweak) to check with [`is_live`] when it's
+/// called.
+pub fn current_instance() -> MimiInstance {
+    MimiInstance(SHARED.lock().ok().and_then(|s| s.as_ref().map(|s| s.instance)).unwrap_or(0))
+}
+
+/// Whether `instance` is still the live one: what calls the app back from
+/// the platform checks it first, as a destroyed instance's `userData` may
+/// be gone while the platform still holds what was made with it.
+pub fn is_live(instance: MimiInstance) -> bool {
+    crate::is_live(instance.0)
+}
+
 /// Whether the instance enabled `extension`.
 pub fn enabled(extension: &Extension) -> bool {
     SHARED.lock().ok().and_then(|s| s.as_ref().map(|s| s.enabled.contains(&extension.name))).unwrap_or(false)

@@ -58,8 +58,11 @@ pub extern "C" fn mimiSetAppKitTweakROP(
 ) -> MimiResult {
     let user = userData as usize;
     extend::extension_api(&EXTENSION, "mimiSetAppKitTweakROP", &[("node", node.0)], || {
+        let instance = extend::current_instance();
         let tweak = mitsuami::appkit::tweak_any(move |view| {
-            if let Some(tweak) = pfnTweak {
+            if let Some(tweak) = pfnTweak
+                && extend::is_live(instance)
+            {
                 unsafe { tweak(node, std::ptr::from_ref(view).cast_mut().cast(), user as *mut c_void) };
             }
         });
@@ -91,7 +94,7 @@ pub unsafe extern "C" fn mimiCreateAppKitViewROP(
         let user = info.userData as usize;
         let native = mitsuami::appkit::NativeView::appkit(move |_| {
             use mitsuami::appkit::objc2_app_kit::NSView;
-            let made = unsafe { create(user as *mut c_void) }.cast::<NSView>();
+            let made = crate::created(instance, || unsafe { create(user as *mut c_void) }).cast::<NSView>();
             unsafe { mitsuami::appkit::objc2::rc::Retained::from_raw(made) }.unwrap_or_else(|| {
                 NSView::new(mitsuami::appkit::objc2::MainThreadMarker::new().expect("the UI thread"))
             })
