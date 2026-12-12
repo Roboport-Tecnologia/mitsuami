@@ -3030,3 +3030,39 @@ async fn every_prop_number_sets_the_prop_it_names(app: TestApp) {
     }
     assert!(checked > 60, "read {checked} props from the header");
 }
+
+fn find_a11y(node: &mitsuami::core::a11y::A11yNode, id: NodeId) -> Option<mitsuami::core::a11y::A11yNode> {
+    if node.id == id {
+        return Some(node.clone());
+    }
+    node.children.iter().find_map(|child| find_a11y(child, id))
+}
+
+/// Each role the header numbers reads out as the role it names.
+#[mitsuami_test::test]
+async fn every_role_number_reads_out_as_the_role_it_names(app: TestApp) {
+    attach(app.ui());
+    let node = create(MitsuamiKind::Container);
+    set_text(node, MitsuamiTextProp::A11yLabel, "Composed");
+    app.mount(move || Adopt(node));
+    let header = include_str!("../include/mitsuami/mitsuami.h");
+    let roles: Vec<(String, i32)> = header
+        .lines()
+        .filter_map(|line| {
+            let (name, number) = line.trim().strip_prefix("MITSUAMI_ROLE_")?.split_once(" = ")?;
+            Some((camel(name), number.trim_end_matches(',').parse().ok()?))
+        })
+        .collect();
+    assert!(roles.len() > 30, "read {} roles from the header", roles.len());
+    for (name, number) in roles {
+        // A node with no role isn't read out at all.
+        if name == "None" {
+            continue;
+        }
+        assert!(mitsuami_set_a11y_role(node, number), "{name}: {}", last_error());
+        app.settle().await;
+        let tree = app.ui().a11y_tree(app.window()).unwrap();
+        let read = find_a11y(&tree, NodeId::from_raw(node)).map(|n| format!("{:?}", n.role));
+        assert_eq!(read.as_deref(), Some(name.as_str()), "role {number}");
+    }
+}
