@@ -59,17 +59,118 @@ pub struct Library {
     /// one (`"wayland_surface.rs"`): each has its own `EXTENSION`, and is
     /// generated on its own. `None`: the whole of `src`.
     pub file: Option<PathBuf>,
+    /// For the core, what it says about each kind of node, which the
+    /// registry writes down (`Library::facts`).
+    pub facts: Option<Box<dyn Facts>>,
+}
+
+/// What the core says about each kind of node (DESIGN.md §12a), asked of
+/// the tables the library refuses calls by; mitsuami-ffi's header test
+/// hands them over. Values are the enums' numbers; names, a property's
+/// constant or a function.
+pub trait Facts {
+    /// The node kinds a property (`value` of the enum `enum_name`) goes
+    /// on; `None` for an enum that isn't a property's.
+    fn property_kinds(&self, enum_name: &str, value: i64) -> Option<Vec<i64>>;
+    /// For a node event, by its structure type: the kinds that send it by
+    /// themselves, and the properties or calls that turn it on for any
+    /// node that takes them.
+    fn event(&self, structure_type: i64) -> Option<(Vec<i64>, Vec<String>)>;
+    /// For a kind: the call that makes it, and the text property its
+    /// create info's `text` sets.
+    fn kind(&self, kind: i64) -> Option<(String, Option<i64>)>;
+}
+
+/// The enums whose values are properties.
+const PROPERTY_ENUMS: [&str; 7] = [
+    "MimiTextProperty",
+    "MimiBoolProperty",
+    "MimiNumberProperty",
+    "MimiEnumProperty",
+    "MimiColorProperty",
+    "MimiStringsProperty",
+    "MimiIndexProperty",
+];
+
+thread_local! {
+    /// The registry attributes facts add, by the name of the item they're on.
+    static EXTRA: std::cell::RefCell<HashMap<String, String>> = std::cell::RefCell::new(HashMap::new());
+}
+
+fn extra(name: &str) -> String {
+    EXTRA.with(|e| e.borrow().get(name).cloned().unwrap_or_default())
+}
+
+/// The registry attributes `facts` give the core's items, checked to cover
+/// every property, node event and kind.
+fn fact_attributes(api: &Api, facts: &dyn Facts) -> HashMap<String, String> {
+    let values = |enum_name: &str| -> Vec<(String, i64)> {
+        api.enums
+            .iter()
+            .find(|e| e.0 == enum_name)
+            .map(|e| e.2.iter().map(|v| (v.name.clone(), v.value.parse().unwrap())).collect())
+            .unwrap_or_default()
+    };
+    let kinds = values("MimiNodeKind");
+    let name_of = |list: &[(String, i64)], n: i64| -> String {
+        list.iter().find(|(_, v)| *v == n).map(|(name, _)| name.clone()).unwrap_or_else(|| panic!("no value {n}"))
+    };
+    let kinds_attr = |of: &[i64]| -> String {
+        if !of.is_empty() && kinds.iter().all(|(_, v)| of.contains(v)) {
+            "all".to_string()
+        } else {
+            of.iter().map(|k| name_of(&kinds, *k)).collect::<Vec<_>>().join(",")
+        }
+    };
+    let mut out = HashMap::new();
+    for property_enum in PROPERTY_ENUMS {
+        for (name, value) in values(property_enum) {
+            let of = facts.property_kinds(property_enum, value).unwrap_or_else(|| panic!("no facts for {name}"));
+            assert!(!of.is_empty(), "no kind takes {name}");
+            out.insert(name, format!(" kinds=\"{}\"", kinds_attr(&of)));
+        }
+    }
+    let types = values("MimiStructureType");
+    for s in &api.structs {
+        if event_parent(s) != Some("MimiEventDataNodeHeader") {
+            continue;
+        }
+        let value = types.iter().find(|(n, _)| Some(n) == s.type_value.as_ref()).expect("its type").1;
+        let (sent, turned) = facts.event(value).unwrap_or_else(|| panic!("no facts for {}", s.name));
+        assert!(!sent.is_empty() || !turned.is_empty(), "nothing sends {}", s.name);
+        let mut attrs = format!(" kinds=\"{}\"", kinds_attr(&sent));
+        if !turned.is_empty() {
+            let _ = write!(attrs, " enabledby=\"{}\"", turned.join(","));
+        }
+        out.insert(s.name.clone(), attrs);
+    }
+    let texts = values("MimiTextProperty");
+    for (name, value) in &kinds {
+        let (create, text) = facts.kind(*value).unwrap_or_else(|| panic!("no facts for {name}"));
+        let mut attrs = format!(" create=\"{create}\"");
+        if let Some(text) = text {
+            let _ = write!(attrs, " text=\"{}\"", name_of(&texts, text));
+        }
+        out.insert(name.clone(), attrs);
+    }
+    out
 }
 
 impl Library {
     /// The core, mitsuami-ffi, in `dir`.
     pub fn core(dir: impl Into<PathBuf>) -> Library {
-        Library { dir: dir.into(), core: None, file: None }
+        Library { dir: dir.into(), core: None, file: None, facts: None }
     }
 
     /// The extension in `dir`, generated against the core in `core`.
     pub fn extension(dir: impl Into<PathBuf>, core: impl Into<PathBuf>) -> Library {
-        Library { dir: dir.into(), core: Some(core.into()), file: None }
+        Library { dir: dir.into(), core: Some(core.into()), file: None, facts: None }
+    }
+
+    /// The core's facts about its kinds of node, for the registry.
+    pub fn facts(mut self, facts: impl Facts + 'static) -> Library {
+        self.facts = Some(Box::new(facts));
+        self
     }
 
     /// Of a crate of several extensions, the one in `file` of `src`.
@@ -89,6 +190,10 @@ pub fn generate(library: &Library) {
         None => {
             let api = Api::read(&dir.join("src"), None, None);
             let reservations = Reservations::read(&dir.join(RESERVATIONS));
+            if let Some(facts) = &library.facts {
+                let attrs = fact_attributes(&api, facts.as_ref());
+                EXTRA.with(|e| *e.borrow_mut() = attrs);
+            }
             let header = header(&api);
             oracle(dir, &api);
             compile(
@@ -1251,7 +1356,11 @@ fn registry(api: &Api, reservations: &Reservations) -> String {
         x,
         "    <comment>mitsuami's C API registry, laid out as OpenXR's xr.xml. {BANNER} A command \
          with thread=\"any\" may be called from any thread; the others only on the instance's. \
-         Every MimiResult a command can return is in its successcodes or errorcodes.</comment>"
+         Every MimiResult a command can return is in its successcodes or errorcodes. A property \
+         says the node kinds that take it in kinds, and a node event the kinds that send it by \
+         themselves, and in enabledby the properties or commands that turn it on for any node that \
+         takes them (all: every kind). A node kind says the command that makes it in create, and \
+         the text property its create info's text sets in text.</comment>"
     );
     x.push_str("    <tags>\n");
     for (tag, author, contact) in &reservations.tags {
@@ -1397,6 +1506,7 @@ fn api_types(api: &Api, x: &mut String) {
         if let Some(parent) = event_parent(s) {
             let _ = write!(attrs, " parentstruct=\"{parent}\"");
         }
+        attrs.push_str(&extra(&s.name));
         let _ = writeln!(x, "        <type {attrs}>");
         if !s.doc.lines.is_empty() {
             let _ = writeln!(x, "            <comment>{}</comment>", comment(&s.doc));
@@ -1437,9 +1547,10 @@ fn api_enums_and_commands(api: &Api, x: &mut String) {
         for v in values {
             let _ = writeln!(
                 x,
-                "        <enum value=\"{}\" name=\"{}\" comment=\"{}\"/>",
+                "        <enum value=\"{}\" name=\"{}\"{} comment=\"{}\"/>",
                 v.value,
                 v.name,
+                extra(&v.name),
                 comment(&v.doc)
             );
         }

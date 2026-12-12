@@ -27,6 +27,8 @@ mod commands;
 mod drawn;
 mod events;
 pub mod extend;
+#[doc(hidden)]
+pub mod facts;
 mod images;
 mod instance;
 mod l10n;

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <registry>
-    <comment>mitsuami's C API registry, laid out as OpenXR's xr.xml. Generated from the crate's Rust source by mitsuami-ffi-gen: don't edit. A command with thread="any" may be called from any thread; the others only on the instance's. Every MimiResult a command can return is in its successcodes or errorcodes.</comment>
+    <comment>mitsuami's C API registry, laid out as OpenXR's xr.xml. Generated from the crate's Rust source by mitsuami-ffi-gen: don't edit. A command with thread="any" may be called from any thread; the others only on the instance's. Every MimiResult a command can return is in its successcodes or errorcodes. A property says the node kinds that take it in kinds, and a node event the kinds that send it by themselves, and in enabledby the properties or commands that turn it on for any node that takes them (all: every kind). A node kind says the command that makes it in create, and the text property its create info's text sets in text.</comment>
     <tags>
         <tag name="ROP" author="Roboport" contact="https://github.com/Roboport-Tecnologia/mitsuami"/>
     </tags>
@@ -137,7 +137,7 @@
             <member><type>float</type> <name>x</name></member>
             <member><type>float</type> <name>y</name></member>
         </type>
-        <type category="struct" name="MimiEventDataDrawnPointer" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataDrawnPointer" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_DRAWN">
             <comment>The pointer's primary button went down or up on a drawn widget: `position` is in its own points, from its top left.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_DRAWN_POINTER"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -146,7 +146,7 @@
             <member><type>MimiPointerKind</type> <name>kind</name></member>
             <member><type>MimiOffset2Df</type> <name>position</name></member>
         </type>
-        <type category="struct" name="MimiEventDataDrawnAction" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataDrawnAction" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_DRAWN">
             <comment>Assistive technology asked a drawn widget for one of the actions it takes: `value` is the text for `MIMI_DRAWN_ACTION_SET_VALUE`, NULL otherwise, and lives until the callback returns.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_DRAWN_ACTION"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -178,28 +178,28 @@
             <member><type>MimiNode</type> <name>node</name><comment>The node the event is about; `MIMI_NULL_HANDLE` in an event about none.</comment></member>
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
         </type>
-        <type category="struct" name="MimiEventDataNodeDestroyed" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataNodeDestroyed" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="all">
             <comment>A node is gone: destroyed by the app, with its parent, or with the instance. The last event that names it: free its `nodeUserData` here. It comes after the call or the turn that destroyed it.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_NODE_DESTROYED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
         </type>
-        <type category="struct" name="MimiEventDataClicked" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataClicked" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_BUTTON,MIMI_NODE_KIND_TOGGLE_BUTTON,MIMI_NODE_KIND_SPLIT_BUTTON" enabledby="MIMI_BOOL_PROPERTY_CLICKABLE">
             <comment>A button, a toggle button or a container that reports clicks (`MIMI_BOOL_PROPERTY_CLICKABLE`) was clicked.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_CLICKED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
         </type>
-        <type category="struct" name="MimiEventDataDoubleClicked" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataDoubleClicked" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="" enabledby="MIMI_BOOL_PROPERTY_DOUBLE_CLICKABLE">
             <comment>A container that reports it (`MIMI_BOOL_PROPERTY_DOUBLE_CLICKABLE`) was double-clicked.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_DOUBLE_CLICKED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
         </type>
-        <type category="struct" name="MimiEventDataTextChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataTextChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_TEXT_INPUT,MIMI_NODE_KIND_PASSWORD_INPUT,MIMI_NODE_KIND_SEARCH_INPUT,MIMI_NODE_KIND_TEXT_AREA">
             <comment>The user changed a text field's text.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_TEXT_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -207,7 +207,7 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member optional="true" len="null-terminated">const <type>char</type>* <name>text</name></member>
         </type>
-        <type category="struct" name="MimiEventDataToggled" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataToggled" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_TOGGLE_BUTTON,MIMI_NODE_KIND_CHECKBOX,MIMI_NODE_KIND_SWITCH">
             <comment>The user turned a checkbox, a switch or a toggle button on or off.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_TOGGLED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -215,7 +215,7 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member><type>MimiBool32</type> <name>checked</name></member>
         </type>
-        <type category="struct" name="MimiEventDataNumberChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataNumberChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_SLIDER,MIMI_NODE_KIND_NUMBER_INPUT,MIMI_NODE_KIND_SPLIT">
             <comment>The user changed a slider's or a number field's value.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_NUMBER_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -223,7 +223,7 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member><type>double</type> <name>value</name></member>
         </type>
-        <type category="struct" name="MimiEventDataSelectionChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataSelectionChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_SELECT,MIMI_NODE_KIND_RADIO_GROUP,MIMI_NODE_KIND_TABS,MIMI_NODE_KIND_DOCUMENT_TABS,MIMI_NODE_KIND_SIDEBAR">
             <comment>The user chose an option of a drop-down or a radio group, a tab, or a document tab: `index` is which.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_SELECTION_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -239,7 +239,7 @@
             <member><type>uint8_t</type> <name>b</name></member>
             <member><type>uint8_t</type> <name>a</name></member>
         </type>
-        <type category="struct" name="MimiEventDataColorChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataColorChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_COLOR_WELL">
             <comment>The user chose a colour in a colour well.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_COLOR_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -247,14 +247,14 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member><type>MimiColor</type> <name>color</name></member>
         </type>
-        <type category="struct" name="MimiEventDataSubmitted" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataSubmitted" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_TEXT_INPUT,MIMI_NODE_KIND_PASSWORD_INPUT,MIMI_NODE_KIND_SEARCH_INPUT">
             <comment>Return in a text field.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_SUBMITTED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
         </type>
-        <type category="struct" name="MimiEventDataSearched" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataSearched" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_SEARCH_INPUT">
             <comment>A search field searches, when its platform does: `text` is what for.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_SEARCHED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -262,7 +262,7 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member optional="true" len="null-terminated">const <type>char</type>* <name>text</name></member>
         </type>
-        <type category="struct" name="MimiEventDataSuggestionChosen" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataSuggestionChosen" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_SEARCH_INPUT">
             <comment>The user picked a search field's suggestion: `index` is which.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_SUGGESTION_CHOSEN"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -270,7 +270,7 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member><type>uint32_t</type> <name>index</name></member>
         </type>
-        <type category="struct" name="MimiEventDataFocusChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataFocusChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_CONTAINER,MIMI_NODE_KIND_TEXT,MIMI_NODE_KIND_BUTTON,MIMI_NODE_KIND_TOGGLE_BUTTON,MIMI_NODE_KIND_MENU_BUTTON,MIMI_NODE_KIND_SPLIT_BUTTON,MIMI_NODE_KIND_TEXT_INPUT,MIMI_NODE_KIND_PASSWORD_INPUT,MIMI_NODE_KIND_SEARCH_INPUT,MIMI_NODE_KIND_TEXT_AREA,MIMI_NODE_KIND_CHECKBOX,MIMI_NODE_KIND_SWITCH,MIMI_NODE_KIND_SELECT,MIMI_NODE_KIND_RADIO_GROUP,MIMI_NODE_KIND_SLIDER,MIMI_NODE_KIND_NUMBER_INPUT,MIMI_NODE_KIND_COLOR_WELL,MIMI_NODE_KIND_PROGRESS,MIMI_NODE_KIND_SPINNER,MIMI_NODE_KIND_SEPARATOR,MIMI_NODE_KIND_IMAGE,MIMI_NODE_KIND_ICON,MIMI_NODE_KIND_FILE_ICON,MIMI_NODE_KIND_GROUP,MIMI_NODE_KIND_SPLIT,MIMI_NODE_KIND_TABS,MIMI_NODE_KIND_DOCUMENT_TABS,MIMI_NODE_KIND_POPOVER,MIMI_NODE_KIND_TOOLBAR_ITEM,MIMI_NODE_KIND_SIDEBAR,MIMI_NODE_KIND_GPU_SURFACE,MIMI_NODE_KIND_SCROLL_VIEW,MIMI_NODE_KIND_LIST,MIMI_NODE_KIND_TABLE,MIMI_NODE_KIND_TREE,MIMI_NODE_KIND_NATIVE_VIEW,MIMI_NODE_KIND_DRAWN">
             <comment>The node took the keyboard focus, or lost it.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_FOCUS_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -278,7 +278,7 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member><type>MimiBool32</type> <name>focused</name></member>
         </type>
-        <type category="struct" name="MimiEventDataHoverChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataHoverChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="" enabledby="MIMI_BOOL_PROPERTY_REPORTS_HOVER">
             <comment>The pointer came over a container that reports it (`MIMI_BOOL_PROPERTY_REPORTS_HOVER`), or left.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_HOVER_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -286,7 +286,7 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member><type>MimiBool32</type> <name>hovered</name></member>
         </type>
-        <type category="struct" name="MimiEventDataKeyPressed" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataKeyPressed" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="" enabledby="mimiSetKeys">
             <comment>A key the node takes (`mimiSetKeys`) was pressed: `index` is its place in the list the app gave.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_KEY_PRESSED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -294,7 +294,7 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member><type>uint32_t</type> <name>index</name></member>
         </type>
-        <type category="struct" name="MimiEventDataScrolled" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataScrolled" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_SCROLL_VIEW,MIMI_NODE_KIND_LIST,MIMI_NODE_KIND_TABLE,MIMI_NODE_KIND_TREE">
             <comment>A scroll view's offset changed, by the user or `mimiScrollTo`.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_SCROLLED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -302,7 +302,7 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member><type>MimiOffset2Df</type> <name>offset</name></member>
         </type>
-        <type category="struct" name="MimiEventDataPopoverShownChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataPopoverShownChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_POPOVER">
             <comment>The user dismissed a popover (a click outside it, Escape), or it showed.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_POPOVER_SHOWN_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -310,7 +310,7 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member><type>MimiBool32</type> <name>shown</name></member>
         </type>
-        <type category="struct" name="MimiEventDataTabCloseRequested" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataTabCloseRequested" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_DOCUMENT_TABS">
             <comment>The user asked to close a document tab: `index` is which. It stays until the app takes it away.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_TAB_CLOSE_REQUESTED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -318,7 +318,7 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member><type>uint32_t</type> <name>index</name></member>
         </type>
-        <type category="struct" name="MimiEventDataTabMoved" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataTabMoved" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_DOCUMENT_TABS">
             <comment>The user moved a document tab from `fromIndex` to `toIndex`. It's shown there already, and the titles and the chosen tab follow.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_TAB_MOVED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -327,21 +327,21 @@
             <member><type>uint32_t</type> <name>fromIndex</name></member>
             <member><type>uint32_t</type> <name>toIndex</name></member>
         </type>
-        <type category="struct" name="MimiEventDataNewTabRequested" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataNewTabRequested" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_DOCUMENT_TABS">
             <comment>The user asked for a new document tab.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_NEW_TAB_REQUESTED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
         </type>
-        <type category="struct" name="MimiEventDataWindowCloseRequested" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataWindowCloseRequested" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_WINDOW">
             <comment>The user asked to close a window: its close button, Escape on a modal one, quitting. It stays until the app destroys it, unless it was made with `MIMI_WINDOW_CREATE_DESTROY_ON_CLOSE_BIT`.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_WINDOW_CLOSE_REQUESTED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
         </type>
-        <type category="struct" name="MimiEventDataWindowResized" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataWindowResized" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_WINDOW">
             <comment>A window's content was resized, by the user or the platform.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_WINDOW_RESIZED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -349,7 +349,7 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member><type>MimiExtent2Df</type> <name>size</name></member>
         </type>
-        <type category="struct" name="MimiEventDataWindowActiveChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataWindowActiveChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_WINDOW">
             <comment>A window became the active one, taking keys, or stopped being it.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_WINDOW_ACTIVE_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -357,7 +357,7 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member><type>MimiBool32</type> <name>active</name></member>
         </type>
-        <type category="struct" name="MimiEventDataWindowFullScreenChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataWindowFullScreenChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_WINDOW">
             <comment>The user or the platform put a window in full screen or took it out; not sent for the app's own `MIMI_BOOL_PROPERTY_FULL_SCREEN`.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_WINDOW_FULL_SCREEN_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -365,7 +365,7 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member><type>MimiBool32</type> <name>fullScreen</name></member>
         </type>
-        <type category="struct" name="MimiEventDataWindowMaximizedChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataWindowMaximizedChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_WINDOW">
             <comment>The user or the platform maximized a window or restored it; not sent for the app's own `MIMI_BOOL_PROPERTY_MAXIMIZED`.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_WINDOW_MAXIMIZED_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -378,7 +378,7 @@
             <member><type>MimiOffset2Df</type> <name>offset</name></member>
             <member><type>MimiExtent2Df</type> <name>extent</name></member>
         </type>
-        <type category="struct" name="MimiEventDataWindowFrameChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataWindowFrameChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_WINDOW">
             <comment>A window's restored frame changed, as it showed or as the user moved or resized it: what `mimiGetWindowFrame` gives.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_WINDOW_FRAME_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -387,7 +387,7 @@
             <member><type>MimiRect2Df</type> <name>frame</name></member>
             <member><type>MimiBool32</type> <name>hasPosition</name></member>
         </type>
-        <type category="struct" name="MimiEventDataNodeResized" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataNodeResized" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="" enabledby="MIMI_BOOL_PROPERTY_REPORTS_SIZE">
             <comment>A node that reports it (`MIMI_BOOL_PROPERTY_REPORTS_SIZE`) was laid out at another size: sent once when the property is set, then on each change.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_NODE_RESIZED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -395,7 +395,7 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member><type>MimiExtent2Df</type> <name>size</name></member>
         </type>
-        <type category="struct" name="MimiEventDataMenuItemChosen" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataMenuItemChosen" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_MENU_BUTTON,MIMI_NODE_KIND_SPLIT_BUTTON,MIMI_NODE_KIND_SIDEBAR" enabledby="mimiSetMenu,mimiSetMenuBar">
             <comment>The user chose a menu item: by a click or its shortcut. `node` is the node whose context menu or button menu it was, the window whose menu bar, or `MIMI_NULL_HANDLE` for the app's menu bar and the tray.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -404,7 +404,7 @@
             <member><type>MimiMenuTarget</type> <name>menu</name></member>
             <member><type>uint32_t</type> <name>itemId</name><comment>The `id` the item was given.</comment></member>
         </type>
-        <type category="struct" name="MimiEventDataMenuOpening" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataMenuOpening" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="" enabledby="MIMI_BOOL_PROPERTY_BUILDS_CONTEXT_MENU,MIMI_BOOL_PROPERTY_BUILDS_BUTTON_MENU">
             <comment>A menu the app builds as it opens (`MIMI_BOOL_PROPERTY_BUILDS_CONTEXT_MENU`, `…_BUTTON_MENU`) is opening: set it with `mimiSetMenu` before returning, and that's the menu shown.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_MENU_OPENING"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -412,7 +412,7 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member><type>MimiMenuTarget</type> <name>menu</name></member>
         </type>
-        <type category="struct" name="MimiEventDataFilesDropped" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataFilesDropped" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="" enabledby="mimiSetFileDrop">
             <comment>Files or folders were dropped on a node that takes them (`mimiSetFileDrop`). The paths live until the callback returns.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_FILES_DROPPED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -421,7 +421,7 @@
             <member><type>uint32_t</type> <name>pathCount</name></member>
             <member len="pathCount">const <type>char</type>* const* <name>paths</name></member>
         </type>
-        <type category="struct" name="MimiEventDataFileDropHoverChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataFileDropHoverChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="" enabledby="mimiSetFileDrop">
             <comment>Files the node takes are over it, or have left.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_FILE_DROP_HOVER_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -429,7 +429,7 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member><type>MimiBool32</type> <name>hovering</name></member>
         </type>
-        <type category="struct" name="MimiEventDataSidebarShownChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataSidebarShownChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_SIDEBAR">
             <comment>The user showed or hid a window's sidebar (where the platform lets them, a toggle or a drag); not sent for the app's own `MIMI_BOOL_PROPERTY_SIDEBAR_SHOWN`.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_SIDEBAR_SHOWN_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -437,7 +437,7 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member><type>MimiBool32</type> <name>shown</name></member>
         </type>
-        <type category="struct" name="MimiEventDataSidebarItemActivated" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataSidebarItemActivated" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_SIDEBAR">
             <comment>The user activated a sidebar's item (a double-click, or Return) where the platform's sidebars have it: `index` counts its items across its sections. Choosing one is `MIMI_TYPE_EVENT_DATA_SELECTION_CHANGED`.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_SIDEBAR_ITEM_ACTIVATED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -782,7 +782,7 @@
             <member optional="true" len="null-terminated">const <type>char</type>* <name>title</name></member>
             <member optional="true" len="null-terminated">const <type>char</type>* <name>body</name></member>
         </type>
-        <type category="struct" name="MimiEventDataRowSelectionChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataRowSelectionChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_LIST,MIMI_NODE_KIND_TABLE,MIMI_NODE_KIND_TREE">
             <comment>The user changed which rows are selected: all of them, in the order of the rows. The keys live until the callback returns. Not sent for the app's own `mimiSetRowSelection`.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_ROW_SELECTION_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -791,7 +791,7 @@
             <member><type>uint32_t</type> <name>rowCount</name></member>
             <member len="rowCount">const <type>MimiRowKey</type>* <name>rows</name></member>
         </type>
-        <type category="struct" name="MimiEventDataRowActivated" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataRowActivated" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_LIST,MIMI_NODE_KIND_TABLE,MIMI_NODE_KIND_TREE">
             <comment>The user activated a row: a double-click, or Return.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_ROW_ACTIVATED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -799,7 +799,7 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member><type>MimiRowKey</type> <name>row</name></member>
         </type>
-        <type category="struct" name="MimiEventDataRowsMoved" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataRowsMoved" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_LIST,MIMI_NODE_KIND_TREE">
             <comment>The user dragged rows within a list or tree that lets them, and dropped them: the rows (the selection, when a selected row was dragged), in the order they're shown, and where. Nothing moved: the app moves its rows, or leaves them. The keys live until the callback returns.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_ROWS_MOVED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -834,7 +834,7 @@
             <member><type>uint32_t</type> <name>height</name></member>
             <member><type>float</type> <name>scale</name></member>
         </type>
-        <type category="struct" name="MimiEventDataSurfaceReady" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataSurfaceReady" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_GPU_SURFACE">
             <comment>The surface exists: get its native handles (through its platform's surface extension) and make the app's GPU surface on it. Sent once, before any `SURFACE_RESIZED`; its size may still be empty.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_SURFACE_READY"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -842,7 +842,7 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member><type>MimiSurfaceSize</type> <name>size</name></member>
         </type>
-        <type category="struct" name="MimiEventDataSurfaceResized" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataSurfaceResized" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_GPU_SURFACE">
             <comment>The surface's size in pixels, or its scale, changed: configure the GPU surface for it. `mimiGetSurfaceSize` gives it on any thread too.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_SURFACE_RESIZED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -850,7 +850,7 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member><type>MimiSurfaceSize</type> <name>size</name></member>
         </type>
-        <type category="struct" name="MimiEventDataSurfaceKey" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataSurfaceKey" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_GPU_SURFACE">
             <comment>A key went down, or up, while a surface that takes input had focus. On one that takes text, a key an input method takes for its composition isn't reported: it's the input method's, as in a text field.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_SURFACE_KEY"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -864,7 +864,7 @@
             <member optional="true" len="null-terminated">const <type>char</type>* <name>text</name><comment>On a surface that takes text, what the key typed, with Shift, Caps Lock, AltGr or Option and a dead key composed in; NULL for a key that types nothing, a release, or a surface that doesn't take text. It lives until the callback returns.</comment></member>
             <member><type>uint32_t</type> <name>unmodified</name><comment>The character the key types with no modifiers held, in the keyboard's layout (what a shortcut names it by), as a Unicode code point; 0 for a key that types none.</comment></member>
         </type>
-        <type category="struct" name="MimiEventDataSurfaceText" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataSurfaceText" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_GPU_SURFACE">
             <comment>On a surface that takes text, text an input method committed, which no single key typed. It lives until the callback returns.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_SURFACE_TEXT"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -872,7 +872,7 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member optional="true" len="null-terminated">const <type>char</type>* <name>text</name></member>
         </type>
-        <type category="struct" name="MimiEventDataSurfacePreedit" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataSurfacePreedit" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_GPU_SURFACE">
             <comment>On a surface that takes text, an input method's composition in progress, for the app to draw at its caret: the platform can't show it on a surface that's the app's to draw. Empty when the composition ends. `cursor` is where its own caret is, in bytes into `text`; -1: none.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_SURFACE_PREEDIT"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -881,7 +881,7 @@
             <member optional="true" len="null-terminated">const <type>char</type>* <name>text</name></member>
             <member><type>int32_t</type> <name>cursor</name></member>
         </type>
-        <type category="struct" name="MimiEventDataSurfaceDeleteSurrounding" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataSurfaceDeleteSurrounding" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_GPU_SURFACE">
             <comment>On a surface that takes text, an input method takes back text around the app's caret, `before` and `after` it, in characters, which the app deletes before what comes next.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_SURFACE_DELETE_SURROUNDING"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -890,7 +890,7 @@
             <member><type>uint32_t</type> <name>before</name></member>
             <member><type>uint32_t</type> <name>after</name></member>
         </type>
-        <type category="struct" name="MimiEventDataSurfacePointerMoved" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataSurfacePointerMoved" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_GPU_SURFACE">
             <comment>The pointer moved over the surface (anywhere, while a button is held), in points from its top left. Not sent while the pointer is locked.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_SURFACE_POINTER_MOVED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -899,14 +899,14 @@
             <member><type>MimiOffset2Df</type> <name>position</name></member>
             <member><type>MimiKeyModifierFlags</type> <name>modifiers</name></member>
         </type>
-        <type category="struct" name="MimiEventDataSurfacePointerLeft" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataSurfacePointerLeft" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_GPU_SURFACE">
             <comment>The pointer left the surface.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_SURFACE_POINTER_LEFT"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
         </type>
-        <type category="struct" name="MimiEventDataSurfaceButton" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataSurfaceButton" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_GPU_SURFACE">
             <comment>A pointer button went down or up at `position`, in points from the surface's top left.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_SURFACE_BUTTON"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -918,7 +918,7 @@
             <member><type>MimiOffset2Df</type> <name>position</name></member>
             <member><type>MimiKeyModifierFlags</type> <name>modifiers</name></member>
         </type>
-        <type category="struct" name="MimiEventDataSurfaceScroll" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataSurfaceScroll" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_GPU_SURFACE">
             <comment>The wheel turned, or a trackpad scrolled. Positive: towards the end (down, right), with the user's scrolling direction applied.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_SURFACE_SCROLL"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -928,7 +928,7 @@
             <member><type>MimiOffset2Df</type> <name>delta</name></member>
             <member><type>MimiKeyModifierFlags</type> <name>modifiers</name></member>
         </type>
-        <type category="struct" name="MimiEventDataSurfaceMotion" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataSurfaceMotion" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_GPU_SURFACE">
             <comment>While the pointer is locked: how far it moved, in points, accelerated as the cursor would be.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_SURFACE_MOTION"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -936,7 +936,7 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member><type>MimiOffset2Df</type> <name>delta</name></member>
         </type>
-        <type category="struct" name="MimiEventDataSurfaceRawMotion" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataSurfaceRawMotion" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_GPU_SURFACE">
             <comment>While the pointer is locked: how far the mouse moved, in the device's own counts, before the host's acceleration, sent with `SURFACE_MOTION` for an app that applies its own (a game's camera).</comment>
             <member values="MIMI_TYPE_EVENT_DATA_SURFACE_RAW_MOTION"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -944,14 +944,14 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member><type>MimiOffset2Df</type> <name>delta</name></member>
         </type>
-        <type category="struct" name="MimiEventDataPointerLockEnded" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataPointerLockEnded" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_GPU_SURFACE">
             <comment>The platform ended the surface's pointer lock (the user pressed its key for it, another app took the pointer): `MIMI_BOOL_PROPERTY_POINTER_LOCK` is false now.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_POINTER_LOCK_ENDED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
         </type>
-        <type category="struct" name="MimiEventDataKeyboardGrabEnded" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataKeyboardGrabEnded" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_GPU_SURFACE">
             <comment>The platform ended the surface's keyboard grab (it lost focus): `MIMI_BOOL_PROPERTY_KEYBOARD_GRAB` is false now.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_KEYBOARD_GRAB_ENDED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -976,7 +976,7 @@
             <member len="columnCount">const <type>MimiTableColumn</type>* <name>columns</name></member>
             <member><type>PFN_mimiBuildCellCallback</type> <name>pfnBuildCell</name><comment>Required.</comment></member>
         </type>
-        <type category="struct" name="MimiEventDataTableSortChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataTableSortChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_TABLE">
             <comment>The user sorted a table by one of its sortable columns, or the other way round: the app sorts its rows (`mimiSetRows`) to match. Not sent for the app's own `mimiSetTableSort`.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_TABLE_SORT_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -1009,7 +1009,7 @@
             <member><type>MimiRowMoveFlags</type> <name>moveFlags</name><comment>Where the user can drag rows within it: onto a row (into a folder), between rows (among a folder's rows); 0: rows don't move.</comment></member>
             <member><type>PFN_mimiBuildRowCallback</type> <name>pfnBuildRow</name><comment>Required. The row's own container is what the platform indents.</comment></member>
         </type>
-        <type category="struct" name="MimiEventDataTreeRowExpandedChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+        <type category="struct" name="MimiEventDataTreeRowExpandedChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_TREE">
             <comment>The user opened or closed a row (its disclosure, the platform's keys, assistive technology): read its children then, if they aren't yet. Not sent for the app's own `mimiSetTreeExpanded`.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_TREE_ROW_EXPANDED_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -1132,44 +1132,44 @@
         <enum value="4" name="MIMI_MENU_TARGET_TRAY" comment="The tray icon's menu."/>
     </enums>
     <enums name="MimiNodeKind" type="enum" comment="What a node is.">
-        <enum value="1" name="MIMI_NODE_KIND_CONTAINER" comment="A box that lays out its children: a column unless its layout says otherwise."/>
-        <enum value="2" name="MIMI_NODE_KIND_TEXT" comment=""/>
-        <enum value="3" name="MIMI_NODE_KIND_BUTTON" comment=""/>
-        <enum value="4" name="MIMI_NODE_KIND_TOGGLE_BUTTON" comment=""/>
-        <enum value="5" name="MIMI_NODE_KIND_MENU_BUTTON" comment=""/>
-        <enum value="6" name="MIMI_NODE_KIND_SPLIT_BUTTON" comment=""/>
-        <enum value="7" name="MIMI_NODE_KIND_TEXT_INPUT" comment=""/>
-        <enum value="8" name="MIMI_NODE_KIND_PASSWORD_INPUT" comment=""/>
-        <enum value="9" name="MIMI_NODE_KIND_SEARCH_INPUT" comment=""/>
-        <enum value="10" name="MIMI_NODE_KIND_TEXT_AREA" comment=""/>
-        <enum value="11" name="MIMI_NODE_KIND_CHECKBOX" comment=""/>
-        <enum value="12" name="MIMI_NODE_KIND_SWITCH" comment=""/>
-        <enum value="13" name="MIMI_NODE_KIND_SELECT" comment="A drop-down: one of its options is always chosen."/>
-        <enum value="14" name="MIMI_NODE_KIND_RADIO_GROUP" comment=""/>
-        <enum value="15" name="MIMI_NODE_KIND_SLIDER" comment=""/>
-        <enum value="16" name="MIMI_NODE_KIND_NUMBER_INPUT" comment=""/>
-        <enum value="17" name="MIMI_NODE_KIND_COLOR_WELL" comment=""/>
-        <enum value="18" name="MIMI_NODE_KIND_PROGRESS" comment=""/>
-        <enum value="19" name="MIMI_NODE_KIND_SPINNER" comment=""/>
-        <enum value="20" name="MIMI_NODE_KIND_SEPARATOR" comment=""/>
-        <enum value="21" name="MIMI_NODE_KIND_IMAGE" comment=""/>
-        <enum value="22" name="MIMI_NODE_KIND_ICON" comment="An icon from the platform's own set, by name, or a vector icon."/>
-        <enum value="23" name="MIMI_NODE_KIND_FILE_ICON" comment="A file's or folder's icon, as the platform's file manager shows it."/>
-        <enum value="24" name="MIMI_NODE_KIND_GROUP" comment="A titled box around related controls: a column."/>
-        <enum value="25" name="MIMI_NODE_KIND_SPLIT" comment="Two panes the user resizes."/>
-        <enum value="26" name="MIMI_NODE_KIND_TABS" comment="A tab view: each child container is a page."/>
-        <enum value="27" name="MIMI_NODE_KIND_DOCUMENT_TABS" comment="A document tab strip: its titles are its tabs."/>
-        <enum value="28" name="MIMI_NODE_KIND_POPOVER" comment="A container shown over the content, anchored to its parent."/>
-        <enum value="29" name="MIMI_NODE_KIND_TOOLBAR_ITEM" comment="A container in a window's toolbar."/>
-        <enum value="30" name="MIMI_NODE_KIND_SIDEBAR" comment="A window's sidebar."/>
-        <enum value="31" name="MIMI_NODE_KIND_GPU_SURFACE" comment="A surface the app draws on with its own GPU API."/>
-        <enum value="32" name="MIMI_NODE_KIND_WINDOW" comment="Made by `mimiCreateWindow`."/>
-        <enum value="33" name="MIMI_NODE_KIND_SCROLL_VIEW" comment="Made by `mimiCreateScrollView`."/>
-        <enum value="34" name="MIMI_NODE_KIND_LIST" comment=""/>
-        <enum value="35" name="MIMI_NODE_KIND_TABLE" comment=""/>
-        <enum value="36" name="MIMI_NODE_KIND_TREE" comment=""/>
-        <enum value="37" name="MIMI_NODE_KIND_DRAWN" comment="A widget the app draws."/>
-        <enum value="38" name="MIMI_NODE_KIND_NATIVE_VIEW" comment="A view the app made with the platform's own toolkit."/>
+        <enum value="1" name="MIMI_NODE_KIND_CONTAINER" create="mimiCreateNode" comment="A box that lays out its children: a column unless its layout says otherwise."/>
+        <enum value="2" name="MIMI_NODE_KIND_TEXT" create="mimiCreateNode" text="MIMI_TEXT_PROPERTY_TEXT" comment=""/>
+        <enum value="3" name="MIMI_NODE_KIND_BUTTON" create="mimiCreateNode" text="MIMI_TEXT_PROPERTY_LABEL" comment=""/>
+        <enum value="4" name="MIMI_NODE_KIND_TOGGLE_BUTTON" create="mimiCreateNode" text="MIMI_TEXT_PROPERTY_LABEL" comment=""/>
+        <enum value="5" name="MIMI_NODE_KIND_MENU_BUTTON" create="mimiCreateNode" text="MIMI_TEXT_PROPERTY_LABEL" comment=""/>
+        <enum value="6" name="MIMI_NODE_KIND_SPLIT_BUTTON" create="mimiCreateNode" text="MIMI_TEXT_PROPERTY_LABEL" comment=""/>
+        <enum value="7" name="MIMI_NODE_KIND_TEXT_INPUT" create="mimiCreateNode" text="MIMI_TEXT_PROPERTY_VALUE" comment=""/>
+        <enum value="8" name="MIMI_NODE_KIND_PASSWORD_INPUT" create="mimiCreateNode" text="MIMI_TEXT_PROPERTY_VALUE" comment=""/>
+        <enum value="9" name="MIMI_NODE_KIND_SEARCH_INPUT" create="mimiCreateNode" text="MIMI_TEXT_PROPERTY_VALUE" comment=""/>
+        <enum value="10" name="MIMI_NODE_KIND_TEXT_AREA" create="mimiCreateNode" text="MIMI_TEXT_PROPERTY_VALUE" comment=""/>
+        <enum value="11" name="MIMI_NODE_KIND_CHECKBOX" create="mimiCreateNode" text="MIMI_TEXT_PROPERTY_LABEL" comment=""/>
+        <enum value="12" name="MIMI_NODE_KIND_SWITCH" create="mimiCreateNode" text="MIMI_TEXT_PROPERTY_LABEL" comment=""/>
+        <enum value="13" name="MIMI_NODE_KIND_SELECT" create="mimiCreateNode" comment="A drop-down: one of its options is always chosen."/>
+        <enum value="14" name="MIMI_NODE_KIND_RADIO_GROUP" create="mimiCreateNode" comment=""/>
+        <enum value="15" name="MIMI_NODE_KIND_SLIDER" create="mimiCreateNode" comment=""/>
+        <enum value="16" name="MIMI_NODE_KIND_NUMBER_INPUT" create="mimiCreateNode" comment=""/>
+        <enum value="17" name="MIMI_NODE_KIND_COLOR_WELL" create="mimiCreateNode" comment=""/>
+        <enum value="18" name="MIMI_NODE_KIND_PROGRESS" create="mimiCreateNode" comment=""/>
+        <enum value="19" name="MIMI_NODE_KIND_SPINNER" create="mimiCreateNode" comment=""/>
+        <enum value="20" name="MIMI_NODE_KIND_SEPARATOR" create="mimiCreateNode" comment=""/>
+        <enum value="21" name="MIMI_NODE_KIND_IMAGE" create="mimiCreateNode" comment=""/>
+        <enum value="22" name="MIMI_NODE_KIND_ICON" create="mimiCreateNode" text="MIMI_TEXT_PROPERTY_ICON" comment="An icon from the platform's own set, by name, or a vector icon."/>
+        <enum value="23" name="MIMI_NODE_KIND_FILE_ICON" create="mimiCreateNode" text="MIMI_TEXT_PROPERTY_FILE" comment="A file's or folder's icon, as the platform's file manager shows it."/>
+        <enum value="24" name="MIMI_NODE_KIND_GROUP" create="mimiCreateNode" text="MIMI_TEXT_PROPERTY_TITLE" comment="A titled box around related controls: a column."/>
+        <enum value="25" name="MIMI_NODE_KIND_SPLIT" create="mimiCreateNode" comment="Two panes the user resizes."/>
+        <enum value="26" name="MIMI_NODE_KIND_TABS" create="mimiCreateNode" comment="A tab view: each child container is a page."/>
+        <enum value="27" name="MIMI_NODE_KIND_DOCUMENT_TABS" create="mimiCreateNode" comment="A document tab strip: its titles are its tabs."/>
+        <enum value="28" name="MIMI_NODE_KIND_POPOVER" create="mimiCreateNode" comment="A container shown over the content, anchored to its parent."/>
+        <enum value="29" name="MIMI_NODE_KIND_TOOLBAR_ITEM" create="mimiCreateNode" comment="A container in a window's toolbar."/>
+        <enum value="30" name="MIMI_NODE_KIND_SIDEBAR" create="mimiCreateNode" comment="A window's sidebar."/>
+        <enum value="31" name="MIMI_NODE_KIND_GPU_SURFACE" create="mimiCreateNode" comment="A surface the app draws on with its own GPU API."/>
+        <enum value="32" name="MIMI_NODE_KIND_WINDOW" create="mimiCreateWindow" comment="Made by `mimiCreateWindow`."/>
+        <enum value="33" name="MIMI_NODE_KIND_SCROLL_VIEW" create="mimiCreateScrollView" comment="Made by `mimiCreateScrollView`."/>
+        <enum value="34" name="MIMI_NODE_KIND_LIST" create="mimiCreateList" comment=""/>
+        <enum value="35" name="MIMI_NODE_KIND_TABLE" create="mimiCreateTable" comment=""/>
+        <enum value="36" name="MIMI_NODE_KIND_TREE" create="mimiCreateTree" comment=""/>
+        <enum value="37" name="MIMI_NODE_KIND_DRAWN" create="mimiCreateDrawn" comment="A widget the app draws."/>
+        <enum value="38" name="MIMI_NODE_KIND_NATIVE_VIEW" create="extension" comment="A view the app made with the platform's own toolkit."/>
     </enums>
     <enums name="MimiScrollAxes" type="enum" comment="Which way a scroll view scrolls.">
         <enum value="0" name="MIMI_SCROLL_AXES_VERTICAL" comment=""/>
@@ -1177,87 +1177,87 @@
         <enum value="2" name="MIMI_SCROLL_AXES_BOTH" comment=""/>
     </enums>
     <enums name="MimiTextProperty" type="enum" comment="A node's text that `mimiSetTextProperty` sets.">
-        <enum value="1" name="MIMI_TEXT_PROPERTY_TEXT" comment="A text's text."/>
-        <enum value="2" name="MIMI_TEXT_PROPERTY_LABEL" comment="A button's caption; a checkbox's or a switch's label; for controls that show none, the name assistive technology reads."/>
-        <enum value="3" name="MIMI_TEXT_PROPERTY_TITLE" comment="A window's or a group's title."/>
-        <enum value="4" name="MIMI_TEXT_PROPERTY_VALUE" comment="A text field's text."/>
-        <enum value="5" name="MIMI_TEXT_PROPERTY_PLACEHOLDER" comment="What a text field shows while it's empty."/>
-        <enum value="6" name="MIMI_TEXT_PROPERTY_TOOLTIP" comment="What the platform shows by the pointer when it rests on a control."/>
-        <enum value="7" name="MIMI_TEXT_PROPERTY_ICON" comment="An icon's name in the platform's own set: an SF Symbol, a themed icon, a Segoe Fluent Icons glyph."/>
-        <enum value="8" name="MIMI_TEXT_PROPERTY_ERROR" comment="What's wrong with a text field's text; empty: nothing."/>
-        <enum value="9" name="MIMI_TEXT_PROPERTY_FILE" comment="The file or folder a file icon shows the icon of."/>
-        <enum value="10" name="MIMI_TEXT_PROPERTY_TEST_ID" comment="What tests find the node by."/>
-        <enum value="11" name="MIMI_TEXT_PROPERTY_A11Y_LABEL" comment="The name assistive technology reads."/>
-        <enum value="12" name="MIMI_TEXT_PROPERTY_A11Y_DESCRIPTION" comment="More about the node, read after its name: what a field is for."/>
-        <enum value="13" name="MIMI_TEXT_PROPERTY_A11Y_VALUE" comment="Its value as read out (&quot;3 of 5&quot;, &quot;50%&quot;), for a control composed of others; empty: the widget's own."/>
-        <enum value="14" name="MIMI_TEXT_PROPERTY_IMAGE_FILE" comment="The image file an image shows, decoded by the platform: PNG and JPEG everywhere, other formats where the platform reads them. It's read when set; set it again to read a file that changed. Pixels in memory are `mimiSetImagePixels`'."/>
+        <enum value="1" name="MIMI_TEXT_PROPERTY_TEXT" kinds="MIMI_NODE_KIND_TEXT" comment="A text's text."/>
+        <enum value="2" name="MIMI_TEXT_PROPERTY_LABEL" kinds="MIMI_NODE_KIND_BUTTON,MIMI_NODE_KIND_TOGGLE_BUTTON,MIMI_NODE_KIND_MENU_BUTTON,MIMI_NODE_KIND_SPLIT_BUTTON,MIMI_NODE_KIND_CHECKBOX,MIMI_NODE_KIND_SWITCH,MIMI_NODE_KIND_SELECT,MIMI_NODE_KIND_RADIO_GROUP,MIMI_NODE_KIND_SLIDER,MIMI_NODE_KIND_NUMBER_INPUT,MIMI_NODE_KIND_COLOR_WELL,MIMI_NODE_KIND_PROGRESS,MIMI_NODE_KIND_SPINNER,MIMI_NODE_KIND_IMAGE,MIMI_NODE_KIND_ICON,MIMI_NODE_KIND_FILE_ICON,MIMI_NODE_KIND_GPU_SURFACE" comment="A button's caption; a checkbox's or a switch's label; for controls that show none, the name assistive technology reads."/>
+        <enum value="3" name="MIMI_TEXT_PROPERTY_TITLE" kinds="MIMI_NODE_KIND_GROUP,MIMI_NODE_KIND_WINDOW" comment="A window's or a group's title."/>
+        <enum value="4" name="MIMI_TEXT_PROPERTY_VALUE" kinds="MIMI_NODE_KIND_TEXT_INPUT,MIMI_NODE_KIND_PASSWORD_INPUT,MIMI_NODE_KIND_SEARCH_INPUT,MIMI_NODE_KIND_TEXT_AREA" comment="A text field's text."/>
+        <enum value="5" name="MIMI_TEXT_PROPERTY_PLACEHOLDER" kinds="MIMI_NODE_KIND_TEXT_INPUT,MIMI_NODE_KIND_PASSWORD_INPUT,MIMI_NODE_KIND_SEARCH_INPUT,MIMI_NODE_KIND_TEXT_AREA" comment="What a text field shows while it's empty."/>
+        <enum value="6" name="MIMI_TEXT_PROPERTY_TOOLTIP" kinds="all" comment="What the platform shows by the pointer when it rests on a control."/>
+        <enum value="7" name="MIMI_TEXT_PROPERTY_ICON" kinds="MIMI_NODE_KIND_BUTTON,MIMI_NODE_KIND_TOGGLE_BUTTON,MIMI_NODE_KIND_MENU_BUTTON,MIMI_NODE_KIND_SPLIT_BUTTON,MIMI_NODE_KIND_ICON" comment="An icon's name in the platform's own set: an SF Symbol, a themed icon, a Segoe Fluent Icons glyph."/>
+        <enum value="8" name="MIMI_TEXT_PROPERTY_ERROR" kinds="MIMI_NODE_KIND_TEXT_INPUT,MIMI_NODE_KIND_PASSWORD_INPUT,MIMI_NODE_KIND_TEXT_AREA" comment="What's wrong with a text field's text; empty: nothing."/>
+        <enum value="9" name="MIMI_TEXT_PROPERTY_FILE" kinds="MIMI_NODE_KIND_FILE_ICON" comment="The file or folder a file icon shows the icon of."/>
+        <enum value="10" name="MIMI_TEXT_PROPERTY_TEST_ID" kinds="all" comment="What tests find the node by."/>
+        <enum value="11" name="MIMI_TEXT_PROPERTY_A11Y_LABEL" kinds="all" comment="The name assistive technology reads."/>
+        <enum value="12" name="MIMI_TEXT_PROPERTY_A11Y_DESCRIPTION" kinds="all" comment="More about the node, read after its name: what a field is for."/>
+        <enum value="13" name="MIMI_TEXT_PROPERTY_A11Y_VALUE" kinds="all" comment="Its value as read out (&quot;3 of 5&quot;, &quot;50%&quot;), for a control composed of others; empty: the widget's own."/>
+        <enum value="14" name="MIMI_TEXT_PROPERTY_IMAGE_FILE" kinds="MIMI_NODE_KIND_IMAGE" comment="The image file an image shows, decoded by the platform: PNG and JPEG everywhere, other formats where the platform reads them. It's read when set; set it again to read a file that changed. Pixels in memory are `mimiSetImagePixels`'."/>
     </enums>
     <enums name="MimiBoolProperty" type="enum" comment="A node's flag that `mimiSetBoolProperty` sets.">
-        <enum value="1" name="MIMI_BOOL_PROPERTY_ENABLED" comment="It takes input (nodes are enabled unless set false)."/>
-        <enum value="2" name="MIMI_BOOL_PROPERTY_CHECKED" comment="A checkbox, a switch or a toggle button is on."/>
-        <enum value="3" name="MIMI_BOOL_PROPERTY_TABS_CLOSABLE" comment="Document tabs' close buttons (and the platform's close keys)."/>
-        <enum value="4" name="MIMI_BOOL_PROPERTY_TABS_REORDERABLE" comment="Document tabs the user can drag to another place."/>
-        <enum value="5" name="MIMI_BOOL_PROPERTY_NEW_TAB_BUTTON" comment="Document tabs' new-tab button."/>
-        <enum value="6" name="MIMI_BOOL_PROPERTY_ICON_ONLY" comment="A button shows only its icon; its caption stays its name."/>
-        <enum value="7" name="MIMI_BOOL_PROPERTY_HEADER" comment="A container that's its window's header: on macOS a strip in the title bar, under the title, spanning the window; elsewhere the content's top."/>
-        <enum value="8" name="MIMI_BOOL_PROPERTY_CLICKABLE" comment="A container reports `MIMI_TYPE_EVENT_DATA_CLICKED` when it, or a label or icon inside it, is clicked (a control inside keeps its clicks). Pointers only."/>
-        <enum value="9" name="MIMI_BOOL_PROPERTY_SIDEBAR_PANE" comment="A container that's a pane down its window's side that navigates: on WinUI under tabs in the title bar, on the chosen tab's layer."/>
-        <enum value="10" name="MIMI_BOOL_PROPERTY_SELECTABLE" comment="A text the user can select and copy. Set it before the text is in a window: a platform may not change it afterwards."/>
-        <enum value="11" name="MIMI_BOOL_PROPERTY_POPOVER_SHOWN" comment="A popover is shown by its parent."/>
-        <enum value="12" name="MIMI_BOOL_PROPERTY_SEARCH_ON_RETURN" comment="A search field searches on Return (and when cleared), not as the user types."/>
-        <enum value="13" name="MIMI_BOOL_PROPERTY_CLICK_THROUGH" comment="A container the pointer passes through, with everything in it, to what's under it."/>
-        <enum value="14" name="MIMI_BOOL_PROPERTY_READ_ONLY" comment="A text field or text area shows its text, which can be selected, but not edited."/>
-        <enum value="15" name="MIMI_BOOL_PROPERTY_LINE_WRAP" comment="A text area's lines wrap to its width (they do unless set false)."/>
-        <enum value="16" name="MIMI_BOOL_PROPERTY_FOLLOWS_END" comment="A text area keeps its end in view as its text is set: a log."/>
-        <enum value="17" name="MIMI_BOOL_PROPERTY_REPORTS_HOVER" comment="A container reports the pointer coming over it, or anything inside it, and leaving (`MIMI_TYPE_EVENT_DATA_HOVER_CHANGED`)."/>
-        <enum value="18" name="MIMI_BOOL_PROPERTY_SIDEBAR_SHOWN" comment="A sidebar is shown beside the window's content, or hidden, as the platform hides one."/>
-        <enum value="19" name="MIMI_BOOL_PROPERTY_MIXED" comment="A checkbox shows the mixed state (some of what it stands for is on), over `CHECKED`. A click leaves it wherever the platform lands; the app clears it then."/>
-        <enum value="20" name="MIMI_BOOL_PROPERTY_WRAP_AROUND" comment="A number field goes from its maximum to its minimum when stepped past it, and back."/>
-        <enum value="21" name="MIMI_BOOL_PROPERTY_ITALIC" comment="A text in italics."/>
-        <enum value="22" name="MIMI_BOOL_PROPERTY_RUNNING" comment="A spinner spins. Stopped, it shows nothing but keeps its place."/>
-        <enum value="23" name="MIMI_BOOL_PROPERTY_SCROLL_BARS" comment="A scroll view shows its scroll bars, as the platform shows them (it does unless set false). Without them it still scrolls."/>
-        <enum value="24" name="MIMI_BOOL_PROPERTY_DOUBLE_CLICKABLE" comment="A container reports `MIMI_TYPE_EVENT_DATA_DOUBLE_CLICKED` when it, or a label inside it, is double-clicked. Pointers only."/>
-        <enum value="25" name="MIMI_BOOL_PROPERTY_THUMBNAIL" comment="A file icon shows a preview of what's in the file, where the platform makes one."/>
-        <enum value="26" name="MIMI_BOOL_PROPERTY_FULL_SCREEN" comment="A window fills its screen, the platform's own way."/>
-        <enum value="27" name="MIMI_BOOL_PROPERTY_MAXIMIZED" comment="A window fills its screen's work area, as the platform's maximize (on macOS, zoom) does."/>
-        <enum value="28" name="MIMI_BOOL_PROPERTY_RESIZABLE" comment="The user can resize a window (they can unless set false)."/>
-        <enum value="29" name="MIMI_BOOL_PROPERTY_A11Y_HIDDEN" comment="Leaves the node, and what's in it, out of what assistive technology reads: decoration, or the parts of a control composed of others."/>
-        <enum value="30" name="MIMI_BOOL_PROPERTY_REPORTS_SIZE" comment="The node sends `MIMI_TYPE_EVENT_DATA_NODE_RESIZED` as its laid-out size changes, and once when this is set."/>
-        <enum value="31" name="MIMI_BOOL_PROPERTY_BUILDS_CONTEXT_MENU" comment="The node's context menu is built each time it opens: the platform opening it sends `MIMI_TYPE_EVENT_DATA_MENU_OPENING`, and the menu the app sets with `mimiSetMenu` then is the one shown (it depends on what's selected or under the pointer then)."/>
-        <enum value="32" name="MIMI_BOOL_PROPERTY_BUILDS_BUTTON_MENU" comment="As `BUILDS_CONTEXT_MENU`, for a menu button's menu (a split button's is set, not built: AppKit's and WinUI's build theirs before showing)."/>
-        <enum value="33" name="MIMI_BOOL_PROPERTY_TAKES_INPUT" comment="A GPU surface takes focus, keys and the pointer, reporting them as `MIMI_TYPE_EVENT_DATA_SURFACE_*` input events."/>
-        <enum value="34" name="MIMI_BOOL_PROPERTY_POINTER_LOCK" comment="A GPU surface hides and holds the cursor, reporting its moves as `SURFACE_MOTION`; the platform may end it (`POINTER_LOCK_ENDED`)."/>
-        <enum value="35" name="MIMI_BOOL_PROPERTY_KEYBOARD_GRAB" comment="A GPU surface takes every key, the system's shortcuts too as far as the platform lets an app, while it has focus (`KEYBOARD_GRAB_ENDED`)."/>
-        <enum value="36" name="MIMI_BOOL_PROPERTY_TEXT_INPUT" comment="A GPU surface that takes input takes text as a text field does: keys report what they type, and input methods compose in it."/>
-        <enum value="37" name="MIMI_BOOL_PROPERTY_INPUT_METHOD" comment="While a GPU surface takes text, whether the platform's input methods compose in it; on unless set false."/>
-        <enum value="38" name="MIMI_BOOL_PROPERTY_TRANSPARENT" comment="Where what the app presents isn't opaque, the window's backdrop shows through the GPU surface (AppKit's vibrancy)."/>
+        <enum value="1" name="MIMI_BOOL_PROPERTY_ENABLED" kinds="MIMI_NODE_KIND_BUTTON,MIMI_NODE_KIND_TOGGLE_BUTTON,MIMI_NODE_KIND_MENU_BUTTON,MIMI_NODE_KIND_SPLIT_BUTTON,MIMI_NODE_KIND_TEXT_INPUT,MIMI_NODE_KIND_PASSWORD_INPUT,MIMI_NODE_KIND_SEARCH_INPUT,MIMI_NODE_KIND_TEXT_AREA,MIMI_NODE_KIND_CHECKBOX,MIMI_NODE_KIND_SWITCH,MIMI_NODE_KIND_SELECT,MIMI_NODE_KIND_RADIO_GROUP,MIMI_NODE_KIND_SLIDER,MIMI_NODE_KIND_NUMBER_INPUT,MIMI_NODE_KIND_COLOR_WELL" comment="It takes input (nodes are enabled unless set false)."/>
+        <enum value="2" name="MIMI_BOOL_PROPERTY_CHECKED" kinds="MIMI_NODE_KIND_TOGGLE_BUTTON,MIMI_NODE_KIND_CHECKBOX,MIMI_NODE_KIND_SWITCH" comment="A checkbox, a switch or a toggle button is on."/>
+        <enum value="3" name="MIMI_BOOL_PROPERTY_TABS_CLOSABLE" kinds="MIMI_NODE_KIND_DOCUMENT_TABS" comment="Document tabs' close buttons (and the platform's close keys)."/>
+        <enum value="4" name="MIMI_BOOL_PROPERTY_TABS_REORDERABLE" kinds="MIMI_NODE_KIND_DOCUMENT_TABS" comment="Document tabs the user can drag to another place."/>
+        <enum value="5" name="MIMI_BOOL_PROPERTY_NEW_TAB_BUTTON" kinds="MIMI_NODE_KIND_DOCUMENT_TABS" comment="Document tabs' new-tab button."/>
+        <enum value="6" name="MIMI_BOOL_PROPERTY_ICON_ONLY" kinds="MIMI_NODE_KIND_BUTTON,MIMI_NODE_KIND_TOGGLE_BUTTON,MIMI_NODE_KIND_MENU_BUTTON,MIMI_NODE_KIND_SPLIT_BUTTON" comment="A button shows only its icon; its caption stays its name."/>
+        <enum value="7" name="MIMI_BOOL_PROPERTY_HEADER" kinds="MIMI_NODE_KIND_CONTAINER" comment="A container that's its window's header: on macOS a strip in the title bar, under the title, spanning the window; elsewhere the content's top."/>
+        <enum value="8" name="MIMI_BOOL_PROPERTY_CLICKABLE" kinds="MIMI_NODE_KIND_CONTAINER,MIMI_NODE_KIND_GROUP" comment="A container reports `MIMI_TYPE_EVENT_DATA_CLICKED` when it, or a label or icon inside it, is clicked (a control inside keeps its clicks). Pointers only."/>
+        <enum value="9" name="MIMI_BOOL_PROPERTY_SIDEBAR_PANE" kinds="MIMI_NODE_KIND_CONTAINER" comment="A container that's a pane down its window's side that navigates: on WinUI under tabs in the title bar, on the chosen tab's layer."/>
+        <enum value="10" name="MIMI_BOOL_PROPERTY_SELECTABLE" kinds="MIMI_NODE_KIND_TEXT" comment="A text the user can select and copy. Set it before the text is in a window: a platform may not change it afterwards."/>
+        <enum value="11" name="MIMI_BOOL_PROPERTY_POPOVER_SHOWN" kinds="MIMI_NODE_KIND_POPOVER" comment="A popover is shown by its parent."/>
+        <enum value="12" name="MIMI_BOOL_PROPERTY_SEARCH_ON_RETURN" kinds="MIMI_NODE_KIND_SEARCH_INPUT" comment="A search field searches on Return (and when cleared), not as the user types."/>
+        <enum value="13" name="MIMI_BOOL_PROPERTY_CLICK_THROUGH" kinds="MIMI_NODE_KIND_CONTAINER" comment="A container the pointer passes through, with everything in it, to what's under it."/>
+        <enum value="14" name="MIMI_BOOL_PROPERTY_READ_ONLY" kinds="MIMI_NODE_KIND_TEXT_INPUT,MIMI_NODE_KIND_TEXT_AREA" comment="A text field or text area shows its text, which can be selected, but not edited."/>
+        <enum value="15" name="MIMI_BOOL_PROPERTY_LINE_WRAP" kinds="MIMI_NODE_KIND_TEXT_AREA" comment="A text area's lines wrap to its width (they do unless set false)."/>
+        <enum value="16" name="MIMI_BOOL_PROPERTY_FOLLOWS_END" kinds="MIMI_NODE_KIND_TEXT_AREA" comment="A text area keeps its end in view as its text is set: a log."/>
+        <enum value="17" name="MIMI_BOOL_PROPERTY_REPORTS_HOVER" kinds="MIMI_NODE_KIND_CONTAINER,MIMI_NODE_KIND_GROUP" comment="A container reports the pointer coming over it, or anything inside it, and leaving (`MIMI_TYPE_EVENT_DATA_HOVER_CHANGED`)."/>
+        <enum value="18" name="MIMI_BOOL_PROPERTY_SIDEBAR_SHOWN" kinds="MIMI_NODE_KIND_SIDEBAR" comment="A sidebar is shown beside the window's content, or hidden, as the platform hides one."/>
+        <enum value="19" name="MIMI_BOOL_PROPERTY_MIXED" kinds="MIMI_NODE_KIND_CHECKBOX" comment="A checkbox shows the mixed state (some of what it stands for is on), over `CHECKED`. A click leaves it wherever the platform lands; the app clears it then."/>
+        <enum value="20" name="MIMI_BOOL_PROPERTY_WRAP_AROUND" kinds="MIMI_NODE_KIND_NUMBER_INPUT" comment="A number field goes from its maximum to its minimum when stepped past it, and back."/>
+        <enum value="21" name="MIMI_BOOL_PROPERTY_ITALIC" kinds="MIMI_NODE_KIND_TEXT" comment="A text in italics."/>
+        <enum value="22" name="MIMI_BOOL_PROPERTY_RUNNING" kinds="MIMI_NODE_KIND_SPINNER" comment="A spinner spins. Stopped, it shows nothing but keeps its place."/>
+        <enum value="23" name="MIMI_BOOL_PROPERTY_SCROLL_BARS" kinds="MIMI_NODE_KIND_SCROLL_VIEW" comment="A scroll view shows its scroll bars, as the platform shows them (it does unless set false). Without them it still scrolls."/>
+        <enum value="24" name="MIMI_BOOL_PROPERTY_DOUBLE_CLICKABLE" kinds="MIMI_NODE_KIND_CONTAINER,MIMI_NODE_KIND_GROUP" comment="A container reports `MIMI_TYPE_EVENT_DATA_DOUBLE_CLICKED` when it, or a label inside it, is double-clicked. Pointers only."/>
+        <enum value="25" name="MIMI_BOOL_PROPERTY_THUMBNAIL" kinds="MIMI_NODE_KIND_FILE_ICON" comment="A file icon shows a preview of what's in the file, where the platform makes one."/>
+        <enum value="26" name="MIMI_BOOL_PROPERTY_FULL_SCREEN" kinds="MIMI_NODE_KIND_WINDOW" comment="A window fills its screen, the platform's own way."/>
+        <enum value="27" name="MIMI_BOOL_PROPERTY_MAXIMIZED" kinds="MIMI_NODE_KIND_WINDOW" comment="A window fills its screen's work area, as the platform's maximize (on macOS, zoom) does."/>
+        <enum value="28" name="MIMI_BOOL_PROPERTY_RESIZABLE" kinds="MIMI_NODE_KIND_WINDOW" comment="The user can resize a window (they can unless set false)."/>
+        <enum value="29" name="MIMI_BOOL_PROPERTY_A11Y_HIDDEN" kinds="all" comment="Leaves the node, and what's in it, out of what assistive technology reads: decoration, or the parts of a control composed of others."/>
+        <enum value="30" name="MIMI_BOOL_PROPERTY_REPORTS_SIZE" kinds="all" comment="The node sends `MIMI_TYPE_EVENT_DATA_NODE_RESIZED` as its laid-out size changes, and once when this is set."/>
+        <enum value="31" name="MIMI_BOOL_PROPERTY_BUILDS_CONTEXT_MENU" kinds="all" comment="The node's context menu is built each time it opens: the platform opening it sends `MIMI_TYPE_EVENT_DATA_MENU_OPENING`, and the menu the app sets with `mimiSetMenu` then is the one shown (it depends on what's selected or under the pointer then)."/>
+        <enum value="32" name="MIMI_BOOL_PROPERTY_BUILDS_BUTTON_MENU" kinds="MIMI_NODE_KIND_MENU_BUTTON" comment="As `BUILDS_CONTEXT_MENU`, for a menu button's menu (a split button's is set, not built: AppKit's and WinUI's build theirs before showing)."/>
+        <enum value="33" name="MIMI_BOOL_PROPERTY_TAKES_INPUT" kinds="MIMI_NODE_KIND_GPU_SURFACE" comment="A GPU surface takes focus, keys and the pointer, reporting them as `MIMI_TYPE_EVENT_DATA_SURFACE_*` input events."/>
+        <enum value="34" name="MIMI_BOOL_PROPERTY_POINTER_LOCK" kinds="MIMI_NODE_KIND_GPU_SURFACE" comment="A GPU surface hides and holds the cursor, reporting its moves as `SURFACE_MOTION`; the platform may end it (`POINTER_LOCK_ENDED`)."/>
+        <enum value="35" name="MIMI_BOOL_PROPERTY_KEYBOARD_GRAB" kinds="MIMI_NODE_KIND_GPU_SURFACE" comment="A GPU surface takes every key, the system's shortcuts too as far as the platform lets an app, while it has focus (`KEYBOARD_GRAB_ENDED`)."/>
+        <enum value="36" name="MIMI_BOOL_PROPERTY_TEXT_INPUT" kinds="MIMI_NODE_KIND_GPU_SURFACE" comment="A GPU surface that takes input takes text as a text field does: keys report what they type, and input methods compose in it."/>
+        <enum value="37" name="MIMI_BOOL_PROPERTY_INPUT_METHOD" kinds="MIMI_NODE_KIND_GPU_SURFACE" comment="While a GPU surface takes text, whether the platform's input methods compose in it; on unless set false."/>
+        <enum value="38" name="MIMI_BOOL_PROPERTY_TRANSPARENT" kinds="MIMI_NODE_KIND_GPU_SURFACE" comment="Where what the app presents isn't opaque, the window's backdrop shows through the GPU surface (AppKit's vibrancy)."/>
     </enums>
     <enums name="MimiNumberProperty" type="enum" comment="A node's number that `mimiSetNumberProperty` sets.">
-        <enum value="1" name="MIMI_NUMBER_PROPERTY_VALUE" comment="A progress bar's, a slider's or a number field's value; a split's first pane's length, in points."/>
-        <enum value="2" name="MIMI_NUMBER_PROPERTY_ICON_SIZE" comment="An icon's size, in points."/>
-        <enum value="3" name="MIMI_NUMBER_PROPERTY_MAX_LINES" comment="A text's most lines, the last cut off with the platform's ellipsis; 0 shows them all."/>
-        <enum value="4" name="MIMI_NUMBER_PROPERTY_LINES" comment="How many lines tall a text area is at its natural size; it scrolls past them."/>
-        <enum value="5" name="MIMI_NUMBER_PROPERTY_PROGRESS" comment="How far along a progress bar is, from 0 to 1 (clamped); NaN or a negative value: not known, an indeterminate bar the platform animates."/>
+        <enum value="1" name="MIMI_NUMBER_PROPERTY_VALUE" kinds="MIMI_NODE_KIND_SLIDER,MIMI_NODE_KIND_NUMBER_INPUT,MIMI_NODE_KIND_SPLIT" comment="A progress bar's, a slider's or a number field's value; a split's first pane's length, in points."/>
+        <enum value="2" name="MIMI_NUMBER_PROPERTY_ICON_SIZE" kinds="MIMI_NODE_KIND_ICON,MIMI_NODE_KIND_FILE_ICON" comment="An icon's size, in points."/>
+        <enum value="3" name="MIMI_NUMBER_PROPERTY_MAX_LINES" kinds="MIMI_NODE_KIND_TEXT" comment="A text's most lines, the last cut off with the platform's ellipsis; 0 shows them all."/>
+        <enum value="4" name="MIMI_NUMBER_PROPERTY_LINES" kinds="MIMI_NODE_KIND_TEXT_AREA" comment="How many lines tall a text area is at its natural size; it scrolls past them."/>
+        <enum value="5" name="MIMI_NUMBER_PROPERTY_PROGRESS" kinds="MIMI_NODE_KIND_PROGRESS" comment="How far along a progress bar is, from 0 to 1 (clamped); NaN or a negative value: not known, an indeterminate bar the platform animates."/>
     </enums>
     <enums name="MimiEnumProperty" type="enum" comment="A node's choice that `mimiSetEnumProperty` sets: its value is of the enum each names.">
-        <enum value="1" name="MIMI_ENUM_PROPERTY_TEXT_STYLE" comment="A `MimiTextStyle`."/>
-        <enum value="2" name="MIMI_ENUM_PROPERTY_FONT_WEIGHT" comment="A `MimiFontWeight`."/>
-        <enum value="3" name="MIMI_ENUM_PROPERTY_TEXT_ALIGN" comment="A `MimiTextAlign`."/>
-        <enum value="4" name="MIMI_ENUM_PROPERTY_TEXT_DIRECTION" comment="A `MimiTextDirection`."/>
-        <enum value="5" name="MIMI_ENUM_PROPERTY_TRUNCATION" comment="A `MimiTruncation`."/>
-        <enum value="6" name="MIMI_ENUM_PROPERTY_BUTTON_ROLE" comment="A `MimiButtonRole`."/>
-        <enum value="7" name="MIMI_ENUM_PROPERTY_BUTTON_STYLE" comment="A `MimiButtonStyle`."/>
-        <enum value="8" name="MIMI_ENUM_PROPERTY_INPUT_PURPOSE" comment="A `MimiInputPurpose`."/>
-        <enum value="9" name="MIMI_ENUM_PROPERTY_ORIENTATION" comment="A `MimiOrientation`."/>
-        <enum value="10" name="MIMI_ENUM_PROPERTY_TABS_STYLE" comment="A `MimiTabsStyle`."/>
-        <enum value="11" name="MIMI_ENUM_PROPERTY_DOCUMENT_TABS_STYLE" comment="A `MimiDocumentTabsStyle`."/>
-        <enum value="12" name="MIMI_ENUM_PROPERTY_HEADER_EDGE" comment="A `MimiHeaderEdge`."/>
-        <enum value="13" name="MIMI_ENUM_PROPERTY_SELECTION_MODE" comment="A `MimiSelectionMode`."/>
-        <enum value="14" name="MIMI_ENUM_PROPERTY_LIST_STYLE" comment="A `MimiListStyle`."/>
-        <enum value="15" name="MIMI_ENUM_PROPERTY_FILE_LOOKUP" comment="A `MimiFileLookup`."/>
-        <enum value="16" name="MIMI_ENUM_PROPERTY_IMAGE_FIT" comment="A `MimiImageFit`."/>
-        <enum value="17" name="MIMI_ENUM_PROPERTY_PLACEMENT" comment="A `MimiPlacement`: windows only."/>
-        <enum value="18" name="MIMI_ENUM_PROPERTY_CURSOR" comment="A GPU surface's cursor: `MimiCursor`. An image of the app's is `mimiSetCursorImage`'s."/>
+        <enum value="1" name="MIMI_ENUM_PROPERTY_TEXT_STYLE" kinds="MIMI_NODE_KIND_TEXT,MIMI_NODE_KIND_TEXT_INPUT,MIMI_NODE_KIND_PASSWORD_INPUT,MIMI_NODE_KIND_SEARCH_INPUT,MIMI_NODE_KIND_TEXT_AREA" comment="A `MimiTextStyle`."/>
+        <enum value="2" name="MIMI_ENUM_PROPERTY_FONT_WEIGHT" kinds="MIMI_NODE_KIND_TEXT" comment="A `MimiFontWeight`."/>
+        <enum value="3" name="MIMI_ENUM_PROPERTY_TEXT_ALIGN" kinds="all" comment="A `MimiTextAlign`."/>
+        <enum value="4" name="MIMI_ENUM_PROPERTY_TEXT_DIRECTION" kinds="all" comment="A `MimiTextDirection`."/>
+        <enum value="5" name="MIMI_ENUM_PROPERTY_TRUNCATION" kinds="MIMI_NODE_KIND_TEXT" comment="A `MimiTruncation`."/>
+        <enum value="6" name="MIMI_ENUM_PROPERTY_BUTTON_ROLE" kinds="MIMI_NODE_KIND_BUTTON" comment="A `MimiButtonRole`."/>
+        <enum value="7" name="MIMI_ENUM_PROPERTY_BUTTON_STYLE" kinds="MIMI_NODE_KIND_BUTTON,MIMI_NODE_KIND_TOGGLE_BUTTON,MIMI_NODE_KIND_MENU_BUTTON,MIMI_NODE_KIND_SPLIT_BUTTON" comment="A `MimiButtonStyle`."/>
+        <enum value="8" name="MIMI_ENUM_PROPERTY_INPUT_PURPOSE" kinds="MIMI_NODE_KIND_TEXT_INPUT" comment="A `MimiInputPurpose`."/>
+        <enum value="9" name="MIMI_ENUM_PROPERTY_ORIENTATION" kinds="MIMI_NODE_KIND_SLIDER,MIMI_NODE_KIND_SEPARATOR,MIMI_NODE_KIND_SPLIT" comment="A `MimiOrientation`."/>
+        <enum value="10" name="MIMI_ENUM_PROPERTY_TABS_STYLE" kinds="MIMI_NODE_KIND_TABS" comment="A `MimiTabsStyle`."/>
+        <enum value="11" name="MIMI_ENUM_PROPERTY_DOCUMENT_TABS_STYLE" kinds="MIMI_NODE_KIND_DOCUMENT_TABS" comment="A `MimiDocumentTabsStyle`."/>
+        <enum value="12" name="MIMI_ENUM_PROPERTY_HEADER_EDGE" kinds="MIMI_NODE_KIND_CONTAINER" comment="A `MimiHeaderEdge`."/>
+        <enum value="13" name="MIMI_ENUM_PROPERTY_SELECTION_MODE" kinds="MIMI_NODE_KIND_LIST,MIMI_NODE_KIND_TABLE,MIMI_NODE_KIND_TREE" comment="A `MimiSelectionMode`."/>
+        <enum value="14" name="MIMI_ENUM_PROPERTY_LIST_STYLE" kinds="MIMI_NODE_KIND_LIST,MIMI_NODE_KIND_TABLE,MIMI_NODE_KIND_TREE" comment="A `MimiListStyle`."/>
+        <enum value="15" name="MIMI_ENUM_PROPERTY_FILE_LOOKUP" kinds="MIMI_NODE_KIND_FILE_ICON" comment="A `MimiFileLookup`."/>
+        <enum value="16" name="MIMI_ENUM_PROPERTY_IMAGE_FIT" kinds="MIMI_NODE_KIND_IMAGE" comment="A `MimiImageFit`."/>
+        <enum value="17" name="MIMI_ENUM_PROPERTY_PLACEMENT" kinds="MIMI_NODE_KIND_WINDOW" comment="A `MimiPlacement`: windows only."/>
+        <enum value="18" name="MIMI_ENUM_PROPERTY_CURSOR" kinds="MIMI_NODE_KIND_GPU_SURFACE" comment="A GPU surface's cursor: `MimiCursor`. An image of the app's is `mimiSetCursorImage`'s."/>
     </enums>
     <enums name="MimiTextStyle" type="enum" comment="A text's style, from the platform's type scale.">
         <enum value="0" name="MIMI_TEXT_STYLE_BODY" comment=""/>
@@ -1367,8 +1367,8 @@
         <enum value="13" name="MIMI_CURSOR_RESIZE_NORTH_EAST_SOUTH_WEST" comment=""/>
     </enums>
     <enums name="MimiColorProperty" type="enum" comment="A node's colour that `mimiSetColorProperty` sets.">
-        <enum value="1" name="MIMI_COLOR_PROPERTY_TEXT" comment="A text's or an icon's colour; an icon in full colour keeps its own."/>
-        <enum value="2" name="MIMI_COLOR_PROPERTY_COLOR_WELL" comment="A colour well's colour: fixed, its alpha ignored."/>
+        <enum value="1" name="MIMI_COLOR_PROPERTY_TEXT" kinds="MIMI_NODE_KIND_TEXT,MIMI_NODE_KIND_BUTTON,MIMI_NODE_KIND_TOGGLE_BUTTON,MIMI_NODE_KIND_ICON" comment="A text's or an icon's colour; an icon in full colour keeps its own."/>
+        <enum value="2" name="MIMI_COLOR_PROPERTY_COLOR_WELL" kinds="MIMI_NODE_KIND_COLOR_WELL" comment="A colour well's colour: fixed, its alpha ignored."/>
     </enums>
     <enums name="MimiSemanticColor" type="enum" comment="One of the platform's own colours, which follow dark mode, high contrast and the accent.">
         <enum value="0" name="MIMI_SEMANTIC_COLOR_NONE" comment="Not one: the colour's fixed `r`, `g`, `b`, `a`."/>
@@ -1385,12 +1385,12 @@
         <enum value="11" name="MIMI_SEMANTIC_COLOR_SUCCESS" comment=""/>
     </enums>
     <enums name="MimiStringsProperty" type="enum" comment="A node's list of strings that `mimiSetStringsProperty` sets.">
-        <enum value="1" name="MIMI_STRINGS_PROPERTY_TAB_TITLES" comment="A tab view's or document tabs' titles, in order: one per page for a tab view (those past its pages wait for theirs)."/>
-        <enum value="2" name="MIMI_STRINGS_PROPERTY_OPTIONS" comment="A drop-down's or radio group's options, in order."/>
-        <enum value="3" name="MIMI_STRINGS_PROPERTY_TAB_ICONS" comment="A tab view's icons, a name in the platform's own set per tab, in order (an empty one: none), where the platform's tabs show one."/>
+        <enum value="1" name="MIMI_STRINGS_PROPERTY_TAB_TITLES" kinds="MIMI_NODE_KIND_TABS,MIMI_NODE_KIND_DOCUMENT_TABS" comment="A tab view's or document tabs' titles, in order: one per page for a tab view (those past its pages wait for theirs)."/>
+        <enum value="2" name="MIMI_STRINGS_PROPERTY_OPTIONS" kinds="MIMI_NODE_KIND_SELECT,MIMI_NODE_KIND_RADIO_GROUP" comment="A drop-down's or radio group's options, in order."/>
+        <enum value="3" name="MIMI_STRINGS_PROPERTY_TAB_ICONS" kinds="MIMI_NODE_KIND_TABS" comment="A tab view's icons, a name in the platform's own set per tab, in order (an empty one: none), where the platform's tabs show one."/>
     </enums>
     <enums name="MimiIndexProperty" type="enum" comment="A node's index that `mimiSetIndexProperty` sets.">
-        <enum value="1" name="MIMI_INDEX_PROPERTY_SELECTED" comment="The chosen option, tab or document tab."/>
+        <enum value="1" name="MIMI_INDEX_PROPERTY_SELECTED" kinds="MIMI_NODE_KIND_SELECT,MIMI_NODE_KIND_RADIO_GROUP,MIMI_NODE_KIND_TABS,MIMI_NODE_KIND_DOCUMENT_TABS,MIMI_NODE_KIND_SIDEBAR" comment="The chosen option, tab or document tab."/>
     </enums>
     <enums name="MimiKey" type="enum" comment="A key on the keyboard, for shortcuts.">
         <enum value="0" name="MIMI_KEY_CHARACTER" comment="The key that types `MimiShortcut.character`."/>

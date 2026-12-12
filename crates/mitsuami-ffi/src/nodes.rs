@@ -64,7 +64,7 @@ pub const MIMI_NODE_KIND_DRAWN: MimiNodeKind = 37;
 pub const MIMI_NODE_KIND_NATIVE_VIEW: MimiNodeKind = 38;
 
 /// Every kind but drawn widgets', whose kind carries their name.
-const KINDS: [(MimiNodeKind, WidgetKind); 37] = [
+pub(crate) const KINDS: [(MimiNodeKind, WidgetKind); 37] = [
     (MIMI_NODE_KIND_CONTAINER, WidgetKind::Container),
     (MIMI_NODE_KIND_TEXT, WidgetKind::Text),
     (MIMI_NODE_KIND_BUTTON, WidgetKind::Button),
@@ -169,6 +169,42 @@ in_structure!(
     MimiScrollViewCreateInfo = MIMI_TYPE_SCROLL_VIEW_CREATE_INFO,
 );
 
+/// The call that makes a node of `kind`: `mimiCreateNode`, or its own;
+/// `"extension"` for a native view, which a platform's extension makes.
+pub(crate) fn create_call(kind: WidgetKind) -> &'static str {
+    match kind {
+        WidgetKind::Window => "mimiCreateWindow",
+        WidgetKind::ScrollView => "mimiCreateScrollView",
+        WidgetKind::List => "mimiCreateList",
+        WidgetKind::Table => "mimiCreateTable",
+        WidgetKind::Tree => "mimiCreateTree",
+        WidgetKind::Custom(_) => "mimiCreateDrawn",
+        WidgetKind::Native => "extension",
+        _ => "mimiCreateNode",
+    }
+}
+
+/// What `MimiNodeCreateInfo.text` sets on a node of `kind`, if it has
+/// text.
+pub(crate) fn text_property(kind: WidgetKind) -> Option<MimiTextProperty> {
+    Some(match kind {
+        WidgetKind::Text => MIMI_TEXT_PROPERTY_TEXT,
+        WidgetKind::Button
+        | WidgetKind::ToggleButton
+        | WidgetKind::MenuButton
+        | WidgetKind::SplitButton
+        | WidgetKind::Checkbox
+        | WidgetKind::Switch => MIMI_TEXT_PROPERTY_LABEL,
+        WidgetKind::TextInput | WidgetKind::PasswordInput | WidgetKind::SearchInput | WidgetKind::TextArea => {
+            MIMI_TEXT_PROPERTY_VALUE
+        }
+        WidgetKind::Group => MIMI_TEXT_PROPERTY_TITLE,
+        WidgetKind::Icon => MIMI_TEXT_PROPERTY_ICON,
+        WidgetKind::FileIcon => MIMI_TEXT_PROPERTY_FILE,
+        _ => return None,
+    })
+}
+
 /// The `Ui` of `instance`, checked to be the running instance.
 pub(crate) fn instance_ui(instance: MimiInstance) -> Result<Ui> {
     instance::check(instance)?;
@@ -196,11 +232,7 @@ pub unsafe extern "C" fn mimiCreateNode(
         let (info, chain) = unsafe { input(createInfo, "createInfo", &[MIMI_TYPE_LAYOUT_INFO])? };
         let ui = instance_ui(instance)?;
         if info.kind == MIMI_NODE_KIND_DRAWN {
-            return Err(Error::of(
-                "createInfo.kind",
-                "own-call",
-                "a drawn widget is made by its own mimiCreate* function",
-            ));
+            return Err(Error::of("createInfo.kind", "own-call", "a drawn widget is made by mimiCreateDrawn"));
         }
         let kind = KINDS.iter().find(|(n, _)| *n == info.kind).map(|(_, k)| *k).ok_or_else(|| {
             Error::of(
@@ -209,34 +241,16 @@ pub unsafe extern "C" fn mimiCreateNode(
                 format!("createInfo.kind is {}, which isn't a MimiNodeKind", info.kind),
             )
         })?;
-        let own = match kind {
-            WidgetKind::Window => Some("mimiCreateWindow"),
-            WidgetKind::ScrollView => Some("mimiCreateScrollView"),
-            WidgetKind::List | WidgetKind::Table | WidgetKind::Tree | WidgetKind::Native => {
-                Some("its own mimiCreate* function")
-            }
-            _ => None,
-        };
-        if let Some(own) = own {
+        let own = create_call(kind);
+        if own != "mimiCreateNode" {
+            let own = if own == "extension" { "a platform's extension" } else { own };
             return Err(Error::of("createInfo.kind", "own-call", format!("a {kind:?} is made by {own}")));
         }
         let text = unsafe { text(info.text, "createInfo.text")? };
-        let prop = match kind {
+        let prop = match text_property(kind) {
             _ if text.is_empty() => None,
-            WidgetKind::Text => Some(Prop::Text(text)),
-            WidgetKind::Button
-            | WidgetKind::ToggleButton
-            | WidgetKind::MenuButton
-            | WidgetKind::SplitButton
-            | WidgetKind::Checkbox
-            | WidgetKind::Switch => Some(Prop::Label(text)),
-            WidgetKind::TextInput | WidgetKind::PasswordInput | WidgetKind::SearchInput | WidgetKind::TextArea => {
-                Some(Prop::Value(text))
-            }
-            WidgetKind::Group => Some(Prop::Title(text)),
-            WidgetKind::Icon => Some(Prop::Icon(text)),
-            WidgetKind::FileIcon => Some(Prop::File(text.into())),
-            _ => {
+            Some(property) => text_prop(property, text)?,
+            None => {
                 return Err(Error::of(
                     "createInfo.text",
                     "kind",
