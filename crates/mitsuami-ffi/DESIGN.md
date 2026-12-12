@@ -163,6 +163,32 @@ thread) are programming mistakes: they fail with a code and a message and
 change nothing, so an app can ignore the return of a setter it knows is
 right and still hear the mistake in the messenger during development.
 
+The messenger is also what Vulkan's validation layers are there, without
+the layers. Vulkan's drivers don't check, so checking is a component
+loaded for development; here every call is checked always, as no call is
+hot enough for it to cost, and there's nothing to load or intercept. What
+the layers give beyond the checks, the messenger gives:
+
+- **Message ids.** `MimiDebugMessengerCallbackData.messageId` names what
+  was found (`"MIMI-SetTextProperty-kind"`; an extension's start with its
+  own name), and never changes meaning, while the message's words may. An
+  app silences one it knows about, and a test asserts on one, by id.
+- **Names.** `mimiSetNodeDebugName(node, "save button")` names a node for
+  messages only: the callback data carries the `node` a message is about
+  and its `nodeName`, so a message says which widget, not node 4123.
+- **Warnings**, for what's allowed and probably a mistake: nodes alive
+  when the instance is destroyed, a node destroyed without ever being in
+  a window, a property its platform ignores, a button or an image no
+  assistive technology can name. The call succeeds; the warning has an id
+  like any message.
+- **A trace.** At `VERBOSE`, every call with its handles and its result,
+  and every event delivered, written from the one guard every function
+  goes through: what a binding's author reads when a wrapper misbehaves.
+
+A check runs only when something listens at its severity: a messenger
+that asked for it, or stderr, which hears warnings and errors when
+there's no messenger.
+
 ## 6. The instance and the loop
 
 ```c
@@ -584,6 +610,8 @@ removed. Nothing is released, so nothing is deprecated first.
    - `MimiRequest`: the out-parameter, the handle in each answer event,
      `mimiCancelRequest` (§7).
    - `pfnEventCallback` required, `MIMI_EVENT_UNAVAILABLE` removed (§5, §6).
+   - The messenger's `messageId`, `node` and `nodeName`,
+     `mimiSetNodeDebugName`, the warnings and the trace (§5).
    - The extensions' number ranges, `registry/reservations.toml` and the
      generator's range check (§10, §12a).
 3. **Callback objects.** Lists, tables, trees, drawn widgets, sidebars,
