@@ -94,6 +94,17 @@ impl Ui {
             inner.detach_native_all(&roots);
             let mut subtree = Vec::new();
             inner.collect_subtree(id, &mut subtree);
+            // A child moved out this turn is still in its old parent on the
+            // backend's side until the next commit: out of it now, before
+            // the parent's Destroy, or the commit would remove it from a
+            // node the backend no longer has.
+            let going: HashSet<NodeId> = subtree.iter().copied().collect();
+            let strays: Vec<NodeId> = subtree
+                .iter()
+                .flat_map(|n| inner.nodes[n].native_children.iter().copied())
+                .filter(|c| !going.contains(c))
+                .collect();
+            inner.detach_native_all(&strays);
             // Layout boxes go parents first: Taffy takes a box out of its
             // parent's children by scanning them, unless the parent is gone.
             for node_id in subtree.iter().rev() {

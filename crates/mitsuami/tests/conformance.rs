@@ -578,4 +578,26 @@ async fn windows_can_be_captured_at_backing_scale(app: TestApp) {
     }
 }
 
+/// A node moved out of its parent, and the parent destroyed, in the same
+/// turn: the backend takes the node out of the old parent before
+/// destroying it, and shows it in its new one.
+#[mitsuami_test::test]
+async fn a_node_moved_out_survives_its_old_parent_going(app: TestApp) {
+    app.mount(|| {
+        Column::new()
+            .test_id("root")
+            .children((Column::new().test_id("old").child(Text::new("moved").test_id("moved")), Text::new("stays")))
+    });
+    app.settle().await;
+    let (root, old, moved) =
+        (app.get_by_test_id("root").id(), app.get_by_test_id("old").id(), app.get_by_test_id("moved").id());
+
+    app.ui().append_child(root, moved);
+    app.ui().destroy(old);
+    app.settle().await;
+
+    assert_eq!(app.ui().parent(moved), Some(root));
+    app.expect(by_text("moved")).to_be_visible().await;
+}
+
 mitsuami_test::main!();
