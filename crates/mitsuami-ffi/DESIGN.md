@@ -18,7 +18,7 @@ What's wrong with the current ABI, and how each point is answered below:
 | `bool` plus a message that isn't NUL-terminated or cleared | `MimiResult` codes, and a debug messenger for messages (§5) |
 | Ids, props and enums are bare integers; outputs are `float *` arrays | Typed handles, typed enums, `MimiExtent2Df`/`MimiRect2Df` (§3, §9) |
 | Five lifetimes for returned strings | The two-call idiom, into the caller's buffer (§8) |
-| Only `mitsuami_run`, which owns the thread | The same, plus an embedding mode where the host's loop pumps mitsuami (§6) |
+| Only `mitsuami_run`, which owns the thread | The same, plus an embedded mode where the host's loop runs or pumps mitsuami (§6) |
 | No version macros; the runtime version is mitsuami's, not the API's | `MIMI_MAKE_VERSION`, `MIMI_CURRENT_API_VERSION`, checked at instance creation (§10) |
 | Prints to stderr | The debug messenger, as `VK_EXT_debug_utils` has it (§5) |
 
@@ -38,7 +38,8 @@ compile error in the host app.
 - Extension names: `MIMI_ROP_extras`, `MIMI_ROP_gtk_native`, with their
   functions, types and constants suffixed `ROP`. `ROP` is Roboport's
   vendor tag, as `NV` is NVIDIA's in Vulkan: Khronos' `KHR` (and `EXT`,
-  for multi-vendor extensions) aren't ours to use.
+  for multi-vendor extensions) aren't ours to use. Anyone who writes
+  extensions registers a tag of their own (§10).
 
 The header is `mitsuami/mitsuami.h` (the core API) plus one header per
 platform extension (`mitsuami/mitsuami_platform.h`, as
@@ -52,6 +53,7 @@ extensions a file asks for by macro, e.g. `MIMI_USE_PLATFORM_GTK`).
 | `MimiInstance` | The app: its id, name, icon, the platform. One per process. | `mimiCreateInstance` | `mimiDestroyInstance` |
 | `MimiNode` | A widget, a window included | `mimiCreateNode`, `mimiCreateWindow`, `mimiCreateList`… | `mimiDestroyNode` (and its subtree) |
 | `MimiTimer` | A one-shot or repeating timer | `mimiCreateTimer` | `mimiDestroyTimer`, or a one-shot firing |
+| `MimiRequest` | A one-shot request waiting for its answer (§7) | `mimiShowAlert`, `mimiRequestClipboardText`… | Its answer event |
 | `MimiSurface` | A GPU surface's native handles, any thread | `mimiAcquireSurface` | `mimiReleaseSurface` |
 
 Every handle is a child of the instance. Destroying a parent destroys its
@@ -59,6 +61,8 @@ children: the instance everything, a node its subtree. As in OpenXR, the
 library never ends a handle on its own: a window the user closes sends
 `MIMI_TYPE_EVENT_DATA_WINDOW_CLOSE_REQUESTED`, and stays until the app
 destroys it (or the app sets `MIMI_WINDOW_CREATE_DESTROY_ON_CLOSE_BIT`).
+A request is the exception, as it's one question: its handle ends with
+the event that answers it, which names it.
 
 ## 3. Handles
 
@@ -94,8 +98,18 @@ const void *next;       /* NULL, or the next struct in the chain */
 (`void *next` in structs the library fills.) A struct can't grow; a new
 release adds a new struct the app chains on `next`. The library checks
 `type` on every struct, so a struct of the wrong kind or an uninitialised
-one is `MIMI_ERROR_VALIDATION_FAILURE`, not a crash. Writing one stays short
-with C99's designated initialisers:
+one is `MIMI_ERROR_VALIDATION_FAILURE`, not a crash.
+
+That includes the structs passed in arrays that describe something:
+`MimiMenuItem`, `MimiAlertButton`, `MimiFileFilter`. Vulkan left `sType`
+out of its array elements and had to ship `VkAttachmentDescription2`; a
+menu item will want an icon one day. Only values that are complete by
+definition go without: `MimiLength`, `MimiEdges`, `MimiTrack`, `MimiColor`,
+`MimiExtent2Df`, `MimiOffset2Df`, `MimiRect2Df`, `MimiInsets` and
+`MimiShortcut`, whose modifiers are a flags field
+(`MIMI_SHORTCUT_MODIFIER_SHIFT_BIT`), so a new modifier is a new bit.
+
+Writing a struct stays short with C99's designated initialisers:
 
 ```c
 MimiWindowCreateInfo info = {
@@ -114,13 +128,17 @@ can't be a default, a mask says which fields to read: `MimiLayoutInfo`'s
 shrink starts at 1, as flexbox's does, and a layout change sets only the
 fields its mask names.
 
+A `MimiBool32` is false when 0 and true otherwise, as C's own tests are:
+`mimiSetBoolProperty(node, property, flags & MASK)` does what it says. The
+library only ever writes `MIMI_TRUE` or `MIMI_FALSE`.
+
 ## 5. Results and messages
 
 Every function that can fail returns `MimiResult`, an `int32_t`:
 
 - `MIMI_SUCCESS` (0).
-- Positive: succeeded, with something to know: `MIMI_EVENT_UNAVAILABLE`,
-  `MIMI_TIMEOUT_EXPIRED`.
+- Positive: succeeded, with something to know: `MIMI_TIMEOUT_EXPIRED`
+  (`mimiPumpEvents` waited and nothing happened).
 - Negative: failed, and changed nothing. `MIMI_ERROR_VALIDATION_FAILURE`
   (an argument is wrong), `MIMI_ERROR_HANDLE_INVALID`,
   `MIMI_ERROR_WRONG_THREAD`, `MIMI_ERROR_CALL_ORDER_INVALID`,
@@ -149,9 +167,8 @@ right and still hear the mistake in the messenger during development.
 
 ```c
 MimiResult mimiCreateInstance(const MimiInstanceCreateInfo *info, MimiInstance *instance);
-MimiResult mimiRunInstance(MimiInstance instance);           /* run mode */
-MimiResult mimiPollEvent(MimiInstance instance, MimiEventDataBuffer *event);  /* embedding */
-MimiResult mimiWaitEvents(MimiInstance instance, int64_t timeoutNs);         /* embedding */
+MimiResult mimiRunInstance(MimiInstance instance);                      /* run mode */
+MimiResult mimiPumpEvents(MimiInstance instance, int64_t timeoutNs);    /* embedded */
 MimiResult mimiRequestExit(MimiInstance instance);
 MimiResult mimiDestroyInstance(MimiInstance instance);
 ```
@@ -159,22 +176,35 @@ MimiResult mimiDestroyInstance(MimiInstance instance);
 `MimiInstanceCreateInfo` holds an `MimiApplicationInfo` (id, name, version,
 the API version it was written for), the extensions to enable, the icon,
 `flags` (`MIMI_INSTANCE_CREATE_SINGLE_INSTANCE_BIT`,
-`MIMI_INSTANCE_CREATE_RUNS_WITHOUT_WINDOWS_BIT`), and how events arrive:
+`MIMI_INSTANCE_CREATE_RUNS_WITHOUT_WINDOWS_BIT`,
+`MIMI_INSTANCE_CREATE_EMBEDDED_BIT`) and `pfnEventCallback`, which is
+required: events arrive one way, through it, as they happen. The first is
+`MIMI_TYPE_EVENT_DATA_INSTANCE_READY`: build the windows there.
 
-- **Run mode** (`pfnEventCallback` set): `mimiRunInstance` gives the thread to
-  the platform's own loop until `mimiRequestExit` or the last window goes,
-  and calls the callback with each event as it happens, inside the
-  platform's nested loops too (a slider dragged on macOS updates as it
-  moves). The first event is `MIMI_TYPE_EVENT_DATA_INSTANCE_READY`: build
-  the windows there. This is the usual app.
-- **Embedding mode** (no callback): the host owns the loop (a game
-  engine's frame loop, an existing GTK or Qt app). `mimiWaitEvents` runs the
-  platform's loop until something happens or the timeout passes, and
-  `mimiPollEvent` takes the queued events one at a time, as SDL and GLFW do.
-  Inside a platform's nested loop (menu tracking, a live resize on macOS)
-  events wait until it ends. Not every backend can be pumped from outside:
-  where one can't, `mimiCreateInstance` fails with
-  `MIMI_ERROR_FEATURE_UNSUPPORTED` in this mode. Phase 5 below.
+- **Run mode**: `mimiRunInstance` gives the thread to the platform's own
+  loop until `mimiRequestExit` or the last window goes, and calls the
+  callback with each event, inside the platform's nested loops too (a
+  slider dragged on macOS updates as it moves). This is the usual app.
+- **Embedded mode** (`MIMI_INSTANCE_CREATE_EMBEDDED_BIT`): the host owns
+  the loop, and `mimiRunInstance` is `MIMI_ERROR_CALL_ORDER_INVALID`.
+  - A host that runs the platform's own loop (an existing GTK, Qt or
+    AppKit app) calls nothing more: the instance is ready once created,
+    and the callback is called as the host's loop turns.
+  - A host with a loop of its own (a game engine's frames) calls
+    `mimiPumpEvents` in it: it turns the platform's loop until there's
+    nothing left to do (`timeoutNs` 0), or waits that long for something
+    first (`MIMI_TIMEOUT_EXPIRED` if nothing came; negative waits without
+    end), calling the callback from inside, as `glfwPollEvents` does.
+    A platform's nested loop (menu tracking, a live resize on macOS) keeps
+    `mimiPumpEvents` from returning until it ends, and the callback is
+    still called meanwhile. Where a backend can't be pumped from outside,
+    `mimiPumpEvents` is `MIMI_ERROR_FEATURE_UNSUPPORTED`.
+
+There's no queue to poll (SDL's `SDL_PollEvent`, OpenXR's `xrPollEvent`),
+on purpose. Some events need their answer before the callback returns
+(§7), which a queue can't give, and one delivery means one lifetime for
+an event's strings and the same behaviour in every mode. A host that
+wants a queue copies what it needs in the callback. Phase 5 below.
 
 One instance per process; a second is `MIMI_ERROR_LIMIT_REACHED`. Every call
 but a few (§11) is on the thread that made the instance.
@@ -195,8 +225,27 @@ typedef struct MimiEventDataClicked {
 ```
 
 The app switches on `type` and casts, as OpenXR apps do. Strings in events
-are NUL-terminated and live until the callback returns (run mode) or the
-next `mimiPollEvent` (embedding mode).
+are NUL-terminated and live until the callback returns.
+
+Every event about a node starts the same way, and that start has a name:
+
+```c
+typedef struct MimiEventDataNodeHeader {
+    MimiStructureType type; const void *next;
+    MimiNode node;
+    void *nodeUserData;
+} MimiEventDataNodeHeader;
+```
+
+`mimiGetEventNode(event, &header)` gives it, or `MIMI_NULL_HANDLE` in an
+event that isn't about a node. So an app, or a binding, that keeps an
+object per widget in `userData` sends every event to its object without a
+case per event type, and only the object switches on `type`.
+
+Some events ask for an answer, which the app gives by a call before the
+callback returns: `MIMI_TYPE_EVENT_DATA_MENU_OPENING` is answered with
+`mimiSetMenu`, and the menu opens with what was set. Each such event says
+so, and which calls answer it.
 
 **User data.** Every create info has a `void *userData`, and every event
 about an object carries it back (`nodeUserData`), so an app finds its own
@@ -217,6 +266,13 @@ it. Exactly one answer always comes, `MIMI_REQUEST_OUTCOME_CANCELLED` if its
 window was destroyed or the instance ends first, so the app can free what
 it passed in that event.
 
+Each of these calls ends with a `MimiRequest *request`, which may be
+`NULL`: the handle of the request while it waits, which its answer event
+carries too. `mimiCancelRequest(request)` takes down what it shows (an
+alert, a dialog) or stops waiting for it (the clipboard), and the answer
+still comes, as `CANCELLED`. After its answer a request's handle is
+`MIMI_ERROR_HANDLE_INVALID`, like any handle that's gone.
+
 **Timers** are objects: `mimiCreateTimer` (interval, repeating or not,
 userData), `MIMI_TYPE_EVENT_DATA_TIMER_FIRED`, `mimiDestroyTimer`.
 **Posting from other threads**: `mimiPostEvent(instance, userData)` queues
@@ -224,8 +280,9 @@ userData), `MIMI_TYPE_EVENT_DATA_TIMER_FIRED`, `mimiDestroyTimer`.
 
 **Callbacks** remain only where the library needs an answer synchronously,
 during layout or drawing: building and releasing a virtual list's or
-table's rows and cells, drawing a drawn widget, filling a menu as it
-opens, a native view's creation, a platform tweak. Each is a
+table's rows and cells, drawing a drawn widget, a native view's creation,
+a platform tweak. (Filling a menu as it opens is an event with an answer,
+above: it needs no data back but a call the app already has.) Each is a
 `PFN_mimi...` field in its object's create info, beside that object's
 `userData`, which is passed to it. Optional ones may be `NULL`; required
 ones are checked. Each says which `mimi*` calls it may make (a draw callback:
@@ -255,10 +312,13 @@ MimiResult mimiCreateNode(MimiInstance instance, const MimiNodeCreateInfo *info,
 
 `MimiNodeCreateInfo` has the kind, the `userData`, and `text`: a text's
 text, a button's label, a field's value, a group's title, an icon's name
-(an error for kinds without one). A `MimiLayoutInfo` chained on `next`
-lays it out from the start, so most nodes take one call. Lists, tables,
-trees, drawn widgets, scroll views, windows and native views have their
-own create calls, as their create infos carry callbacks.
+(an error for kinds without one), and `parent`: `MIMI_NULL_HANDLE`, or
+the node it's appended to as it's made. A `MimiLayoutInfo` chained on
+`next` lays it out from the start, so most nodes take one call, and a tree
+built top-down needs no `mimiAppendChildren`. Lists, tables, trees, drawn
+widgets, scroll views, windows and native views have their own create
+calls, as their create infos carry callbacks; all but a window's have
+`parent` too.
 
 Props keep today's typed setters, since a UI changes props one at a time:
 `mimiSetTextProperty(node, MIMI_TEXT_PROPERTY_LABEL, "Save")`,
@@ -268,6 +328,12 @@ taking its typed enum. An enum property's value is of the enum the
 property names (`MIMI_ENUM_PROPERTY_BUTTON_ROLE` takes a `MimiButtonRole`),
 passed as an `int32_t`. There are no getters: what the user changes comes
 as events, and what the app set it knows.
+
+That `int32_t` is the one place the compiler can't check, so
+`mitsuami/mitsuami_helpers.h`, generated from the registry (§12a), has a
+`static inline` setter per enum property that takes its enum:
+`mimiSetButtonRole(node, MIMI_BUTTON_ROLE_CANCEL)`. They're C over the
+ABI, not part of it: bindings generate their own from the same registry.
 
 Layout is one struct: `mimiSetLayout(node, const MimiLayoutInfo *)` sets the
 fields its `mask` names (direction, wrapping, gaps, padding, margins,
@@ -297,8 +363,10 @@ Children: `mimiAppendChildren(parent, count, children)` (one or many),
 minor is older. `mimiGetApiVersion` says which the library has. libmitsuami's
 version, and so its soname, is the API version: 1.0.0 is `.so.1`.
 
+### Extensions
+
 Extensions are listed by `mimiEnumerateInstanceExtensionProperties` (two-call)
-and enabled by name at instance creation:
+and enabled by name at instance creation. Ours:
 
 - `MIMI_ROP_extras`: mitsuami-extras' widgets, in its own header.
 - `MIMI_ROP_gtk_native`, `MIMI_ROP_appkit_native`, `MIMI_ROP_winui_native`,
@@ -308,9 +376,104 @@ and enabled by name at instance creation:
 - The GPU surface's handles per platform (`MIMI_ROP_wayland_surface`…), as
   Vulkan's `VK_KHR_*_surface` are.
 
-A function of an extension that wasn't enabled returns
-`MIMI_ERROR_FUNCTION_UNSUPPORTED`. `mimiGetInstanceProcAddr` gives any
-function by name, for bindings that load the library at run time.
+Anyone can write more: controls made in Rust on mitsuami, given a C API
+the same way extras' are. What that takes:
+
+**An extension is a crate, and a library is a set of them.** Rust has no
+stable ABI, and two copies of mitsuami can't share a `Ui`, so a control
+written against mitsuami's Rust API is compiled into the same library as
+the core; it can't be a plug-in loaded beside it. Whoever builds the
+library picks its extensions:
+
+```rust
+// The whole of a library with extras and someone's charts.
+pub use mitsuami_ffi::*;
+mitsuami_ffi::extensions![mitsuami_extras_ffi, acme_charts_ffi];
+```
+
+libmitsuami is one such library, ours: the core, the platform extensions
+and, by a feature, extras. An app that wants other extensions builds its
+own and ships it, as apps ship their libraries on macOS, Windows and in
+an AppImage. A library that isn't libmitsuami doesn't take its name or
+its soname: installed system-wide it would answer for a set of extensions
+it doesn't have.
+
+This is why extensions are enabled by name, where one implementation
+would otherwise make it ceremony: libraries differ in what they hold. An
+app asks which there are and enables the ones it needs, or fails cleanly
+with `MIMI_ERROR_EXTENSION_NOT_PRESENT`.
+
+**Listing is explicit.** `extensions!` names the crates; nothing registers
+itself before `main`. Each gives its name (`MIMI_ACME_charts`), its
+version, the extensions it needs enabled with it, its functions by name,
+and what to do when an instance enables it.
+
+**Functions.** A function of an extension that wasn't enabled returns
+`MIMI_ERROR_FUNCTION_UNSUPPORTED`. One the library doesn't have isn't a
+symbol at all, and an app or binding that linked it wouldn't load, so:
+
+```c
+MimiResult mimiGetInstanceProcAddr(MimiInstance instance, const char *name, PFN_mimiVoidFunction *function);
+```
+
+gives any function by name, and `MIMI_ERROR_FUNCTION_UNSUPPORTED` for one
+of an extension that isn't there or isn't enabled. Bindings that load the
+library at run time take every function from it.
+
+**Numbers.** An extension's structure types, events, result codes, node
+kinds and the values it adds to the core's enums mustn't meet another's.
+As in Vulkan, each extension has a number `n`, from 1, and its values are
+`1000000000 + (n - 1) * 1000 + offset` (negated for error codes), a
+thousand each; the core's own values stay below.
+
+Tags and numbers are reserved in `registry/reservations.toml`, the one
+file of the registry written by hand (`mimi.xml` is generated, so it
+can't take them):
+
+```toml
+[tags]
+ROP = "Roboport"
+ACME = "Acme Corp <https://acme.example>"
+
+[extensions]
+MIMI_ROP_extras = 1
+MIMI_ACME_charts = 17
+```
+
+A pull request adding a line is all an author needs from us: the
+extension's code and header live with its author, who writes the number
+in its own source. The generator copies the file into `mimi.xml`'s
+`<tags>` and `<extensions>`, where bindings read it. The reservation
+doesn't wait for a release of mitsuami: the number is the author's from
+the merge, and nothing in `mitsuami-ffi` has to know it.
+
+**The Rust side.** An extension is written with `mitsuami_ffi::extend`,
+the API extras-ffi already uses, made public and versioned as the C API
+is: the guard that turns errors and panics into a `MimiResult` and a
+message, handle and thread checks, strings in and out, sending an event
+through the app's callback (only while the extension is enabled), and a
+scope disposed with the node, for what a control built with mitsuami's
+builder API keeps. So `mitsuami-ffi` is published to crates.io with
+mitsuami.
+
+**Nodes.** An extension's control is made by its own create call
+(`mimiCreateChartACME`, with a create info that has `userData` and
+`parent` as the core's do) and is a `MimiNode` like any other: layout,
+children, focus, `NODE_DESTROYED` and the core's properties work on it.
+`mimiGetNodeKind` gives the kind its extension registered, from its range.
+What only it has, it sets through its own functions.
+
+**Headers and the registry.** An extension's header
+(`mitsuami/mitsuami_acme_charts.h`) and its registry fragment are
+generated from its Rust source by the generator the core uses (§12a), and
+bindings merge the fragments they want with `mimi.xml`.
+
+Not designed yet: a control written in C on the `mimi*` calls alone, as a
+library beside any libmitsuami. It needs no extension, but a node's
+`userData` and the instance's one callback are the app's, so such a
+library has nowhere to keep its state and no way to hear its own nodes.
+That takes a way to put a layer between the library and the app, and
+waits for someone who needs it.
 
 ## 11. Threads
 
@@ -367,6 +530,15 @@ codes, and the random-call test fails if a command returns one its
 `errorcodes` don't list. cbindgen derives its own header from the same
 source, and the generator checks every struct and prototype against it.
 
+The generator moves out of `tests/header.rs` into a crate of its own, so
+an extension (§10) generates its header and registry fragment as the core
+does, and fails its tests the same way when either is stale. It also
+writes `mitsuami/mitsuami_helpers.h` (§9), and checks that every value is
+in its owner's range: the core's below 1000000000, an extension's in the
+thousand its number reserves. For the core it also checks our extensions
+against `registry/reservations.toml`; an extension's own run can't, as
+its line may be newer than the generator it builds with.
+
 ## 13. What changes in the core (mitsuami 3.0)
 
 - `NodeId` is 64-bit, its counter checked (it can't wrap in practice:
@@ -375,8 +547,11 @@ source, and the generator checks every struct and prototype against it.
   reach the ABI (`NODE_DESTROYED` for each node of a subtree).
 - One-shot services answer exactly once, `Cancelled` when their window or
   the app goes first.
-- Embedding mode: backends that can be pumped from outside (`Ui::pump`, per
-  backend; phase 5).
+- Embedded mode: a `Ui` attached to a loop the host already runs, and
+  backends that can be pumped from outside (`Ui::pump`, per backend;
+  phase 5).
+- One-shot services can be cancelled by the app: what they show is taken
+  down, and they answer `Cancelled`.
 - `NodeId::raw` and anything else public that changes makes this
   mitsuami's 3.0.
 
@@ -399,7 +574,24 @@ removed. Nothing is released, so nothing is deprecated first.
    translations (the two-call strings); menus, the menu bar and the tray,
    with one `MENU_ITEM_CHOSEN` event and menus built as they open; file
    drops; size reports.
+   Then, before phase 3 builds on them, what a review of phases 1 and 2
+   changed in this design and the code doesn't have yet:
+   - `type` and `next` in `MimiMenuItem`, `MimiAlertButton` and
+     `MimiFileFilter`; `MimiShortcut`'s modifiers as flags (§4).
+   - Any non-zero `MimiBool32` is true (§4).
+   - `MimiEventDataNodeHeader` and `mimiGetEventNode` (§7).
+   - `parent` in the create infos (§9).
+   - `MimiRequest`: the out-parameter, the handle in each answer event,
+     `mimiCancelRequest` (§7).
+   - `pfnEventCallback` required, `MIMI_EVENT_UNAVAILABLE` removed (§5, §6).
+   - The extensions' number ranges, `registry/reservations.toml` and the
+     generator's range check (§10, §12a).
 3. **Callback objects.** Lists, tables, trees, drawn widgets, sidebars,
    images and vector icons, GPU surfaces and their cursors.
-4. **Extensions.** `MIMI_ROP_extras`, the platform ones, `mimiGetInstanceProcAddr`.
-5. **Embedding mode.** `mimiPollEvent`/`mimiWaitEvents`, backend by backend.
+4. **Extensions.** `mitsuami_ffi::extend` as a public API, `extensions!`,
+   `mimiGetInstanceProcAddr`, the generator as a crate, the helpers
+   header. `MIMI_ROP_extras` is the proof: extras-ffi moves to it using
+   nothing a third party couldn't. Then the platform extensions.
+5. **Embedded mode.** `MIMI_INSTANCE_CREATE_EMBEDDED_BIT`: first under a
+   host that runs the platform's loop, then `mimiPumpEvents`, backend by
+   backend.
