@@ -13,6 +13,7 @@
 # "Name" or "Name <contact>".
 [tags]
 ROP = "Roboport <https://github.com/Roboport-Tecnologia/mitsuami>"
+BTV = "bemtvi <https://github.com/bemtvi>"
 
 # Extension names, MIMI_<tag>_<name>, and their numbers, from 1.
 [extensions]
@@ -26,3 +27,4 @@ MIMI_ROP_xlib_surface = 7
 MIMI_ROP_xcb_surface = 8
 MIMI_ROP_appkit_surface = 9
 MIMI_ROP_win32_surface = 10
+MIMI_BTV_editor = 11

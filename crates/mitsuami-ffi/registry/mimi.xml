@@ -2,6 +2,7 @@
 <registry>
     <comment>mitsuami's C API registry, laid out as OpenXR's xr.xml. Generated from the crate's Rust source by mitsuami-ffi-gen: don't edit. A command with thread="any" may be called from any thread; the others only on the instance's. Every MimiResult a command can return is in its successcodes or errorcodes. A property says the node kinds that take it in kinds, and a node event the kinds that send it by themselves, and in enabledby the properties or commands that turn it on for any node that takes them (all: every kind). A node kind says the command that makes it in create, and the text property its create info's text sets in text. An enum property says the enum its values are in enum, and a member of a struct with a mask the bit of it that applies the member in mask. A command's node parameter that only one create call makes says that call and its output in made (mimiCreateTextAreaROP.column), and a command that makes a request the structure type of the event that answers it in answer.</comment>
     <tags>
+        <tag name="BTV" author="bemtvi" contact="https://github.com/bemtvi"/>
         <tag name="ROP" author="Roboport" contact="https://github.com/Roboport-Tecnologia/mitsuami"/>
     </tags>
     <types>
@@ -3008,5 +3009,6 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
         <extension name="MIMI_ROP_xcb_surface" number="8" comment="values 1000007000 to 1000007999"/>
         <extension name="MIMI_ROP_appkit_surface" number="9" comment="values 1000008000 to 1000008999"/>
         <extension name="MIMI_ROP_win32_surface" number="10" comment="values 1000009000 to 1000009999"/>
+        <extension name="MIMI_BTV_editor" number="11" comment="values 1000010000 to 1000010999"/>
     </extensions>
 </registry>
