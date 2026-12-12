@@ -26,7 +26,9 @@
 //! What C types can't say comes from `@` lines in doc comments, which the
 //! header leaves out: a command's `@errors` (required for every command
 //! that returns a `MimiResult`; `node` stands for the five every call on a
-//! node can return) and `@successes`, `@thread any`, a request's
+//! node can return; an extension's commands get `FUNCTION_UNSUPPORTED`
+//! without saying it, as each returns it when not enabled) and
+//! `@successes`, `@thread any`, a request's
 //! `@answer <structure type of the event that answers it>`, `@param <name>
 //! optional|len=<param>|array=<constant>|made=<command>.<output>`; a
 //! member's `@optional`, `@len <member>` and `@mask <bit>`; an enum
@@ -532,7 +534,9 @@ struct Api {
 const NODE_ERRORS: [&str; 5] =
     ["VALIDATION_FAILURE", "HANDLE_INVALID", "WRONG_THREAD", "CALL_ORDER_INVALID", "RUNTIME_FAILURE"];
 
-fn doc_of(attrs: &[syn::Attribute]) -> Doc {
+/// The doc comment of `item`: its lines and its `@` tags. A line holding
+/// `*/` would end the C comment it goes in, so it's refused.
+fn doc_of(attrs: &[syn::Attribute], item: &str) -> Doc {
     let mut doc = Doc::default();
     for attr in attrs {
         if !attr.path().is_ident("doc") {
@@ -542,6 +546,10 @@ fn doc_of(attrs: &[syn::Attribute]) -> Doc {
         let syn::Expr::Lit(syn::ExprLit { lit: syn::Lit::Str(s), .. }) = &nv.value else { continue };
         let value = s.value();
         let line = value.strip_prefix(' ').unwrap_or(&value).to_string();
+        assert!(
+            !line.contains("*/"),
+            "{item}'s doc comment has `*/`, which would end the header's C comment: write it another way ({line:?})"
+        );
         if let Some(tag) = line.strip_prefix('@') {
             let (name, rest) = tag.split_once(' ').unwrap_or((tag, ""));
             doc.tags.push((name.to_string(), rest.trim().to_string()));
@@ -694,11 +702,11 @@ impl Api {
                     use quote::ToTokens;
                     c.ty.to_token_stream().to_string()
                 };
-                consts.push((c.ident.to_string(), ty, value_of(&c.expr), doc_of(&c.attrs)));
+                consts.push((c.ident.to_string(), ty, value_of(&c.expr), doc_of(&c.attrs, &c.ident.to_string())));
             }
             syn::Item::Type(t) if is_pub(&t.vis) => {
                 let name = t.ident.to_string();
-                let doc = doc_of(&t.attrs);
+                let doc = doc_of(&t.attrs, &name);
                 match &*t.ty {
                     syn::Type::Path(p) if p.path.is_ident("Option") || last_ident(&p.path) == "Option" => {
                         self.funcpointers.push(funcpointer(name, doc, p));
@@ -717,7 +725,7 @@ impl Api {
             }
             syn::Item::Struct(s) if is_pub(&s.vis) && s.ident.to_string().starts_with("Mimi") => {
                 let name = s.ident.to_string();
-                let doc = doc_of(&s.attrs);
+                let doc = doc_of(&s.attrs, &name);
                 if has_attr(&s.attrs, "repr(transparent)") {
                     let parent = doc.tag("parent").map(str::to_string);
                     self.handles.push((name, parent, doc));
@@ -731,7 +739,7 @@ impl Api {
                     .map(|f| {
                         let name = f.ident.as_ref().unwrap().unraw().to_string();
                         let ty = ctype(&f.ty);
-                        let doc = doc_of(&f.attrs);
+                        let doc = doc_of(&f.attrs, &format!("{}.{name}", s.ident));
                         let optional = doc.tag("optional").is_some()
                             || name == "next"
                             || name.ends_with("userData")
@@ -767,6 +775,17 @@ impl Api {
             values
         };
         let results: Vec<String> = values_of("MimiResult").into_iter().map(|(n, _)| n).collect();
+        // An extension's commands fail with FUNCTION_UNSUPPORTED when the
+        // instance didn't enable it (`extension_api`): each has it, said or
+        // not.
+        if base.is_some() {
+            for c in &mut self.commands {
+                let unsupported = "MIMI_ERROR_FUNCTION_UNSUPPORTED".to_string();
+                if c.ret.as_ref().is_some_and(|r| r.base == "MimiResult") && !c.errors.contains(&unsupported) {
+                    c.errors.push(unsupported);
+                }
+            }
+        }
         let node_kinds = values_of("MimiNodeKind");
         let types = values_of("MimiStructureType");
         assert!(!results.is_empty() && !types.is_empty(), "MimiResult and MimiStructureType are the core's");
@@ -1049,7 +1068,7 @@ fn ret_of(output: &syn::ReturnType) -> Option<CType> {
 
 fn command(f: &syn::ItemFn) -> Command {
     let name = f.sig.ident.to_string();
-    let doc = doc_of(&f.attrs);
+    let doc = doc_of(&f.attrs, &name);
     let inputs = f.sig.inputs.iter().map(|arg| match arg {
         syn::FnArg::Typed(t) => {
             let syn::Pat::Ident(id) = &*t.pat else { panic!("{name}: a parameter without a name") };
@@ -1962,26 +1981,33 @@ fn compile(headers: &[(&str, &str)], include: &str, main_body: &str) {
     let source = format!("#include <mitsuami/{include}>\nint main(void) {{ {main_body} }}\n");
     std::fs::write(dir.join("check.c"), &source).unwrap();
     std::fs::write(dir.join("check.cpp"), &source).unwrap();
-    check_syntax(&dir, ".", "check.c");
-    check_syntax(&dir, ".", "check.cpp");
+    check_syntax(&dir, &["."], "check.c");
+    check_syntax(&dir, &["."], "check.cpp");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Checks that `file` (in `dir`, a `.c` or `.cpp`) compiles with `include`
-/// on the include path, at every standard the API supports, warnings as
-/// errors. Where the compiler isn't installed, it says so and passes.
+/// Checks that `file` (in `dir`, a `.c` or `.cpp`) compiles with each of
+/// `includes` on the include path (an extension's example takes its own
+/// headers' folder and mitsuami-ffi's `include`), at every standard the
+/// API supports, warnings as errors.
+/// Where the compiler isn't installed, it says so and passes.
 ///
 /// On Windows that's MSVC's `cl`, found where Visual Studio installed it
 /// (a developer prompt isn't needed): C in its default mode, C11 and C17,
 /// and C++17. Its C has no C99 mode. Elsewhere it's `cc` (C99, C11) and
 /// `c++` (C++17), which are GCC or Clang.
-pub fn check_syntax(dir: &Path, include: &str, file: &str) {
+pub fn check_syntax(dir: &Path, includes: &[&str], file: &str) {
     let cxx = file.ends_with(".cpp");
     for (name, command, std) in compilers(cxx) {
         let Some(mut command) = command else {
             return println!("{name} isn't installed: {file} isn't compiled with it");
         };
-        let status = command.current_dir(dir).arg(format!("-I{include}")).args(std).arg(file).status();
+        let status = command
+            .current_dir(dir)
+            .args(includes.iter().map(|include| format!("-I{include}")))
+            .args(std)
+            .arg(file)
+            .status();
         match status {
             Ok(status) => assert!(status.success(), "{file} doesn't compile with {name} {std:?}"),
             Err(_) => return println!("{name} isn't installed: {file} isn't compiled with it"),

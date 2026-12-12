@@ -28,7 +28,7 @@ impl mitsuami_ffi_gen::Facts for Facts {
 /// errors, where a C compiler is installed.
 fn examples_compile() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    mitsuami_ffi_gen::check_syntax(dir, "include", "examples/counter.c");
+    mitsuami_ffi_gen::check_syntax(dir, &["include"], "examples/counter.c");
 }
 
 // Every binary that links mitsuami-ffi lists its extensions: MSVC's
