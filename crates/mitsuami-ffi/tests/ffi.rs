@@ -3637,3 +3637,61 @@ async fn callbacks_can_change_what_called_them(app: TestApp) {
     assert!(frame_of(watched)[2] >= 400.0, "{:?}", frame_of(watched));
     assert!(mitsuami_unobserve(observer));
 }
+
+/// Builds a row, and changes the list's keys while it does, once.
+extern "C" fn build_row_and_change_keys(_user: *mut c_void, list: u32, key: *const u8, len: usize) -> u32 {
+    let key = std::str::from_utf8(unsafe { std::slice::from_raw_parts(key, len) }).unwrap().to_string();
+    if key == "b" {
+        let keys = strs(&["a", "c"]);
+        let ok = unsafe { mitsuami_list_set_keys(list, keys.as_ptr(), keys.len()) };
+        HEARD.with(|h| h.borrow_mut().push(format!("keys from a row {ok}")));
+    }
+    let text = create(MitsuamiKind::Text);
+    set_text(text, MitsuamiTextProp::Text, &format!("Row {key}"));
+    text
+}
+
+/// Destroys the list whose selection changed.
+extern "C" fn destroy_on_selection(_user: *mut c_void, list: u32) {
+    let ok = mitsuami_destroy(list);
+    HEARD.with(|h| h.borrow_mut().push(format!("destroyed from its selection {ok}")));
+}
+
+/// A list's callbacks change the list: a row builder changes its keys, a
+/// selection handler destroys it. Each works, or fails and says so, and
+/// the app goes on.
+#[mitsuami_test::test]
+async fn list_callbacks_can_change_their_list(app: TestApp) {
+    attach(app.ui());
+    heard();
+    let callbacks = |build_row, selection_changed| MitsuamiListCallbacks {
+        build_row,
+        release_row,
+        selection_changed,
+        activated,
+        user: std::ptr::null_mut(),
+        moves: 0,
+        moved,
+        still: 1,
+    };
+    let list = mitsuami_create_list(callbacks(build_row_and_change_keys, selection_changed));
+    assert!(mitsuami_set_size(list, px(200.0), px(200.0)));
+    let keys = strs(&["a", "b", "c"]);
+    assert!(unsafe { mitsuami_list_set_keys(list, keys.as_ptr(), keys.len()) });
+    let other = mitsuami_create_list(callbacks(build_row, destroy_on_selection));
+    assert!(mitsuami_set_size(other, px(200.0), px(200.0)));
+    assert!(unsafe { mitsuami_list_set_keys(other, keys.as_ptr(), keys.len()) });
+    let column = create(MitsuamiKind::Container);
+    assert!(mitsuami_append_child(column, list));
+    assert!(mitsuami_append_child(column, other));
+    app.mount(move || Adopt(column));
+    app.settle().await;
+    app.settle().await;
+    assert_eq!(heard(), ["keys from a row true", "released"]);
+    assert!(app.get_by_role(Role::ListItem, "Row c").exists());
+
+    app.get_by_role(Role::ListItem, "Repository a").select().await;
+    app.settle().await;
+    assert_eq!(heard(), ["destroyed from its selection true", "released", "released", "released"]);
+    assert!(!mitsuami_exists(other));
+}
