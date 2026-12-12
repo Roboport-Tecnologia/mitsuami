@@ -528,6 +528,16 @@ scope disposed with the node, for what a control built with mitsuami's
 builder API keeps. So `mitsuami-ffi` is published to crates.io with
 mitsuami.
 
+An extension's call may make a request (§7) as the core's alerts do:
+`extend::request` gives it a `MimiRequest` from a future, run on the
+instance's thread, and calls the extension back once with the future's
+value, or with none, `CANCELLED`, when the app cancels it, the node it
+names goes, or the instance ends (the future is dropped then, which is
+how it stops). The extension sends its own answer event, numbered 200
+to 299 in its thousand and starting as `MimiEventDataRequestHeader`
+does, and names it in its call's `@answer`, so bindings route its
+answers as they route the core's.
+
 **Nodes.** An extension's control is made by its own create call
 (`mimiCreateChartACME`, with a create info that has `userData` and
 `parent` as the core's do) and is a `MimiNode` like any other: layout,

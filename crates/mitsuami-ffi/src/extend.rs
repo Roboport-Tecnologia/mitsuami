@@ -25,8 +25,8 @@ use mitsuami::reactive::Owner;
 
 pub use crate::{Error, InStructure, Result};
 use crate::{
-    MIMI_ERROR_FUNCTION_UNSUPPORTED, MIMI_ERROR_RUNTIME_FAILURE, MimiInstance, MimiNode, MimiNodeKind, MimiResult,
-    MimiStructureType, SHARED,
+    MIMI_ERROR_FUNCTION_UNSUPPORTED, MIMI_ERROR_RUNTIME_FAILURE, MimiInstance, MimiNode, MimiNodeKind, MimiRequest,
+    MimiRequestOutcome, MimiResult, MimiStructureType, SHARED,
 };
 
 /// This API's version: an extension built against another major doesn't
@@ -265,4 +265,47 @@ pub fn warn(function: &str, check: &str, node: Option<u64>, text: &str) {
 /// An error for an internal failure: `MIMI_ERROR_RUNTIME_FAILURE`.
 pub fn internal(message: impl Into<String>) -> Error {
     Error::new(MIMI_ERROR_RUNTIME_FAILURE, "internal", message)
+}
+
+/// How an extension's answer to a request starts, after its own `type` and
+/// `next`, as `MimiEventDataRequestHeader` has it: the request, the
+/// `userData` it was made with, and how it ended.
+#[derive(Clone, Copy, Debug)]
+pub struct Answered {
+    pub request: MimiRequest,
+    pub user_data: *mut c_void,
+    /// `MIMI_REQUEST_OUTCOME_COMPLETED` with a value, `CANCELLED` without:
+    /// the extension may say `FAILED` or `UNAVAILABLE` instead, from the
+    /// value.
+    pub outcome: MimiRequestOutcome,
+}
+
+/// Makes a request for an extension's call, as the core's alerts and
+/// dialogs are (`DESIGN.md` §7): its handle goes to `request` if the app
+/// wants it, and `waiting` runs on the instance's thread. Exactly one
+/// answer comes, through `answer`, which sends the extension's own answer
+/// event (numbered 200 to 299 in its thousand, and starting as
+/// [`Answered`] says, the call naming it with `@answer`), with
+/// [`emit`]:
+///
+/// - with `waiting`'s value once it's done;
+/// - with none, `CANCELLED`, if the app cancels it (`mimiCancelRequest`),
+///   `node` (if given) is destroyed, or the instance ends first. `waiting`
+///   is dropped then, which is how it stops what it does.
+///
+/// After the answer, the handle is gone. `answer` is called on the
+/// instance's thread, never inside this call.
+pub fn request<T: 'static>(
+    ui: &Ui,
+    user_data: *mut c_void,
+    request: Option<&mut MimiRequest>,
+    node: Option<MimiNode>,
+    waiting: impl std::future::Future<Output = T> + 'static,
+    answer: impl FnOnce(Answered, Option<T>) + 'static,
+) -> Result<()> {
+    let node = node.map(|n| crate::node(n).map(|(_, id)| id)).transpose()?;
+    crate::requests::extension_request(ui, user_data, request, node, waiting, move |request, user, outcome, value| {
+        answer(Answered { request, user_data: user, outcome }, value)
+    });
+    Ok(())
 }

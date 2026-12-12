@@ -11,20 +11,125 @@ use mitsuami::core::{Color, NodeId, Prop, TextStyle, Ui, View};
 use mitsuami_ffi::*;
 use mitsuami_test::prelude::*;
 
-/// An extension, as a crate of controls would be: one function, which
-/// echoes a value about a node.
+/// An extension, as a crate of controls would be: a function that echoes
+/// a value about a node, and one that echoes it later, as a request.
+#[allow(non_snake_case)]
 mod echo {
-    use mitsuami_ffi::extend::{Extension, extension_api, node, out_ref};
-    use mitsuami_ffi::{MimiNode, MimiResult};
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    use std::ffi::c_void;
+    use std::task::{Poll, Waker};
+
+    use mitsuami_ffi::extend::{Extension, emit, extension_api, instance_ui, node, out_ref, request};
+    use mitsuami_ffi::{
+        MIMI_REQUEST_OUTCOME_FAILED, MimiInstance, MimiNode, MimiRequest, MimiRequestOutcome, MimiResult,
+        MimiStructureType,
+    };
 
     pub static EXTENSION: Extension = Extension {
         name: "MIMI_TEST_echo",
         version: 3,
         number: 900,
         requires: &[],
-        functions: &[mitsuami_ffi::function!(mimiEchoTEST)],
+        functions: &[mitsuami_ffi::function!(mimiEchoTEST), mitsuami_ffi::function!(mimiEchoLaterTEST)],
         kinds: &[],
     };
+
+    /// `mimiEchoLaterTEST`'s answer: its number is 200 in the extension's
+    /// thousand, as answers are.
+    pub const MIMI_TYPE_EVENT_DATA_ECHOED_TEST: MimiStructureType = EXTENSION.base() + 200;
+
+    #[repr(C)]
+    pub struct MimiEventDataEchoedTEST {
+        pub r#type: MimiStructureType,
+        pub next: *const c_void,
+        pub request: MimiRequest,
+        pub userData: *mut c_void,
+        pub outcome: MimiRequestOutcome,
+        pub value: u32,
+    }
+
+    thread_local! {
+        /// Which values may be echoed now, and who waits for one.
+        static GATES: RefCell<HashMap<u32, (bool, Option<Waker>)>> = RefCell::new(HashMap::new());
+        /// The values whose wait was dropped before it was done.
+        pub static DROPPED: RefCell<Vec<u32>> = const { RefCell::new(Vec::new()) };
+    }
+
+    /// Lets `mimiEchoLaterTEST(…, value, …)` answer.
+    pub fn release(value: u32) {
+        let waker = GATES.with(|g| {
+            let mut g = g.borrow_mut();
+            let gate = g.entry(value).or_default();
+            gate.0 = true;
+            gate.1.take()
+        });
+        if let Some(waker) = waker {
+            waker.wake();
+        }
+    }
+
+    /// Notes that the wait for `0` was dropped unanswered.
+    struct Waiting(u32, bool);
+
+    impl Drop for Waiting {
+        fn drop(&mut self) {
+            if !self.1 {
+                DROPPED.with(|d| d.borrow_mut().push(self.0));
+            }
+        }
+    }
+
+    /// Echoes `value` once `release(value)` lets it, as a request, about
+    /// `of` (whose end cancels it) if it's a node; 0 fails.
+    ///
+    /// # Safety
+    /// `request` is null or valid for a write.
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn mimiEchoLaterTEST(
+        instance: MimiInstance,
+        of: MimiNode,
+        value: u32,
+        userData: *mut c_void,
+        request_out: *mut MimiRequest,
+    ) -> MimiResult {
+        extension_api(&EXTENSION, "mimiEchoLaterTEST", &[("instance", instance.0)], || {
+            let ui = instance_ui(instance)?;
+            let mut waiting = Waiting(value, false);
+            let wait = std::future::poll_fn(move |cx| {
+                // The guard itself, not a copy of its field.
+                let waiting = &mut waiting;
+                GATES.with(|g| {
+                    let mut g = g.borrow_mut();
+                    let gate = g.entry(value).or_default();
+                    if gate.0 {
+                        waiting.1 = true;
+                        Poll::Ready(value)
+                    } else {
+                        gate.1 = Some(cx.waker().clone());
+                        Poll::Pending
+                    }
+                })
+            });
+            let owner = (of.0 != 0).then_some(of);
+            request(&ui, userData, unsafe { request_out.as_mut() }, owner, wait, |mut answered, value| {
+                if value == Some(0) {
+                    answered.outcome = MIMI_REQUEST_OUTCOME_FAILED;
+                }
+                emit(
+                    &EXTENSION,
+                    &MimiEventDataEchoedTEST {
+                        r#type: MIMI_TYPE_EVENT_DATA_ECHOED_TEST,
+                        next: std::ptr::null(),
+                        request: answered.request,
+                        userData: answered.user_data,
+                        outcome: answered.outcome,
+                        value: value.unwrap_or(u32::MAX),
+                    },
+                );
+            })
+        })
+    }
 
     /// Gives `value` back, for a node that exists.
     ///
@@ -255,6 +360,11 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
             | MIMI_TYPE_EVENT_DATA_WINDOW_ACTIVE_CHANGED
             | MIMI_TYPE_EVENT_DATA_WINDOW_FRAME_CHANGED
             | MIMI_TYPE_EVENT_DATA_SCROLLED => return,
+            echo::MIMI_TYPE_EVENT_DATA_ECHOED_TEST => {
+                let e = cast!(echo::MimiEventDataEchoedTEST);
+                ANSWERED.with(|a| a.borrow_mut().push(e.request));
+                format!("echoed {} outcome {} value {}", tag(e.userData), e.outcome, e.value as i32)
+            }
             other => format!("event {other}"),
         }
     };
@@ -336,6 +446,20 @@ struct Instance(MimiInstance);
 impl Instance {
     fn attach(ui: &Ui) -> Instance {
         Instance::attach_hearing(ui, 0)
+    }
+
+    /// With the `echo` extension enabled.
+    fn attach_with_echo(ui: &Ui) -> Instance {
+        let messenger = messenger();
+        let mut info = create_info(&messenger);
+        let names = [c"MIMI_TEST_echo".as_ptr()];
+        (info.enabledExtensionCount, info.enabledExtensionNames) = (1, names.as_ptr());
+        let mut instance = MimiInstance(0);
+        assert_eq!(unsafe { mimiCreateInstance(&info, &mut instance) }, MIMI_SUCCESS, "{:?}", messages());
+        assert_eq!(host::attach(instance, ui), MIMI_SUCCESS);
+        heard();
+        messages();
+        Instance(instance)
     }
 
     /// With a messenger that hears `severities` (0: warnings and errors).
@@ -2319,6 +2443,83 @@ async fn a_request_cancelled_answers_once_cancelled(app: TestApp) {
     open.respond(Some(vec!["/tmp/chosen".into()]));
     app.settle().await;
     assert_eq!(heard(), [r#"files second outcome 0 ["/tmp/chosen"]"#]);
+}
+
+/// An extension's request answers as the core's do: once, with its own
+/// event, cancelled by the app, by its node's end or by the instance's,
+/// and what it waited on dropped then.
+#[mitsuami_test::test]
+async fn an_extensions_request_answers_once_like_the_cores(app: TestApp) {
+    let echo_later = |instance: &Instance, of: MimiNode, value: u32, tag: &'static CStr| {
+        let mut request = MimiRequest(0);
+        let result =
+            unsafe { echo::mimiEchoLaterTEST(instance.0, of, value, tag.as_ptr() as *mut c_void, &mut request) };
+        assert_eq!(result, MIMI_SUCCESS, "{:?}", messages());
+        assert_ne!(request, MimiRequest(0));
+        request
+    };
+    let dropped = || echo::DROPPED.with(|d| d.take());
+    {
+        let instance = Instance::attach_with_echo(app.ui());
+        ANSWERED.with(|a| a.borrow_mut().clear());
+
+        // Answered with its value, and FAILED as the extension says.
+        let done = echo_later(&instance, MimiNode::NULL, 7, c"seven");
+        let failed = echo_later(&instance, MimiNode::NULL, 0, c"zero");
+        app.settle().await;
+        assert!(heard().is_empty(), "nothing until it's done");
+        echo::release(7);
+        echo::release(0);
+        app.settle().await;
+        assert_eq!(heard(), ["echoed seven outcome 0 value 7", "echoed zero outcome 3 value 0"]);
+        assert_eq!(ANSWERED.with(|a| a.take()), [done, failed]);
+        // A finished one's handle is gone.
+        assert_eq!(mimiCancelRequest(done), MIMI_ERROR_HANDLE_INVALID);
+
+        // Cancelled by the app: answered after the call, once, and what it
+        // waited on is dropped; a late release changes nothing.
+        let cancelled = echo_later(&instance, MimiNode::NULL, 8, c"eight");
+        app.settle().await;
+        assert_eq!(mimiCancelRequest(cancelled), MIMI_SUCCESS);
+        assert!(heard().is_empty());
+        assert_eq!(mimiCancelRequest(cancelled), MIMI_SUCCESS);
+        app.settle().await;
+        assert_eq!(heard(), ["echoed eight outcome 1 value -1"]);
+        assert_eq!(dropped(), [8]);
+        echo::release(8);
+        app.settle().await;
+        assert!(heard().is_empty());
+        assert_eq!(mimiCancelRequest(cancelled), MIMI_ERROR_HANDLE_INVALID);
+
+        // Its node's end cancels it.
+        let node = make(&instance, MIMI_NODE_KIND_TEXT, c"x", c"owner");
+        echo_later(&instance, node, 9, c"nine");
+        app.settle().await;
+        assert_eq!(mimiDestroyNode(node), MIMI_SUCCESS);
+        app.settle().await;
+        let mut heard_now = heard();
+        heard_now.sort();
+        assert_eq!(heard_now, ["destroyed owner", "echoed nine outcome 1 value -1"]);
+        assert_eq!(dropped(), [9]);
+        // A node that's gone can't own one.
+        let mut request = MimiRequest(0);
+        let result = unsafe { echo::mimiEchoLaterTEST(instance.0, node, 1, std::ptr::null_mut(), &mut request) };
+        assert_eq!(result, MIMI_ERROR_HANDLE_INVALID);
+        // What it would have waited on is let go of with the call.
+        assert_eq!(dropped(), [1]);
+
+        // The instance's end answers what's left.
+        echo_later(&instance, MimiNode::NULL, 10, c"ten");
+        app.settle().await;
+        assert_eq!(host::detach(instance.0), MIMI_SUCCESS);
+        assert_eq!(heard(), ["echoed ten outcome 1 value -1"]);
+        assert_eq!(dropped(), [10]);
+    }
+    // Not enabled, it isn't there.
+    let instance = Instance::attach(app.ui());
+    let mut request = MimiRequest(0);
+    let result = unsafe { echo::mimiEchoLaterTEST(instance.0, MimiNode::NULL, 1, std::ptr::null_mut(), &mut request) };
+    assert_eq!(result, MIMI_ERROR_FUNCTION_UNSUPPORTED);
 }
 
 #[mitsuami_test::test]

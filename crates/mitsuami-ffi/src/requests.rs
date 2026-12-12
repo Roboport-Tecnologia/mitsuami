@@ -5,7 +5,9 @@
 //! `userData`: always exactly one, `MIMI_REQUEST_OUTCOME_CANCELLED` if the
 //! app cancels it or the instance ends first.
 
+use std::cell::RefCell;
 use std::future::Future;
+use std::rc::Rc;
 
 use mitsuami::core::WidgetKind;
 use mitsuami::core::services::{Alert, AlertStyle, FileFilter, Launch, Notification, OpenFile, SaveFile, ServiceError};
@@ -192,6 +194,8 @@ pub(crate) enum Answer {
     FileDialog,
     Clipboard,
     Finished(MimiRequestType),
+    /// An extension's, which answers with its own event.
+    Extension,
 }
 
 /// A request waiting for its answer.
@@ -203,6 +207,18 @@ pub(crate) struct Pending {
     /// What waits for the platform's answer: cancelled, it drops what it
     /// awaits, which takes down an alert or a dialog.
     task: Option<TaskHandle>,
+    /// An extension's request: what sends its cancelled answer.
+    cancelled_answer: Option<Box<dyn FnOnce(MimiRequest, *mut c_void)>>,
+}
+
+impl Pending {
+    /// Sends request `id`'s answer, cancelled.
+    fn answer_cancelled(self, id: u64) {
+        match self.cancelled_answer {
+            Some(answer) => answer(MimiRequest(id), self.user as *mut c_void),
+            None => answer(self.answer, id, self.user as *mut c_void, MIMI_REQUEST_OUTCOME_CANCELLED, ""),
+        }
+    }
 }
 
 /// Records a request, returning its id, which is its handle's.
@@ -211,7 +227,8 @@ fn begin(user: *mut c_void, answer: Answer) -> u64 {
     STATE.with(|s| {
         let mut s = s.borrow_mut();
         let s = s.as_mut().expect("on the instance's thread");
-        s.requests.insert(id, Pending { user: user as usize, answer, cancelled: false, task: None });
+        s.requests
+            .insert(id, Pending { user: user as usize, answer, cancelled: false, task: None, cancelled_answer: None });
     });
     id
 }
@@ -247,11 +264,11 @@ pub(crate) fn cancel_all() {
     let mut pending: Vec<(u64, Pending)> =
         STATE.with(|s| s.borrow_mut().as_mut().map(|s| s.requests.drain().collect()).unwrap_or_default());
     pending.sort_by_key(|(id, _)| *id);
-    for (id, p) in pending {
-        if let Some(task) = p.task {
+    for (id, mut p) in pending {
+        if let Some(task) = p.task.take() {
             task.cancel();
         }
-        answer(p.answer, id, p.user as *mut c_void, MIMI_REQUEST_OUTCOME_CANCELLED, "");
+        p.answer_cancelled(id);
     }
 }
 
@@ -292,6 +309,7 @@ fn answer(kind: Answer, id: u64, user: *mut c_void, outcome: MimiRequestOutcome,
             outcome,
             text: std::ptr::null(),
         }),
+        Answer::Extension => unreachable!("an extension's request answers through its own"),
         Answer::Finished(kind) => {
             let message = c_string(message);
             events::emit(&MimiEventDataRequestFinished {
@@ -452,38 +470,94 @@ pub unsafe extern "C" fn mimiShowAlert(
 pub extern "C" fn mimiCancelRequest(request: MimiRequest) -> MimiResult {
     api("mimiCancelRequest", &[("request", request.0)], || {
         let ui = ui()?;
-        let answer = STATE.with(|s| {
-            let mut s = s.borrow_mut();
-            let pending = s.as_mut().expect("checked").requests.get_mut(&request.0)?;
-            Some(if pending.cancelled {
-                None
-            } else {
-                pending.cancelled = true;
-                Some((pending.answer, pending.task.take()))
-            })
-        });
-        let Some(answer) = answer else {
-            return Err(Error::new(
+        if cancel(&ui, request.0) {
+            Ok(())
+        } else {
+            Err(Error::new(
                 MIMI_ERROR_HANDLE_INVALID,
                 "request",
                 format!("request {} doesn't exist: it was answered", request.0),
-            ));
-        };
-        let Some((answer, task)) = answer else { return Ok(()) };
-        // Dropped, what it awaits takes down the alert or dialog it shows.
-        if let Some(task) = task {
-            task.cancel();
+            ))
         }
-        // After this call, as every answer comes, unless the instance's end
-        // answers it first.
-        ui.spawn_local(async move {
-            let user = STATE.with(|s| s.borrow_mut().as_mut()?.requests.remove(&request.0).map(|p| p.user));
-            if let Some(user) = user {
-                self::answer(answer, request.0, user as *mut c_void, MIMI_REQUEST_OUTCOME_CANCELLED, "");
-            }
-        });
-        Ok(())
     })
+}
+
+/// Cancels request `id`: what waits for it is dropped, which takes down
+/// what it shows, and its answer comes after this call, cancelled, unless
+/// the instance's end answers it first. Cancelling it again before that
+/// does nothing. False: there's no such request (it was answered).
+pub(crate) fn cancel(ui: &Ui, id: u64) -> bool {
+    let task = STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        let pending = s.as_mut()?.requests.get_mut(&id)?;
+        Some(if pending.cancelled {
+            None
+        } else {
+            pending.cancelled = true;
+            Some(pending.task.take())
+        })
+    });
+    let Some(task) = task else { return false };
+    let Some(task) = task else { return true };
+    if let Some(task) = task {
+        task.cancel();
+    }
+    ui.spawn_local(async move {
+        let pending = STATE.with(|s| s.borrow_mut().as_mut()?.requests.remove(&id));
+        if let Some(pending) = pending {
+            pending.answer_cancelled(id);
+        }
+    });
+    true
+}
+
+/// An extension's request (`extend::request`): `waiting`'s value answers
+/// it, through `answer`, with its handle, user data and outcome; cancelled
+/// (by the app, the end of `node` if given, or of the instance), `answer`
+/// gets none.
+pub(crate) fn extension_request<T: 'static>(
+    ui: &Ui,
+    user: *mut c_void,
+    request: Option<&mut MimiRequest>,
+    node: Option<NodeId>,
+    waiting: impl Future<Output = T> + 'static,
+    answer: impl FnOnce(MimiRequest, *mut c_void, MimiRequestOutcome, Option<T>) + 'static,
+) {
+    type Answer<T> = Box<dyn FnOnce(MimiRequest, *mut c_void, MimiRequestOutcome, Option<T>)>;
+    let answer: Rc<RefCell<Option<Answer<T>>>> = Rc::new(RefCell::new(Some(Box::new(answer))));
+    let id = begin(user, self::Answer::Extension);
+    let cancelled = answer.clone();
+    STATE.with(|s| {
+        if let Some(pending) = s.borrow_mut().as_mut().and_then(|s| s.requests.get_mut(&id)) {
+            pending.cancelled_answer = Some(Box::new(move |request, user| {
+                if let Some(answer) = cancelled.borrow_mut().take() {
+                    answer(request, user, MIMI_REQUEST_OUTCOME_CANCELLED, None);
+                }
+            }));
+        }
+    });
+    give(request, id);
+    wait(ui, id, async move {
+        let value = waiting.await;
+        if let Some(user) = finish(id)
+            && let Some(answer) = answer.borrow_mut().take()
+        {
+            answer(MimiRequest(id), user, MIMI_REQUEST_OUTCOME_COMPLETED, Some(value));
+        }
+    });
+    // Its node going ends it, as the app's cancelling would.
+    if let Some(node) = node {
+        let owner = mitsuami::reactive::Owner::new_root();
+        let ending = ui.downgrade();
+        owner.with(|| {
+            mitsuami::reactive::on_cleanup(move || {
+                if let Some(ui) = ending.upgrade() {
+                    cancel(&ui, id);
+                }
+            })
+        });
+        events::dispose_with(node, owner);
+    }
 }
 
 /// Sends a file dialog's answer.
