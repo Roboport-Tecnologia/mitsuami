@@ -39,6 +39,10 @@ fn examples_compile() {
     }
 }
 
+// Every binary that links mitsuami-ffi lists its extensions: MSVC's
+// linker wants the list even where nothing reads it.
+mitsuami_ffi::extensions![];
+
 fn main() {
     mitsuami_ffi_gen::generate(&mitsuami_ffi_gen::Library::core(env!("CARGO_MANIFEST_DIR")).facts(Facts));
     examples_compile();

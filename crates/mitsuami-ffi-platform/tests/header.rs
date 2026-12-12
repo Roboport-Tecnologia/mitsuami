@@ -3,6 +3,10 @@
 //! its module, against mitsuami-ffi's source, by mitsuami-ffi-gen: this
 //! fails when any is stale, and `MITSUAMI_UPDATE_SNAPSHOTS=1` writes them.
 
+// Every binary that links mitsuami-ffi lists its extensions: MSVC's
+// linker wants the list even where nothing reads it.
+mitsuami_ffi::extensions![; mitsuami_ffi_platform::EXTENSIONS];
+
 fn main() {
     let modules = [
         "gtk_native.rs",
