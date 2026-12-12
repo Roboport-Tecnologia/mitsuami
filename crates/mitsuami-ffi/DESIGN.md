@@ -272,6 +272,13 @@ typedef struct MimiEventDataClicked {
 The app switches on `type` and casts, as OpenXR apps do. Strings in events
 are NUL-terminated and live until the callback returns.
 
+The header's enums are `int32_t`s with their values in an `enum`, not
+`typedef enum`s as Vulkan's: an extension's values are `#define`s in its
+own header, which can't add to the core's enum, and a `switch` over an
+enum type warns at a value that isn't its own (`-Wswitch`, in `-Wall`),
+so a switch over `type` with an extension's events didn't build with
+`-Werror`. Each extension's header check switches over one of its values.
+
 Every event about a node starts the same way, and that start has a name:
 
 ```c

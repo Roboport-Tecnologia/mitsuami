@@ -127,40 +127,41 @@ MIMI_DEFINE_HANDLE(MimiRequest)
 /**
  * What assistive technology asked of a drawn widget.
  */
-typedef enum MimiDrawnAction {
+typedef int32_t MimiDrawnAction;
+enum {
     MIMI_DRAWN_ACTION_ACTIVATE = 1,
     MIMI_DRAWN_ACTION_INCREMENT = 2,
     MIMI_DRAWN_ACTION_DECREMENT = 3,
-    MIMI_DRAWN_ACTION_SET_VALUE = 4,
-    MIMI_DRAWN_ACTION_MAX_ENUM = 0x7FFFFFFF
-} MimiDrawnAction;
+    MIMI_DRAWN_ACTION_SET_VALUE = 4
+};
 
 /**
  * A press of the pointer's primary button, or its release.
  */
-typedef enum MimiPointerKind {
+typedef int32_t MimiPointerKind;
+enum {
     MIMI_POINTER_KIND_DOWN = 1,
-    MIMI_POINTER_KIND_UP = 2,
-    MIMI_POINTER_KIND_MAX_ENUM = 0x7FFFFFFF
-} MimiPointerKind;
+    MIMI_POINTER_KIND_UP = 2
+};
 
 /**
  * A step of a path, with the points it takes: none for `CLOSE`, `points[0]`
  * for `MOVE_TO` and `LINE_TO`, all three for `CUBIC_TO` (two controls,
  * then the end).
  */
-typedef enum MimiPathVerb {
+typedef int32_t MimiPathVerb;
+enum {
     MIMI_PATH_VERB_MOVE_TO = 1,
     MIMI_PATH_VERB_LINE_TO = 2,
     MIMI_PATH_VERB_CUBIC_TO = 3,
-    MIMI_PATH_VERB_CLOSE = 4,
-    MIMI_PATH_VERB_MAX_ENUM = 0x7FFFFFFF
-} MimiPathVerb;
+    MIMI_PATH_VERB_CLOSE = 4
+};
 
 /**
  * What a translation's argument is.
  */
-typedef enum MimiTranslationArgType {
+typedef int32_t MimiTranslationArgType;
+enum {
     MIMI_TRANSLATION_ARG_TYPE_STRING = 0,
     /**
      * A number, formatted for the language.
@@ -169,14 +170,14 @@ typedef enum MimiTranslationArgType {
     /**
      * A moment, `number` seconds since 1970 (UTC), for Fluent's `DATETIME`.
      */
-    MIMI_TRANSLATION_ARG_TYPE_DATE = 2,
-    MIMI_TRANSLATION_ARG_TYPE_MAX_ENUM = 0x7FFFFFFF
-} MimiTranslationArgType;
+    MIMI_TRANSLATION_ARG_TYPE_DATE = 2
+};
 
 /**
  * How a length is measured.
  */
-typedef enum MimiLengthUnit {
+typedef int32_t MimiLengthUnit;
+enum {
     /**
      * As the layout decides: a zeroed length is auto.
      */
@@ -209,15 +210,15 @@ typedef enum MimiLengthUnit {
     /**
      * A fraction of a grid's free space: grid tracks only.
      */
-    MIMI_LENGTH_UNIT_FR = 7,
-    MIMI_LENGTH_UNIT_MAX_ENUM = 0x7FFFFFFF
-} MimiLengthUnit;
+    MIMI_LENGTH_UNIT_FR = 7
+};
 
 /**
  * The platform's own spacings, which follow its design: a length's
  * `value` with `MIMI_LENGTH_UNIT_SPACING`.
  */
-typedef enum MimiSpacing {
+typedef int32_t MimiSpacing;
+enum {
     MIMI_SPACING_NONE = 0,
     MIMI_SPACING_XS = 1,
     MIMI_SPACING_SM = 2,
@@ -227,24 +228,24 @@ typedef enum MimiSpacing {
     /**
      * A level of indentation, as the platform's forms indent.
      */
-    MIMI_SPACING_INDENT = 6,
-    MIMI_SPACING_MAX_ENUM = 0x7FFFFFFF
-} MimiSpacing;
+    MIMI_SPACING_INDENT = 6
+};
 
 /**
  * Which way a container lays out its children.
  */
-typedef enum MimiLayoutDirection {
+typedef int32_t MimiLayoutDirection;
+enum {
     MIMI_LAYOUT_DIRECTION_COLUMN = 0,
-    MIMI_LAYOUT_DIRECTION_ROW = 1,
-    MIMI_LAYOUT_DIRECTION_MAX_ENUM = 0x7FFFFFFF
-} MimiLayoutDirection;
+    MIMI_LAYOUT_DIRECTION_ROW = 1
+};
 
 /**
  * Where children go across a container (`alignItems`), or one child
  * (`alignSelf`).
  */
-typedef enum MimiAlign {
+typedef int32_t MimiAlign;
+enum {
     /**
      * The container's own: stretch, for a child its container's.
      */
@@ -253,14 +254,14 @@ typedef enum MimiAlign {
     MIMI_ALIGN_END = 2,
     MIMI_ALIGN_CENTER = 3,
     MIMI_ALIGN_STRETCH = 4,
-    MIMI_ALIGN_BASELINE = 5,
-    MIMI_ALIGN_MAX_ENUM = 0x7FFFFFFF
-} MimiAlign;
+    MIMI_ALIGN_BASELINE = 5
+};
 
 /**
  * Where children go along a container, and the room between them.
  */
-typedef enum MimiJustify {
+typedef int32_t MimiJustify;
+enum {
     /**
      * At the start.
      */
@@ -271,14 +272,14 @@ typedef enum MimiJustify {
     MIMI_JUSTIFY_STRETCH = 4,
     MIMI_JUSTIFY_SPACE_BETWEEN = 5,
     MIMI_JUSTIFY_SPACE_AROUND = 6,
-    MIMI_JUSTIFY_SPACE_EVENLY = 7,
-    MIMI_JUSTIFY_MAX_ENUM = 0x7FFFFFFF
-} MimiJustify;
+    MIMI_JUSTIFY_SPACE_EVENLY = 7
+};
 
 /**
  * How a node is placed.
  */
-typedef enum MimiPosition {
+typedef int32_t MimiPosition;
+enum {
     /**
      * In the flow, moved by `inset`.
      */
@@ -286,51 +287,51 @@ typedef enum MimiPosition {
     /**
      * Out of the flow, `inset` from its container's edges.
      */
-    MIMI_POSITION_ABSOLUTE = 1,
-    MIMI_POSITION_MAX_ENUM = 0x7FFFFFFF
-} MimiPosition;
+    MIMI_POSITION_ABSOLUTE = 1
+};
 
 /**
  * What a menu item is, in a flat list: a submenu is its
  * `SUBMENU_BEGIN` (its title), its items, and its `SUBMENU_END`.
  * Submenus go 16 deep at most.
  */
-typedef enum MimiMenuItemKind {
+typedef int32_t MimiMenuItemKind;
+enum {
     MIMI_MENU_ITEM_KIND_ITEM = 0,
     MIMI_MENU_ITEM_KIND_SEPARATOR = 1,
     MIMI_MENU_ITEM_KIND_SUBMENU_BEGIN = 2,
-    MIMI_MENU_ITEM_KIND_SUBMENU_END = 3,
-    MIMI_MENU_ITEM_KIND_MAX_ENUM = 0x7FFFFFFF
-} MimiMenuItemKind;
+    MIMI_MENU_ITEM_KIND_SUBMENU_END = 3
+};
 
 /**
  * A menu item's mark.
  */
-typedef enum MimiMenuCheck {
+typedef int32_t MimiMenuCheck;
+enum {
     MIMI_MENU_CHECK_NONE = 0,
     MIMI_MENU_CHECK_CHECKBOX_OFF = 1,
     MIMI_MENU_CHECK_CHECKBOX_ON = 2,
     MIMI_MENU_CHECK_RADIO_OFF = 3,
-    MIMI_MENU_CHECK_RADIO_ON = 4,
-    MIMI_MENU_CHECK_MAX_ENUM = 0x7FFFFFFF
-} MimiMenuCheck;
+    MIMI_MENU_CHECK_RADIO_ON = 4
+};
 
 /**
  * An item every app has, which a platform may move to a place of its own
  * (macOS's app menu). Menu bars only.
  */
-typedef enum MimiMenuRole {
+typedef int32_t MimiMenuRole;
+enum {
     MIMI_MENU_ROLE_NONE = 0,
     MIMI_MENU_ROLE_ABOUT = 1,
     MIMI_MENU_ROLE_SETTINGS = 2,
-    MIMI_MENU_ROLE_QUIT = 3,
-    MIMI_MENU_ROLE_MAX_ENUM = 0x7FFFFFFF
-} MimiMenuRole;
+    MIMI_MENU_ROLE_QUIT = 3
+};
 
 /**
  * Which menu: what `mimiSetMenu` sets and what a chosen item came from.
  */
-typedef enum MimiMenuTarget {
+typedef int32_t MimiMenuTarget;
+enum {
     /**
      * A node's context menu, shown on the platform's own gestures.
      */
@@ -346,14 +347,14 @@ typedef enum MimiMenuTarget {
     /**
      * The tray icon's menu.
      */
-    MIMI_MENU_TARGET_TRAY = 4,
-    MIMI_MENU_TARGET_MAX_ENUM = 0x7FFFFFFF
-} MimiMenuTarget;
+    MIMI_MENU_TARGET_TRAY = 4
+};
 
 /**
  * What a node is.
  */
-typedef enum MimiNodeKind {
+typedef int32_t MimiNodeKind;
+enum {
     /**
      * A box that lays out its children: a column unless its layout says
      * otherwise.
@@ -440,24 +441,24 @@ typedef enum MimiNodeKind {
     /**
      * A view the app made with the platform's own toolkit.
      */
-    MIMI_NODE_KIND_NATIVE_VIEW = 38,
-    MIMI_NODE_KIND_MAX_ENUM = 0x7FFFFFFF
-} MimiNodeKind;
+    MIMI_NODE_KIND_NATIVE_VIEW = 38
+};
 
 /**
  * Which way a scroll view scrolls.
  */
-typedef enum MimiScrollAxes {
+typedef int32_t MimiScrollAxes;
+enum {
     MIMI_SCROLL_AXES_VERTICAL = 0,
     MIMI_SCROLL_AXES_HORIZONTAL = 1,
-    MIMI_SCROLL_AXES_BOTH = 2,
-    MIMI_SCROLL_AXES_MAX_ENUM = 0x7FFFFFFF
-} MimiScrollAxes;
+    MIMI_SCROLL_AXES_BOTH = 2
+};
 
 /**
  * A node's text that `mimiSetTextProperty` sets.
  */
-typedef enum MimiTextProperty {
+typedef int32_t MimiTextProperty;
+enum {
     /**
      * A text's text.
      */
@@ -519,14 +520,14 @@ typedef enum MimiTextProperty {
      * set; set it again to read a file that changed. Pixels in memory are
      * `mimiSetImagePixels`'.
      */
-    MIMI_TEXT_PROPERTY_IMAGE_FILE = 14,
-    MIMI_TEXT_PROPERTY_MAX_ENUM = 0x7FFFFFFF
-} MimiTextProperty;
+    MIMI_TEXT_PROPERTY_IMAGE_FILE = 14
+};
 
 /**
  * A node's flag that `mimiSetBoolProperty` sets.
  */
-typedef enum MimiBoolProperty {
+typedef int32_t MimiBoolProperty;
+enum {
     /**
      * It takes input (nodes are enabled unless set false).
      */
@@ -707,14 +708,14 @@ typedef enum MimiBoolProperty {
      * Where what the app presents isn't opaque, the window's backdrop shows
      * through the GPU surface (AppKit's vibrancy).
      */
-    MIMI_BOOL_PROPERTY_TRANSPARENT = 38,
-    MIMI_BOOL_PROPERTY_MAX_ENUM = 0x7FFFFFFF
-} MimiBoolProperty;
+    MIMI_BOOL_PROPERTY_TRANSPARENT = 38
+};
 
 /**
  * A node's number that `mimiSetNumberProperty` sets.
  */
-typedef enum MimiNumberProperty {
+typedef int32_t MimiNumberProperty;
+enum {
     /**
      * A progress bar's, a slider's or a number field's value; a split's first
      * pane's length, in points.
@@ -738,15 +739,15 @@ typedef enum MimiNumberProperty {
      * How far along a progress bar is, from 0 to 1 (clamped); NaN or a
      * negative value: not known, an indeterminate bar the platform animates.
      */
-    MIMI_NUMBER_PROPERTY_PROGRESS = 5,
-    MIMI_NUMBER_PROPERTY_MAX_ENUM = 0x7FFFFFFF
-} MimiNumberProperty;
+    MIMI_NUMBER_PROPERTY_PROGRESS = 5
+};
 
 /**
  * A node's choice that `mimiSetEnumProperty` sets: its value is of the
  * enum each names.
  */
-typedef enum MimiEnumProperty {
+typedef int32_t MimiEnumProperty;
+enum {
     /**
      * A `MimiTextStyle`.
      */
@@ -819,69 +820,69 @@ typedef enum MimiEnumProperty {
      * A GPU surface's cursor: `MimiCursor`. An image of the app's is
      * `mimiSetCursorImage`'s.
      */
-    MIMI_ENUM_PROPERTY_CURSOR = 18,
-    MIMI_ENUM_PROPERTY_MAX_ENUM = 0x7FFFFFFF
-} MimiEnumProperty;
+    MIMI_ENUM_PROPERTY_CURSOR = 18
+};
 
 /**
  * A text's style, from the platform's type scale.
  */
-typedef enum MimiTextStyle {
+typedef int32_t MimiTextStyle;
+enum {
     MIMI_TEXT_STYLE_BODY = 0,
     MIMI_TEXT_STYLE_LARGE_TITLE = 1,
     MIMI_TEXT_STYLE_TITLE = 2,
     MIMI_TEXT_STYLE_HEADLINE = 3,
     MIMI_TEXT_STYLE_CALLOUT = 4,
     MIMI_TEXT_STYLE_CAPTION = 5,
-    MIMI_TEXT_STYLE_MONOSPACE = 6,
-    MIMI_TEXT_STYLE_MAX_ENUM = 0x7FFFFFFF
-} MimiTextStyle;
+    MIMI_TEXT_STYLE_MONOSPACE = 6
+};
 
-typedef enum MimiFontWeight {
+typedef int32_t MimiFontWeight;
+enum {
     MIMI_FONT_WEIGHT_REGULAR = 0,
     MIMI_FONT_WEIGHT_MEDIUM = 1,
     MIMI_FONT_WEIGHT_SEMIBOLD = 2,
-    MIMI_FONT_WEIGHT_BOLD = 3,
-    MIMI_FONT_WEIGHT_MAX_ENUM = 0x7FFFFFFF
-} MimiFontWeight;
+    MIMI_FONT_WEIGHT_BOLD = 3
+};
 
 /**
  * Where a text's lines go, by its direction.
  */
-typedef enum MimiTextAlign {
+typedef int32_t MimiTextAlign;
+enum {
     MIMI_TEXT_ALIGN_START = 0,
     MIMI_TEXT_ALIGN_CENTER = 1,
-    MIMI_TEXT_ALIGN_END = 2,
-    MIMI_TEXT_ALIGN_MAX_ENUM = 0x7FFFFFFF
-} MimiTextAlign;
+    MIMI_TEXT_ALIGN_END = 2
+};
 
 /**
  * Which way text runs, and so where `start` and `end` are.
  */
-typedef enum MimiTextDirection {
+typedef int32_t MimiTextDirection;
+enum {
     /**
      * Its container's, and at the top, the app's language's.
      */
     MIMI_TEXT_DIRECTION_INHERIT = 0,
     MIMI_TEXT_DIRECTION_LTR = 1,
-    MIMI_TEXT_DIRECTION_RTL = 2,
-    MIMI_TEXT_DIRECTION_MAX_ENUM = 0x7FFFFFFF
-} MimiTextDirection;
+    MIMI_TEXT_DIRECTION_RTL = 2
+};
 
 /**
  * Where a text too long for its room is cut, with the platform's ellipsis.
  */
-typedef enum MimiTruncation {
+typedef int32_t MimiTruncation;
+enum {
     MIMI_TRUNCATION_END = 0,
     MIMI_TRUNCATION_START = 1,
-    MIMI_TRUNCATION_MIDDLE = 2,
-    MIMI_TRUNCATION_MAX_ENUM = 0x7FFFFFFF
-} MimiTruncation;
+    MIMI_TRUNCATION_MIDDLE = 2
+};
 
 /**
  * What a button does in its window.
  */
-typedef enum MimiButtonRole {
+typedef int32_t MimiButtonRole;
+enum {
     MIMI_BUTTON_ROLE_NORMAL = 0,
     /**
      * Return presses it.
@@ -894,82 +895,82 @@ typedef enum MimiButtonRole {
     /**
      * It deletes or discards: the platform marks it so.
      */
-    MIMI_BUTTON_ROLE_DESTRUCTIVE = 3,
-    MIMI_BUTTON_ROLE_MAX_ENUM = 0x7FFFFFFF
-} MimiButtonRole;
+    MIMI_BUTTON_ROLE_DESTRUCTIVE = 3
+};
 
-typedef enum MimiButtonStyle {
+typedef int32_t MimiButtonStyle;
+enum {
     MIMI_BUTTON_STYLE_AUTOMATIC = 0,
     MIMI_BUTTON_STYLE_BORDERED = 1,
     MIMI_BUTTON_STYLE_BORDERLESS = 2,
-    MIMI_BUTTON_STYLE_PROMINENT = 3,
-    MIMI_BUTTON_STYLE_MAX_ENUM = 0x7FFFFFFF
-} MimiButtonStyle;
+    MIMI_BUTTON_STYLE_PROMINENT = 3
+};
 
 /**
  * What a text field is for, so the platform offers the right keyboard and
  * autofill.
  */
-typedef enum MimiInputPurpose {
+typedef int32_t MimiInputPurpose;
+enum {
     MIMI_INPUT_PURPOSE_TEXT = 0,
     MIMI_INPUT_PURPOSE_EMAIL = 1,
     MIMI_INPUT_PURPOSE_URL = 2,
-    MIMI_INPUT_PURPOSE_PHONE = 3,
-    MIMI_INPUT_PURPOSE_MAX_ENUM = 0x7FFFFFFF
-} MimiInputPurpose;
+    MIMI_INPUT_PURPOSE_PHONE = 3
+};
 
 /**
  * A split's, a slider's or a separator's direction.
  */
-typedef enum MimiOrientation {
+typedef int32_t MimiOrientation;
+enum {
     MIMI_ORIENTATION_HORIZONTAL = 0,
-    MIMI_ORIENTATION_VERTICAL = 1,
-    MIMI_ORIENTATION_MAX_ENUM = 0x7FFFFFFF
-} MimiOrientation;
+    MIMI_ORIENTATION_VERTICAL = 1
+};
 
-typedef enum MimiTabsStyle {
+typedef int32_t MimiTabsStyle;
+enum {
     MIMI_TABS_STYLE_AUTOMATIC = 0,
     MIMI_TABS_STYLE_TAB_BAR = 1,
-    MIMI_TABS_STYLE_NAVIGATION = 2,
-    MIMI_TABS_STYLE_MAX_ENUM = 0x7FFFFFFF
-} MimiTabsStyle;
+    MIMI_TABS_STYLE_NAVIGATION = 2
+};
 
-typedef enum MimiDocumentTabsStyle {
+typedef int32_t MimiDocumentTabsStyle;
+enum {
     MIMI_DOCUMENT_TABS_STYLE_AUTOMATIC = 0,
     MIMI_DOCUMENT_TABS_STYLE_STRIP = 1,
     MIMI_DOCUMENT_TABS_STYLE_WINDOW = 2,
-    MIMI_DOCUMENT_TABS_STYLE_TITLE_ROW = 3,
-    MIMI_DOCUMENT_TABS_STYLE_MAX_ENUM = 0x7FFFFFFF
-} MimiDocumentTabsStyle;
+    MIMI_DOCUMENT_TABS_STYLE_TITLE_ROW = 3
+};
 
 /**
  * The line under a window's header.
  */
-typedef enum MimiHeaderEdge {
+typedef int32_t MimiHeaderEdge;
+enum {
     MIMI_HEADER_EDGE_AUTOMATIC = 0,
     MIMI_HEADER_EDGE_SOFT = 1,
-    MIMI_HEADER_EDGE_HARD = 2,
-    MIMI_HEADER_EDGE_MAX_ENUM = 0x7FFFFFFF
-} MimiHeaderEdge;
+    MIMI_HEADER_EDGE_HARD = 2
+};
 
-typedef enum MimiSelectionMode {
+typedef int32_t MimiSelectionMode;
+enum {
     MIMI_SELECTION_MODE_NONE = 0,
     MIMI_SELECTION_MODE_SINGLE = 1,
-    MIMI_SELECTION_MODE_MULTIPLE = 2,
-    MIMI_SELECTION_MODE_MAX_ENUM = 0x7FFFFFFF
-} MimiSelectionMode;
+    MIMI_SELECTION_MODE_MULTIPLE = 2
+};
 
-typedef enum MimiListStyle {
+typedef int32_t MimiListStyle;
+enum {
     MIMI_LIST_STYLE_AUTOMATIC = 0,
     MIMI_LIST_STYLE_PLAIN = 1,
-    MIMI_LIST_STYLE_FRAMED = 2,
-    MIMI_LIST_STYLE_MAX_ENUM = 0x7FFFFFFF
-} MimiListStyle;
+    MIMI_LIST_STYLE_FRAMED = 2
+};
 
 /**
  * Where a file icon's icon comes from.
  */
-typedef enum MimiFileLookup {
+typedef int32_t MimiFileLookup;
+enum {
     /**
      * The file itself, on disk.
      */
@@ -981,39 +982,39 @@ typedef enum MimiFileLookup {
     /**
      * A folder's icon.
      */
-    MIMI_FILE_LOOKUP_FOLDER = 2,
-    MIMI_FILE_LOOKUP_MAX_ENUM = 0x7FFFFFFF
-} MimiFileLookup;
+    MIMI_FILE_LOOKUP_FOLDER = 2
+};
 
 /**
  * How an image fills its box.
  */
-typedef enum MimiImageFit {
+typedef int32_t MimiImageFit;
+enum {
     /**
      * Whole, its aspect kept.
      */
     MIMI_IMAGE_FIT_CONTAIN = 0,
-    MIMI_IMAGE_FIT_STRETCH = 1,
-    MIMI_IMAGE_FIT_MAX_ENUM = 0x7FFFFFFF
-} MimiImageFit;
+    MIMI_IMAGE_FIT_STRETCH = 1
+};
 
 /**
  * Where a window first shows.
  */
-typedef enum MimiPlacement {
+typedef int32_t MimiPlacement;
+enum {
     /**
      * Where the platform puts new windows.
      */
     MIMI_PLACEMENT_SYSTEM = 0,
-    MIMI_PLACEMENT_CENTERED = 1,
-    MIMI_PLACEMENT_MAX_ENUM = 0x7FFFFFFF
-} MimiPlacement;
+    MIMI_PLACEMENT_CENTERED = 1
+};
 
 /**
  * The cursor over a GPU surface: the platform's own, by what it means. A
  * platform with none for one shows its arrow.
  */
-typedef enum MimiCursor {
+typedef int32_t MimiCursor;
+enum {
     /**
      * The platform's own: the arrow.
      */
@@ -1045,14 +1046,14 @@ typedef enum MimiCursor {
     MIMI_CURSOR_RESIZE_NORTH_SOUTH = 10,
     MIMI_CURSOR_RESIZE_EAST_WEST = 11,
     MIMI_CURSOR_RESIZE_NORTH_WEST_SOUTH_EAST = 12,
-    MIMI_CURSOR_RESIZE_NORTH_EAST_SOUTH_WEST = 13,
-    MIMI_CURSOR_MAX_ENUM = 0x7FFFFFFF
-} MimiCursor;
+    MIMI_CURSOR_RESIZE_NORTH_EAST_SOUTH_WEST = 13
+};
 
 /**
  * A node's colour that `mimiSetColorProperty` sets.
  */
-typedef enum MimiColorProperty {
+typedef int32_t MimiColorProperty;
+enum {
     /**
      * A text's or an icon's colour; an icon in full colour keeps its own.
      */
@@ -1060,15 +1061,15 @@ typedef enum MimiColorProperty {
     /**
      * A colour well's colour: fixed, its alpha ignored.
      */
-    MIMI_COLOR_PROPERTY_COLOR_WELL = 2,
-    MIMI_COLOR_PROPERTY_MAX_ENUM = 0x7FFFFFFF
-} MimiColorProperty;
+    MIMI_COLOR_PROPERTY_COLOR_WELL = 2
+};
 
 /**
  * One of the platform's own colours, which follow dark mode, high
  * contrast and the accent.
  */
-typedef enum MimiSemanticColor {
+typedef int32_t MimiSemanticColor;
+enum {
     /**
      * Not one: the colour's fixed `r`, `g`, `b`, `a`.
      */
@@ -1086,14 +1087,14 @@ typedef enum MimiSemanticColor {
     MIMI_SEMANTIC_COLOR_WINDOW_BACKGROUND = 8,
     MIMI_SEMANTIC_COLOR_ERROR = 9,
     MIMI_SEMANTIC_COLOR_WARNING = 10,
-    MIMI_SEMANTIC_COLOR_SUCCESS = 11,
-    MIMI_SEMANTIC_COLOR_MAX_ENUM = 0x7FFFFFFF
-} MimiSemanticColor;
+    MIMI_SEMANTIC_COLOR_SUCCESS = 11
+};
 
 /**
  * A node's list of strings that `mimiSetStringsProperty` sets.
  */
-typedef enum MimiStringsProperty {
+typedef int32_t MimiStringsProperty;
+enum {
     /**
      * A tab view's or document tabs' titles, in order: one per page for a tab
      * view (those past its pages wait for theirs).
@@ -1107,25 +1108,25 @@ typedef enum MimiStringsProperty {
      * A tab view's icons, a name in the platform's own set per tab, in order
      * (an empty one: none), where the platform's tabs show one.
      */
-    MIMI_STRINGS_PROPERTY_TAB_ICONS = 3,
-    MIMI_STRINGS_PROPERTY_MAX_ENUM = 0x7FFFFFFF
-} MimiStringsProperty;
+    MIMI_STRINGS_PROPERTY_TAB_ICONS = 3
+};
 
 /**
  * A node's index that `mimiSetIndexProperty` sets.
  */
-typedef enum MimiIndexProperty {
+typedef int32_t MimiIndexProperty;
+enum {
     /**
      * The chosen option, tab or document tab.
      */
-    MIMI_INDEX_PROPERTY_SELECTED = 1,
-    MIMI_INDEX_PROPERTY_MAX_ENUM = 0x7FFFFFFF
-} MimiIndexProperty;
+    MIMI_INDEX_PROPERTY_SELECTED = 1
+};
 
 /**
  * A key on the keyboard, for shortcuts.
  */
-typedef enum MimiKey {
+typedef int32_t MimiKey;
+enum {
     /**
      * The key that types `MimiShortcut.character`.
      */
@@ -1152,15 +1153,15 @@ typedef enum MimiKey {
     /**
      * A function key: `MimiShortcut.character` is its number (1 for F1).
      */
-    MIMI_KEY_FUNCTION = 14,
-    MIMI_KEY_MAX_ENUM = 0x7FFFFFFF
-} MimiKey;
+    MIMI_KEY_FUNCTION = 14
+};
 
 /**
  * What a node is to assistive technology, for `mimiSetA11yRole`: a
  * container composed of other controls can read out as one control.
  */
-typedef enum MimiA11yRole {
+typedef int32_t MimiA11yRole;
+enum {
     /**
      * The widget's own.
      */
@@ -1201,14 +1202,14 @@ typedef enum MimiA11yRole {
     MIMI_A11Y_ROLE_SCROLL_AREA = 31,
     MIMI_A11Y_ROLE_TAB_GROUP = 32,
     MIMI_A11Y_ROLE_TAB = 33,
-    MIMI_A11Y_ROLE_TAB_LIST = 34,
-    MIMI_A11Y_ROLE_MAX_ENUM = 0x7FFFFFFF
-} MimiA11yRole;
+    MIMI_A11Y_ROLE_TAB_LIST = 34
+};
 
 /**
  * How a request ended.
  */
-typedef enum MimiRequestOutcome {
+typedef int32_t MimiRequestOutcome;
+enum {
     /**
      * Done: the answer has what was asked for.
      */
@@ -1225,35 +1226,35 @@ typedef enum MimiRequestOutcome {
     /**
      * It failed: the event's message says why.
      */
-    MIMI_REQUEST_OUTCOME_FAILED = 3,
-    MIMI_REQUEST_OUTCOME_MAX_ENUM = 0x7FFFFFFF
-} MimiRequestOutcome;
+    MIMI_REQUEST_OUTCOME_FAILED = 3
+};
 
 /**
  * Which request a `MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED` answers.
  */
-typedef enum MimiRequestType {
+typedef int32_t MimiRequestType;
+enum {
     MIMI_REQUEST_TYPE_LAUNCH = 1,
     MIMI_REQUEST_TYPE_TRASH = 2,
     MIMI_REQUEST_TYPE_NOTIFICATION = 3,
-    MIMI_REQUEST_TYPE_CAPTURE = 4,
-    MIMI_REQUEST_TYPE_MAX_ENUM = 0x7FFFFFFF
-} MimiRequestType;
+    MIMI_REQUEST_TYPE_CAPTURE = 4
+};
 
 /**
  * How serious an alert is.
  */
-typedef enum MimiAlertStyle {
+typedef int32_t MimiAlertStyle;
+enum {
     MIMI_ALERT_STYLE_INFO = 0,
     MIMI_ALERT_STYLE_WARNING = 1,
-    MIMI_ALERT_STYLE_CRITICAL = 2,
-    MIMI_ALERT_STYLE_MAX_ENUM = 0x7FFFFFFF
-} MimiAlertStyle;
+    MIMI_ALERT_STYLE_CRITICAL = 2
+};
 
 /**
  * What `mimiLaunch` opens.
  */
-typedef enum MimiLaunchTarget {
+typedef int32_t MimiLaunchTarget;
+enum {
     /**
      * A file or folder, in the app the platform opens it with.
      */
@@ -1261,16 +1262,16 @@ typedef enum MimiLaunchTarget {
     /**
      * A link, in the user's browser or the app for its scheme.
      */
-    MIMI_LAUNCH_TARGET_URL = 1,
-    MIMI_LAUNCH_TARGET_MAX_ENUM = 0x7FFFFFFF
-} MimiLaunchTarget;
+    MIMI_LAUNCH_TARGET_URL = 1
+};
 
 /**
  * What a call did. `MIMI_SUCCESS` and the positive codes succeeded; the
  * negative ones failed and changed nothing. `MIMI_SUCCEEDED(r)` and
  * `MIMI_FAILED(r)` test them; the debug messenger says why one failed.
  */
-typedef enum MimiResult {
+typedef int32_t MimiResult;
+enum {
     MIMI_SUCCESS = 0,
     /**
      * `mimiPumpEvents` waited its whole timeout and nothing happened.
@@ -1329,14 +1330,14 @@ typedef enum MimiResult {
     /**
      * The platform couldn't start.
      */
-    MIMI_ERROR_INITIALIZATION_FAILED = -13,
-    MIMI_RESULT_MAX_ENUM = 0x7FFFFFFF
-} MimiResult;
+    MIMI_ERROR_INITIALIZATION_FAILED = -13
+};
 
 /**
  * Where rows dragged within a list or tree were dropped.
  */
-typedef enum MimiRowDrop {
+typedef int32_t MimiRowDrop;
+enum {
     /**
      * Onto `targetRow`.
      */
@@ -1348,16 +1349,16 @@ typedef enum MimiRowDrop {
     /**
      * After the last row; `targetRow` is 0.
      */
-    MIMI_ROW_DROP_AT_END = 2,
-    MIMI_ROW_DROP_MAX_ENUM = 0x7FFFFFFF
-} MimiRowDrop;
+    MIMI_ROW_DROP_AT_END = 2
+};
 
 /**
  * A key by where it is on the keyboard, whatever the layout says it types:
  * the W3C UI Events `code` names (`KEY_A` is the key right of Caps Lock,
  * also on an AZERTY keyboard).
  */
-typedef enum MimiKeyCode {
+typedef int32_t MimiKeyCode;
+enum {
     /**
      * A key without a name here: the event's `nativeCode` says which.
      */
@@ -1487,15 +1488,15 @@ typedef enum MimiKeyCode {
     MIMI_KEY_CODE_F21 = 123,
     MIMI_KEY_CODE_F22 = 124,
     MIMI_KEY_CODE_F23 = 125,
-    MIMI_KEY_CODE_F24 = 126,
-    MIMI_KEY_CODE_MAX_ENUM = 0x7FFFFFFF
-} MimiKeyCode;
+    MIMI_KEY_CODE_F24 = 126
+};
 
 /**
  * A pointer button, as the platform names it: the primary one is the
  * left one for right-handed users.
  */
-typedef enum MimiMouseButton {
+typedef int32_t MimiMouseButton;
+enum {
     MIMI_MOUSE_BUTTON_PRIMARY = 1,
     MIMI_MOUSE_BUTTON_SECONDARY = 2,
     MIMI_MOUSE_BUTTON_MIDDLE = 3,
@@ -1504,14 +1505,14 @@ typedef enum MimiMouseButton {
     /**
      * Another: the event's `otherButton` is the platform's number for it.
      */
-    MIMI_MOUSE_BUTTON_OTHER = 6,
-    MIMI_MOUSE_BUTTON_MAX_ENUM = 0x7FFFFFFF
-} MimiMouseButton;
+    MIMI_MOUSE_BUTTON_OTHER = 6
+};
 
 /**
  * How far a scroll went.
  */
-typedef enum MimiScrollUnit {
+typedef int32_t MimiScrollUnit;
+enum {
     /**
      * A wheel's notches (fractions, for high-resolution wheels).
      */
@@ -1519,24 +1520,24 @@ typedef enum MimiScrollUnit {
     /**
      * A trackpad's (or a precise wheel's) distance, in points.
      */
-    MIMI_SCROLL_UNIT_POINTS = 2,
-    MIMI_SCROLL_UNIT_MAX_ENUM = 0x7FFFFFFF
-} MimiScrollUnit;
+    MIMI_SCROLL_UNIT_POINTS = 2
+};
 
 /**
  * Which way a table is sorted.
  */
-typedef enum MimiSortOrder {
+typedef int32_t MimiSortOrder;
+enum {
     MIMI_SORT_ORDER_ASCENDING = 0,
-    MIMI_SORT_ORDER_DESCENDING = 1,
-    MIMI_SORT_ORDER_MAX_ENUM = 0x7FFFFFFF
-} MimiSortOrder;
+    MIMI_SORT_ORDER_DESCENDING = 1
+};
 
 /**
  * What a struct is: every struct the app and the library exchange starts
  * with its type and a `next` pointer for structs chained on it.
  */
-typedef enum MimiStructureType {
+typedef int32_t MimiStructureType;
+enum {
     MIMI_TYPE_UNKNOWN = 0,
     MIMI_TYPE_INSTANCE_CREATE_INFO = 1,
     MIMI_TYPE_DEBUG_MESSENGER_CREATE_INFO = 2,
@@ -1630,14 +1631,14 @@ typedef enum MimiStructureType {
     MIMI_TYPE_EVENT_DATA_LANGUAGE_CHANGED = 302,
     MIMI_TYPE_EVENT_DATA_NOTIFICATION_ACTIVATED = 303,
     MIMI_TYPE_EVENT_DATA_REOPENED = 304,
-    MIMI_TYPE_EVENT_DATA_INSTANCE_ENDED = 305,
-    MIMI_STRUCTURE_TYPE_MAX_ENUM = 0x7FFFFFFF
-} MimiStructureType;
+    MIMI_TYPE_EVENT_DATA_INSTANCE_ENDED = 305
+};
 
 /**
  * How a window's size follows its content.
  */
-typedef enum MimiWindowSizing {
+typedef int32_t MimiWindowSizing;
+enum {
     /**
      * `size` is its content's size; the user may resize it.
      */
@@ -1657,14 +1658,14 @@ typedef enum MimiWindowSizing {
     /**
      * `size` is a fraction (0 to 1) of the screen's work area.
      */
-    MIMI_WINDOW_SIZING_SCREEN_FRACTION = 4,
-    MIMI_WINDOW_SIZING_MAX_ENUM = 0x7FFFFFFF
-} MimiWindowSizing;
+    MIMI_WINDOW_SIZING_SCREEN_FRACTION = 4
+};
 
 /**
  * Whom a modal window blocks.
  */
-typedef enum MimiModality {
+typedef int32_t MimiModality;
+enum {
     /**
      * The owner window: a sheet on macOS. Without an owner, the app.
      */
@@ -1672,9 +1673,8 @@ typedef enum MimiModality {
     /**
      * The whole app.
      */
-    MIMI_MODALITY_APPLICATION = 1,
-    MIMI_MODALITY_MAX_ENUM = 0x7FFFFFFF
-} MimiModality;
+    MIMI_MODALITY_APPLICATION = 1
+};
 
 /**
  * The accessibility actions a drawn widget takes, each sent as

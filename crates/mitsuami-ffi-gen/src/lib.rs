@@ -15,9 +15,11 @@
 //!
 //! The model comes from parsing the source with syn:
 //!
-//! - `pub type Name = i32;` and its constants are an enum, a real
-//!   `typedef enum` in C (the Rust takes a raw `i32`, as C may pass any
-//!   number); `pub type NameFlags = MimiFlags64;` and its constants a
+//! - `pub type Name = i32;` and its constants are an enum: in C an
+//!   `int32_t` with its values in an `enum` (the Rust takes a raw `i32`,
+//!   as C may pass any number). Not a `typedef enum`: an extension's
+//!   values are `#define`s, and `switch` on an enum type warns at a value
+//!   that isn't one of its own (`-Wswitch`); `pub type NameFlags = MimiFlags64;` and its constants a
 //!   bitmask; other aliases of integers base types; `pub type PFN_* =
 //!   Option<fn>` function pointers.
 //! - `#[repr(C)]` structs are structs; `#[repr(transparent)]` ones handles.
@@ -259,7 +261,15 @@ pub fn generate(library: &Library) {
             let core_header = std::fs::read_to_string(core_dir.join("include/mitsuami/mitsuami.h"))
                 .expect("the core's header, next to its source");
             let file = format!("{stem}.h");
-            compile(&[("mitsuami.h", core_header.as_str()), (file.as_str(), header.as_str())], &file, "return 0;");
+            // A switch over the enum an extension adds to takes its values
+            // with -Wall -Werror (the enums are int32_ts for this).
+            let main_body = match api.extends.first() {
+                Some((ty, v)) => {
+                    format!("{ty} value = 0; switch (value) {{ case {}: return 1; default: return 0; }}", v.name)
+                }
+                None => "return 0;".to_string(),
+            };
+            compile(&[("mitsuami.h", core_header.as_str()), (file.as_str(), header.as_str())], &file, &main_body);
             vec![
                 (dir.join(format!("include/mitsuami/{stem}.h")), header),
                 (dir.join(format!("registry/{}.xml", info.fragment())), extension_registry(&api, &info)),
@@ -1420,11 +1430,17 @@ fn body(api: &Api) -> String {
         let _ = write!(h, "\n{}MIMI_DEFINE_HANDLE({name})\n", c_doc(&doc, ""));
     }
     for (name, doc, values) in &api.enums {
-        let _ = write!(h, "\n{}typedef enum {name} {{\n", c_doc(doc, ""));
-        for v in values {
-            let _ = writeln!(h, "{}    {} = {},", c_doc(&v.doc, "    "), v.name, v.value);
+        // An int32_t, so a switch over it takes extensions' values too.
+        let _ = write!(h, "\n{}typedef int32_t {name};\n", c_doc(doc, ""));
+        if values.is_empty() {
+            continue;
         }
-        let _ = writeln!(h, "    {}_MAX_ENUM = 0x7FFFFFFF\n}} {name};", screaming(name));
+        h.push_str("enum {\n");
+        for (i, v) in values.iter().enumerate() {
+            let comma = if i + 1 < values.len() { "," } else { "" };
+            let _ = writeln!(h, "{}    {} = {}{comma}", c_doc(&v.doc, "    "), v.name, v.value);
+        }
+        h.push_str("};\n");
     }
     for (name, base, doc, bits) in &api.bitmasks {
         let _ = write!(h, "\n{}typedef {base} {name};\n", c_doc(doc, ""));
