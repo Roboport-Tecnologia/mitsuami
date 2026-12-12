@@ -851,6 +851,28 @@ fn registry_codes() -> std::collections::HashMap<String, Vec<String>> {
     codes
 }
 
+/// Every event struct in `registry/mimi.xml`: its `type` value, and
+/// whether its parent is `MimiEventDataNodeHeader`.
+fn registry_events() -> Vec<(String, MimiStructureType, bool)> {
+    let xml = include_str!("../registry/mimi.xml");
+    let value_of = |name: &str| -> MimiStructureType {
+        let at = xml.find(&format!("name=\"{name}\" comment")).expect(name);
+        let before = &xml[..at];
+        let value = before.rsplit("value=\"").next().unwrap().split('"').next().unwrap();
+        value.parse().expect("a number")
+    };
+    xml.split("<type category=\"struct\" name=\"")
+        .skip(1)
+        .filter_map(|s| {
+            let head = s.split('>').next().unwrap();
+            let parent = head.split("parentstruct=\"").nth(1)?.split('"').next().unwrap();
+            let name = head.split('"').next().unwrap().to_string();
+            let value = s.split("values=\"").nth(1)?.split('"').next().unwrap();
+            Some((name, value_of(value), parent == "MimiEventDataNodeHeader"))
+        })
+        .collect()
+}
+
 fn result_name(result: MimiResult) -> String {
     let mut buffer = [0 as c_char; MIMI_MAX_RESULT_STRING_SIZE];
     assert_eq!(unsafe { mimiResultToString(result, buffer.as_mut_ptr()) }, MIMI_SUCCESS);
@@ -888,6 +910,34 @@ fn window(instance: &Instance, title: &'static CStr) -> MimiNode {
 
 fn alert_button(title: &'static CStr, destructive: MimiBool32) -> MimiAlertButton {
     MimiAlertButton { r#type: MIMI_TYPE_ALERT_BUTTON, next: std::ptr::null(), title: title.as_ptr(), destructive }
+}
+
+#[mitsuami_test::test]
+async fn every_node_event_gives_its_node(_app: TestApp) {
+    let events = registry_events();
+    assert!(events.iter().filter(|e| e.2).count() >= 30, "{events:?}");
+    let user = c"mine".as_ptr() as *mut c_void;
+    for (name, ty, about_a_node) in events {
+        // Each event starts as the header the registry gives it.
+        let event =
+            MimiEventDataNodeHeader { r#type: ty, next: std::ptr::null(), node: MimiNode(42), nodeUserData: user };
+        let mut header = MimiEventDataNodeHeader {
+            r#type: 0,
+            next: std::ptr::null(),
+            node: MimiNode(7),
+            nodeUserData: std::ptr::null_mut(),
+        };
+        let base = &event as *const MimiEventDataNodeHeader as *const MimiEventDataBaseHeader;
+        assert_eq!(unsafe { mimiGetEventNode(base, &mut header) }, MIMI_SUCCESS, "{name}");
+        assert_eq!(header.r#type, ty, "{name}");
+        if about_a_node {
+            assert_eq!((header.node, header.nodeUserData), (MimiNode(42), user), "{name}");
+        } else {
+            assert_eq!((header.node, header.nodeUserData), (MimiNode::NULL, std::ptr::null_mut()), "{name}");
+        }
+    }
+    let mut header = std::mem::MaybeUninit::<MimiEventDataNodeHeader>::uninit();
+    assert_eq!(unsafe { mimiGetEventNode(std::ptr::null(), header.as_mut_ptr()) }, MIMI_ERROR_VALIDATION_FAILURE);
 }
 
 #[mitsuami_test::test]

@@ -97,34 +97,41 @@
             <member><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
         </type>
-        <type category="struct" name="MimiEventDataInstanceReady" returnedonly="true">
+        <type category="struct" name="MimiEventDataInstanceReady" returnedonly="true" parentstruct="MimiEventDataBaseHeader">
             <comment>The instance has started: make the windows. The first event.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_INSTANCE_READY"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiInstance</type> <name>instance</name></member>
         </type>
-        <type category="struct" name="MimiEventDataNodeDestroyed" returnedonly="true">
+        <type category="struct" name="MimiEventDataNodeHeader" returnedonly="true" parentstruct="MimiEventDataBaseHeader">
+            <comment>How every event about a node starts: after `type` and `next`, the node and the `userData` it was made with. `mimiGetEventNode` gives it for any event, so an app that keeps an object per node sends each event to its object without a case per event type.</comment>
+            <member><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name><comment>The node the event is about; `MIMI_NULL_HANDLE` in an event about none.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+        </type>
+        <type category="struct" name="MimiEventDataNodeDestroyed" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
             <comment>A node is gone: destroyed by the app, with its parent, or with the instance. The last event that names it: free its `nodeUserData` here. It comes after the call or the turn that destroyed it.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_NODE_DESTROYED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
         </type>
-        <type category="struct" name="MimiEventDataClicked" returnedonly="true">
+        <type category="struct" name="MimiEventDataClicked" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
             <comment>A button, a toggle button or a container that reports clicks (`MIMI_BOOL_PROPERTY_CLICKABLE`) was clicked.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_CLICKED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
         </type>
-        <type category="struct" name="MimiEventDataDoubleClicked" returnedonly="true">
+        <type category="struct" name="MimiEventDataDoubleClicked" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
             <comment>A container that reports it (`MIMI_BOOL_PROPERTY_DOUBLE_CLICKABLE`) was double-clicked.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_DOUBLE_CLICKED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
         </type>
-        <type category="struct" name="MimiEventDataTextChanged" returnedonly="true">
+        <type category="struct" name="MimiEventDataTextChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
             <comment>The user changed a text field's text.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_TEXT_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -132,7 +139,7 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member optional="true" len="null-terminated">const <type>char</type>* <name>text</name></member>
         </type>
-        <type category="struct" name="MimiEventDataToggled" returnedonly="true">
+        <type category="struct" name="MimiEventDataToggled" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
             <comment>The user turned a checkbox, a switch or a toggle button on or off.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_TOGGLED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -140,7 +147,7 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member><type>MimiBool32</type> <name>checked</name></member>
         </type>
-        <type category="struct" name="MimiEventDataNumberChanged" returnedonly="true">
+        <type category="struct" name="MimiEventDataNumberChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
             <comment>The user changed a slider's or a number field's value.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_NUMBER_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -148,7 +155,7 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member><type>double</type> <name>value</name></member>
         </type>
-        <type category="struct" name="MimiEventDataSelectionChanged" returnedonly="true">
+        <type category="struct" name="MimiEventDataSelectionChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
             <comment>The user chose an option of a drop-down or a radio group, a tab, or a document tab: `index` is which.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_SELECTION_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -164,7 +171,7 @@
             <member><type>uint8_t</type> <name>b</name></member>
             <member><type>uint8_t</type> <name>a</name></member>
         </type>
-        <type category="struct" name="MimiEventDataColorChanged" returnedonly="true">
+        <type category="struct" name="MimiEventDataColorChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
             <comment>The user chose a colour in a colour well.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_COLOR_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -172,14 +179,14 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member><type>MimiColor</type> <name>color</name></member>
         </type>
-        <type category="struct" name="MimiEventDataSubmitted" returnedonly="true">
+        <type category="struct" name="MimiEventDataSubmitted" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
             <comment>Return in a text field.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_SUBMITTED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
         </type>
-        <type category="struct" name="MimiEventDataSearched" returnedonly="true">
+        <type category="struct" name="MimiEventDataSearched" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
             <comment>A search field searches, when its platform does: `text` is what for.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_SEARCHED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -187,7 +194,7 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member optional="true" len="null-terminated">const <type>char</type>* <name>text</name></member>
         </type>
-        <type category="struct" name="MimiEventDataSuggestionChosen" returnedonly="true">
+        <type category="struct" name="MimiEventDataSuggestionChosen" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
             <comment>The user picked a search field's suggestion: `index` is which.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_SUGGESTION_CHOSEN"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -195,7 +202,7 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member><type>uint32_t</type> <name>index</name></member>
         </type>
-        <type category="struct" name="MimiEventDataFocusChanged" returnedonly="true">
+        <type category="struct" name="MimiEventDataFocusChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
             <comment>The node took the keyboard focus, or lost it.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_FOCUS_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -203,7 +210,7 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member><type>MimiBool32</type> <name>focused</name></member>
         </type>
-        <type category="struct" name="MimiEventDataHoverChanged" returnedonly="true">
+        <type category="struct" name="MimiEventDataHoverChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
             <comment>The pointer came over a container that reports it (`MIMI_BOOL_PROPERTY_REPORTS_HOVER`), or left.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_HOVER_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -211,7 +218,7 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member><type>MimiBool32</type> <name>hovered</name></member>
         </type>
-        <type category="struct" name="MimiEventDataKeyPressed" returnedonly="true">
+        <type category="struct" name="MimiEventDataKeyPressed" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
             <comment>A key the node takes (`mimiSetKeys`) was pressed: `index` is its place in the list the app gave.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_KEY_PRESSED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -224,7 +231,7 @@
             <member><type>float</type> <name>x</name></member>
             <member><type>float</type> <name>y</name></member>
         </type>
-        <type category="struct" name="MimiEventDataScrolled" returnedonly="true">
+        <type category="struct" name="MimiEventDataScrolled" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
             <comment>A scroll view's offset changed, by the user or `mimiScrollTo`.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_SCROLLED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -232,7 +239,7 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member><type>MimiOffset2Df</type> <name>offset</name></member>
         </type>
-        <type category="struct" name="MimiEventDataPopoverShownChanged" returnedonly="true">
+        <type category="struct" name="MimiEventDataPopoverShownChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
             <comment>The user dismissed a popover (a click outside it, Escape), or it showed.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_POPOVER_SHOWN_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -240,7 +247,7 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member><type>MimiBool32</type> <name>shown</name></member>
         </type>
-        <type category="struct" name="MimiEventDataTabCloseRequested" returnedonly="true">
+        <type category="struct" name="MimiEventDataTabCloseRequested" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
             <comment>The user asked to close a document tab: `index` is which. It stays until the app takes it away.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_TAB_CLOSE_REQUESTED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -248,7 +255,7 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member><type>uint32_t</type> <name>index</name></member>
         </type>
-        <type category="struct" name="MimiEventDataTabMoved" returnedonly="true">
+        <type category="struct" name="MimiEventDataTabMoved" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
             <comment>The user moved a document tab from `fromIndex` to `toIndex`. It's shown there already, and the titles and the chosen tab follow.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_TAB_MOVED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -257,14 +264,14 @@
             <member><type>uint32_t</type> <name>fromIndex</name></member>
             <member><type>uint32_t</type> <name>toIndex</name></member>
         </type>
-        <type category="struct" name="MimiEventDataNewTabRequested" returnedonly="true">
+        <type category="struct" name="MimiEventDataNewTabRequested" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
             <comment>The user asked for a new document tab.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_NEW_TAB_REQUESTED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
         </type>
-        <type category="struct" name="MimiEventDataWindowCloseRequested" returnedonly="true">
+        <type category="struct" name="MimiEventDataWindowCloseRequested" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
             <comment>The user asked to close a window: its close button, Escape on a modal one, quitting. It stays until the app destroys it, unless it was made with `MIMI_WINDOW_CREATE_DESTROY_ON_CLOSE_BIT`.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_WINDOW_CLOSE_REQUESTED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -276,7 +283,7 @@
             <member><type>float</type> <name>width</name></member>
             <member><type>float</type> <name>height</name></member>
         </type>
-        <type category="struct" name="MimiEventDataWindowResized" returnedonly="true">
+        <type category="struct" name="MimiEventDataWindowResized" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
             <comment>A window's content was resized, by the user or the platform.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_WINDOW_RESIZED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -284,7 +291,7 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member><type>MimiExtent2Df</type> <name>size</name></member>
         </type>
-        <type category="struct" name="MimiEventDataWindowActiveChanged" returnedonly="true">
+        <type category="struct" name="MimiEventDataWindowActiveChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
             <comment>A window became the active one, taking keys, or stopped being it.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_WINDOW_ACTIVE_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -292,7 +299,7 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member><type>MimiBool32</type> <name>active</name></member>
         </type>
-        <type category="struct" name="MimiEventDataWindowFullScreenChanged" returnedonly="true">
+        <type category="struct" name="MimiEventDataWindowFullScreenChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
             <comment>The user or the platform put a window in full screen or took it out; not sent for the app's own `MIMI_BOOL_PROPERTY_FULL_SCREEN`.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_WINDOW_FULL_SCREEN_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -300,7 +307,7 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member><type>MimiBool32</type> <name>fullScreen</name></member>
         </type>
-        <type category="struct" name="MimiEventDataWindowMaximizedChanged" returnedonly="true">
+        <type category="struct" name="MimiEventDataWindowMaximizedChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
             <comment>The user or the platform maximized a window or restored it; not sent for the app's own `MIMI_BOOL_PROPERTY_MAXIMIZED`.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_WINDOW_MAXIMIZED_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -313,7 +320,7 @@
             <member><type>MimiOffset2Df</type> <name>offset</name></member>
             <member><type>MimiExtent2Df</type> <name>extent</name></member>
         </type>
-        <type category="struct" name="MimiEventDataWindowFrameChanged" returnedonly="true">
+        <type category="struct" name="MimiEventDataWindowFrameChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
             <comment>A window's restored frame changed, as it showed or as the user moved or resized it: what `mimiGetWindowFrame` gives.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_WINDOW_FRAME_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -322,7 +329,7 @@
             <member><type>MimiRect2Df</type> <name>frame</name></member>
             <member><type>MimiBool32</type> <name>hasPosition</name></member>
         </type>
-        <type category="struct" name="MimiEventDataNodeResized" returnedonly="true">
+        <type category="struct" name="MimiEventDataNodeResized" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
             <comment>A node that reports it (`MIMI_BOOL_PROPERTY_REPORTS_SIZE`) was laid out at another size: sent once when the property is set, then on each change.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_NODE_RESIZED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -330,7 +337,7 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member><type>MimiExtent2Df</type> <name>size</name></member>
         </type>
-        <type category="struct" name="MimiEventDataMenuItemChosen" returnedonly="true">
+        <type category="struct" name="MimiEventDataMenuItemChosen" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
             <comment>The user chose a menu item: by a click or its shortcut. `node` is the node whose context menu or button menu it was, the window whose menu bar, or `MIMI_NULL_HANDLE` for the app's menu bar and the tray.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -339,7 +346,7 @@
             <member><type>MimiMenuTarget</type> <name>menu</name></member>
             <member><type>uint32_t</type> <name>itemId</name><comment>The `id` the item was given.</comment></member>
         </type>
-        <type category="struct" name="MimiEventDataMenuOpening" returnedonly="true">
+        <type category="struct" name="MimiEventDataMenuOpening" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
             <comment>A menu the app builds as it opens (`MIMI_BOOL_PROPERTY_BUILDS_CONTEXT_MENU`, `…_BUTTON_MENU`) is opening: set it with `mimiSetMenu` before returning, and that's the menu shown.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_MENU_OPENING"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -347,7 +354,7 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member><type>MimiMenuTarget</type> <name>menu</name></member>
         </type>
-        <type category="struct" name="MimiEventDataFilesDropped" returnedonly="true">
+        <type category="struct" name="MimiEventDataFilesDropped" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
             <comment>Files or folders were dropped on a node that takes them (`mimiSetFileDrop`). The paths live until the callback returns.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_FILES_DROPPED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -356,7 +363,7 @@
             <member><type>uint32_t</type> <name>pathCount</name></member>
             <member len="pathCount">const <type>char</type>* const* <name>paths</name></member>
         </type>
-        <type category="struct" name="MimiEventDataFileDropHoverChanged" returnedonly="true">
+        <type category="struct" name="MimiEventDataFileDropHoverChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
             <comment>Files the node takes are over it, or have left.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_FILE_DROP_HOVER_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -364,7 +371,7 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member><type>MimiBool32</type> <name>hovering</name></member>
         </type>
-        <type category="struct" name="MimiEventDataAlertAnswered" returnedonly="true">
+        <type category="struct" name="MimiEventDataAlertAnswered" returnedonly="true" parentstruct="MimiEventDataBaseHeader">
             <comment>An alert was answered: `buttonIndex` is the button chosen. With `MIMI_REQUEST_OUTCOME_CANCELLED` (the instance ended first), it's 0.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_ALERT_ANSWERED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -372,7 +379,7 @@
             <member><type>MimiRequestOutcome</type> <name>outcome</name></member>
             <member><type>uint32_t</type> <name>buttonIndex</name></member>
         </type>
-        <type category="struct" name="MimiEventDataFileDialogAnswered" returnedonly="true">
+        <type category="struct" name="MimiEventDataFileDialogAnswered" returnedonly="true" parentstruct="MimiEventDataBaseHeader">
             <comment>An open or save dialog was answered: the paths chosen, none if the user cancelled (`MIMI_REQUEST_OUTCOME_CANCELLED`). They live until the callback returns.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -381,7 +388,7 @@
             <member><type>uint32_t</type> <name>pathCount</name></member>
             <member len="pathCount">const <type>char</type>* const* <name>paths</name></member>
         </type>
-        <type category="struct" name="MimiEventDataClipboardTextReceived" returnedonly="true">
+        <type category="struct" name="MimiEventDataClipboardTextReceived" returnedonly="true" parentstruct="MimiEventDataBaseHeader">
             <comment>The clipboard's text, as `mimiRequestClipboardText` asked: NULL if it holds none.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_CLIPBOARD_TEXT_RECEIVED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -389,7 +396,7 @@
             <member><type>MimiRequestOutcome</type> <name>outcome</name></member>
             <member optional="true" len="null-terminated">const <type>char</type>* <name>text</name></member>
         </type>
-        <type category="struct" name="MimiEventDataRequestFinished" returnedonly="true">
+        <type category="struct" name="MimiEventDataRequestFinished" returnedonly="true" parentstruct="MimiEventDataBaseHeader">
             <comment>A launch, a move to the trash, a notification or a capture is done: `outcome` says how, and with `MIMI_REQUEST_OUTCOME_FAILED`, `message` why.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -398,32 +405,32 @@
             <member><type>MimiRequestOutcome</type> <name>outcome</name></member>
             <member optional="true" len="null-terminated">const <type>char</type>* <name>message</name></member>
         </type>
-        <type category="struct" name="MimiEventDataTimerFired" returnedonly="true">
+        <type category="struct" name="MimiEventDataTimerFired" returnedonly="true" parentstruct="MimiEventDataBaseHeader">
             <comment>A timer's time came.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_TIMER_FIRED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiTimer</type> <name>timer</name></member>
             <member optional="true"><type>void</type>* <name>userData</name><comment>The `userData` the timer was made with.</comment></member>
         </type>
-        <type category="struct" name="MimiEventDataPosted" returnedonly="true">
+        <type category="struct" name="MimiEventDataPosted" returnedonly="true" parentstruct="MimiEventDataBaseHeader">
             <comment>What `mimiPostEvent` posted, from whichever thread, now on the instance's.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_POSTED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member optional="true"><type>void</type>* <name>userData</name><comment>The `userData` it was posted with.</comment></member>
         </type>
-        <type category="struct" name="MimiEventDataLanguageChanged" returnedonly="true">
+        <type category="struct" name="MimiEventDataLanguageChanged" returnedonly="true" parentstruct="MimiEventDataBaseHeader">
             <comment>The app's language changed, or its translations did: translate what's shown again. `language` is a BCP 47 tag.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_LANGUAGE_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member optional="true" len="null-terminated">const <type>char</type>* <name>language</name></member>
         </type>
-        <type category="struct" name="MimiEventDataNotificationActivated" returnedonly="true">
+        <type category="struct" name="MimiEventDataNotificationActivated" returnedonly="true" parentstruct="MimiEventDataBaseHeader">
             <comment>The user clicked a notification the app showed: `id` is the id it was shown with.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_NOTIFICATION_ACTIVATED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member optional="true" len="null-terminated">const <type>char</type>* <name>id</name></member>
         </type>
-        <type category="struct" name="MimiEventDataReopened" returnedonly="true">
+        <type category="struct" name="MimiEventDataReopened" returnedonly="true" parentstruct="MimiEventDataBaseHeader">
             <comment>The app was launched again while it runs as a single instance (`MIMI_INSTANCE_CREATE_SINGLE_INSTANCE_BIT`), or asked to open files: the new launch's arguments and the files, which live until the callback returns.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_REOPENED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
@@ -1236,6 +1243,14 @@
         <enum value="0x1" name="MIMI_WINDOW_CREATE_DESTROY_ON_CLOSE_BIT" comment="The window goes as soon as the user asks to close it, instead of staying until the app destroys it."/>
     </enums>
     <commands>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_RUNTIME_FAILURE" thread="any">
+            <proto><type>MimiResult</type> <name>mimiGetEventNode</name></proto>
+            <param>const <type>MimiEventDataBaseHeader</type>* <name>event</name></param>
+            <param><type>MimiEventDataNodeHeader</type>* <name>header</name></param>
+            <comment>The node an event is about, with its `userData`, as `header`: for any event, so an app or binding needn't know which events name a node. `header-&gt;node` is `MIMI_NULL_HANDLE` for an event about none (and for a menu item chosen from the app's own menu bar or the tray). `header-&gt;type` is the event's. Any thread may call it.
+
+`event` points to an event the callback was given, while the callback runs; `header` is valid for a write.</comment>
+        </command>
         <command thread="any">
             <proto><type>MimiVersion</type> <name>mimiGetApiVersion</name></proto>
             <comment>The API version this library has: any thread may ask, with or without an instance.</comment>
@@ -1863,6 +1878,7 @@
             <type name="PFN_mimiDebugMessengerCallback"/>
             <type name="MimiEventDataBaseHeader"/>
             <type name="MimiEventDataInstanceReady"/>
+            <type name="MimiEventDataNodeHeader"/>
             <type name="MimiEventDataNodeDestroyed"/>
             <type name="MimiEventDataClicked"/>
             <type name="MimiEventDataDoubleClicked"/>
@@ -1939,6 +1955,7 @@
             <enum name="MIMI_MAX_RESULT_STRING_SIZE"/>
             <enum name="MIMI_TRUE"/>
             <enum name="MIMI_FALSE"/>
+            <command name="mimiGetEventNode"/>
             <command name="mimiGetApiVersion"/>
             <command name="mimiEnumerateInstanceExtensionProperties"/>
             <command name="mimiCreateInstance"/>

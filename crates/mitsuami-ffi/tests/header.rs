@@ -394,7 +394,8 @@ impl Api {
                     s.type_value = Some(expected);
                 } else {
                     assert!(
-                        ["MimiBaseInStructure", "MimiEventDataBaseHeader"].contains(&s.name.as_str()),
+                        ["MimiBaseInStructure", "MimiEventDataBaseHeader", "MimiEventDataNodeHeader"]
+                            .contains(&s.name.as_str()),
                         "{} starts with type, and there's no {expected}",
                         s.name
                     );
@@ -874,6 +875,23 @@ fn xml_decl(ty: &CType, name: &str, array: Option<&str>) -> String {
     out
 }
 
+/// The header an event starts as, as OpenXR's registry gives its events'
+/// `parentstruct`: `MimiEventDataNodeHeader` for an event about a node
+/// (it starts with `node` and `nodeUserData`), `MimiEventDataBaseHeader`
+/// for the others.
+fn event_parent(s: &Struct) -> Option<&'static str> {
+    if !s.name.starts_with("MimiEventData") || s.name == "MimiEventDataBaseHeader" {
+        return None;
+    }
+    let names: Vec<(&str, &str)> = s.members.iter().map(|m| (m.name.as_str(), m.ty.base.as_str())).collect();
+    let about_a_node = names.get(2..4) == Some(&[("node", "MimiNode"), ("nodeUserData", "void")][..]);
+    Some(if about_a_node && s.name != "MimiEventDataNodeHeader" {
+        "MimiEventDataNodeHeader"
+    } else {
+        "MimiEventDataBaseHeader"
+    })
+}
+
 fn registry(api: &Api) -> String {
     let mut x = String::new();
     x.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<registry>\n");
@@ -972,6 +990,9 @@ fn registry(api: &Api) -> String {
         let extends: Vec<&str> = s.doc.tags("extends").collect();
         if !extends.is_empty() {
             let _ = write!(attrs, " structextends=\"{}\"", extends.join(","));
+        }
+        if let Some(parent) = event_parent(s) {
+            let _ = write!(attrs, " parentstruct=\"{parent}\"");
         }
         let _ = writeln!(x, "        <type {attrs}>");
         if !s.doc.lines.is_empty() {

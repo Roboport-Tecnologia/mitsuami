@@ -23,8 +23,61 @@ pub struct MimiEventDataInstanceReady {
     pub instance: MimiInstance,
 }
 
-// Each event about a node starts with the node and the app's data for
-// it. Written out, not made by a macro, so cbindgen sees them.
+/// How every event about a node starts: after `type` and `next`, the node
+/// and the `userData` it was made with. `mimiGetEventNode` gives it for any
+/// event, so an app that keeps an object per node sends each event to its
+/// object without a case per event type.
+///
+/// @returnedonly
+#[repr(C)]
+pub struct MimiEventDataNodeHeader {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    /// The node the event is about; `MIMI_NULL_HANDLE` in an event about
+    /// none.
+    pub node: MimiNode,
+    /// The `userData` the node was made with.
+    pub nodeUserData: *mut c_void,
+}
+
+/// The node events: each starts as `MimiEventDataNodeHeader` does.
+const NODE_EVENTS: std::ops::RangeInclusive<MimiStructureType> =
+    MIMI_TYPE_EVENT_DATA_NODE_DESTROYED..=MIMI_TYPE_EVENT_DATA_FILE_DROP_HOVER_CHANGED;
+
+/// The node an event is about, with its `userData`, as `header`: for any
+/// event, so an app or binding needn't know which events name a node.
+/// `header->node` is `MIMI_NULL_HANDLE` for an event about none (and for
+/// a menu item chosen from the app's own menu bar or the tray). `header->type`
+/// is the event's. Any thread may call it.
+///
+/// # Safety
+/// `event` points to an event the callback was given, while the callback
+/// runs; `header` is valid for a write.
+///
+/// @thread any
+/// @errors VALIDATION_FAILURE RUNTIME_FAILURE
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiGetEventNode(
+    event: *const MimiEventDataBaseHeader,
+    header: *mut MimiEventDataNodeHeader,
+) -> MimiResult {
+    api("mimiGetEventNode", || {
+        let out = unsafe { out_ref(header, "header")? };
+        let event = unsafe { event.as_ref() }.ok_or_else(|| Error::invalid("event is NULL"))?;
+        let (node, nodeUserData) = if NODE_EVENTS.contains(&event.r#type) {
+            let start = unsafe { &*(event as *const MimiEventDataBaseHeader as *const MimiEventDataNodeHeader) };
+            (start.node, start.nodeUserData)
+        } else {
+            (MimiNode::NULL, std::ptr::null_mut())
+        };
+        *out = MimiEventDataNodeHeader { r#type: event.r#type, next: std::ptr::null(), node, nodeUserData };
+        Ok(())
+    })
+}
+
+// Each event about a node starts as `MimiEventDataNodeHeader` does. Written
+// out, not made by a macro or nested, so cbindgen sees them and C reads
+// `event->node` as it reads any field.
 
 /// A node is gone: destroyed by the app, with its parent, or with the
 /// instance. The last event that names it: free its `nodeUserData`

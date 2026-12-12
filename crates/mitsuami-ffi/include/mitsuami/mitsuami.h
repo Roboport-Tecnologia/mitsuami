@@ -1424,6 +1424,7 @@ typedef MimiFlags64 MimiWindowCreateFlags;
 
 typedef struct MimiEventDataBaseHeader MimiEventDataBaseHeader;
 typedef struct MimiEventDataInstanceReady MimiEventDataInstanceReady;
+typedef struct MimiEventDataNodeHeader MimiEventDataNodeHeader;
 typedef struct MimiEventDataNodeDestroyed MimiEventDataNodeDestroyed;
 typedef struct MimiEventDataClicked MimiEventDataClicked;
 typedef struct MimiEventDataDoubleClicked MimiEventDataDoubleClicked;
@@ -1528,6 +1529,26 @@ struct MimiEventDataInstanceReady {
     MimiStructureType type;
     const void *next;
     MimiInstance instance;
+};
+
+/**
+ * How every event about a node starts: after `type` and `next`, the node
+ * and the `userData` it was made with. `mimiGetEventNode` gives it for any
+ * event, so an app that keeps an object per node sends each event to its
+ * object without a case per event type.
+ */
+struct MimiEventDataNodeHeader {
+    MimiStructureType type;
+    const void *next;
+    /**
+     * The node the event is about; `MIMI_NULL_HANDLE` in an event about
+     * none.
+     */
+    MimiNode node;
+    /**
+     * The `userData` the node was made with.
+     */
+    void *nodeUserData;
 };
 
 /**
@@ -2628,6 +2649,18 @@ struct MimiWindowCreateInfo {
     MimiExtent2Df size;
     MimiWindowSizing sizing;
 };
+
+/**
+ * The node an event is about, with its `userData`, as `header`: for any
+ * event, so an app or binding needn't know which events name a node.
+ * `header->node` is `MIMI_NULL_HANDLE` for an event about none (and for
+ * a menu item chosen from the app's own menu bar or the tray). `header->type`
+ * is the event's. Any thread may call it.
+ *
+ * `event` points to an event the callback was given, while the callback
+ * runs; `header` is valid for a write.
+ */
+MIMI_API MimiResult mimiGetEventNode(const MimiEventDataBaseHeader *event, MimiEventDataNodeHeader *header);
 
 /**
  * The API version this library has: any thread may ask, with or without

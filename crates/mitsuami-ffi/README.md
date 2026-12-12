@@ -54,8 +54,11 @@ shared library for CMake, Meson, pkg-config and make.
   freeing.
 - **Events.** The instance's `pfnEventCallback` hears every event. Switch on
   `event->type` and cast to its struct (`MIMI_TYPE_EVENT_DATA_CLICKED`:
-  `MimiEventDataClicked`). An event about a node carries the node and the
-  `userData` it was made with. Strings in an event live until the callback
+  `MimiEventDataClicked`). An event about a node starts as
+  `MimiEventDataNodeHeader` does: the node, and the `userData` it was made
+  with. `mimiGetEventNode` gives that for any event (`MIMI_NULL_HANDLE`
+  for one about none), so an app that keeps an object per node can pass
+  each event on to its object without a case per type. Strings in an event live until the callback
   returns.
 - **Lifetimes.** A node's `userData` is the app's until the node is gone:
   every node that goes (destroyed by the app, with its parent, or with the
