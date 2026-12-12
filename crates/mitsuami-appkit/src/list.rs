@@ -1862,7 +1862,9 @@ impl List {
     pub(crate) fn set_columns(&self, mtm: MainThreadMarker, columns: &[ColumnData]) {
         let sort = sort_of(&self.table);
         self.data.borrow_mut().muted = true;
-        for column in self.table.tableColumns().iter() {
+        // A copy: the table's array is the one removing changes.
+        let old: Vec<_> = self.table.tableColumns().iter().collect();
+        for column in old {
             self.unwatch(&column);
             self.table.removeTableColumn(&column);
         }
