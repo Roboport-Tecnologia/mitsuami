@@ -215,9 +215,11 @@ percentages, font sizes, natural sizes or grid fractions
 `mimiSelectText`, `mimiSetTabIndex`, `mimiScrollTo`, `mimiScrollIntoView`,
 `mimiGetScrollOffset`, `mimiGetVisibleRect`, `mimiGetTextAreaInsets`.
 
-**Requests**, answered later by one event each, carrying the request's
-`userData` (`MIMI_REQUEST_OUTCOME_CANCELLED` if the instance ends first):
-`mimiShowAlert`, `mimiShowOpenFileDialog`, `mimiShowSaveFileDialog`,
+**Requests**, answered later by exactly one event each, carrying the
+request's handle and `userData`. Each call's last argument, which may be
+NULL, gets the `MimiRequest` handle, which ends with that answer.
+`mimiCancelRequest` hurries the answer, as `MIMI_REQUEST_OUTCOME_CANCELLED`,
+as the instance's end does for requests still waiting: `mimiShowAlert`, `mimiShowOpenFileDialog`, `mimiShowSaveFileDialog`,
 `mimiRequestClipboardText`, `mimiLaunch`, `mimiMoveToTrash`,
 `mimiShowNotification`, `mimiCaptureWindow`; and `mimiSetClipboardText`,
 `mimiWithdrawNotification`, `mimiShowFatalError`.

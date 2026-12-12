@@ -431,11 +431,14 @@ pub struct MimiEventDataFileDropHoverChanged {
 }
 
 /// An alert was answered: `buttonIndex` is the button chosen. With
-/// `MIMI_REQUEST_OUTCOME_CANCELLED` (the instance ended first), it's 0.
+/// `MIMI_REQUEST_OUTCOME_CANCELLED` (cancelled by the app, or the instance
+/// ended first), it's 0.
 #[repr(C)]
 pub struct MimiEventDataAlertAnswered {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
+    /// The request answered: its handle ends with this event.
+    pub request: MimiRequest,
     /// The `userData` the request was made with.
     pub userData: *mut c_void,
     pub outcome: MimiRequestOutcome,
@@ -449,6 +452,8 @@ pub struct MimiEventDataAlertAnswered {
 pub struct MimiEventDataFileDialogAnswered {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
+    /// The request answered: its handle ends with this event.
+    pub request: MimiRequest,
     /// The `userData` the request was made with.
     pub userData: *mut c_void,
     pub outcome: MimiRequestOutcome,
@@ -463,6 +468,8 @@ pub struct MimiEventDataFileDialogAnswered {
 pub struct MimiEventDataClipboardTextReceived {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
+    /// The request answered: its handle ends with this event.
+    pub request: MimiRequest,
     /// The `userData` the request was made with.
     pub userData: *mut c_void,
     pub outcome: MimiRequestOutcome,
@@ -476,10 +483,12 @@ pub struct MimiEventDataClipboardTextReceived {
 pub struct MimiEventDataRequestFinished {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
+    /// The request answered: its handle ends with this event.
+    pub request: MimiRequest,
     /// The `userData` the request was made with.
     pub userData: *mut c_void,
-    /// Which request it was.
-    pub request: MimiRequestType,
+    /// Which kind of request it was.
+    pub requestType: MimiRequestType,
     pub outcome: MimiRequestOutcome,
     pub message: *const c_char,
 }

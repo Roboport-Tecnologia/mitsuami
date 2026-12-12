@@ -51,6 +51,15 @@ pub struct MimiNode(pub u64);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct MimiTimer(pub u64);
 
+/// A one-shot request while it waits for its answer: made by the call
+/// that asks (`mimiShowAlert`…), ended by the event that answers it, which
+/// names it. `mimiCancelRequest` hurries that answer, as cancelled.
+///
+/// @parent MimiInstance
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct MimiRequest(pub u64);
+
 impl MimiNode {
     pub const NULL: MimiNode = MimiNode(0);
 

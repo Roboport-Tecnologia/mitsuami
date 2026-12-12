@@ -42,6 +42,7 @@
         <type category="handle"><type>MIMI_DEFINE_HANDLE</type>(<name>MimiInstance</name>)<comment>The instance: the app. `MIMI_DEFINE_HANDLE` in the header, so each handle type is its own pointer type on 64-bit targets; under it is an id, never an address.</comment></type>
         <type category="handle" parent="MimiInstance"><type>MIMI_DEFINE_HANDLE</type>(<name>MimiNode</name>)<comment>A node: a widget or a window. Its id is never reused, so a destroyed node's handle is `MIMI_ERROR_HANDLE_INVALID`, never another node.</comment></type>
         <type category="handle" parent="MimiInstance"><type>MIMI_DEFINE_HANDLE</type>(<name>MimiTimer</name>)<comment>A timer: made by `mimiCreateTimer`, ended only by `mimiDestroyTimer` (a one-shot timer stops once it has fired) or with the instance.</comment></type>
+        <type category="handle" parent="MimiInstance"><type>MIMI_DEFINE_HANDLE</type>(<name>MimiRequest</name>)<comment>A one-shot request while it waits for its answer: made by the call that asks (`mimiShowAlert`…), ended by the event that answers it, which names it. `mimiCancelRequest` hurries that answer, as cancelled.</comment></type>
         <type name="MimiTranslationArgType" category="enum"/>
         <type name="MimiLengthUnit" category="enum"/>
         <type name="MimiSpacing" category="enum"/>
@@ -372,9 +373,10 @@
             <member><type>MimiBool32</type> <name>hovering</name></member>
         </type>
         <type category="struct" name="MimiEventDataAlertAnswered" returnedonly="true" parentstruct="MimiEventDataBaseHeader">
-            <comment>An alert was answered: `buttonIndex` is the button chosen. With `MIMI_REQUEST_OUTCOME_CANCELLED` (the instance ended first), it's 0.</comment>
+            <comment>An alert was answered: `buttonIndex` is the button chosen. With `MIMI_REQUEST_OUTCOME_CANCELLED` (cancelled by the app, or the instance ended first), it's 0.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_ALERT_ANSWERED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiRequest</type> <name>request</name><comment>The request answered: its handle ends with this event.</comment></member>
             <member optional="true"><type>void</type>* <name>userData</name><comment>The `userData` the request was made with.</comment></member>
             <member><type>MimiRequestOutcome</type> <name>outcome</name></member>
             <member><type>uint32_t</type> <name>buttonIndex</name></member>
@@ -383,6 +385,7 @@
             <comment>An open or save dialog was answered: the paths chosen, none if the user cancelled (`MIMI_REQUEST_OUTCOME_CANCELLED`). They live until the callback returns.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiRequest</type> <name>request</name><comment>The request answered: its handle ends with this event.</comment></member>
             <member optional="true"><type>void</type>* <name>userData</name><comment>The `userData` the request was made with.</comment></member>
             <member><type>MimiRequestOutcome</type> <name>outcome</name></member>
             <member><type>uint32_t</type> <name>pathCount</name></member>
@@ -392,6 +395,7 @@
             <comment>The clipboard's text, as `mimiRequestClipboardText` asked: NULL if it holds none.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_CLIPBOARD_TEXT_RECEIVED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiRequest</type> <name>request</name><comment>The request answered: its handle ends with this event.</comment></member>
             <member optional="true"><type>void</type>* <name>userData</name><comment>The `userData` the request was made with.</comment></member>
             <member><type>MimiRequestOutcome</type> <name>outcome</name></member>
             <member optional="true" len="null-terminated">const <type>char</type>* <name>text</name></member>
@@ -400,8 +404,9 @@
             <comment>A launch, a move to the trash, a notification or a capture is done: `outcome` says how, and with `MIMI_REQUEST_OUTCOME_FAILED`, `message` why.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiRequest</type> <name>request</name><comment>The request answered: its handle ends with this event.</comment></member>
             <member optional="true"><type>void</type>* <name>userData</name><comment>The `userData` the request was made with.</comment></member>
-            <member><type>MimiRequestType</type> <name>request</name><comment>Which request it was.</comment></member>
+            <member><type>MimiRequestType</type> <name>requestType</name><comment>Which kind of request it was.</comment></member>
             <member><type>MimiRequestOutcome</type> <name>outcome</name></member>
             <member optional="true" len="null-terminated">const <type>char</type>* <name>message</name></member>
         </type>
@@ -1080,7 +1085,7 @@
     </enums>
     <enums name="MimiRequestOutcome" type="enum" comment="How a request ended.">
         <enum value="0" name="MIMI_REQUEST_OUTCOME_COMPLETED" comment="Done: the answer has what was asked for."/>
-        <enum value="1" name="MIMI_REQUEST_OUTCOME_CANCELLED" comment="The user cancelled, or the instance ended before the platform answered."/>
+        <enum value="1" name="MIMI_REQUEST_OUTCOME_CANCELLED" comment="The user cancelled, the app did (`mimiCancelRequest`), or the instance ended before the platform answered."/>
         <enum value="2" name="MIMI_REQUEST_OUTCOME_UNAVAILABLE" comment="The platform can't do it here (no notification server, no trash)."/>
         <enum value="3" name="MIMI_REQUEST_OUTCOME_FAILED" comment="It failed: the event's message says why."/>
     </enums>
@@ -1619,25 +1624,35 @@
             <proto><type>MimiResult</type> <name>mimiShowAlert</name></proto>
             <param><type>MimiInstance</type> <name>instance</name></param>
             <param>const <type>MimiAlertInfo</type>* <name>alertInfo</name></param>
+            <param optional="true"><type>MimiRequest</type>* <name>request</name></param>
             <comment>Shows an alert; `MIMI_TYPE_EVENT_DATA_ALERT_ANSWERED` says which button the user chose.
 
-`alertInfo` points to a valid `MimiAlertInfo`.</comment>
+`alertInfo` points to a valid `MimiAlertInfo`; `request` is null or valid for a write.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiCancelRequest</name></proto>
+            <param><type>MimiRequest</type> <name>request</name></param>
+            <comment>Cancels a request that's still waiting: its answer comes after this call, as `MIMI_REQUEST_OUTCOME_CANCELLED`, and whatever the platform answers later goes nowhere. Cancelling it again before that answer does nothing; after it, the handle is gone (`MIMI_ERROR_HANDLE_INVALID`).
+
+An alert or a dialog the platform shows stays up until the user answers it, for now: taking it down needs each platform's backend to.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiShowOpenFileDialog</name></proto>
             <param><type>MimiInstance</type> <name>instance</name></param>
             <param>const <type>MimiOpenFileDialogInfo</type>* <name>dialogInfo</name></param>
+            <param optional="true"><type>MimiRequest</type>* <name>request</name></param>
             <comment>Asks for files or folders to open; `MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED` has them.
 
-`dialogInfo` points to a valid `MimiOpenFileDialogInfo`.</comment>
+`dialogInfo` points to a valid `MimiOpenFileDialogInfo`; `request` is null or valid for a write.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiShowSaveFileDialog</name></proto>
             <param><type>MimiInstance</type> <name>instance</name></param>
             <param>const <type>MimiSaveFileDialogInfo</type>* <name>dialogInfo</name></param>
+            <param optional="true"><type>MimiRequest</type>* <name>request</name></param>
             <comment>Asks where to save a file; `MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED` has the path.
 
-`dialogInfo` points to a valid `MimiSaveFileDialogInfo`.</comment>
+`dialogInfo` points to a valid `MimiSaveFileDialogInfo`; `request` is null or valid for a write.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetClipboardText</name></proto>
@@ -1651,31 +1666,37 @@
             <proto><type>MimiResult</type> <name>mimiRequestClipboardText</name></proto>
             <param><type>MimiInstance</type> <name>instance</name></param>
             <param optional="true"><type>void</type>* <name>userData</name></param>
-            <comment>Asks for the clipboard's text; `MIMI_TYPE_EVENT_DATA_CLIPBOARD_TEXT_RECEIVED` has it.</comment>
+            <param optional="true"><type>MimiRequest</type>* <name>request</name></param>
+            <comment>Asks for the clipboard's text; `MIMI_TYPE_EVENT_DATA_CLIPBOARD_TEXT_RECEIVED` has it.
+
+`request` is null or valid for a write.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiLaunch</name></proto>
             <param><type>MimiInstance</type> <name>instance</name></param>
             <param>const <type>MimiLaunchInfo</type>* <name>launchInfo</name></param>
+            <param optional="true"><type>MimiRequest</type>* <name>request</name></param>
             <comment>Opens a file, folder or link as the platform does; `MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED` says how it went.
 
-`launchInfo` points to a valid `MimiLaunchInfo`.</comment>
+`launchInfo` points to a valid `MimiLaunchInfo`; `request` is null or valid for a write.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiMoveToTrash</name></proto>
             <param><type>MimiInstance</type> <name>instance</name></param>
             <param>const <type>MimiTrashInfo</type>* <name>trashInfo</name></param>
+            <param optional="true"><type>MimiRequest</type>* <name>request</name></param>
             <comment>Moves files and folders to the trash; `MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED` says how it went.
 
-`trashInfo` points to a valid `MimiTrashInfo`.</comment>
+`trashInfo` points to a valid `MimiTrashInfo`; `request` is null or valid for a write.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiShowNotification</name></proto>
             <param><type>MimiInstance</type> <name>instance</name></param>
             <param>const <type>MimiNotificationInfo</type>* <name>notificationInfo</name></param>
+            <param optional="true"><type>MimiRequest</type>* <name>request</name></param>
             <comment>Shows a notification, as the platform shows an app's; `MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED` says whether it could.
 
-`notificationInfo` points to a valid `MimiNotificationInfo`.</comment>
+`notificationInfo` points to a valid `MimiNotificationInfo`; `request` is null or valid for a write.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiWithdrawNotification</name></proto>
@@ -1690,9 +1711,10 @@
             <param><type>MimiNode</type> <name>window</name></param>
             <param optional="true" len="null-terminated">const <type>char</type>* <name>path</name></param>
             <param optional="true"><type>void</type>* <name>userData</name></param>
+            <param optional="true"><type>MimiRequest</type>* <name>request</name></param>
             <comment>Captures a window's content as the platform draws it, offscreen, and writes it to `path` as a PNG in pixels (the window's scale), for tests and tools; `MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED` says how it went.
 
-`path` is a NUL-terminated string.</comment>
+`path` is a NUL-terminated string; `request` is null or valid for a write.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiShowFatalError</name></proto>
@@ -1828,6 +1850,7 @@
             <type name="MimiInstance"/>
             <type name="MimiNode"/>
             <type name="MimiTimer"/>
+            <type name="MimiRequest"/>
             <type name="MimiTranslationArgType"/>
             <type name="MimiLengthUnit"/>
             <type name="MimiSpacing"/>
@@ -2006,6 +2029,7 @@
             <command name="mimiGetVisibleRect"/>
             <command name="mimiGetTextAreaInsets"/>
             <command name="mimiShowAlert"/>
+            <command name="mimiCancelRequest"/>
             <command name="mimiShowOpenFileDialog"/>
             <command name="mimiShowSaveFileDialog"/>
             <command name="mimiSetClipboardText"/>

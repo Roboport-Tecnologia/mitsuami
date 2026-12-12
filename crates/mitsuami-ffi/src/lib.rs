@@ -102,6 +102,15 @@ pub(crate) struct Messenger {
     pub user: usize,
 }
 
+/// Ids for the handles the API makes itself (timers, requests): counted
+/// for the whole process, so a handle from an instance that's gone never
+/// names something of a later one.
+pub(crate) static NEXT_HANDLE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+pub(crate) fn next_handle() -> u64 {
+    NEXT_HANDLE.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
 /// What the instance keeps on its thread.
 pub(crate) struct State {
     /// The `Ui` it drives, once running (or attached).
@@ -117,11 +126,9 @@ pub(crate) struct State {
     /// Tab views' titles as the app gave them: the core's follow the pages.
     pub tab_titles: HashMap<u64, Vec<String>>,
     pub ran: bool,
-    /// Requests not answered yet, by id: their user data and what answers.
-    pub requests: HashMap<u64, (usize, requests::Pending)>,
-    pub next_request: u64,
+    /// Requests not answered yet, by id.
+    pub requests: HashMap<u64, requests::Pending>,
     pub timers: HashMap<u64, mitsuami::core::task::TaskHandle>,
-    pub next_timer: u64,
     /// What hears the platform for the instance: the language, notifications
     /// clicked, relaunches.
     pub observers: Vec<mitsuami::reactive::Owner>,

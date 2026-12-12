@@ -1,8 +1,9 @@
 //! Requests: what the platform answers later (alerts, file dialogs, the
 //! clipboard, launching, the trash, notifications, captures). Each call
-//! returns at once, and its answer comes as one event carrying the
-//! request's `userData`: always exactly one, `MIMI_REQUEST_OUTCOME_CANCELLED`
-//! if the instance ends first.
+//! returns at once, with the request's handle if the app wants it, and its
+//! answer comes as one event carrying the handle and the request's
+//! `userData`: always exactly one, `MIMI_REQUEST_OUTCOME_CANCELLED` if the
+//! app cancels it or the instance ends first.
 
 use std::future::Future;
 
@@ -15,7 +16,8 @@ use super::*;
 pub type MimiRequestOutcome = i32;
 /// Done: the answer has what was asked for.
 pub const MIMI_REQUEST_OUTCOME_COMPLETED: MimiRequestOutcome = 0;
-/// The user cancelled, or the instance ended before the platform answered.
+/// The user cancelled, the app did (`mimiCancelRequest`), or the instance
+/// ended before the platform answered.
 pub const MIMI_REQUEST_OUTCOME_CANCELLED: MimiRequestOutcome = 1;
 /// The platform can't do it here (no notification server, no trash).
 pub const MIMI_REQUEST_OUTCOME_UNAVAILABLE: MimiRequestOutcome = 2;
@@ -182,76 +184,103 @@ in_structure!(
     MimiNotificationInfo = MIMI_TYPE_NOTIFICATION_INFO,
 );
 
-/// What a pending request answers with, for its cancellation.
+/// Which answer event a request's is.
 #[derive(Clone, Copy)]
-pub(crate) enum Pending {
+pub(crate) enum Answer {
     Alert,
     FileDialog,
     Clipboard,
     Finished(MimiRequestType),
 }
 
-/// Records a request, returning its id.
-fn begin(user: *mut c_void, kind: Pending) -> u64 {
+/// A request waiting for its answer.
+pub(crate) struct Pending {
+    user: usize,
+    answer: Answer,
+    /// The app cancelled it: its answer, cancelled, is on its way.
+    cancelled: bool,
+}
+
+/// Records a request, returning its id, which is its handle's.
+fn begin(user: *mut c_void, answer: Answer) -> u64 {
+    let id = next_handle();
     STATE.with(|s| {
         let mut s = s.borrow_mut();
         let s = s.as_mut().expect("on the instance's thread");
-        s.next_request += 1;
-        s.requests.insert(s.next_request, (user as usize, kind));
-        s.next_request
-    })
+        s.requests.insert(id, Pending { user: user as usize, answer, cancelled: false });
+    });
+    id
 }
 
 /// Takes a request off the books, giving its user data, unless it's been
-/// answered already (cancelled as the instance ended).
+/// answered already (cancelled by the app, or as the instance ended): then
+/// the platform's late answer goes nowhere.
 fn finish(id: u64) -> Option<*mut c_void> {
-    STATE.with(|s| s.borrow_mut().as_mut()?.requests.remove(&id).map(|(user, _)| user as *mut c_void))
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        let requests = &mut s.as_mut()?.requests;
+        if requests.get(&id)?.cancelled {
+            return None;
+        }
+        requests.remove(&id).map(|p| p.user as *mut c_void)
+    })
 }
 
 /// Answers every request still pending, cancelled: the instance is ending.
 pub(crate) fn cancel_all() {
-    let pending: Vec<(u64, (usize, Pending))> =
+    let mut pending: Vec<(u64, Pending)> =
         STATE.with(|s| s.borrow_mut().as_mut().map(|s| s.requests.drain().collect()).unwrap_or_default());
-    let mut pending = pending;
     pending.sort_by_key(|(id, _)| *id);
-    for (_, (user, kind)) in pending {
-        answer(kind, user as *mut c_void, MIMI_REQUEST_OUTCOME_CANCELLED, "");
+    for (id, p) in pending {
+        answer(p.answer, id, p.user as *mut c_void, MIMI_REQUEST_OUTCOME_CANCELLED, "");
+    }
+}
+
+/// Puts the request's handle where the app asked for it, if it did.
+fn give(request: Option<&mut MimiRequest>, id: u64) {
+    if let Some(request) = request {
+        *request = MimiRequest(id);
     }
 }
 
 /// Sends a request's answer with nothing but an outcome and a message.
-fn answer(kind: Pending, user: *mut c_void, outcome: MimiRequestOutcome, message: &str) {
+fn answer(kind: Answer, id: u64, user: *mut c_void, outcome: MimiRequestOutcome, message: &str) {
     let next = std::ptr::null();
+    let request = MimiRequest(id);
     match kind {
-        Pending::Alert => events::emit(&MimiEventDataAlertAnswered {
+        Answer::Alert => events::emit(&MimiEventDataAlertAnswered {
             r#type: MIMI_TYPE_EVENT_DATA_ALERT_ANSWERED,
             next,
+            request,
             userData: user,
             outcome,
             buttonIndex: 0,
         }),
-        Pending::FileDialog => events::emit(&MimiEventDataFileDialogAnswered {
+        Answer::FileDialog => events::emit(&MimiEventDataFileDialogAnswered {
             r#type: MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED,
             next,
+            request,
             userData: user,
             outcome,
             pathCount: 0,
             paths: std::ptr::null(),
         }),
-        Pending::Clipboard => events::emit(&MimiEventDataClipboardTextReceived {
+        Answer::Clipboard => events::emit(&MimiEventDataClipboardTextReceived {
             r#type: MIMI_TYPE_EVENT_DATA_CLIPBOARD_TEXT_RECEIVED,
             next,
+            request,
             userData: user,
             outcome,
             text: std::ptr::null(),
         }),
-        Pending::Finished(request) => {
+        Answer::Finished(kind) => {
             let message = c_string(message);
             events::emit(&MimiEventDataRequestFinished {
                 r#type: MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED,
                 next,
-                userData: user,
                 request,
+                userData: user,
+                requestType: kind,
                 outcome,
                 message: message.as_ptr(),
             })
@@ -292,14 +321,15 @@ unsafe fn filters(filters: *const MimiFileFilter, count: u32) -> Result<Vec<File
         .collect()
 }
 
-/// Sends a finished service's outcome once it's done.
+/// Sends a finished service's outcome once it's done, returning the
+/// request's id.
 fn report(
     ui: &Ui,
     request: MimiRequestType,
     user: *mut c_void,
     done: impl Future<Output = std::result::Result<(), ServiceError>> + 'static,
-) {
-    let id = begin(user, Pending::Finished(request));
+) -> u64 {
+    let id = begin(user, Answer::Finished(request));
     ui.spawn_local(async move {
         let (outcome, message) = match done.await {
             Ok(()) => (MIMI_REQUEST_OUTCOME_COMPLETED, String::new()),
@@ -309,20 +339,27 @@ fn report(
             Err(other) => (MIMI_REQUEST_OUTCOME_FAILED, other.to_string()),
         };
         if let Some(user) = finish(id) {
-            answer(Pending::Finished(request), user, outcome, &message);
+            answer(Answer::Finished(request), id, user, outcome, &message);
         }
     });
+    id
 }
 
 /// Shows an alert; `MIMI_TYPE_EVENT_DATA_ALERT_ANSWERED` says which button
 /// the user chose.
 ///
 /// # Safety
-/// `alertInfo` points to a valid `MimiAlertInfo`.
+/// `alertInfo` points to a valid `MimiAlertInfo`; `request` is null or
+/// valid for a write.
 ///
 /// @errors node
+/// @param request optional
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mimiShowAlert(instance: MimiInstance, alertInfo: *const MimiAlertInfo) -> MimiResult {
+pub unsafe extern "C" fn mimiShowAlert(
+    instance: MimiInstance,
+    alertInfo: *const MimiAlertInfo,
+    request: *mut MimiRequest,
+) -> MimiResult {
     api("mimiShowAlert", || {
         let (info, _) = unsafe { input(alertInfo, "alertInfo", &[])? };
         let ui = nodes::instance_ui(instance)?;
@@ -353,17 +390,61 @@ pub unsafe extern "C" fn mimiShowAlert(instance: MimiInstance, alertInfo: *const
         }
         alert.destructive = destructive;
         let reply = ui.alert(window, alert);
-        let id = begin(info.userData, Pending::Alert);
+        let id = begin(info.userData, Answer::Alert);
+        give(unsafe { request.as_mut() }, id);
         ui.spawn_local(async move {
             let index = reply.await;
             if let Some(user) = finish(id) {
                 events::emit(&MimiEventDataAlertAnswered {
                     r#type: MIMI_TYPE_EVENT_DATA_ALERT_ANSWERED,
                     next: std::ptr::null(),
+                    request: MimiRequest(id),
                     userData: user,
                     outcome: MIMI_REQUEST_OUTCOME_COMPLETED,
                     buttonIndex: u32::try_from(index).unwrap_or(u32::MAX),
                 });
+            }
+        });
+        Ok(())
+    })
+}
+
+/// Cancels a request that's still waiting: its answer comes after this
+/// call, as `MIMI_REQUEST_OUTCOME_CANCELLED`, and whatever the platform
+/// answers later goes nowhere. Cancelling it again before that answer does
+/// nothing; after it, the handle is gone (`MIMI_ERROR_HANDLE_INVALID`).
+///
+/// An alert or a dialog the platform shows stays up until the user answers
+/// it, for now: taking it down needs each platform's backend to.
+///
+/// @errors HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID RUNTIME_FAILURE
+#[unsafe(no_mangle)]
+pub extern "C" fn mimiCancelRequest(request: MimiRequest) -> MimiResult {
+    api("mimiCancelRequest", || {
+        let ui = ui()?;
+        let answer = STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            let pending = s.as_mut().expect("checked").requests.get_mut(&request.0)?;
+            Some(if pending.cancelled {
+                None
+            } else {
+                pending.cancelled = true;
+                Some(pending.answer)
+            })
+        });
+        let Some(answer) = answer else {
+            return Err(Error::new(
+                MIMI_ERROR_HANDLE_INVALID,
+                format!("request {} doesn't exist: it was answered", request.0),
+            ));
+        };
+        let Some(answer) = answer else { return Ok(()) };
+        // After this call, as every answer comes, unless the instance's end
+        // answers it first.
+        ui.spawn_local(async move {
+            let user = STATE.with(|s| s.borrow_mut().as_mut()?.requests.remove(&request.0).map(|p| p.user));
+            if let Some(user) = user {
+                self::answer(answer, request.0, user as *mut c_void, MIMI_REQUEST_OUTCOME_CANCELLED, "");
             }
         });
         Ok(())
@@ -384,6 +465,7 @@ fn answer_paths(id: u64, paths: Option<Vec<std::path::PathBuf>>) {
     events::emit(&MimiEventDataFileDialogAnswered {
         r#type: MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED,
         next: std::ptr::null(),
+        request: MimiRequest(id),
         userData: user,
         outcome,
         pathCount: pointers.len() as u32,
@@ -395,13 +477,16 @@ fn answer_paths(id: u64, paths: Option<Vec<std::path::PathBuf>>) {
 /// has them.
 ///
 /// # Safety
-/// `dialogInfo` points to a valid `MimiOpenFileDialogInfo`.
+/// `dialogInfo` points to a valid `MimiOpenFileDialogInfo`; `request` is null or valid
+/// for a write.
 ///
 /// @errors node
+/// @param request optional
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiShowOpenFileDialog(
     instance: MimiInstance,
     dialogInfo: *const MimiOpenFileDialogInfo,
+    request: *mut MimiRequest,
 ) -> MimiResult {
     api("mimiShowOpenFileDialog", || {
         let (info, _) = unsafe { input(dialogInfo, "dialogInfo", &[])? };
@@ -413,18 +498,19 @@ pub unsafe extern "C" fn mimiShowOpenFileDialog(
         }
         let title = unsafe { text(info.title, "dialogInfo.title")? };
         let start = unsafe { text(info.startFolder, "dialogInfo.startFolder")? };
-        let mut request = OpenFile::new();
+        let mut asked = OpenFile::new();
         if !title.is_empty() {
-            request = request.title(title);
+            asked = asked.title(title);
         }
-        request.directories = info.flags & MIMI_OPEN_FILE_DIALOG_FOLDERS_BIT != 0;
-        request.multiple = info.flags & MIMI_OPEN_FILE_DIALOG_MULTIPLE_BIT != 0;
-        request.start_folder = (!start.is_empty()).then(|| start.into());
+        asked.directories = info.flags & MIMI_OPEN_FILE_DIALOG_FOLDERS_BIT != 0;
+        asked.multiple = info.flags & MIMI_OPEN_FILE_DIALOG_MULTIPLE_BIT != 0;
+        asked.start_folder = (!start.is_empty()).then(|| start.into());
         for filter in unsafe { filters(info.filters, info.filterCount)? } {
-            request = request.filter(filter);
+            asked = asked.filter(filter);
         }
-        let reply = ui.open_file(window, request);
-        let id = begin(info.userData, Pending::FileDialog);
+        let reply = ui.open_file(window, asked);
+        let id = begin(info.userData, Answer::FileDialog);
+        give(unsafe { request.as_mut() }, id);
         ui.spawn_local(async move { answer_paths(id, reply.await) });
         Ok(())
     })
@@ -434,13 +520,16 @@ pub unsafe extern "C" fn mimiShowOpenFileDialog(
 /// the path.
 ///
 /// # Safety
-/// `dialogInfo` points to a valid `MimiSaveFileDialogInfo`.
+/// `dialogInfo` points to a valid `MimiSaveFileDialogInfo`; `request` is null or valid
+/// for a write.
 ///
 /// @errors node
+/// @param request optional
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiShowSaveFileDialog(
     instance: MimiInstance,
     dialogInfo: *const MimiSaveFileDialogInfo,
+    request: *mut MimiRequest,
 ) -> MimiResult {
     api("mimiShowSaveFileDialog", || {
         let (info, _) = unsafe { input(dialogInfo, "dialogInfo", &[])? };
@@ -449,19 +538,20 @@ pub unsafe extern "C" fn mimiShowSaveFileDialog(
         let title = unsafe { text(info.title, "dialogInfo.title")? };
         let name = unsafe { text(info.name, "dialogInfo.name")? };
         let start = unsafe { text(info.startFolder, "dialogInfo.startFolder")? };
-        let mut request = SaveFile::new();
+        let mut asked = SaveFile::new();
         if !title.is_empty() {
-            request = request.title(title);
+            asked = asked.title(title);
         }
         if !name.is_empty() {
-            request = request.name(name);
+            asked = asked.name(name);
         }
-        request.start_folder = (!start.is_empty()).then(|| start.into());
+        asked.start_folder = (!start.is_empty()).then(|| start.into());
         for filter in unsafe { filters(info.filters, info.filterCount)? } {
-            request = request.filter(filter);
+            asked = asked.filter(filter);
         }
-        let reply = ui.save_file(window, request);
-        let id = begin(info.userData, Pending::FileDialog);
+        let reply = ui.save_file(window, asked);
+        let id = begin(info.userData, Answer::FileDialog);
+        give(unsafe { request.as_mut() }, id);
         ui.spawn_local(async move { answer_paths(id, reply.await.map(|p| vec![p])) });
         Ok(())
     })
@@ -503,14 +593,23 @@ fn report_message(
 /// Asks for the clipboard's text; `MIMI_TYPE_EVENT_DATA_CLIPBOARD_TEXT_RECEIVED`
 /// has it.
 ///
+/// # Safety
+/// `request` is null or valid for a write.
+///
 /// @errors node
 /// @param userData optional
+/// @param request optional
 #[unsafe(no_mangle)]
-pub extern "C" fn mimiRequestClipboardText(instance: MimiInstance, userData: *mut c_void) -> MimiResult {
+pub unsafe extern "C" fn mimiRequestClipboardText(
+    instance: MimiInstance,
+    userData: *mut c_void,
+    request: *mut MimiRequest,
+) -> MimiResult {
     api("mimiRequestClipboardText", || {
         let ui = nodes::instance_ui(instance)?;
         let reply = ui.clipboard_text();
-        let id = begin(userData, Pending::Clipboard);
+        let id = begin(userData, Answer::Clipboard);
+        give(unsafe { request.as_mut() }, id);
         ui.spawn_local(async move {
             let text = reply.await;
             let Some(user) = finish(id) else { return };
@@ -518,6 +617,7 @@ pub extern "C" fn mimiRequestClipboardText(instance: MimiInstance, userData: *mu
             events::emit(&MimiEventDataClipboardTextReceived {
                 r#type: MIMI_TYPE_EVENT_DATA_CLIPBOARD_TEXT_RECEIVED,
                 next: std::ptr::null(),
+                request: MimiRequest(id),
                 userData: user,
                 outcome: MIMI_REQUEST_OUTCOME_COMPLETED,
                 text: text.as_ref().map_or(std::ptr::null(), |t| t.as_ptr()),
@@ -531,11 +631,17 @@ pub extern "C" fn mimiRequestClipboardText(instance: MimiInstance, userData: *mu
 /// `MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED` says how it went.
 ///
 /// # Safety
-/// `launchInfo` points to a valid `MimiLaunchInfo`.
+/// `launchInfo` points to a valid `MimiLaunchInfo`; `request` is null or valid
+/// for a write.
 ///
 /// @errors node
+/// @param request optional
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mimiLaunch(instance: MimiInstance, launchInfo: *const MimiLaunchInfo) -> MimiResult {
+pub unsafe extern "C" fn mimiLaunch(
+    instance: MimiInstance,
+    launchInfo: *const MimiLaunchInfo,
+    request: *mut MimiRequest,
+) -> MimiResult {
     api("mimiLaunch", || {
         let (info, _) = unsafe { input(launchInfo, "launchInfo", &[])? };
         let ui = nodes::instance_ui(instance)?;
@@ -553,7 +659,8 @@ pub unsafe extern "C" fn mimiLaunch(instance: MimiInstance, launchInfo: *const M
                 )));
             }
         };
-        report(&ui, MIMI_REQUEST_TYPE_LAUNCH, info.userData, ui.launch(window, target));
+        let id = report(&ui, MIMI_REQUEST_TYPE_LAUNCH, info.userData, ui.launch(window, target));
+        give(unsafe { request.as_mut() }, id);
         Ok(())
     })
 }
@@ -562,11 +669,17 @@ pub unsafe extern "C" fn mimiLaunch(instance: MimiInstance, launchInfo: *const M
 /// says how it went.
 ///
 /// # Safety
-/// `trashInfo` points to a valid `MimiTrashInfo`.
+/// `trashInfo` points to a valid `MimiTrashInfo`; `request` is null or valid
+/// for a write.
 ///
 /// @errors node
+/// @param request optional
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mimiMoveToTrash(instance: MimiInstance, trashInfo: *const MimiTrashInfo) -> MimiResult {
+pub unsafe extern "C" fn mimiMoveToTrash(
+    instance: MimiInstance,
+    trashInfo: *const MimiTrashInfo,
+    request: *mut MimiRequest,
+) -> MimiResult {
     api("mimiMoveToTrash", || {
         let (info, _) = unsafe { input(trashInfo, "trashInfo", &[])? };
         let ui = nodes::instance_ui(instance)?;
@@ -576,7 +689,8 @@ pub unsafe extern "C" fn mimiMoveToTrash(instance: MimiInstance, trashInfo: *con
             return Err(Error::invalid("one of trashInfo.paths is empty"));
         }
         let trashing = ui.trash(window, paths.into_iter().map(Into::into).collect());
-        report(&ui, MIMI_REQUEST_TYPE_TRASH, info.userData, trashing);
+        let id = report(&ui, MIMI_REQUEST_TYPE_TRASH, info.userData, trashing);
+        give(unsafe { request.as_mut() }, id);
         Ok(())
     })
 }
@@ -585,13 +699,16 @@ pub unsafe extern "C" fn mimiMoveToTrash(instance: MimiInstance, trashInfo: *con
 /// `MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED` says whether it could.
 ///
 /// # Safety
-/// `notificationInfo` points to a valid `MimiNotificationInfo`.
+/// `notificationInfo` points to a valid `MimiNotificationInfo`; `request` is null or valid
+/// for a write.
 ///
 /// @errors node
+/// @param request optional
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiShowNotification(
     instance: MimiInstance,
     notificationInfo: *const MimiNotificationInfo,
+    request: *mut MimiRequest,
 ) -> MimiResult {
     api("mimiShowNotification", || {
         let (info, _) = unsafe { input(notificationInfo, "notificationInfo", &[])? };
@@ -604,7 +721,8 @@ pub unsafe extern "C" fn mimiShowNotification(
             notification = notification.body(body);
         }
         notification.id = (!id.is_empty()).then_some(id);
-        report(&ui, MIMI_REQUEST_TYPE_NOTIFICATION, info.userData, ui.notify(notification));
+        let id = report(&ui, MIMI_REQUEST_TYPE_NOTIFICATION, info.userData, ui.notify(notification));
+        give(unsafe { request.as_mut() }, id);
         Ok(())
     })
 }
@@ -630,12 +748,19 @@ pub unsafe extern "C" fn mimiWithdrawNotification(instance: MimiInstance, id: *c
 /// and tools; `MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED` says how it went.
 ///
 /// # Safety
-/// `path` is a NUL-terminated string.
+/// `path` is a NUL-terminated string; `request` is null or valid for a
+/// write.
 ///
 /// @errors node
 /// @param userData optional
+/// @param request optional
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mimiCaptureWindow(window: MimiNode, path: *const c_char, userData: *mut c_void) -> MimiResult {
+pub unsafe extern "C" fn mimiCaptureWindow(
+    window: MimiNode,
+    path: *const c_char,
+    userData: *mut c_void,
+    request: *mut MimiRequest,
+) -> MimiResult {
     api("mimiCaptureWindow", || {
         let (ui, id) = windows::window(window, "window")?;
         let path = unsafe { text(path, "path")? };
@@ -648,7 +773,8 @@ pub unsafe extern "C" fn mimiCaptureWindow(window: MimiNode, path: *const c_char
             write_png(&path, image.width, image.height, &image.rgba)
                 .map_err(|e| ServiceError::Failed(format!("{path} can't be written: {e}")))
         };
-        report(&ui, MIMI_REQUEST_TYPE_CAPTURE, userData, done);
+        let id = report(&ui, MIMI_REQUEST_TYPE_CAPTURE, userData, done);
+        give(unsafe { request.as_mut() }, id);
         Ok(())
     })
 }

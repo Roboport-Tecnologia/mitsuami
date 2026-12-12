@@ -96,6 +96,14 @@ MIMI_DEFINE_HANDLE(MimiNode)
 MIMI_DEFINE_HANDLE(MimiTimer)
 
 /**
+ * A one-shot request while it waits for its answer: made by the call
+ * that asks (`mimiShowAlert`…), ended by the event that answers it, which
+ * names it. `mimiCancelRequest` hurries that answer, as cancelled.
+ * Belongs to a `MimiInstance`, destroyed with it.
+ */
+MIMI_DEFINE_HANDLE(MimiRequest)
+
+/**
  * What a translation's argument is.
  */
 typedef enum MimiTranslationArgType {
@@ -1067,7 +1075,8 @@ typedef enum MimiRequestOutcome {
      */
     MIMI_REQUEST_OUTCOME_COMPLETED = 0,
     /**
-     * The user cancelled, or the instance ended before the platform answered.
+     * The user cancelled, the app did (`mimiCancelRequest`), or the instance
+     * ended before the platform answered.
      */
     MIMI_REQUEST_OUTCOME_CANCELLED = 1,
     /**
@@ -2030,11 +2039,16 @@ struct MimiEventDataFileDropHoverChanged {
 
 /**
  * An alert was answered: `buttonIndex` is the button chosen. With
- * `MIMI_REQUEST_OUTCOME_CANCELLED` (the instance ended first), it's 0.
+ * `MIMI_REQUEST_OUTCOME_CANCELLED` (cancelled by the app, or the instance
+ * ended first), it's 0.
  */
 struct MimiEventDataAlertAnswered {
     MimiStructureType type;
     const void *next;
+    /**
+     * The request answered: its handle ends with this event.
+     */
+    MimiRequest request;
     /**
      * The `userData` the request was made with.
      */
@@ -2052,6 +2066,10 @@ struct MimiEventDataFileDialogAnswered {
     MimiStructureType type;
     const void *next;
     /**
+     * The request answered: its handle ends with this event.
+     */
+    MimiRequest request;
+    /**
      * The `userData` the request was made with.
      */
     void *userData;
@@ -2068,6 +2086,10 @@ struct MimiEventDataClipboardTextReceived {
     MimiStructureType type;
     const void *next;
     /**
+     * The request answered: its handle ends with this event.
+     */
+    MimiRequest request;
+    /**
      * The `userData` the request was made with.
      */
     void *userData;
@@ -2083,13 +2105,17 @@ struct MimiEventDataRequestFinished {
     MimiStructureType type;
     const void *next;
     /**
+     * The request answered: its handle ends with this event.
+     */
+    MimiRequest request;
+    /**
      * The `userData` the request was made with.
      */
     void *userData;
     /**
-     * Which request it was.
+     * Which kind of request it was.
      */
-    MimiRequestType request;
+    MimiRequestType requestType;
     MimiRequestOutcome outcome;
     const char *message;
 };
@@ -3076,25 +3102,45 @@ MIMI_API MimiResult mimiGetTextAreaInsets(MimiInstance instance, MimiInsets *ins
  * Shows an alert; `MIMI_TYPE_EVENT_DATA_ALERT_ANSWERED` says which button
  * the user chose.
  *
- * `alertInfo` points to a valid `MimiAlertInfo`.
+ * `alertInfo` points to a valid `MimiAlertInfo`; `request` is null or
+ * valid for a write.
  */
-MIMI_API MimiResult mimiShowAlert(MimiInstance instance, const MimiAlertInfo *alertInfo);
+MIMI_API MimiResult mimiShowAlert(MimiInstance instance,
+                                  const MimiAlertInfo *alertInfo,
+                                  MimiRequest *request);
+
+/**
+ * Cancels a request that's still waiting: its answer comes after this
+ * call, as `MIMI_REQUEST_OUTCOME_CANCELLED`, and whatever the platform
+ * answers later goes nowhere. Cancelling it again before that answer does
+ * nothing; after it, the handle is gone (`MIMI_ERROR_HANDLE_INVALID`).
+ *
+ * An alert or a dialog the platform shows stays up until the user answers
+ * it, for now: taking it down needs each platform's backend to.
+ */
+MIMI_API MimiResult mimiCancelRequest(MimiRequest request);
 
 /**
  * Asks for files or folders to open; `MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED`
  * has them.
  *
- * `dialogInfo` points to a valid `MimiOpenFileDialogInfo`.
+ * `dialogInfo` points to a valid `MimiOpenFileDialogInfo`; `request` is null or valid
+ * for a write.
  */
-MIMI_API MimiResult mimiShowOpenFileDialog(MimiInstance instance, const MimiOpenFileDialogInfo *dialogInfo);
+MIMI_API MimiResult mimiShowOpenFileDialog(MimiInstance instance,
+                                           const MimiOpenFileDialogInfo *dialogInfo,
+                                           MimiRequest *request);
 
 /**
  * Asks where to save a file; `MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED` has
  * the path.
  *
- * `dialogInfo` points to a valid `MimiSaveFileDialogInfo`.
+ * `dialogInfo` points to a valid `MimiSaveFileDialogInfo`; `request` is null or valid
+ * for a write.
  */
-MIMI_API MimiResult mimiShowSaveFileDialog(MimiInstance instance, const MimiSaveFileDialogInfo *dialogInfo);
+MIMI_API MimiResult mimiShowSaveFileDialog(MimiInstance instance,
+                                           const MimiSaveFileDialogInfo *dialogInfo,
+                                           MimiRequest *request);
 
 /**
  * Puts text on the clipboard. If the platform refuses it, the messenger
@@ -3107,32 +3153,41 @@ MIMI_API MimiResult mimiSetClipboardText(MimiInstance instance, const char *text
 /**
  * Asks for the clipboard's text; `MIMI_TYPE_EVENT_DATA_CLIPBOARD_TEXT_RECEIVED`
  * has it.
+ *
+ * `request` is null or valid for a write.
  */
-MIMI_API MimiResult mimiRequestClipboardText(MimiInstance instance, void *userData);
+MIMI_API MimiResult mimiRequestClipboardText(MimiInstance instance, void *userData, MimiRequest *request);
 
 /**
  * Opens a file, folder or link as the platform does;
  * `MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED` says how it went.
  *
- * `launchInfo` points to a valid `MimiLaunchInfo`.
+ * `launchInfo` points to a valid `MimiLaunchInfo`; `request` is null or valid
+ * for a write.
  */
-MIMI_API MimiResult mimiLaunch(MimiInstance instance, const MimiLaunchInfo *launchInfo);
+MIMI_API MimiResult mimiLaunch(MimiInstance instance, const MimiLaunchInfo *launchInfo, MimiRequest *request);
 
 /**
  * Moves files and folders to the trash; `MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED`
  * says how it went.
  *
- * `trashInfo` points to a valid `MimiTrashInfo`.
+ * `trashInfo` points to a valid `MimiTrashInfo`; `request` is null or valid
+ * for a write.
  */
-MIMI_API MimiResult mimiMoveToTrash(MimiInstance instance, const MimiTrashInfo *trashInfo);
+MIMI_API MimiResult mimiMoveToTrash(MimiInstance instance,
+                                    const MimiTrashInfo *trashInfo,
+                                    MimiRequest *request);
 
 /**
  * Shows a notification, as the platform shows an app's;
  * `MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED` says whether it could.
  *
- * `notificationInfo` points to a valid `MimiNotificationInfo`.
+ * `notificationInfo` points to a valid `MimiNotificationInfo`; `request` is null or valid
+ * for a write.
  */
-MIMI_API MimiResult mimiShowNotification(MimiInstance instance, const MimiNotificationInfo *notificationInfo);
+MIMI_API MimiResult mimiShowNotification(MimiInstance instance,
+                                         const MimiNotificationInfo *notificationInfo,
+                                         MimiRequest *request);
 
 /**
  * Takes away the notification shown with this id, if it's still there.
@@ -3146,9 +3201,13 @@ MIMI_API MimiResult mimiWithdrawNotification(MimiInstance instance, const char *
  * writes it to `path` as a PNG in pixels (the window's scale), for tests
  * and tools; `MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED` says how it went.
  *
- * `path` is a NUL-terminated string.
+ * `path` is a NUL-terminated string; `request` is null or valid for a
+ * write.
  */
-MIMI_API MimiResult mimiCaptureWindow(MimiNode window, const char *path, void *userData);
+MIMI_API MimiResult mimiCaptureWindow(MimiNode window,
+                                      const char *path,
+                                      void *userData,
+                                      MimiRequest *request);
 
 /**
  * Tells the user the app can't go on, the platform's own way (a dialog

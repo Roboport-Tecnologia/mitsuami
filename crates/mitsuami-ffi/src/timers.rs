@@ -57,12 +57,7 @@ pub unsafe extern "C" fn mimiCreateTimer(
         }
         let every = std::time::Duration::from_millis(u64::from(info.intervalMilliseconds));
         let user = info.userData as usize;
-        let id = STATE.with(|s| {
-            let mut s = s.borrow_mut();
-            let s = s.as_mut().expect("checked");
-            s.next_timer += 1;
-            s.next_timer
-        });
+        let id = next_handle();
         let clock = ui.clone();
         let mut next = ui.sleep(every);
         let task = ui.spawn_local(async move {

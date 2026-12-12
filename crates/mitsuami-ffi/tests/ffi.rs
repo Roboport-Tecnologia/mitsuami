@@ -13,6 +13,8 @@ use mitsuami_test::prelude::*;
 
 thread_local! {
     static HEARD: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    /// The handles requests' answers named, in order.
+    static ANSWERED: RefCell<Vec<MimiRequest>> = const { RefCell::new(Vec::new()) };
 }
 
 /// The messenger's messages: it's called on whichever thread made the call.
@@ -95,6 +97,7 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
             }
             MIMI_TYPE_EVENT_DATA_ALERT_ANSWERED => {
                 let e = cast!(MimiEventDataAlertAnswered);
+                ANSWERED.with(|a| a.borrow_mut().push(e.request));
                 format!("alert {} outcome {} button {}", tag(e.userData), e.outcome, e.buttonIndex)
             }
             MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED => {
@@ -104,6 +107,7 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
             }
             MIMI_TYPE_EVENT_DATA_CLIPBOARD_TEXT_RECEIVED => {
                 let e = cast!(MimiEventDataClipboardTextReceived);
+                ANSWERED.with(|a| a.borrow_mut().push(e.request));
                 let text = if e.text.is_null() { "(none)".to_string() } else { c_text(e.text) };
                 format!("clipboard {} outcome {} {text}", tag(e.userData), e.outcome)
             }
@@ -112,7 +116,7 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
                 format!(
                     "finished {} request {} outcome {} {:?}",
                     tag(e.userData),
-                    e.request,
+                    e.requestType,
                     e.outcome,
                     c_text(e.message)
                 )
@@ -1008,7 +1012,7 @@ async fn an_alert_answers_once_with_the_button_chosen(app: TestApp) {
         buttonCount: 2,
         buttons: buttons.as_ptr(),
     };
-    assert_eq!(unsafe { mimiShowAlert(instance.0, &info) }, MIMI_SUCCESS);
+    assert_eq!(unsafe { mimiShowAlert(instance.0, &info, std::ptr::null_mut()) }, MIMI_SUCCESS);
     let alert = app.services().take_alert().expect("an alert is showing");
     assert_eq!(alert.request.title, "Delete the group?");
     assert_eq!(alert.request.buttons, ["Delete", "Cancel"]);
@@ -1021,15 +1025,15 @@ async fn an_alert_answers_once_with_the_button_chosen(app: TestApp) {
     // one's), or an owner that isn't a window: refused.
     let both = [buttons[0], buttons[0]];
     info.buttons = both.as_ptr();
-    assert_eq!(unsafe { mimiShowAlert(instance.0, &info) }, MIMI_ERROR_VALIDATION_FAILURE);
+    assert_eq!(unsafe { mimiShowAlert(instance.0, &info, std::ptr::null_mut()) }, MIMI_ERROR_VALIDATION_FAILURE);
     let untyped = [MimiAlertButton { r#type: 0, ..buttons[1] }];
     (info.buttons, info.buttonCount) = (untyped.as_ptr(), 1);
-    assert_eq!(unsafe { mimiShowAlert(instance.0, &info) }, MIMI_ERROR_VALIDATION_FAILURE);
+    assert_eq!(unsafe { mimiShowAlert(instance.0, &info, std::ptr::null_mut()) }, MIMI_ERROR_VALIDATION_FAILURE);
     assert!(last_message().contains("alertInfo.buttons[0].type"));
     info.buttonCount = 2;
     info.buttons = buttons.as_ptr();
     info.window = make(&instance, MIMI_NODE_KIND_TEXT, c"x", c"x");
-    assert_eq!(unsafe { mimiShowAlert(instance.0, &info) }, MIMI_ERROR_VALIDATION_FAILURE);
+    assert_eq!(unsafe { mimiShowAlert(instance.0, &info, std::ptr::null_mut()) }, MIMI_ERROR_VALIDATION_FAILURE);
     assert!(app.services().take_alert().is_none());
 }
 
@@ -1064,7 +1068,7 @@ async fn file_dialogs_answer_with_paths_or_none(app: TestApp) {
         filterCount: 2,
         filters: filters.as_ptr(),
     };
-    assert_eq!(unsafe { mimiShowOpenFileDialog(instance.0, &open) }, MIMI_SUCCESS);
+    assert_eq!(unsafe { mimiShowOpenFileDialog(instance.0, &open, std::ptr::null_mut()) }, MIMI_SUCCESS);
     let asked = app.services().take_open_file().expect("an open dialog");
     assert!(asked.request.multiple && !asked.request.directories);
     assert_eq!(asked.request.start_folder, Some("/tmp".into()));
@@ -1082,7 +1086,7 @@ async fn file_dialogs_answer_with_paths_or_none(app: TestApp) {
         filterCount: 0,
         filters: std::ptr::null(),
     };
-    assert_eq!(unsafe { mimiShowSaveFileDialog(instance.0, &save) }, MIMI_SUCCESS);
+    assert_eq!(unsafe { mimiShowSaveFileDialog(instance.0, &save, std::ptr::null_mut()) }, MIMI_SUCCESS);
     let asked = app.services().take_save_file().expect("a save dialog");
     assert_eq!(asked.request.default_name.as_deref(), Some("Draft.md"));
     asked.respond(None);
@@ -1090,7 +1094,10 @@ async fn file_dialogs_answer_with_paths_or_none(app: TestApp) {
     assert_eq!(heard(), ["files open outcome 0 [\"/tmp/a.iso\", \"/tmp/b.cue\"]", "files save outcome 1 []"]);
     let mut bad = open;
     bad.flags = 0x40;
-    assert_eq!(unsafe { mimiShowOpenFileDialog(instance.0, &bad) }, MIMI_ERROR_VALIDATION_FAILURE);
+    assert_eq!(
+        unsafe { mimiShowOpenFileDialog(instance.0, &bad, std::ptr::null_mut()) },
+        MIMI_ERROR_VALIDATION_FAILURE
+    );
 }
 
 #[mitsuami_test::test]
@@ -1100,7 +1107,10 @@ async fn services_report_how_they_went(app: TestApp) {
     assert_eq!(unsafe { mimiSetClipboardText(instance.0, c"1a2b3c".as_ptr()) }, MIMI_SUCCESS);
     app.settle().await;
     assert_eq!(app.services().clipboard().as_deref(), Some("1a2b3c"));
-    assert_eq!(mimiRequestClipboardText(instance.0, c"paste".as_ptr() as *mut c_void), MIMI_SUCCESS);
+    assert_eq!(
+        unsafe { mimiRequestClipboardText(instance.0, c"paste".as_ptr() as *mut c_void, std::ptr::null_mut()) },
+        MIMI_SUCCESS
+    );
     app.settle().await;
     assert_eq!(heard(), ["clipboard paste outcome 0 1a2b3c"]);
 
@@ -1114,9 +1124,9 @@ async fn services_report_how_they_went(app: TestApp) {
         target: target.as_ptr(),
     };
     let link = launch(c"https://example.com", MIMI_LAUNCH_TARGET_URL, c"link");
-    assert_eq!(unsafe { mimiLaunch(instance.0, &link) }, MIMI_SUCCESS);
+    assert_eq!(unsafe { mimiLaunch(instance.0, &link, std::ptr::null_mut()) }, MIMI_SUCCESS);
     let file = launch(c"/tmp/x.iso", MIMI_LAUNCH_TARGET_PATH, c"file");
-    assert_eq!(unsafe { mimiLaunch(instance.0, &file) }, MIMI_SUCCESS);
+    assert_eq!(unsafe { mimiLaunch(instance.0, &file, std::ptr::null_mut()) }, MIMI_SUCCESS);
     let asked = app.services().take_launch().expect("the link");
     assert_eq!(asked.request, mitsuami::core::services::Launch::Url("https://example.com".into()));
     asked.respond(Ok(()));
@@ -1130,7 +1140,7 @@ async fn services_report_how_they_went(app: TestApp) {
         pathCount: 1,
         paths: paths.as_ptr(),
     };
-    assert_eq!(unsafe { mimiMoveToTrash(instance.0, &trash) }, MIMI_SUCCESS);
+    assert_eq!(unsafe { mimiMoveToTrash(instance.0, &trash, std::ptr::null_mut()) }, MIMI_SUCCESS);
     app.services()
         .take_trash()
         .expect("a request to trash")
@@ -1154,7 +1164,7 @@ async fn services_report_how_they_went(app: TestApp) {
         title: c"Build finished".as_ptr(),
         body: std::ptr::null(),
     };
-    assert_eq!(unsafe { mimiShowNotification(instance.0, &notification) }, MIMI_SUCCESS);
+    assert_eq!(unsafe { mimiShowNotification(instance.0, &notification, std::ptr::null_mut()) }, MIMI_SUCCESS);
     app.settle().await;
     assert_eq!(app.services().notifications().len(), 1);
     assert!(app.services().click_notification("build-42"));
@@ -1176,7 +1186,7 @@ async fn requests_left_pending_are_cancelled_when_the_instance_ends(app: TestApp
         buttonCount: 0,
         buttons: std::ptr::null(),
     };
-    assert_eq!(unsafe { mimiShowAlert(instance.0, &info) }, MIMI_SUCCESS);
+    assert_eq!(unsafe { mimiShowAlert(instance.0, &info, std::ptr::null_mut()) }, MIMI_SUCCESS);
     assert_eq!(mimiPostEvent(instance.0, c"last post".as_ptr() as *mut c_void), MIMI_SUCCESS);
     let lone = make(&instance, MIMI_NODE_KIND_TEXT, c"x", c"lone");
     let _ = lone;
@@ -1188,6 +1198,50 @@ async fn requests_left_pending_are_cancelled_when_the_instance_ends(app: TestApp
     app.settle().await;
     assert!(heard().is_empty());
     assert_eq!(mimiPostEvent(instance.0, std::ptr::null_mut()), MIMI_ERROR_CALL_ORDER_INVALID);
+}
+
+#[mitsuami_test::test]
+async fn a_request_cancelled_answers_once_cancelled(app: TestApp) {
+    let instance = Instance::attach(app.ui());
+    ANSWERED.with(|a| a.borrow_mut().clear());
+    let info = MimiAlertInfo {
+        r#type: MIMI_TYPE_ALERT_INFO,
+        next: std::ptr::null(),
+        window: MimiNode::NULL,
+        userData: c"called off".as_ptr() as *mut c_void,
+        title: c"Wait for it?".as_ptr(),
+        message: std::ptr::null(),
+        style: 0,
+        buttonCount: 0,
+        buttons: std::ptr::null(),
+    };
+    let mut alert = MimiRequest(0);
+    assert_eq!(unsafe { mimiShowAlert(instance.0, &info, &mut alert) }, MIMI_SUCCESS);
+    assert_ne!(alert, MimiRequest(0));
+    let mut paste = MimiRequest(0);
+    let user = c"paste".as_ptr() as *mut c_void;
+    assert_eq!(unsafe { mimiRequestClipboardText(instance.0, user, &mut paste) }, MIMI_SUCCESS);
+    assert_ne!(paste, alert);
+
+    // The answer comes after the call, not inside it; cancelling again
+    // before it does nothing.
+    assert_eq!(mimiCancelRequest(alert), MIMI_SUCCESS);
+    assert!(heard().is_empty());
+    assert_eq!(mimiCancelRequest(alert), MIMI_SUCCESS);
+    app.settle().await;
+    // The test kit's clipboard answers at once; the alert, cancelled, after.
+    assert_eq!(heard(), ["clipboard paste outcome 0 (none)", "alert called off outcome 1 button 0"]);
+    assert_eq!(ANSWERED.with(|a| a.take()), [paste, alert]);
+
+    // Once answered, a request's handle is gone, as any handle that's gone.
+    for gone in [alert, paste, MimiRequest(0), MimiRequest(u64::MAX)] {
+        assert_eq!(mimiCancelRequest(gone), MIMI_ERROR_HANDLE_INVALID);
+    }
+    assert!(last_message().contains("doesn't exist"));
+    // The platform answering later changes nothing.
+    app.services().take_alert().expect("it was shown").respond(0);
+    app.settle().await;
+    assert!(heard().is_empty());
 }
 
 #[mitsuami_test::test]
