@@ -1900,9 +1900,16 @@ fn extension_registry(api: &Api, info: &ExtensionInfo) -> String {
     x
 }
 
-/// `MimiInstanceCreateFlags`' bits: `MimiInstanceCreateFlagBits`.
+/// `MimiInstanceCreateFlags`' bits: `MimiInstanceCreateFlagBits`. An
+/// extension's vendor tag stays last, as Vulkan's do:
+/// `MimiEditorCreateFlagsBTV`' are `MimiEditorCreateFlagBitsBTV`.
 fn bits_name(flags: &str) -> String {
-    format!("{}FlagBits", flags.trim_end_matches("Flags"))
+    let tag_len = flags.chars().rev().take_while(char::is_ascii_uppercase).count();
+    let (stem, tag) = flags.split_at(flags.len() - tag_len);
+    // A tag is two capitals or more; one is the end of a word.
+    let (stem, tag) = if tag.len() >= 2 { (stem, tag) } else { (flags, "") };
+    let base = stem.strip_suffix("Flags").unwrap_or_else(|| panic!("{flags} doesn't end in Flags or Flags<tag>"));
+    format!("{base}FlagBits{tag}")
 }
 
 // Checks.
