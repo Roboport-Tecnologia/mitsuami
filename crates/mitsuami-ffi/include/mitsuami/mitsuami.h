@@ -2362,6 +2362,87 @@ MITSUAMI_API bool mitsuami_set_index(uint32_t id, uint32_t prop, ptrdiff_t index
 MITSUAMI_API bool mitsuami_set_enum(uint32_t id, uint32_t prop, uint32_t value);
 
 /**
+ * Brings the window `id` is in (or the window `id` is) forward, at the
+ * next commit.
+ */
+MITSUAMI_API bool mitsuami_present(uint32_t id);
+
+/**
+ * Centres a window on its screen's work area, as `Placement` centred does
+ * when it opens. Where the platform places windows itself (Wayland, GTK),
+ * it stays where it is.
+ */
+MITSUAMI_API bool mitsuami_centre_window(uint32_t window);
+
+/**
+ * The size, in points, of the work area (the screen less its bars and
+ * docks) of the screen `window` is on, or with 0 the one a new window
+ * opens on, into `size` (width, height). False if the platform can't
+ * tell.
+ *
+ * # Safety
+ * `size` points to two floats.
+ */
+MITSUAMI_API bool mitsuami_work_area(uint32_t window, float *size);
+
+/**
+ * The control with keyboard focus in `window`; 0 if none.
+ */
+MITSUAMI_API uint32_t mitsuami_focused(uint32_t window);
+
+/**
+ * Moves a control ahead in the Tab order: controls with a tab index come
+ * first, lowest first, then the rest in tree order. A negative `index`
+ * takes it out again.
+ */
+MITSUAMI_API bool mitsuami_set_tab_index(uint32_t id, int32_t index);
+
+/**
+ * Scrolls every enclosing scroll view, list and table just enough to
+ * show the node.
+ */
+MITSUAMI_API bool mitsuami_scroll_into_view(uint32_t id);
+
+/**
+ * A scroll view's, list's or table's scroll offset, into `offset` (x, y).
+ * False for other nodes.
+ *
+ * # Safety
+ * `offset` points to two floats.
+ */
+MITSUAMI_API bool mitsuami_scroll_offset(uint32_t id, float *offset);
+
+/**
+ * The part of the node that shows, in window coordinates, into `rect`
+ * (x, y, width, height): its frame clipped by every enclosing scroll
+ * view and by the window. False if none of it shows.
+ *
+ * # Safety
+ * `rect` points to four floats.
+ */
+MITSUAMI_API bool mitsuami_visible_rect(uint32_t id, float *rect);
+
+/**
+ * Whether node `id` exists: made, and not destroyed.
+ */
+MITSUAMI_API bool mitsuami_exists(uint32_t id);
+
+/**
+ * The node's parent; 0 for a window, a node in no tree, or no node.
+ */
+MITSUAMI_API uint32_t mitsuami_parent(uint32_t id);
+
+/**
+ * The node's children, in order: up to `capacity` of them into
+ * `children`. Returns how many it has, which may be more: call again with
+ * room for them all.
+ *
+ * # Safety
+ * `children` points to room for `capacity` ids, or is null with 0.
+ */
+MITSUAMI_API size_t mitsuami_children(uint32_t id, uint32_t *children, size_t capacity);
+
+/**
  * A sidebar's items, in sections, in order. Set again when they change:
  * the chosen index stays as it was, so set it too if the item moved.
  *

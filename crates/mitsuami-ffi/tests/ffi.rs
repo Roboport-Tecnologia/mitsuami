@@ -2762,3 +2762,73 @@ async fn windows_are_sized_by_mode_and_resized(app: TestApp) {
     assert!(unsafe { mitsuami_window_size(fit, size.as_mut_ptr()) });
     assert_eq!(size[0], 320.0);
 }
+
+/// The app reads the tree it made, orders Tab, finds the focus, and
+/// scrolls a node into view.
+#[mitsuami_test::test]
+async fn the_tree_focus_and_scrolling_are_queried(app: TestApp) {
+    attach(app.ui());
+    let column = create(MitsuamiKind::Container);
+    let first = create(MitsuamiKind::TextInput);
+    let second = create(MitsuamiKind::TextInput);
+    set_text(first, MitsuamiTextProp::A11yLabel, "First");
+    set_text(second, MitsuamiTextProp::A11yLabel, "Second");
+    let mut content = 0;
+    let scroll = unsafe { mitsuami_create_scroll_view(0, &mut content) };
+    let mut lines = Vec::new();
+    for i in 0..60 {
+        let line = create(MitsuamiKind::Text);
+        set_text(line, MitsuamiTextProp::Text, &format!("Line {i}"));
+        assert!(mitsuami_append_child(content, line));
+        lines.push(line);
+    }
+    assert!(mitsuami_set_size(scroll, px(300.0), px(120.0)));
+    for child in [first, second, scroll] {
+        assert!(mitsuami_append_child(column, child));
+    }
+    app.mount(move || Adopt(column));
+    app.settle().await;
+
+    // The tree.
+    assert!(mitsuami_exists(first));
+    assert!(!mitsuami_exists(999_999));
+    assert_eq!(mitsuami_parent(first), column);
+    let mut children = [0u32; 2];
+    assert_eq!(unsafe { mitsuami_children(column, children.as_mut_ptr(), 2) }, 3);
+    assert_eq!(children, [first, second]);
+    assert_eq!(unsafe { mitsuami_children(column, std::ptr::null_mut(), 0) }, 3);
+
+    // Tab order and focus.
+    let window = app.window().raw();
+    assert!(mitsuami_set_tab_index(second, 0));
+    let order = app.ui().focus_order(app.window());
+    assert_eq!(order.first().map(|id| id.raw()), Some(second));
+    assert!(mitsuami_set_tab_index(second, -1));
+    assert_eq!(app.ui().focus_order(app.window()).first().map(|id| id.raw()), Some(first));
+    assert!(mitsuami_focus(second));
+    app.settle().await;
+    assert_eq!(mitsuami_focused(window), second);
+
+    // Scrolling the last line into view moves the scroll view down.
+    let mut offset = [0f32; 2];
+    assert!(unsafe { mitsuami_scroll_offset(scroll, offset.as_mut_ptr()) });
+    assert_eq!(offset, [0.0, 0.0]);
+    assert!(!unsafe { mitsuami_scroll_offset(first, offset.as_mut_ptr()) });
+    assert!(mitsuami_scroll_into_view(*lines.last().unwrap()));
+    app.settle().await;
+    assert!(unsafe { mitsuami_scroll_offset(scroll, offset.as_mut_ptr()) });
+    assert!(offset[1] > 0.0, "{offset:?}");
+    let mut rect = [0f32; 4];
+    assert!(unsafe { mitsuami_visible_rect(*lines.last().unwrap(), rect.as_mut_ptr()) });
+    assert!(!unsafe { mitsuami_visible_rect(lines[0], rect.as_mut_ptr()) });
+
+    // Windows come forward and centre; the work area is the platform's to
+    // know, but asking doesn't fail on a window.
+    assert!(mitsuami_present(first));
+    assert!(mitsuami_centre_window(window));
+    assert!(!mitsuami_present(999_999));
+    let mut area = [0f32; 2];
+    if unsafe { mitsuami_work_area(window, area.as_mut_ptr()) } {
+        assert!(area[0] > 0.0 && area[1] > 0.0);
+    }
+}
