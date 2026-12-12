@@ -360,6 +360,11 @@ That `int32_t` is the one place the compiler can't check, so
 `static inline` setter per enum property that takes its enum:
 `mimiSetButtonRole(node, MIMI_BUTTON_ROLE_CANCEL)`. They're C over the
 ABI, not part of it: bindings generate their own from the same registry.
+§12b has the rest of that header.
+
+`mimiGetNodeInstance(node, &instance)` gives a node's instance, so
+something handed only a node (a helper that makes a child in a parent, a
+control made of others) needs no instance passed beside it.
 
 Layout is one struct: `mimiSetLayout(node, const MimiLayoutInfo *)` sets the
 fields its `mask` names (direction, wrapping, gaps, padding, margins,
@@ -556,6 +561,22 @@ codes, and the random-call test fails if a command returns one its
 `errorcodes` don't list. cbindgen derives its own header from the same
 source, and the generator checks every struct and prototype against it.
 
+Wrappers (§12b) give each kind of node its own constructor, setters and
+handlers, so the registry also says what belongs to what, which until now
+only the doc comments did, in prose:
+
+- each property's node kinds (`MIMI_BOOL_PROPERTY_CHECKED`: checkbox,
+  switch, toggle button), and each enum property's enum;
+- each node event's kinds (`CLICKED`: button, toolbar item…);
+- what a kind's `text` in `MimiNodeCreateInfo` is (a button's is
+  `MIMI_TEXT_PROPERTY_LABEL`), or that it has none;
+- the call that makes a kind, where it isn't `mimiCreateNode`.
+
+These aren't written a second time: the generator reads the tables the
+library validates a call with, so the registry can't say a property goes
+on a kind the library refuses. An extension's fragment says the same of
+its own kinds, and which of the core's properties and events they take.
+
 The generator moves out of `tests/header.rs` into a crate of its own, so
 an extension (§10) generates its header and registry fragment as the core
 does, and fails its tests the same way when either is stale. It also
@@ -564,6 +585,111 @@ in its owner's range: the core's below 1000000000, an extension's in the
 thousand its number reserves. For the core it also checks our extensions
 against `registry/reservations.toml`; an extension's own run can't, as
 its line may be newer than the generator it builds with.
+
+## 12b. Wrappers
+
+The API above is the ABI: what a binding binds, complete and checked, and
+wordier than a person wants to write. What people write by hand is a
+wrapper over it, generated from the registry by the same generator, in
+the headers beside `mitsuami.h`. None of them adds to the ABI or changes
+what it means.
+
+**C, without state: `mitsuami/mitsuami_helpers.h`.** `static inline`
+functions and macros that keep nothing, so they mix with the calls under
+them one line at a time.
+
+```c
+MimiNode window = mimiWindow(app->instance, "Counter", .size = {320, 0},
+                             .sizing = MIMI_WINDOW_SIZING_FIT_CONTENT_HEIGHT);
+MimiNode column = mimiColumn(window, .gap = mimiLengthSpacing(MIMI_SPACING_MD),
+                             .padding = mimiEdgesAll(mimiLengthSpacing(MIMI_SPACING_LG)));
+app->label = mimiText(column, "Not clicked yet");
+mimiButton(column, "Click me", app);
+```
+
+- A constructor per kind, which takes the parent and gives the node, or
+  `MIMI_NULL_HANDLE`: the messenger says why, as the result isn't seen.
+- The layout as designated initialisers, without the mask. The macro
+  makes a compound literal and the helper names every field that isn't
+  zero. That's right for a new node, where a field left zero is its
+  default anyway (shrink, whose default is 1, is named only when set);
+  changing a layout later takes `mimiSetLayout` and its mask, as setting
+  a field back to zero must be sayable.
+- A setter per property that takes its type: §9's enum ones, and
+  `mimiSetTextf(node, property, "Clicked %u times", clicks)`.
+- A cast per event: `mimiEventAsClicked(event)` is the event as a
+  `const MimiEventDataClicked *`, or `NULL` when it's another.
+- The two-call functions in one: `mimiTranslateAlloc` gives a string to
+  `free`. It's allocated in the app's own C library, since the helper is
+  compiled into the app.
+- Menu items as macros that fill `type`: `MIMI_MENU_ITEM(id, "Open")`,
+  `MIMI_MENU_SEPARATOR`.
+
+The macros are C99's compound literals, which C++ doesn't have: this
+header is for C.
+
+**C, with state: `mitsuami/mitsuami_app.h`.** Handlers per node and per
+request in place of the one switch, as GTK's `g_signal_connect`:
+
+```c
+mimiOnClicked(button, on_click, app);
+mimiAlertThen(window, &alert, on_answer, app);
+```
+
+It takes the instance's event callback for itself, keeps the handlers by
+node id (so `userData` stays the app's) and forgets a node's at its
+`NODE_DESTROYED`. One C file of the app defines
+`MIMI_APP_IMPLEMENTATION` before including it, as stb's headers have it,
+so there's still one library to link. An app that uses it gets its
+events from it, not from `pfnEventCallback`. It's written once the C
+showcase has moved to this API and shown what the switch costs at that
+size.
+
+**C++: `mitsuami/mitsuami.hpp`**, as Vulkan-Hpp is to Vulkan, in the
+namespace `mimi`; C++17, with C++20 where it's there.
+
+```cpp
+mimi::App app{{.id = "com.example.counter", .name = "Counter"}};
+app.onReady([&] {
+    auto window = app.window({.title = "Counter", .size = {320, 0}});
+    auto column = window.add<mimi::Container>(mimi::Layout{}.gap(mimi::Spacing::Md));
+    auto label = column.add<mimi::Text>("Not clicked yet");
+    column.add<mimi::Button>("Click me").onClicked([&clicks, label] {
+        label.setText("Clicked " + std::to_string(++clicks) + " times");
+    });
+});
+return app.run();
+```
+
+- Handles are values that own nothing, copied freely, as `vk::Device`
+  is: the tree owns its nodes, and a node that destroyed itself with its
+  C++ object would be destroyed twice with its parent. The instance and
+  timers have owning types.
+- A class per kind with that kind's properties and events only, so the
+  wrong property on a node doesn't compile.
+- `enum class` for enums, typed bit masks for flags, and structs that
+  fill their own `type`, so designated initialisers (C++20) need no more
+  than the fields; in C++17 they're set by chained setters.
+- `mimi::Layout` is a builder whose setters each name their field in the
+  mask, so it's exact for a change as well as for a new node.
+- Events and answers go to lambdas, kept by node and by request and
+  destroyed at `NODE_DESTROYED` and at the answer. A request is also
+  awaitable (C++20): one answer always comes, which is what `co_await`
+  needs.
+- A failed call throws `mimi::Error` with its result, or, with
+  `MIMI_HPP_NO_EXCEPTIONS`, is returned: hosts built without exceptions
+  are common.
+- Strings go in as `const char *` or `std::string`. A `std::string_view`
+  is copied first, as the ABI's strings end in a NUL.
+
+It owns the instance's event callback, as every binding does.
+
+**What they share** is the registry, not code: the C helpers are made of
+compound literals C++ can't compile, and a table of `std::function`s is
+shorter than a C one made to compile as both. So the two are generated
+from the same facts (§12a), name the same things the same way
+(`mimiOnClicked`, `onClicked`), end a handler at the same moment, and are
+shown by the same example, the counter, which the tests build three ways.
 
 ## 13. What changes in the core (mitsuami 3.0)
 
@@ -620,9 +746,13 @@ removed. Nothing is released, so nothing is deprecated first.
 3. **Callback objects.** Lists, tables, trees, drawn widgets, sidebars,
    images and vector icons, GPU surfaces and their cursors.
 4. **Extensions.** `mitsuami_ffi::extend` as a public API, `extensions!`,
-   `mimiGetInstanceProcAddr`, the generator as a crate, the helpers
-   header. `MIMI_ROP_extras` is the proof: extras-ffi moves to it using
-   nothing a third party couldn't. Then the platform extensions.
+   `mimiGetInstanceProcAddr`, the generator as a crate. `MIMI_ROP_extras`
+   is the proof: extras-ffi moves to it using nothing a third party
+   couldn't. Then the platform extensions.
+   With the generator a crate, the wrappers (§12b): `mimiGetNodeInstance`,
+   the registry's facts about kinds (§12a), `mitsuami_helpers.h` and
+   `mitsuami.hpp`, and the counter built in each. `mitsuami_app.h` comes
+   after the C showcase has moved.
 5. **Embedded mode.** `MIMI_INSTANCE_CREATE_EMBEDDED_BIT`: first under a
    host that runs the platform's loop, then `mimiPumpEvents`, backend by
    backend.
