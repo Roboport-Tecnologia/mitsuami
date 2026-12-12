@@ -1879,21 +1879,62 @@ fn compile(headers: &[(&str, &str)], include: &str, main_body: &str) {
     let source = format!("#include <mitsuami/{include}>\nint main(void) {{ {main_body} }}\n");
     std::fs::write(dir.join("check.c"), &source).unwrap();
     std::fs::write(dir.join("check.cpp"), &source).unwrap();
-    let runs = [
-        ("cc", vec!["-std=c99", "check.c"]),
-        ("cc", vec!["-std=c11", "check.c"]),
-        ("c++", vec!["-std=c++17", "check.cpp"]),
-    ];
-    for (compiler, args) in runs {
-        let status = std::process::Command::new(compiler)
-            .current_dir(&dir)
-            .args(["-I.", "-fsyntax-only", "-Wall", "-Wextra", "-pedantic", "-Werror"])
-            .args(&args)
-            .status();
+    check_syntax(&dir, ".", "check.c");
+    check_syntax(&dir, ".", "check.cpp");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Checks that `file` (in `dir`, a `.c` or `.cpp`) compiles with `include`
+/// on the include path, at every standard the API supports, warnings as
+/// errors. Where the compiler isn't installed, it says so and passes.
+///
+/// On Windows that's MSVC's `cl`, found where Visual Studio installed it
+/// (a developer prompt isn't needed): C in its default mode, C11 and C17,
+/// and C++17. Its C has no C99 mode. Elsewhere it's `cc` (C99, C11) and
+/// `c++` (C++17), which are GCC or Clang.
+pub fn check_syntax(dir: &Path, include: &str, file: &str) {
+    let cxx = file.ends_with(".cpp");
+    for (name, command, std) in compilers(cxx) {
+        let Some(mut command) = command else {
+            return println!("{name} isn't installed: {file} isn't compiled with it");
+        };
+        let status = command.current_dir(dir).arg(format!("-I{include}")).args(std).arg(file).status();
         match status {
-            Ok(status) => assert!(status.success(), "{include} doesn't compile with {compiler} {args:?}"),
-            Err(_) => println!("{compiler} isn't installed: {include} isn't compiled with it"),
+            Ok(status) => assert!(status.success(), "{file} doesn't compile with {name} {std:?}"),
+            Err(_) => return println!("{name} isn't installed: {file} isn't compiled with it"),
         }
     }
-    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Each run of [`check_syntax`]: the compiler's name, its command (None
+/// when it isn't installed) and the standard's flags.
+fn compilers(cxx: bool) -> Vec<(&'static str, Option<std::process::Command>, &'static [&'static str])> {
+    #[cfg(windows)]
+    {
+        let cl = || {
+            cc::windows_registry::find(std::env::consts::ARCH, "cl.exe").map(|mut cl| {
+                // /Zs checks syntax only; /utf-8 reads the header as what it is.
+                cl.args(["/nologo", "/Zs", "/W4", "/WX", "/utf-8"]);
+                cl
+            })
+        };
+        if cxx {
+            vec![("cl", cl(), &["/std:c++17", "/permissive-", "/Zc:__cplusplus"])]
+        } else {
+            vec![("cl", cl(), &[]), ("cl", cl(), &["/std:c11"]), ("cl", cl(), &["/std:c17"])]
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let gnu = |name: &str| {
+            let mut command = std::process::Command::new(name);
+            command.args(["-fsyntax-only", "-Wall", "-Wextra", "-pedantic", "-Werror"]);
+            Some(command)
+        };
+        if cxx {
+            vec![("c++", gnu("c++"), &["-std=c++17"])]
+        } else {
+            vec![("cc", gnu("cc"), &["-std=c99"]), ("cc", gnu("cc"), &["-std=c11"])]
+        }
+    }
 }

@@ -17,3 +17,7 @@ cbindgen.workspace = true
 quote.workspace = true
 syn.workspace = true
 toml.workspace = true
+
+# Finds MSVC's cl, which checks the headers on Windows.
+[target.'cfg(windows)'.dependencies]
+cc.workspace = true

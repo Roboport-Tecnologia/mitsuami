@@ -84,7 +84,8 @@ shared library for CMake, Meson, pkg-config and make.
 
 ## A window with a button
 
-`examples/counter.c`, checked to build warning-free as C99 and C11:
+`examples/counter.c`, checked to build warning-free as C99 and C11 with
+GCC or Clang, and with MSVC in its default C, C11 and C17:
 
 ```c
 #include <stdio.h>
