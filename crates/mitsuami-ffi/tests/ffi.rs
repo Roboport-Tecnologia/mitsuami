@@ -2626,6 +2626,14 @@ async fn translations_follow_the_language(app: TestApp) {
         },
         MIMI_ERROR_VALIDATION_FAILURE
     );
+    // A date past what the platform's clock holds is refused, not a panic.
+    for number in [-1.0, 1e300, f64::INFINITY, f64::NAN] {
+        let far = [MimiTranslationArg { argType: MIMI_TRANSLATION_ARG_TYPE_DATE, number, ..name[0] }];
+        let result = unsafe {
+            mimiTranslate(instance.0, c"greeting".as_ptr(), 1, far.as_ptr(), 0, &mut count, std::ptr::null_mut())
+        };
+        assert_eq!(result, MIMI_ERROR_VALIDATION_FAILURE, "{number}");
+    }
     assert_eq!(unsafe { mimiSetLanguage(instance.0, std::ptr::null()) }, MIMI_SUCCESS);
 }
 

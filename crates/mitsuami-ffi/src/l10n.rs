@@ -160,15 +160,23 @@ pub unsafe extern "C" fn mimiTranslate(
                     finite(&format!("args[{i}].number"), &[arg.number])?;
                     arg.number.to_arg()
                 }
-                MIMI_TRANSLATION_ARG_TYPE_DATE if arg.number.is_finite() && arg.number >= 0.0 => {
-                    (std::time::UNIX_EPOCH + std::time::Duration::from_secs_f64(arg.number)).to_arg()
-                }
                 MIMI_TRANSLATION_ARG_TYPE_DATE => {
-                    return Err(Error::of(
-                        "args.number",
-                        "date",
-                        format!("args[{i}].number is {}: a date is 0 or more", arg.number),
-                    ));
+                    // The platform's clock holds a range of its own
+                    // (Windows' is narrower than Linux's).
+                    let date = std::time::Duration::try_from_secs_f64(arg.number)
+                        .ok()
+                        .and_then(|since| std::time::UNIX_EPOCH.checked_add(since))
+                        .ok_or_else(|| {
+                            Error::of(
+                                "args.number",
+                                "date",
+                                format!(
+                                    "args[{i}].number is {}: a date is 0 or more, and within the platform's clock",
+                                    arg.number
+                                ),
+                            )
+                        })?;
+                    date.to_arg()
                 }
                 other => {
                     return Err(Error::of(
