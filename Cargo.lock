@@ -808,10 +808,17 @@ dependencies = [
 name = "mitsuami-ffi"
 version = "3.0.0-alpha.1"
 dependencies = [
- "cbindgen",
  "mitsuami",
+ "mitsuami-ffi-gen",
  "mitsuami-test",
  "png",
+]
+
+[[package]]
+name = "mitsuami-ffi-gen"
+version = "3.0.0-alpha.1"
+dependencies = [
+ "cbindgen",
  "quote",
  "syn 2.0.119",
  "toml 1.1.6+spec-1.1.0",

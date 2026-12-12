@@ -1,0 +1,19 @@
+[package]
+name = "mitsuami-ffi-gen"
+description = "Generates mitsuami's C API header and registry, and its extensions', from their Rust source"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish = false
+
+[dependencies]
+# cbindgen's own header is what the result is checked against; syn reads
+# the source.
+cbindgen.workspace = true
+quote.workspace = true
+syn.workspace = true
+toml.workspace = true

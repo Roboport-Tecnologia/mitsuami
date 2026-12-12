@@ -10,8 +10,11 @@ language, laid out as OpenXR's `xr.xml`: every type, enum, struct (which
 structs chain on which, which members are arrays of which length, which
 may be NULL) and command (its parameters, the result codes it can return,
 whether any thread may call it). Both are generated from this crate's
-source by `tests/header.rs`, which fails when either is stale
-(`MITSUAMI_UPDATE_SNAPSHOTS=1` rewrites them).
+source by mitsuami-ffi-gen, which `tests/header.rs` runs: it fails when
+either is stale (`MITSUAMI_UPDATE_SNAPSHOTS=1` rewrites them), and
+generates an extension's header and registry fragment the same way. The
+header has a `PFN_` type for every function, for
+`mimiGetInstanceProcAddr`.
 
 To build against it, use libmitsuami, which packages this crate as one
 shared library for CMake, Meson, pkg-config and make.

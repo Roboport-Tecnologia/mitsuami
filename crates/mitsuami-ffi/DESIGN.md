@@ -559,7 +559,7 @@ and commands with their parameters (`len`, `optional`), `successcodes`,
 `errorcodes` and, where any thread may call them, `thread="any"`.
 
 Vulkan and OpenXR write their XML by hand and generate headers from it.
-Here the Rust source is the truth: `tests/header.rs` parses it into one
+Here the Rust source is the truth: mitsuami-ffi-gen parses it into one
 model and writes both the header and the registry from that model, so
 neither can drift. What C types can't say comes from `@` lines in the doc
 comments (`@errors`, `@param … len=…`, `@extends`…), which the header
@@ -588,8 +588,7 @@ the registry names the property. An extension's fragment says the same
 of its own kinds, and which of the core's properties and events they
 take.
 
-The generator moves out of `tests/header.rs` into a crate of its own, so
-an extension (§10) generates its header and registry fragment as the core
+The generator is a crate of its own, mitsuami-ffi-gen, so an extension (§10) generates its header and registry fragment as the core
 does, and fails its tests the same way when either is stale. It also
 writes `mitsuami/mitsuami_helpers.h` (§9), and checks that every value is
 in its owner's range: the core's below 1000000000, an extension's in the

@@ -1,4 +1,4 @@
-/* mitsuami's C API. Generated from mitsuami-ffi's source by its tests/header.rs: don't edit. */
+/* mitsuami's C API. Generated from the crate's Rust source by mitsuami-ffi-gen: don't edit. */
 
 #ifndef MITSUAMI_H
 #define MITSUAMI_H
@@ -3823,6 +3823,199 @@ struct MimiWindowCreateInfo {
     MimiExtent2Df size;
     MimiWindowSizing sizing;
 };
+
+typedef MimiResult (*PFN_mimiCreateDrawn)(MimiInstance instance,
+                                          const MimiDrawnCreateInfo *createInfo,
+                                          MimiNode *drawn);
+typedef MimiResult (*PFN_mimiSetDrawnSize)(MimiNode node, MimiExtent2Df size);
+typedef MimiResult (*PFN_mimiRedraw)(MimiNode node);
+typedef MimiResult (*PFN_mimiCanvasDrawRect)(MimiCanvas canvas,
+                                             const MimiRect2Df *rect,
+                                             float cornerRadius,
+                                             MimiColor color,
+                                             float strokeWidth);
+typedef MimiResult (*PFN_mimiCanvasDrawEllipse)(MimiCanvas canvas,
+                                                const MimiRect2Df *rect,
+                                                MimiColor color,
+                                                float strokeWidth);
+typedef MimiResult (*PFN_mimiCanvasDrawPath)(MimiCanvas canvas,
+                                             uint32_t elementCount,
+                                             const MimiPathElement *elements,
+                                             MimiColor color,
+                                             float strokeWidth);
+typedef MimiResult (*PFN_mimiGetEventNode)(const MimiEventDataBaseHeader *event,
+                                           MimiEventDataNodeHeader *header);
+typedef MimiResult (*PFN_mimiSetImagePixels)(MimiNode image, const MimiImagePixels *pixels);
+typedef MimiResult (*PFN_mimiSetVectorIcon)(MimiNode node, const char *pathData, const MimiRect2Df *viewBox);
+typedef MimiVersion (*PFN_mimiGetApiVersion)(void);
+typedef MimiResult (*PFN_mimiEnumerateInstanceExtensionProperties)(uint32_t propertyCapacityInput,
+                                                                   uint32_t *propertyCountOutput,
+                                                                   MimiExtensionProperties *properties);
+typedef MimiResult (*PFN_mimiGetInstanceProcAddr)(MimiInstance instance,
+                                                  const char *name,
+                                                  PFN_mimiVoidFunction *function);
+typedef MimiResult (*PFN_mimiCreateInstance)(const MimiInstanceCreateInfo *createInfo,
+                                             MimiInstance *instance);
+typedef MimiResult (*PFN_mimiRunInstance)(MimiInstance instance);
+typedef MimiResult (*PFN_mimiRequestExit)(MimiInstance instance);
+typedef MimiResult (*PFN_mimiDestroyInstance)(MimiInstance instance);
+typedef MimiResult (*PFN_mimiSetLocales)(MimiInstance instance,
+                                         uint32_t localeCount,
+                                         const MimiLocale *locales,
+                                         const char *fallbackLanguage);
+typedef MimiResult (*PFN_mimiSetLanguage)(MimiInstance instance, const char *language);
+typedef MimiResult (*PFN_mimiGetLanguage)(MimiInstance instance,
+                                          uint32_t languageCapacityInput,
+                                          uint32_t *languageCountOutput,
+                                          char *language);
+typedef MimiResult (*PFN_mimiTranslate)(MimiInstance instance,
+                                        const char *id,
+                                        uint32_t argCount,
+                                        const MimiTranslationArg *args,
+                                        uint32_t textCapacityInput,
+                                        uint32_t *textCountOutput,
+                                        char *text);
+typedef MimiResult (*PFN_mimiSetLayout)(MimiNode node, const MimiLayoutInfo *layoutInfo);
+typedef MimiResult (*PFN_mimiGetNodeFrame)(MimiNode node, MimiRect2Df *frame);
+typedef MimiResult (*PFN_mimiCreateList)(MimiInstance instance,
+                                         const MimiListCreateInfo *createInfo,
+                                         MimiNode *list);
+typedef MimiResult (*PFN_mimiSetRows)(MimiNode node, uint32_t rowCount, const MimiRowKey *rows);
+typedef MimiResult (*PFN_mimiSetMenu)(MimiNode node,
+                                      MimiMenuTarget menu,
+                                      uint32_t itemCount,
+                                      const MimiMenuItem *items);
+typedef MimiResult (*PFN_mimiSetMenuBar)(MimiInstance instance,
+                                         MimiNode window,
+                                         uint32_t itemCount,
+                                         const MimiMenuItem *items);
+typedef MimiResult (*PFN_mimiSetTray)(MimiInstance instance, const MimiTrayInfo *trayInfo);
+typedef MimiResult (*PFN_mimiRemoveTray)(MimiInstance instance);
+typedef MimiResult (*PFN_mimiGetTrayShown)(MimiInstance instance, MimiBool32 *shown);
+typedef MimiResult (*PFN_mimiSetFileDrop)(MimiNode node, const MimiFileDropInfo *dropInfo);
+typedef MimiResult (*PFN_mimiCreateNode)(MimiInstance instance,
+                                         const MimiNodeCreateInfo *createInfo,
+                                         MimiNode *node);
+typedef MimiResult (*PFN_mimiCreateScrollView)(MimiInstance instance,
+                                               const MimiScrollViewCreateInfo *createInfo,
+                                               MimiNode *scrollView,
+                                               MimiNode *content);
+typedef MimiResult (*PFN_mimiSetNodeDebugName)(MimiNode node, const char *name);
+typedef MimiResult (*PFN_mimiDestroyNode)(MimiNode node);
+typedef MimiResult (*PFN_mimiAppendChildren)(MimiNode parent, uint32_t childCount, const MimiNode *children);
+typedef MimiResult (*PFN_mimiInsertChild)(MimiNode parent, MimiNode child, uint32_t index);
+typedef MimiResult (*PFN_mimiGetParent)(MimiNode node, MimiNode *parent);
+typedef MimiResult (*PFN_mimiEnumerateChildren)(MimiNode node,
+                                                uint32_t childCapacityInput,
+                                                uint32_t *childCountOutput,
+                                                MimiNode *children);
+typedef MimiResult (*PFN_mimiGetNodeInstance)(MimiNode node, MimiInstance *instance);
+typedef MimiResult (*PFN_mimiGetNodeKind)(MimiNode node, MimiNodeKind *kind);
+typedef MimiResult (*PFN_mimiSetTextProperty)(MimiNode node, MimiTextProperty property, const char *value);
+typedef MimiResult (*PFN_mimiSetBoolProperty)(MimiNode node, MimiBoolProperty property, MimiBool32 value);
+typedef MimiResult (*PFN_mimiSetNumberProperty)(MimiNode node, MimiNumberProperty property, double value);
+typedef MimiResult (*PFN_mimiSetNumberRange)(MimiNode node, double min, double max, double step);
+typedef MimiResult (*PFN_mimiSetEnumProperty)(MimiNode node, MimiEnumProperty property, int32_t value);
+typedef MimiResult (*PFN_mimiSetColorProperty)(MimiNode node, MimiColorProperty property, MimiColor value);
+typedef MimiResult (*PFN_mimiSetStringsProperty)(MimiNode node,
+                                                 MimiStringsProperty property,
+                                                 uint32_t valueCount,
+                                                 const char *const *values);
+typedef MimiResult (*PFN_mimiSetIndexProperty)(MimiNode node, MimiIndexProperty property, int32_t index);
+typedef MimiResult (*PFN_mimiSetSuggestions)(MimiNode node,
+                                             uint32_t count,
+                                             const char *const *titles,
+                                             const char *const *details);
+typedef MimiResult (*PFN_mimiSetKeys)(MimiNode node, uint32_t keyCount, const MimiShortcut *keys);
+typedef MimiResult (*PFN_mimiSetA11yRole)(MimiNode node, MimiA11yRole role);
+typedef MimiResult (*PFN_mimiSetA11yLabelledBy)(MimiNode node, MimiNode label);
+typedef MimiResult (*PFN_mimiFocusNode)(MimiNode node);
+typedef MimiResult (*PFN_mimiGetFocusedNode)(MimiNode window, MimiNode *focused);
+typedef MimiResult (*PFN_mimiSelectText)(MimiNode node, uint32_t start, uint32_t end);
+typedef MimiResult (*PFN_mimiSetTabIndex)(MimiNode node, int32_t tabIndex);
+typedef MimiResult (*PFN_mimiScrollIntoView)(MimiNode node);
+typedef MimiResult (*PFN_mimiScrollTo)(MimiNode scrollView, MimiOffset2Df offset);
+typedef MimiResult (*PFN_mimiGetScrollOffset)(MimiNode node, MimiOffset2Df *offset);
+typedef MimiResult (*PFN_mimiGetVisibleRect)(MimiNode node, MimiRect2Df *rect);
+typedef MimiResult (*PFN_mimiGetTextAreaInsets)(MimiInstance instance, MimiInsets *insets);
+typedef MimiResult (*PFN_mimiShowAlert)(MimiInstance instance,
+                                        const MimiAlertInfo *alertInfo,
+                                        MimiRequest *request);
+typedef MimiResult (*PFN_mimiCancelRequest)(MimiRequest request);
+typedef MimiResult (*PFN_mimiShowOpenFileDialog)(MimiInstance instance,
+                                                 const MimiOpenFileDialogInfo *dialogInfo,
+                                                 MimiRequest *request);
+typedef MimiResult (*PFN_mimiShowSaveFileDialog)(MimiInstance instance,
+                                                 const MimiSaveFileDialogInfo *dialogInfo,
+                                                 MimiRequest *request);
+typedef MimiResult (*PFN_mimiSetClipboardText)(MimiInstance instance, const char *text);
+typedef MimiResult (*PFN_mimiRequestClipboardText)(MimiInstance instance,
+                                                   void *userData,
+                                                   MimiRequest *request);
+typedef MimiResult (*PFN_mimiLaunch)(MimiInstance instance,
+                                     const MimiLaunchInfo *launchInfo,
+                                     MimiRequest *request);
+typedef MimiResult (*PFN_mimiMoveToTrash)(MimiInstance instance,
+                                          const MimiTrashInfo *trashInfo,
+                                          MimiRequest *request);
+typedef MimiResult (*PFN_mimiShowNotification)(MimiInstance instance,
+                                               const MimiNotificationInfo *notificationInfo,
+                                               MimiRequest *request);
+typedef MimiResult (*PFN_mimiWithdrawNotification)(MimiInstance instance, const char *id);
+typedef MimiResult (*PFN_mimiCaptureWindow)(MimiNode window,
+                                            const char *path,
+                                            void *userData,
+                                            MimiRequest *request);
+typedef MimiResult (*PFN_mimiShowFatalError)(const char *title, const char *message);
+typedef MimiResult (*PFN_mimiResultToString)(MimiResult value, char buffer[MIMI_MAX_RESULT_STRING_SIZE]);
+typedef MimiResult (*PFN_mimiSetRowSelection)(MimiNode node, uint32_t rowCount, const MimiRowKey *rows);
+typedef MimiResult (*PFN_mimiScrollToRow)(MimiNode node, MimiRowKey row);
+typedef MimiResult (*PFN_mimiSetRowFiles)(MimiNode node,
+                                          uint32_t rowCount,
+                                          const MimiRowKey *rows,
+                                          const char *const *paths);
+typedef MimiResult (*PFN_mimiSetSidebarSections)(MimiNode sidebar,
+                                                 uint32_t sectionCount,
+                                                 const MimiSidebarSection *sections);
+typedef MimiResult (*PFN_mimiAcquireSurface)(MimiNode node, MimiSurface *surface);
+typedef MimiResult (*PFN_mimiReleaseSurface)(MimiSurface surface);
+typedef MimiResult (*PFN_mimiGetSurfaceSize)(MimiSurface surface, MimiSurfaceSize *size);
+typedef MimiResult (*PFN_mimiSetCursorImage)(MimiNode node,
+                                             const MimiImagePixels *pixels,
+                                             MimiOffset2Df hotspot);
+typedef MimiResult (*PFN_mimiSetTextCursor)(MimiNode node, const MimiRect2Df *rect);
+typedef MimiResult (*PFN_mimiCreateTable)(MimiInstance instance,
+                                          const MimiTableCreateInfo *createInfo,
+                                          MimiNode *table);
+typedef MimiResult (*PFN_mimiSetTableSort)(MimiNode table, uint32_t column, MimiSortOrder order);
+typedef MimiResult (*PFN_mimiSetTableColumnTitle)(MimiNode table, uint32_t column, const char *title);
+typedef MimiResult (*PFN_mimiCreateTimer)(MimiInstance instance,
+                                          const MimiTimerCreateInfo *createInfo,
+                                          MimiTimer *timer);
+typedef MimiResult (*PFN_mimiDestroyTimer)(MimiTimer timer);
+typedef MimiResult (*PFN_mimiPostEvent)(MimiInstance instance, void *userData);
+typedef MimiResult (*PFN_mimiCreateTree)(MimiInstance instance,
+                                         const MimiTreeCreateInfo *createInfo,
+                                         MimiNode *tree);
+typedef MimiResult (*PFN_mimiSetTreeRoots)(MimiNode tree, uint32_t itemCount, const MimiTreeItem *items);
+typedef MimiResult (*PFN_mimiSetTreeChildren)(MimiNode tree,
+                                              MimiRowKey parent,
+                                              uint32_t itemCount,
+                                              const MimiTreeItem *items);
+typedef MimiResult (*PFN_mimiSetTreeRowLoading)(MimiNode tree, MimiRowKey row, MimiBool32 loading);
+typedef MimiResult (*PFN_mimiSetTreeExpanded)(MimiNode tree, uint32_t rowCount, const MimiRowKey *rows);
+typedef MimiResult (*PFN_mimiCreateWindow)(MimiInstance instance,
+                                           const MimiWindowCreateInfo *createInfo,
+                                           MimiNode *window);
+typedef MimiResult (*PFN_mimiSetWindowSize)(MimiNode window, MimiExtent2Df size);
+typedef MimiResult (*PFN_mimiGetWindowSize)(MimiNode window, MimiExtent2Df *size);
+typedef MimiResult (*PFN_mimiSetWindowMinSize)(MimiNode window, MimiExtent2Df minSize);
+typedef MimiResult (*PFN_mimiSetWindowFrame)(MimiNode window, MimiRect2Df frame, MimiBool32 hasPosition);
+typedef MimiResult (*PFN_mimiGetWindowFrame)(MimiNode window, MimiRect2Df *frame, MimiBool32 *hasPosition);
+typedef MimiResult (*PFN_mimiPresentWindow)(MimiNode window);
+typedef MimiResult (*PFN_mimiCenterWindow)(MimiNode window);
+typedef MimiResult (*PFN_mimiGetWorkArea)(MimiInstance instance, MimiNode window, MimiExtent2Df *workArea);
+typedef MimiResult (*PFN_mimiSetWindowModal)(MimiNode window, MimiNode owner, MimiModality modality);
 
 /**
  * Makes a drawn widget: a control the app draws, measured at `size`,
