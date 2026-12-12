@@ -1208,6 +1208,9 @@ typedef enum MimiStructureType {
     MIMI_TYPE_TIMER_CREATE_INFO = 26,
     MIMI_TYPE_TRAY_INFO = 27,
     MIMI_TYPE_FILE_DROP_INFO = 28,
+    MIMI_TYPE_MENU_ITEM = 29,
+    MIMI_TYPE_ALERT_BUTTON = 30,
+    MIMI_TYPE_FILE_FILTER = 31,
     MIMI_TYPE_EVENT_DATA_INSTANCE_READY = 100,
     MIMI_TYPE_EVENT_DATA_NODE_DESTROYED = 101,
     MIMI_TYPE_EVENT_DATA_CLICKED = 102,
@@ -1372,6 +1375,20 @@ typedef MimiFlags64 MimiFileDropFlags;
  * Any file, whatever its extension.
  */
 #define MIMI_FILE_DROP_ANY_FILE_BIT ((MimiFileDropFlags)0x2)
+
+/**
+ * The modifiers a shortcut holds down: a new modifier is a new bit.
+ */
+typedef MimiFlags64 MimiShortcutModifierFlags;
+/**
+ * ⌘ on macOS, Ctrl elsewhere.
+ */
+#define MIMI_SHORTCUT_MODIFIER_PRIMARY_BIT ((MimiShortcutModifierFlags)0x1)
+#define MIMI_SHORTCUT_MODIFIER_SHIFT_BIT ((MimiShortcutModifierFlags)0x2)
+/**
+ * ⌥ on macOS, Alt elsewhere.
+ */
+#define MIMI_SHORTCUT_MODIFIER_ALT_BIT ((MimiShortcutModifierFlags)0x4)
 
 /**
  * How an open dialog asks.
@@ -2307,7 +2324,8 @@ struct MimiLayoutInfo {
 };
 
 /**
- * A key and its modifiers.
+ * A key and its modifiers. Complete by definition, so it has no `type`:
+ * a modifier to come is a bit in `modifiers`.
  */
 struct MimiShortcut {
     MimiKey key;
@@ -2316,27 +2334,26 @@ struct MimiShortcut {
      * number, for `MIMI_KEY_FUNCTION`.
      */
     uint32_t character;
-    /**
-     * ⌘ on macOS, Ctrl elsewhere.
-     */
-    MimiBool32 primary;
-    MimiBool32 shift;
-    MimiBool32 alt;
+    MimiShortcutModifierFlags modifiers;
 };
 
 /**
- * One entry of a menu, in a flat list.
+ * One entry of a menu, in a flat list. It has a `type` and `next`, as
+ * every struct that describes something does, so an item can grow (an
+ * icon) by a struct chained on it.
  */
 struct MimiMenuItem {
+    MimiStructureType type;
+    const void *next;
+    /**
+     * An item's or a submenu's title.
+     */
+    const char *title;
     MimiMenuItemKind kind;
     /**
      * What choosing the item reports, in `MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN`.
      */
     uint32_t id;
-    /**
-     * An item's or a submenu's title.
-     */
-    const char *title;
     MimiMenuCheck check;
     MimiMenuRole role;
     /**
@@ -2433,6 +2450,8 @@ struct MimiInsets {
  * One of an alert's buttons.
  */
 struct MimiAlertButton {
+    MimiStructureType type;
+    const void *next;
     const char *title;
     /**
      * It destroys something (Delete): drawn so where the platform's alerts
@@ -2471,6 +2490,8 @@ struct MimiAlertInfo {
  * the dot); none: every file, as an "All files" choice.
  */
 struct MimiFileFilter {
+    MimiStructureType type;
+    const void *next;
     const char *name;
     uint32_t extensionCount;
     const char *const *extensions;

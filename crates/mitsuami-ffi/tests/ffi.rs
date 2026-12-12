@@ -817,6 +817,9 @@ async fn keys_and_tabs_report_what_the_app_gave(app: TestApp) {
     let bad = [MimiShortcut { key: MIMI_KEY_FUNCTION, character: 99, ..Default::default() }];
     assert_eq!(unsafe { mimiSetKeys(field, 1, bad.as_ptr()) }, MIMI_ERROR_VALIDATION_FAILURE);
     assert!(last_message().contains("keys[0].character"));
+    let bad = [MimiShortcut { key: MIMI_KEY_UP, character: 0, modifiers: 0x80 }];
+    assert_eq!(unsafe { mimiSetKeys(field, 1, bad.as_ptr()) }, MIMI_ERROR_VALIDATION_FAILURE);
+    assert!(last_message().contains("keys[0].modifiers has unknown bits 0x80"));
     let column = make(&instance, MIMI_NODE_KIND_CONTAINER, c"", c"column");
     assert_eq!(append(column, &[tabs, field]), MIMI_SUCCESS);
     app.mount(move || Adopt(column));
@@ -856,6 +859,8 @@ fn result_name(result: MimiResult) -> String {
 
 fn menu_item(kind: MimiMenuItemKind, id: u32, title: &'static CStr) -> MimiMenuItem {
     MimiMenuItem {
+        r#type: MIMI_TYPE_MENU_ITEM,
+        next: std::ptr::null(),
         kind,
         id,
         title: title.as_ptr(),
@@ -881,13 +886,14 @@ fn window(instance: &Instance, title: &'static CStr) -> MimiNode {
     window
 }
 
+fn alert_button(title: &'static CStr, destructive: MimiBool32) -> MimiAlertButton {
+    MimiAlertButton { r#type: MIMI_TYPE_ALERT_BUTTON, next: std::ptr::null(), title: title.as_ptr(), destructive }
+}
+
 #[mitsuami_test::test]
 async fn an_alert_answers_once_with_the_button_chosen(app: TestApp) {
     let instance = Instance::attach(app.ui());
-    let buttons = [
-        MimiAlertButton { title: c"Delete".as_ptr(), destructive: MIMI_TRUE },
-        MimiAlertButton { title: c"Cancel".as_ptr(), destructive: MIMI_FALSE },
-    ];
+    let buttons = [alert_button(c"Delete", MIMI_TRUE), alert_button(c"Cancel", MIMI_FALSE)];
     let mut info = MimiAlertInfo {
         r#type: MIMI_TYPE_ALERT_INFO,
         next: std::ptr::null(),
@@ -908,10 +914,16 @@ async fn an_alert_answers_once_with_the_button_chosen(app: TestApp) {
     app.settle().await;
     assert_eq!(heard(), ["alert delete group outcome 0 button 1"]);
 
-    // Two destructive buttons, or an owner that isn't a window: refused.
+    // Two destructive buttons, a button whose type isn't set (as a zeroed
+    // one's), or an owner that isn't a window: refused.
     let both = [buttons[0], buttons[0]];
     info.buttons = both.as_ptr();
     assert_eq!(unsafe { mimiShowAlert(instance.0, &info) }, MIMI_ERROR_VALIDATION_FAILURE);
+    let untyped = [MimiAlertButton { r#type: 0, ..buttons[1] }];
+    (info.buttons, info.buttonCount) = (untyped.as_ptr(), 1);
+    assert_eq!(unsafe { mimiShowAlert(instance.0, &info) }, MIMI_ERROR_VALIDATION_FAILURE);
+    assert!(last_message().contains("alertInfo.buttons[0].type"));
+    info.buttonCount = 2;
     info.buttons = buttons.as_ptr();
     info.window = make(&instance, MIMI_NODE_KIND_TEXT, c"x", c"x");
     assert_eq!(unsafe { mimiShowAlert(instance.0, &info) }, MIMI_ERROR_VALIDATION_FAILURE);
@@ -923,8 +935,20 @@ async fn file_dialogs_answer_with_paths_or_none(app: TestApp) {
     let instance = Instance::attach(app.ui());
     let extensions = [c"iso".as_ptr(), c"cue".as_ptr()];
     let filters = [
-        MimiFileFilter { name: c"Disc images".as_ptr(), extensionCount: 2, extensions: extensions.as_ptr() },
-        MimiFileFilter { name: c"All files".as_ptr(), extensionCount: 0, extensions: std::ptr::null() },
+        MimiFileFilter {
+            r#type: MIMI_TYPE_FILE_FILTER,
+            next: std::ptr::null(),
+            name: c"Disc images".as_ptr(),
+            extensionCount: 2,
+            extensions: extensions.as_ptr(),
+        },
+        MimiFileFilter {
+            r#type: MIMI_TYPE_FILE_FILTER,
+            next: std::ptr::null(),
+            name: c"All files".as_ptr(),
+            extensionCount: 0,
+            extensions: std::ptr::null(),
+        },
     ];
     let open = MimiOpenFileDialogInfo {
         r#type: MIMI_TYPE_OPEN_FILE_DIALOG_INFO,
@@ -1200,6 +1224,13 @@ async fn menus_report_the_item_chosen(app: TestApp) {
         MIMI_ERROR_VALIDATION_FAILURE
     );
     assert!(last_message().contains("SUBMENU_BEGIN without its SUBMENU_END"));
+    // An item is typed as any struct that describes something is.
+    let zeroed = [MimiMenuItem { r#type: 0, ..context[0] }];
+    assert_eq!(
+        unsafe { mimiSetMenu(label, MIMI_MENU_TARGET_CONTEXT_MENU, 1, zeroed.as_ptr()) },
+        MIMI_ERROR_VALIDATION_FAILURE
+    );
+    assert!(last_message().contains("items[0].type is 0"));
     assert_eq!(
         unsafe { mimiSetMenuBar(instance.0, MimiNode::NULL, 1, context.as_ptr()) },
         MIMI_ERROR_VALIDATION_FAILURE
@@ -1212,8 +1243,7 @@ async fn menus_report_the_item_chosen(app: TestApp) {
             shortcut: MimiShortcut {
                 key: MIMI_KEY_CHARACTER,
                 character: 'o' as u32,
-                primary: MIMI_TRUE,
-                ..Default::default()
+                modifiers: MIMI_SHORTCUT_MODIFIER_PRIMARY_BIT,
             },
             ..menu_item(MIMI_MENU_ITEM_KIND_ITEM, 10, c"Open")
         },
@@ -1378,6 +1408,7 @@ async fn random_calls(app: &TestApp, instance: &Instance, seed: u64, steps: u32)
                 let kinds = [0, 0, 0, 1, 2, 3, 7];
                 let items: Vec<MimiMenuItem> = (0..rng.below(5))
                     .map(|i| MimiMenuItem {
+                        r#type: if rng.below(20) == 0 { 0 } else { MIMI_TYPE_MENU_ITEM },
                         check: rng.below(6) as i32,
                         role: rng.below(5) as i32,
                         disabled: rng.below(3),

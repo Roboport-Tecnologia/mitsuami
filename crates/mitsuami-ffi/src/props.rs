@@ -371,7 +371,16 @@ pub const MIMI_KEY_PAGE_DOWN: MimiKey = 13;
 /// A function key: `MimiShortcut.character` is its number (1 for F1).
 pub const MIMI_KEY_FUNCTION: MimiKey = 14;
 
-/// A key and its modifiers.
+/// The modifiers a shortcut holds down: a new modifier is a new bit.
+pub type MimiShortcutModifierFlags = MimiFlags64;
+/// ⌘ on macOS, Ctrl elsewhere.
+pub const MIMI_SHORTCUT_MODIFIER_PRIMARY_BIT: MimiShortcutModifierFlags = 0x1;
+pub const MIMI_SHORTCUT_MODIFIER_SHIFT_BIT: MimiShortcutModifierFlags = 0x2;
+/// ⌥ on macOS, Alt elsewhere.
+pub const MIMI_SHORTCUT_MODIFIER_ALT_BIT: MimiShortcutModifierFlags = 0x4;
+
+/// A key and its modifiers. Complete by definition, so it has no `type`:
+/// a modifier to come is a bit in `modifiers`.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct MimiShortcut {
@@ -379,10 +388,7 @@ pub struct MimiShortcut {
     /// The character, for `MIMI_KEY_CHARACTER` (a Unicode code point); the
     /// number, for `MIMI_KEY_FUNCTION`.
     pub character: u32,
-    /// ⌘ on macOS, Ctrl elsewhere.
-    pub primary: MimiBool32,
-    pub shift: MimiBool32,
-    pub alt: MimiBool32,
+    pub modifiers: MimiShortcutModifierFlags,
 }
 
 /// What a node is to assistive technology, for `mimiSetA11yRole`: a
@@ -910,12 +916,16 @@ pub(crate) fn shortcut(s: &MimiShortcut, what: &str) -> Result<Shortcut> {
         ),
         other => return Err(unknown(&format!("{what}.key"), other, "MimiKey")),
     };
-    let primary = boolean(s.primary);
-    let mut shortcut = if primary { Shortcut::primary(key) } else { Shortcut::new(key) };
-    if boolean(s.shift) {
+    let known = MIMI_SHORTCUT_MODIFIER_PRIMARY_BIT | MIMI_SHORTCUT_MODIFIER_SHIFT_BIT | MIMI_SHORTCUT_MODIFIER_ALT_BIT;
+    if s.modifiers & !known != 0 {
+        return Err(Error::invalid(format!("{what}.modifiers has unknown bits {:#x}", s.modifiers & !known)));
+    }
+    let mut shortcut =
+        if s.modifiers & MIMI_SHORTCUT_MODIFIER_PRIMARY_BIT != 0 { Shortcut::primary(key) } else { Shortcut::new(key) };
+    if s.modifiers & MIMI_SHORTCUT_MODIFIER_SHIFT_BIT != 0 {
         shortcut = shortcut.shift();
     }
-    if boolean(s.alt) {
+    if s.modifiers & MIMI_SHORTCUT_MODIFIER_ALT_BIT != 0 {
         shortcut = shortcut.alt();
     }
     Ok(shortcut)

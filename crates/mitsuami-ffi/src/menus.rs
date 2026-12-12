@@ -44,15 +44,19 @@ pub const MIMI_MENU_TARGET_MENU_BAR: MimiMenuTarget = 3;
 /// The tray icon's menu.
 pub const MIMI_MENU_TARGET_TRAY: MimiMenuTarget = 4;
 
-/// One entry of a menu, in a flat list.
+/// One entry of a menu, in a flat list. It has a `type` and `next`, as
+/// every struct that describes something does, so an item can grow (an
+/// icon) by a struct chained on it.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct MimiMenuItem {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    /// An item's or a submenu's title.
+    pub title: *const c_char,
     pub kind: MimiMenuItemKind,
     /// What choosing the item reports, in `MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN`.
     pub id: u32,
-    /// An item's or a submenu's title.
-    pub title: *const c_char,
     pub check: MimiMenuCheck,
     pub role: MimiMenuRole,
     /// Its shortcut, shown in the menu (in a menu bar it also chooses the
@@ -96,7 +100,11 @@ pub struct MimiFileDropInfo {
     pub extensions: *const *const c_char,
 }
 
-in_structure!(MimiTrayInfo = MIMI_TYPE_TRAY_INFO, MimiFileDropInfo = MIMI_TYPE_FILE_DROP_INFO);
+in_structure!(
+    MimiMenuItem = MIMI_TYPE_MENU_ITEM,
+    MimiTrayInfo = MIMI_TYPE_TRAY_INFO,
+    MimiFileDropInfo = MIMI_TYPE_FILE_DROP_INFO,
+);
 
 /// A flat list of items as the core's menu entries.
 ///
@@ -107,6 +115,7 @@ pub(crate) unsafe fn entries(items: *const MimiMenuItem, count: u32) -> Result<V
     let mut stack: Vec<(String, Vec<MenuEntry>)> = vec![(String::new(), Vec::new())];
     for (i, item) in unsafe { array(items, count, "items")? }.iter().enumerate() {
         let what = format!("items[{i}]");
+        unsafe { input(item, &what, &[])? };
         let title = unsafe { text(item.title, &format!("{what}.title"))? };
         match item.kind {
             MIMI_MENU_ITEM_KIND_ITEM => {
@@ -129,11 +138,7 @@ pub(crate) unsafe fn entries(items: *const MimiMenuItem, count: u32) -> Result<V
                     MIMI_MENU_ROLE_QUIT => MenuRole::Quit,
                     other => return Err(Error::invalid(format!("{what}.role is {other}, which isn't a MimiMenuRole"))),
                 };
-                let none = item.shortcut.key == MIMI_KEY_CHARACTER
-                    && item.shortcut.character == 0
-                    && item.shortcut.primary == MIMI_FALSE
-                    && item.shortcut.shift == MIMI_FALSE
-                    && item.shortcut.alt == MIMI_FALSE;
+                let none = item.shortcut == MimiShortcut::default();
                 let shortcut =
                     if none { None } else { Some(props::shortcut(&item.shortcut, &format!("{what}.shortcut"))?) };
                 let enabled = !boolean(item.disabled);

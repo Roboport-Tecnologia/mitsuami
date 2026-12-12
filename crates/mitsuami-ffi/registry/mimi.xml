@@ -35,6 +35,7 @@
         <type category="bitmask" bitvalues="MimiDebugMessageSeverityFlagBits">typedef <type>MimiFlags64</type> <name>MimiDebugMessageSeverityFlags</name>;<comment>How serious a message is; as flags, which ones the messenger hears.</comment></type>
         <type category="bitmask" bitvalues="MimiLayoutFlagBits">typedef <type>MimiFlags64</type> <name>MimiLayoutFlags</name>;<comment>Which of a `MimiLayoutInfo`'s fields to apply.</comment></type>
         <type category="bitmask" bitvalues="MimiFileDropFlagBits">typedef <type>MimiFlags64</type> <name>MimiFileDropFlags</name>;<comment>What a node takes dropped on it.</comment></type>
+        <type category="bitmask" bitvalues="MimiShortcutModifierFlagBits">typedef <type>MimiFlags64</type> <name>MimiShortcutModifierFlags</name>;<comment>The modifiers a shortcut holds down: a new modifier is a new bit.</comment></type>
         <type category="bitmask" bitvalues="MimiOpenFileDialogFlagBits">typedef <type>MimiFlags64</type> <name>MimiOpenFileDialogFlags</name>;<comment>How an open dialog asks.</comment></type>
         <type category="bitmask" bitvalues="MimiTimerCreateFlagBits">typedef <type>MimiFlags64</type> <name>MimiTimerCreateFlags</name>;<comment>How a timer runs.</comment></type>
         <type category="bitmask" bitvalues="MimiWindowCreateFlagBits">typedef <type>MimiFlags64</type> <name>MimiWindowCreateFlags</name>;<comment>How a window is made.</comment></type>
@@ -535,18 +536,18 @@
             <member><type>MimiBool32</type> <name>hidden</name></member>
         </type>
         <type category="struct" name="MimiShortcut">
-            <comment>A key and its modifiers.</comment>
+            <comment>A key and its modifiers. Complete by definition, so it has no `type`: a modifier to come is a bit in `modifiers`.</comment>
             <member><type>MimiKey</type> <name>key</name></member>
             <member><type>uint32_t</type> <name>character</name><comment>The character, for `MIMI_KEY_CHARACTER` (a Unicode code point); the number, for `MIMI_KEY_FUNCTION`.</comment></member>
-            <member><type>MimiBool32</type> <name>primary</name><comment>⌘ on macOS, Ctrl elsewhere.</comment></member>
-            <member><type>MimiBool32</type> <name>shift</name></member>
-            <member><type>MimiBool32</type> <name>alt</name></member>
+            <member><type>MimiShortcutModifierFlags</type> <name>modifiers</name></member>
         </type>
         <type category="struct" name="MimiMenuItem">
-            <comment>One entry of a menu, in a flat list.</comment>
+            <comment>One entry of a menu, in a flat list. It has a `type` and `next`, as every struct that describes something does, so an item can grow (an icon) by a struct chained on it.</comment>
+            <member values="MIMI_TYPE_MENU_ITEM"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member optional="true" len="null-terminated">const <type>char</type>* <name>title</name><comment>An item's or a submenu's title.</comment></member>
             <member><type>MimiMenuItemKind</type> <name>kind</name></member>
             <member><type>uint32_t</type> <name>id</name><comment>What choosing the item reports, in `MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN`.</comment></member>
-            <member optional="true" len="null-terminated">const <type>char</type>* <name>title</name><comment>An item's or a submenu's title.</comment></member>
             <member><type>MimiMenuCheck</type> <name>check</name></member>
             <member><type>MimiMenuRole</type> <name>role</name></member>
             <member><type>MimiShortcut</type> <name>shortcut</name><comment>Its shortcut, shown in the menu (in a menu bar it also chooses the item); a zeroed one (`MIMI_KEY_CHARACTER`, character 0) is none.</comment></member>
@@ -596,6 +597,8 @@
         </type>
         <type category="struct" name="MimiAlertButton">
             <comment>One of an alert's buttons.</comment>
+            <member values="MIMI_TYPE_ALERT_BUTTON"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
             <member optional="true" len="null-terminated">const <type>char</type>* <name>title</name></member>
             <member><type>MimiBool32</type> <name>destructive</name><comment>It destroys something (Delete): drawn so where the platform's alerts draw one. At most one button is.</comment></member>
         </type>
@@ -613,6 +616,8 @@
         </type>
         <type category="struct" name="MimiFileFilter">
             <comment>A kind of file a dialog offers: its name, and its extensions (without the dot); none: every file, as an &quot;All files&quot; choice.</comment>
+            <member values="MIMI_TYPE_FILE_FILTER"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
             <member optional="true" len="null-terminated">const <type>char</type>* <name>name</name></member>
             <member><type>uint32_t</type> <name>extensionCount</name></member>
             <member len="extensionCount">const <type>char</type>* const* <name>extensions</name></member>
@@ -1121,6 +1126,9 @@
         <enum value="26" name="MIMI_TYPE_TIMER_CREATE_INFO" comment=""/>
         <enum value="27" name="MIMI_TYPE_TRAY_INFO" comment=""/>
         <enum value="28" name="MIMI_TYPE_FILE_DROP_INFO" comment=""/>
+        <enum value="29" name="MIMI_TYPE_MENU_ITEM" comment=""/>
+        <enum value="30" name="MIMI_TYPE_ALERT_BUTTON" comment=""/>
+        <enum value="31" name="MIMI_TYPE_FILE_FILTER" comment=""/>
         <enum value="100" name="MIMI_TYPE_EVENT_DATA_INSTANCE_READY" comment=""/>
         <enum value="101" name="MIMI_TYPE_EVENT_DATA_NODE_DESTROYED" comment=""/>
         <enum value="102" name="MIMI_TYPE_EVENT_DATA_CLICKED" comment=""/>
@@ -1211,6 +1219,11 @@
     <enums name="MimiFileDropFlagBits" type="bitmask">
         <enum value="0x1" name="MIMI_FILE_DROP_FOLDERS_BIT" comment=""/>
         <enum value="0x2" name="MIMI_FILE_DROP_ANY_FILE_BIT" comment="Any file, whatever its extension."/>
+    </enums>
+    <enums name="MimiShortcutModifierFlagBits" type="bitmask">
+        <enum value="0x1" name="MIMI_SHORTCUT_MODIFIER_PRIMARY_BIT" comment="⌘ on macOS, Ctrl elsewhere."/>
+        <enum value="0x2" name="MIMI_SHORTCUT_MODIFIER_SHIFT_BIT" comment=""/>
+        <enum value="0x4" name="MIMI_SHORTCUT_MODIFIER_ALT_BIT" comment="⌥ on macOS, Alt elsewhere."/>
     </enums>
     <enums name="MimiOpenFileDialogFlagBits" type="bitmask">
         <enum value="0x1" name="MIMI_OPEN_FILE_DIALOG_FOLDERS_BIT" comment="Folders, not files."/>
@@ -1791,6 +1804,7 @@
             <type name="MimiDebugMessageSeverityFlags"/>
             <type name="MimiLayoutFlags"/>
             <type name="MimiFileDropFlags"/>
+            <type name="MimiShortcutModifierFlags"/>
             <type name="MimiOpenFileDialogFlags"/>
             <type name="MimiTimerCreateFlags"/>
             <type name="MimiWindowCreateFlags"/>

@@ -39,6 +39,8 @@ pub const MIMI_ALERT_STYLE_CRITICAL: MimiAlertStyle = 2;
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct MimiAlertButton {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
     pub title: *const c_char,
     /// It destroys something (Delete): drawn so where the platform's alerts
     /// draw one. At most one button is.
@@ -71,6 +73,8 @@ pub struct MimiAlertInfo {
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct MimiFileFilter {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
     pub name: *const c_char,
     pub extensionCount: u32,
     /// @len extensionCount
@@ -168,6 +172,8 @@ pub struct MimiNotificationInfo {
 }
 
 in_structure!(
+    MimiAlertButton = MIMI_TYPE_ALERT_BUTTON,
+    MimiFileFilter = MIMI_TYPE_FILE_FILTER,
     MimiAlertInfo = MIMI_TYPE_ALERT_INFO,
     MimiOpenFileDialogInfo = MIMI_TYPE_OPEN_FILE_DIALOG_INFO,
     MimiSaveFileDialogInfo = MIMI_TYPE_SAVE_FILE_DIALOG_INFO,
@@ -276,7 +282,9 @@ unsafe fn strings(values: *const *const c_char, count: u32, what: &str) -> Resul
 unsafe fn filters(filters: *const MimiFileFilter, count: u32) -> Result<Vec<FileFilter>> {
     unsafe { array(filters, count, "filters")? }
         .iter()
-        .map(|f| {
+        .enumerate()
+        .map(|(i, f)| {
+            unsafe { input(f, &format!("filters[{i}]"), &[])? };
             let name = unsafe { text(f.name, "a filter's name")? };
             let extensions = unsafe { strings(f.extensions, f.extensionCount, "a filter's extensions")? };
             Ok(FileFilter::new(name, extensions))
@@ -334,6 +342,7 @@ pub unsafe extern "C" fn mimiShowAlert(instance: MimiInstance, alertInfo: *const
         let buttons = unsafe { array(info.buttons, info.buttonCount, "alertInfo.buttons")? };
         let mut destructive = None;
         for (i, button) in buttons.iter().enumerate() {
+            unsafe { input(button, &format!("alertInfo.buttons[{i}]"), &[])? };
             alert.buttons.push(unsafe { text(button.title, &format!("alertInfo.buttons[{i}].title"))? });
             if boolean(button.destructive) {
                 if destructive.is_some() {
