@@ -3790,3 +3790,35 @@ async fn release_callbacks_can_destroy_their_rows(app: TestApp) {
     app.settle().await;
     assert_eq!(heard(), ["release true "]);
 }
+
+/// Rewrites the field's own text in upper case, as an input mask does.
+extern "C" fn upper_case_on_change(_user: *mut c_void, node: u32, event: *const MitsuamiEvent) {
+    let event = unsafe { &*event };
+    if event.kind != MitsuamiEventKind::Changed as u32 {
+        return;
+    }
+    let text = std::str::from_utf8(unsafe { std::slice::from_raw_parts(event.text, event.text_len) }).unwrap();
+    HEARD.with(|h| h.borrow_mut().push(format!("changed {text}")));
+    let upper = text.to_uppercase();
+    if upper != text {
+        unsafe { mitsuami_set_text(node, MitsuamiTextProp::Value as u32, upper.as_ptr(), upper.len()) };
+    }
+}
+
+/// A field's change handler can set the field's own text: it isn't told of
+/// its own change, so it doesn't loop.
+#[mitsuami_test::test]
+async fn a_change_handler_can_set_its_own_field(app: TestApp) {
+    attach(app.ui());
+    heard();
+    let field = create(MitsuamiKind::TextInput);
+    set_text(field, MitsuamiTextProp::A11yLabel, "Code");
+    assert!(mitsuami_on_event(field, upper_case_on_change, std::ptr::null_mut()));
+    app.mount(move || Adopt(field));
+    app.settle().await;
+    app.get_by_label("Code").fill("abc").await;
+    app.settle().await;
+    assert_eq!(app.get_by_label("Code").value().as_deref(), Some("ABC"));
+    let heard = heard();
+    assert!(heard.len() <= 3, "the handler wasn't told of its own changes: {heard:?}");
+}
