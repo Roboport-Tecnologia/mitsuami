@@ -106,3 +106,8 @@ pub(crate) fn handles(surface: MimiSurface) -> Result<(RawWindowHandle, RawDispl
 pub(crate) fn other_platform(platform: &str) -> Error {
     Error::new(MIMI_ERROR_FEATURE_UNSUPPORTED, "other-platform", format!("the surface isn't a {platform} surface"))
 }
+
+// The unit tests' binary is a library of its own: its list is this
+// platform's. MSVC's linker wants one even where nothing reads it.
+#[cfg(test)]
+mitsuami_ffi::extensions![; EXTENSIONS];

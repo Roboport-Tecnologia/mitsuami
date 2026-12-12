@@ -16,6 +16,8 @@ thread_local! {
     static HEARD: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
 
+// Only Linux's native views and tweaks are tested here.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn heard() -> Vec<String> {
     HEARD.with(|h| h.take())
 }
