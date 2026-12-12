@@ -22,6 +22,12 @@ shared library for CMake, Meson, pkg-config and make.
   never another node: calls on a destroyed one change nothing.
 - Nothing panics across the boundary. A call that fails returns false (or
   0 for a node), and `mitsuami_last_error` says why.
+- The ABI keeps the tree one the backends can show. A child goes only
+  where it fits (only containers hold nodes, a scroll view one, a tab
+  view page containers, a window its content, toolbar items and one
+  sidebar, in that order, whatever order they're appended in), and a
+  window's or GPU surface's own props only on those. A tab view keeps a
+  title per page and shows one of them. A call the tree can't take fails.
 - Props are set by kind: `mitsuami_set_text`, `_bool`, `_number`, `_enum`,
   `_index`, `_strings` and `_color`, each taking an enum of what it sets.
 

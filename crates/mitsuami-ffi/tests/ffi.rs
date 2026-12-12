@@ -2979,10 +2979,22 @@ async fn every_prop_number_sets_the_prop_it_names(app: TestApp) {
     }
     attach(app.ui());
     // Never shown: every prop at once is no node a platform would show.
+    // Window and GPU surface props go only on those.
     let node = create(MitsuamiKind::Container);
+    let title = "Props";
+    let window = unsafe { mitsuami_create_window(title.as_ptr(), title.len(), 200.0, 100.0) };
+    let surface = create(MitsuamiKind::GpuSurface);
+    let target = |name: &str| match name {
+        "FullScreen" | "Maximized" | "Resizable" | "Placement" => window,
+        "TakesInput" | "PointerLock" | "KeyboardGrab" | "TextInput" | "InputMethod" | "Transparent" | "Cursor" => {
+            surface
+        }
+        _ => node,
+    };
     let props_of = |id: u32| app.ui().props(NodeId::from_raw(id)).iter().map(|p| format!("{p:?}")).collect::<Vec<_>>();
+    let has_on = |id: u32, name: &str| props_of(id).iter().any(|p| p.starts_with(&format!("{name}(")));
     let props = || props_of(node);
-    let has = |name: &str| props().iter().any(|p| p.starts_with(&format!("{name}(")));
+    let has = |name: &str| has_on(target(name), name);
     // The header's name where the core's differs.
     let core_name = |name: String| match name.as_str() {
         "Clickable" => "Click".to_string(),
@@ -2994,7 +3006,7 @@ async fn every_prop_number_sets_the_prop_it_names(app: TestApp) {
     let mut checked = 0;
     for (name, number) in header_props("BOOL") {
         let name = core_name(camel(&name));
-        assert!(mitsuami_set_bool(node, number, true), "{name}: {}", last_error());
+        assert!(mitsuami_set_bool(target(&name), number, true), "{name}: {}", last_error());
         assert!(elsewhere.contains(&name.as_str()) || has(&name), "bool {number} set no {name}: {:?}", props());
         checked += 1;
     }
@@ -3019,12 +3031,20 @@ async fn every_prop_number_sets_the_prop_it_names(app: TestApp) {
     for (name, number) in &enums {
         // Right to left: left to right is the default, which sends nothing.
         let value = if name == "DIRECTION" { 2 } else { 1 };
-        assert!(mitsuami_set_enum(text, *number, value), "enum {number}: {}", last_error());
+        let on = match target(&camel(name)) {
+            id if id == node => text,
+            id => id,
+        };
+        assert!(mitsuami_set_enum(on, *number, value), "enum {number}: {}", last_error());
     }
     app.settle().await;
     for (name, number) in enums {
         let name = core_name(camel(&name));
-        let shown = props_of(text);
+        let on = match target(&name) {
+            id if id == node => text,
+            id => id,
+        };
+        let shown = props_of(on);
         assert!(shown.iter().any(|p| p.starts_with(&format!("{name}("))), "enum {number} set no {name}: {shown:?}");
         checked += 1;
     }
@@ -3079,4 +3099,223 @@ async fn calls_from_another_thread_fail_and_say_why(app: TestApp) {
     assert!(error.contains("mitsuami_post"), "{error}");
     // The UI thread is as it was.
     assert_ne!(create(MitsuamiKind::Text), 0);
+}
+
+/// A small deterministic generator for the random calls below.
+struct Lcg(u64);
+
+impl Lcg {
+    fn next(&mut self) -> u32 {
+        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (self.0 >> 33) as u32
+    }
+    fn below(&mut self, n: u32) -> u32 {
+        self.next() % n.max(1)
+    }
+}
+
+fn log(line: String) {
+    if std::env::var_os("FUZZ_LOG").is_some() {
+        eprintln!("FUZZ {line}");
+    }
+}
+
+async fn random_calls(app: &TestApp, seed: u64, steps: u32) {
+    let mut rng = Lcg(seed);
+    let root = create(MitsuamiKind::Container);
+    app.mount(move || Adopt(root));
+    let mut nodes = vec![root];
+    for step in 0..steps {
+        let pick = |rng: &mut Lcg, nodes: &Vec<u32>| nodes[rng.below(nodes.len() as u32) as usize];
+        match rng.below(12) {
+            0 | 1 => {
+                // Kinds that need no callbacks; a few ids past the end too.
+                let kind = rng.below(34);
+                let id = mitsuami_create(kind);
+                log(format!("create {kind} -> {id}"));
+                if id != 0 {
+                    nodes.push(id);
+                }
+            }
+            2 | 3 => {
+                let (parent, child) = (pick(&mut rng, &nodes), pick(&mut rng, &nodes));
+                let ok = mitsuami_append_child(parent, child);
+                log(format!("append {parent} {child} -> {ok}"));
+            }
+            4 => {
+                let (parent, child) = (pick(&mut rng, &nodes), pick(&mut rng, &nodes));
+                let at = rng.below(5) as usize;
+                let ok = mitsuami_insert_child(parent, child, at);
+                log(format!("insert {parent} {child} {at} -> {ok}"));
+            }
+            5 => {
+                let id = pick(&mut rng, &nodes);
+                if id != root {
+                    let ok = mitsuami_destroy(id);
+                    log(format!("destroy {id} -> {ok}"));
+                    nodes.retain(|n| *n != id);
+                }
+            }
+            6 => {
+                mitsuami_set_bool(pick(&mut rng, &nodes), rng.below(36), rng.below(2) == 1);
+            }
+            7 => {
+                let value = [0.0, 1.0, -1.0, 2.5, 100.0, f64::NAN, 1e9][rng.below(7) as usize];
+                mitsuami_set_number(pick(&mut rng, &nodes), rng.below(8), value);
+            }
+            8 => {
+                let text = ["", "x", "A longer text with words", "é\u{301}", "/tmp"][rng.below(5) as usize];
+                unsafe { mitsuami_set_text(pick(&mut rng, &nodes), rng.below(14), text.as_ptr(), text.len()) };
+            }
+            9 => {
+                mitsuami_set_enum(pick(&mut rng, &nodes), rng.below(20), rng.below(6));
+            }
+            10 => {
+                let length = [auto(), px(0.0), px(40.0), px(400.0), MitsuamiLength { unit: 3, value: 50.0 }];
+                let (w, h) = (length[rng.below(5) as usize], length[rng.below(5) as usize]);
+                mitsuami_set_size(pick(&mut rng, &nodes), w, h);
+            }
+            _ => {
+                mitsuami_set_grow(pick(&mut rng, &nodes), rng.below(3) as f32);
+                mitsuami_set_hidden(pick(&mut rng, &nodes), rng.below(4) == 0);
+            }
+        }
+        if step % 50 == 49 {
+            log("settle".into());
+            app.settle().await;
+        }
+    }
+    app.settle().await;
+}
+
+/// Thousands of random calls (nodes made, moved, destroyed, every prop
+/// set to odd values) leave a tree the backend holds: each call the tree
+/// can't take fails instead. Headless, whose backend checks its protocol;
+/// `FUZZ_SEED` and `FUZZ_STEPS` run one seed longer.
+#[mitsuami_test::test]
+async fn random_calls_keep_the_tree_whole(app: TestApp) {
+    if !app.is_headless() {
+        return;
+    }
+    attach(app.ui());
+    let one: Option<u64> = std::env::var("FUZZ_SEED").ok().and_then(|s| s.parse().ok());
+    let steps: u32 = std::env::var("FUZZ_STEPS").ok().and_then(|s| s.parse().ok()).unwrap_or(1000);
+    for seed in one.map_or(1..=20, |s| s..=s) {
+        random_calls(&app, seed, steps).await;
+    }
+}
+
+/// A window's state and a GPU surface's input are theirs alone: set on
+/// another node, the call fails and says so.
+#[mitsuami_test::test]
+async fn window_and_surface_props_go_only_on_theirs(app: TestApp) {
+    attach(app.ui());
+    let text = create(MitsuamiKind::Text);
+    assert!(!mitsuami_set_bool(text, MitsuamiBoolProp::FullScreen as u32, true));
+    assert!(last_error().contains("only a window takes that prop"), "{}", last_error());
+    assert!(!mitsuami_set_bool(text, MitsuamiBoolProp::PointerLock as u32, true));
+    assert!(last_error().contains("only a GPU surface"), "{}", last_error());
+    assert!(!mitsuami_set_enum(text, MitsuamiEnumProp::Placement as u32, 1));
+    assert!(app.ui().props(NodeId::from_raw(text)).iter().all(|p| !format!("{p:?}").starts_with("FullScreen")));
+}
+
+/// A child goes only where the tree can hold it, and in its place there:
+/// a window's content before its toolbar items, those before its sidebar.
+#[mitsuami_test::test]
+async fn children_go_only_where_they_fit(app: TestApp) {
+    attach(app.ui());
+    let window = app.window().raw();
+    let column = create(MitsuamiKind::Container);
+    let text = create(MitsuamiKind::Text);
+    let fails = |ok: bool, says: &str| {
+        assert!(!ok);
+        assert!(last_error().contains(says), "{}", last_error());
+    };
+    // Leaves hold nothing; nothing goes inside itself; windows go nowhere.
+    fails(mitsuami_append_child(text, column), "holds no nodes");
+    assert!(mitsuami_append_child(column, text));
+    let inner = create(MitsuamiKind::Container);
+    assert!(mitsuami_append_child(column, inner));
+    fails(mitsuami_append_child(inner, column), "inside itself");
+    fails(mitsuami_append_child(column, window), "a window goes in no node");
+    // A scroll view holds its content only; a tab view, page containers.
+    let mut content = 0;
+    let scroll = unsafe { mitsuami_create_scroll_view(0, &mut content) };
+    fails(mitsuami_append_child(scroll, create(MitsuamiKind::Text)), "a scroll view holds one node");
+    let tabs = create(MitsuamiKind::Tabs);
+    fails(mitsuami_append_child(tabs, create(MitsuamiKind::Text)), "page containers");
+    // Sidebars and toolbar items go in windows; popovers not in windows.
+    fails(mitsuami_append_child(column, create(MitsuamiKind::ToolbarItem)), "go in windows");
+    fails(mitsuami_append_child(window, create(MitsuamiKind::Popover)), "not a window");
+
+    // In a window, appended in any order, they land in theirs.
+    let sidebar = create(MitsuamiKind::Sidebar);
+    let item = create(MitsuamiKind::ToolbarItem);
+    assert!(mitsuami_append_child(window, sidebar));
+    assert!(mitsuami_append_child(window, item));
+    assert!(mitsuami_append_child(window, column));
+    let mut children = [0u32; 3];
+    assert_eq!(unsafe { mitsuami_children(window, children.as_mut_ptr(), 3) }, 3);
+    assert_eq!(children, [column, item, sidebar]);
+    fails(mitsuami_append_child(window, create(MitsuamiKind::Sidebar)), "one sidebar");
+    // An index past its place is clamped into it.
+    let first = create(MitsuamiKind::Container);
+    assert!(mitsuami_insert_child(window, first, 99));
+    assert_eq!(unsafe { mitsuami_children(window, children.as_mut_ptr(), 3) }, 4);
+    assert_eq!(children, [column, first, item]);
+    app.settle().await;
+}
+
+/// A number prop takes a finite number, but for a progress bar, where NaN
+/// means it doesn't know.
+#[mitsuami_test::test]
+async fn number_props_take_finite_numbers(app: TestApp) {
+    attach(app.ui());
+    let slider = create(MitsuamiKind::Slider);
+    assert!(!mitsuami_set_number(slider, MitsuamiNumberProp::Number as u32, f64::NAN));
+    assert!(last_error().contains("finite"), "{}", last_error());
+    assert!(!mitsuami_set_number(slider, MitsuamiNumberProp::Number as u32, f64::INFINITY));
+    let bar = create(MitsuamiKind::Progress);
+    assert!(mitsuami_set_number(bar, MitsuamiNumberProp::Progress as u32, f64::NAN));
+    assert!(app.ui().props(NodeId::from_raw(bar)).contains(&Prop::Progress(None)));
+}
+
+/// A tab view has a title per page and shows one of them, whatever order
+/// the app adds pages, sets titles and chooses a page in.
+#[mitsuami_test::test]
+async fn tab_views_keep_a_title_per_page(app: TestApp) {
+    attach(app.ui());
+    let tabs = create(MitsuamiKind::Tabs);
+    let props = || app.ui().props(NodeId::from_raw(tabs));
+    let titles = || {
+        props().iter().find_map(|p| match p {
+            Prop::TabTitles(t) => Some(t.clone()),
+            _ => None,
+        })
+    };
+    let shown = || {
+        props().iter().find_map(|p| match p {
+            Prop::SelectedIndex(i) => Some(*i),
+            _ => None,
+        })
+    };
+    // Titles first, then pages: each page takes its title as it comes.
+    let given = [str("General"), str("Advanced"), str("About")];
+    assert!(unsafe { mitsuami_set_strings(tabs, MitsuamiStringsProp::TabTitles as u32, given.as_ptr(), 3) });
+    assert_eq!(titles(), Some(vec![]));
+    let pages: Vec<u32> = (0..2).map(|_| create(MitsuamiKind::Container)).collect();
+    for page in &pages {
+        assert!(mitsuami_append_child(tabs, *page));
+    }
+    assert_eq!(titles(), Some(vec!["General".to_string(), "Advanced".to_string()]));
+    assert_eq!(shown(), Some(Some(0)));
+    // A page chosen past the pages shows the first; one gone, its title too.
+    assert!(mitsuami_set_index(tabs, MitsuamiIndexProp::SelectedIndex as u32, 5));
+    assert_eq!(shown(), Some(Some(0)));
+    assert!(mitsuami_set_index(tabs, MitsuamiIndexProp::SelectedIndex as u32, 1));
+    assert!(mitsuami_destroy(pages[1]));
+    assert_eq!(titles(), Some(vec!["General".to_string()]));
+    assert_eq!(shown(), Some(Some(0)));
+    app.mount(move || Adopt(tabs));
+    app.settle().await;
 }

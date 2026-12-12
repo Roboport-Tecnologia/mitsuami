@@ -634,24 +634,83 @@ pub extern "C" fn mitsuami_set_text_cursor(id: u32, x: f32, y: f32, width: f32, 
     .is_some()
 }
 
-/// Puts `child` in `parent` at `index`, or last if `index` is past the end.
+/// Puts `child` in `parent` at `index`, or last if `index` is past the end,
+/// moving it from where it was. False if the tree wouldn't hold: see
+/// [`place`].
 #[unsafe(no_mangle)]
 pub extern "C" fn mitsuami_insert_child(parent: u32, child: u32, index: usize) -> bool {
-    guard(|| {
-        ui()?.insert_child(node(parent), node(child), Some(index));
-        Ok(())
-    })
-    .is_some()
+    guard(|| place(&ui()?, parent, child, Some(index))).is_some()
 }
 
-/// Puts `child` last in `parent`.
+/// Puts `child` last in `parent`, among the children of its sort (see
+/// [`place`]), moving it from where it was.
 #[unsafe(no_mangle)]
 pub extern "C" fn mitsuami_append_child(parent: u32, child: u32) -> bool {
-    guard(|| {
-        ui()?.append_child(node(parent), node(child));
-        Ok(())
-    })
-    .is_some()
+    guard(|| place(&ui()?, parent, child, None)).is_some()
+}
+
+/// Where a child goes among its siblings: a window's content, then its
+/// toolbar items, then its sidebar; a container's content, then its
+/// popovers. The backends lay them out in that order.
+fn rank(kind: WidgetKind) -> u8 {
+    match kind {
+        WidgetKind::ToolbarItem | WidgetKind::Popover => 1,
+        WidgetKind::Sidebar => 2,
+        _ => 0,
+    }
+}
+
+/// Puts `child` in `parent`, if the tree would hold: only containers hold
+/// nodes, a scroll view one (its content), a tab view page containers, a
+/// window its content, toolbar items and one sidebar; no node goes inside
+/// itself, and windows go in nothing. `index` is clamped to where nodes of
+/// the child's sort go (see [`rank`]); `None` puts it last there.
+fn place(ui: &Ui, parent: u32, child: u32, index: Option<usize>) -> Result<(), String> {
+    let kind_of = |id: u32| ui.kind(node(id)).ok_or_else(|| format!("no node {id}"));
+    let (parent_kind, child_kind) = (kind_of(parent)?, kind_of(child)?);
+    let mut up = Some(node(parent));
+    while let Some(at) = up {
+        if at == node(child) {
+            return Err(format!("node {child} would go inside itself"));
+        }
+        up = ui.parent(at);
+    }
+    if !parent_kind.is_container() {
+        return Err(format!("node {parent} is a {parent_kind:?}, which holds no nodes"));
+    }
+    let siblings: Vec<NodeId> = ui.children(node(parent)).into_iter().filter(|c| *c != node(child)).collect();
+    let fault = match (parent_kind, child_kind) {
+        (_, WidgetKind::Window) => Some("a window goes in no node"),
+        (WidgetKind::ScrollView, _) if !siblings.is_empty() => {
+            Some("a scroll view holds one node: put this in the content mitsuami_create_scroll_view gave")
+        }
+        (WidgetKind::Tabs, kind) if kind != WidgetKind::Container => Some("a tab view holds page containers"),
+        (kind, WidgetKind::Sidebar | WidgetKind::ToolbarItem) if kind != WidgetKind::Window => {
+            Some("sidebars and toolbar items go in windows")
+        }
+        (WidgetKind::Window, WidgetKind::Popover) => Some("a popover goes in a container, not a window"),
+        (WidgetKind::Window, WidgetKind::Sidebar)
+            if siblings.iter().any(|c| ui.kind(*c) == Some(WidgetKind::Sidebar)) =>
+        {
+            Some("a window has one sidebar")
+        }
+        _ => None,
+    };
+    if let Some(fault) = fault {
+        return Err(format!("{fault} (node {child} in node {parent})"));
+    }
+    let rank_of = |c: &NodeId| ui.kind(*c).map_or(0, rank);
+    let first = siblings.iter().filter(|c| rank_of(c) < rank(child_kind)).count();
+    let last = siblings.iter().filter(|c| rank_of(c) <= rank(child_kind)).count();
+    let index = index.map_or(last, |i| i.clamp(first, last));
+    let before = ui.parent(node(child)).map(|p| p.raw());
+    ui.insert_child(node(parent), node(child), Some(index));
+    // Tab views keep a title per page.
+    sync_tabs(ui, parent);
+    if let Some(before) = before.filter(|b| *b != parent) {
+        sync_tabs(ui, before);
+    }
+    Ok(())
 }
 
 /// Destroys a node and everything in it.
@@ -659,7 +718,14 @@ pub extern "C" fn mitsuami_append_child(parent: u32, child: u32) -> bool {
 pub extern "C" fn mitsuami_destroy(id: u32) -> bool {
     guard(|| {
         ASKING.with(|asking| asking.borrow_mut().remove(&id));
-        ui()?.destroy(node(id));
+        forget_tabs(id);
+        let ui = ui()?;
+        let parent = ui.parent(node(id)).map(|p| p.raw());
+        ui.destroy(node(id));
+        // A page gone from a tab view takes its title with it.
+        if let Some(parent) = parent {
+            sync_tabs(&ui, parent);
+        }
         Ok(())
     })
     .is_some()

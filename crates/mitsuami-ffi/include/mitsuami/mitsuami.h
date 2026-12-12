@@ -2168,12 +2168,15 @@ bool mitsuami_set_text_cursor(uint32_t id,
                               float height);
 
 /**
- * Puts `child` in `parent` at `index`, or last if `index` is past the end.
+ * Puts `child` in `parent` at `index`, or last if `index` is past the end,
+ * moving it from where it was. False if the tree wouldn't hold: see
+ * [`place`].
  */
 MITSUAMI_API bool mitsuami_insert_child(uint32_t parent, uint32_t child, size_t index);
 
 /**
- * Puts `child` last in `parent`.
+ * Puts `child` last in `parent`, among the children of its sort (see
+ * [`place`]), moving it from where it was.
  */
 MITSUAMI_API bool mitsuami_append_child(uint32_t parent, uint32_t child);
 

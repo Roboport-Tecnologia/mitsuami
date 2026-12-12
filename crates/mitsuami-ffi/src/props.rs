@@ -183,6 +183,12 @@ pub enum MitsuamiBoolProp {
 #[unsafe(no_mangle)]
 pub extern "C" fn mitsuami_set_bool(id: u32, prop: u32, value: bool) -> bool {
     guard(|| {
+        // A window's state, and a GPU surface's input: theirs alone.
+        match prop {
+            25..=27 => only(id, WidgetKind::Window, "window")?,
+            28..=33 => only(id, WidgetKind::GpuSurface, "GPU surface")?,
+            _ => {}
+        }
         if prop == 34 {
             ui()?.update_a11y(node(id), |a11y| a11y.hidden = value);
             return Ok(());
@@ -255,6 +261,10 @@ pub enum MitsuamiNumberProp {
 #[unsafe(no_mangle)]
 pub extern "C" fn mitsuami_set_number(id: u32, prop: u32, value: f64) -> bool {
     guard(|| {
+        // NaN means something only to a progress bar (indeterminate).
+        if !value.is_finite() && prop != MitsuamiNumberProp::Progress as u32 {
+            return Err(format!("number prop {prop} takes a finite number, not {value}"));
+        }
         let prop = match prop {
             0 => Prop::Number(value),
             1 => Prop::EstimatedRowHeight(value as f32),
@@ -642,7 +652,12 @@ pub unsafe extern "C" fn mitsuami_set_strings(id: u32, prop: u32, values: *const
     guard(|| {
         let values = unsafe { strings(values, count)? };
         let prop = match prop {
-            0 => Prop::TabTitles(values),
+            0 => {
+                let ui = ui()?;
+                TAB_TITLES.with(|t| t.borrow_mut().insert(id, values));
+                sync_tabs(&ui, id);
+                return Ok(());
+            }
             1 => Prop::Options(values),
             2 => Prop::TabIcons(values),
             _ => return Err(format!("unknown strings prop {prop}")),
@@ -696,7 +711,9 @@ pub extern "C" fn mitsuami_set_index(id: u32, prop: u32, index: isize) -> bool {
             0 => Prop::SelectedIndex(index),
             _ => return Err(format!("unknown index prop {prop}")),
         };
-        ui()?.set_prop(node(id), prop);
+        let ui = ui()?;
+        ui.set_prop(node(id), prop);
+        sync_tabs(&ui, id);
         Ok(())
     })
     .is_some()
@@ -765,6 +782,11 @@ pub enum MitsuamiEnumProp {
 #[unsafe(no_mangle)]
 pub extern "C" fn mitsuami_set_enum(id: u32, prop: u32, value: u32) -> bool {
     guard(|| {
+        match prop {
+            16 => only(id, WidgetKind::GpuSurface, "GPU surface")?,
+            17 => only(id, WidgetKind::Window, "window")?,
+            _ => {}
+        }
         let bad = || format!("bad value {value} for enum prop {prop}");
         let prop = match prop {
             0 => Prop::TextStyle(match value {
@@ -1019,4 +1041,59 @@ pub extern "C" fn mitsuami_set_a11y_labelled_by(id: u32, label: u32) -> bool {
         Ok(())
     })
     .is_some()
+}
+
+thread_local! {
+    /// The titles the app gave each tab view, as it gave them: what's sent
+    /// is fitted to its pages (`sync_tabs`).
+    static TAB_TITLES: RefCell<HashMap<u32, Vec<String>>> = RefCell::default();
+}
+
+/// Keeps a tab view's titles one per page and its shown page one of them,
+/// as backends take it: whatever order the app adds pages, sets titles and
+/// chooses a page in. Titles past the pages wait for theirs; a page
+/// without one has an empty title. With pages, one shows (the first if
+/// the chosen one isn't there); without, none. Document tabs have no
+/// pages: their titles are their tabs. Does nothing to other nodes.
+pub(crate) fn sync_tabs(ui: &Ui, id: u32) {
+    let kind = ui.kind(node(id));
+    if !matches!(kind, Some(WidgetKind::Tabs | WidgetKind::DocumentTabs)) {
+        return;
+    }
+    let given = TAB_TITLES.with(|t| t.borrow().get(&id).cloned()).unwrap_or_default();
+    let (titles, count) = match kind {
+        Some(WidgetKind::Tabs) => {
+            let pages = ui.children(node(id)).len();
+            let mut titles = given;
+            titles.resize(pages, String::new());
+            (titles, pages)
+        }
+        _ => {
+            let count = given.len();
+            (given, count)
+        }
+    };
+    let chosen = ui.props(node(id)).iter().find_map(|p| match p {
+        Prop::SelectedIndex(i) => Some(*i),
+        _ => None,
+    });
+    let shown = chosen.flatten().filter(|i| *i < count).or((count > 0).then_some(0));
+    ui.set_prop(node(id), Prop::TabTitles(titles));
+    if chosen != Some(shown) {
+        ui.set_prop(node(id), Prop::SelectedIndex(shown));
+    }
+}
+
+/// Forgets a tab view's titles when it goes.
+pub(crate) fn forget_tabs(id: u32) {
+    TAB_TITLES.with(|t| t.borrow_mut().remove(&id));
+}
+
+/// An error unless node `id` is of `kind`: for props only it takes.
+pub(crate) fn only(id: u32, kind: WidgetKind, name: &str) -> Result<(), String> {
+    match ui()?.kind(node(id)) {
+        Some(k) if k == kind => Ok(()),
+        Some(k) => Err(format!("node {id} is a {k:?}, and only a {name} takes that prop")),
+        None => Err(format!("no node {id}")),
+    }
 }
