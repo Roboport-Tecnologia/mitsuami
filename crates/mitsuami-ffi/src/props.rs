@@ -119,6 +119,16 @@ pub const MIMI_BOOL_PROPERTY_RESIZABLE: MimiBoolProperty = 28;
 /// Leaves the node, and what's in it, out of what assistive technology
 /// reads: decoration, or the parts of a control composed of others.
 pub const MIMI_BOOL_PROPERTY_A11Y_HIDDEN: MimiBoolProperty = 29;
+/// The node sends `MIMI_TYPE_EVENT_DATA_NODE_RESIZED` as its laid-out size
+/// changes, and once when this is set.
+pub const MIMI_BOOL_PROPERTY_REPORTS_SIZE: MimiBoolProperty = 30;
+/// The node's context menu is built each time it opens: the platform
+/// opening it sends `MIMI_TYPE_EVENT_DATA_MENU_OPENING`, and the menu the app
+/// sets with `mimiSetMenu` then is the one shown (it depends on what's
+/// selected or under the pointer then).
+pub const MIMI_BOOL_PROPERTY_BUILDS_CONTEXT_MENU: MimiBoolProperty = 31;
+/// As `BUILDS_CONTEXT_MENU`, for a menu button's or split button's menu.
+pub const MIMI_BOOL_PROPERTY_BUILDS_BUTTON_MENU: MimiBoolProperty = 32;
 
 /// A node's number that `mimiSetNumberProperty` sets.
 pub type MimiNumberProperty = i32;
@@ -525,6 +535,16 @@ pub extern "C" fn mimiSetBoolProperty(node: MimiNode, property: MimiBoolProperty
             MIMI_BOOL_PROPERTY_A11Y_HIDDEN => {
                 ui.update_a11y(id, |a11y| a11y.hidden = value);
                 return Ok(());
+            }
+            MIMI_BOOL_PROPERTY_REPORTS_SIZE => {
+                menus::reports_size(&ui, id, value);
+                return Ok(());
+            }
+            MIMI_BOOL_PROPERTY_BUILDS_CONTEXT_MENU => {
+                return menus::builds(&ui, id, MIMI_MENU_TARGET_CONTEXT_MENU, value);
+            }
+            MIMI_BOOL_PROPERTY_BUILDS_BUTTON_MENU => {
+                return menus::builds(&ui, id, MIMI_MENU_TARGET_BUTTON_MENU, value);
             }
             other => return Err(unknown("property", other, "MimiBoolProperty")),
         };

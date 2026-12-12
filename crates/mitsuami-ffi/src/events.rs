@@ -312,6 +312,177 @@ pub struct MimiEventDataWindowFrameChanged {
     pub hasPosition: MimiBool32,
 }
 
+/// A node that reports it (`MIMI_BOOL_PROPERTY_REPORTS_SIZE`) was laid out at
+/// another size: sent once when the property is set, then on each change.
+#[repr(C)]
+pub struct MimiEventDataNodeResized {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub node: MimiNode,
+    /// The `userData` the node was made with.
+    pub nodeUserData: *mut c_void,
+    pub size: MimiExtent2Df,
+}
+
+/// The user chose a menu item: by a click or its shortcut. `node` is the node
+/// whose context menu or button menu it was, the window whose menu bar, or
+/// `MIMI_NULL_HANDLE` for the app's menu bar and the tray.
+#[repr(C)]
+pub struct MimiEventDataMenuItemChosen {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub node: MimiNode,
+    /// The `userData` the node was made with.
+    pub nodeUserData: *mut c_void,
+    pub menu: MimiMenuTarget,
+    /// The `id` the item was given.
+    pub itemId: u32,
+}
+
+/// A menu the app builds as it opens (`MIMI_BOOL_PROPERTY_BUILDS_CONTEXT_MENU`, `…_BUTTON_MENU`) is
+/// opening: set it with `mimiSetMenu` before returning, and that's the menu
+/// shown.
+#[repr(C)]
+pub struct MimiEventDataMenuOpening {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub node: MimiNode,
+    /// The `userData` the node was made with.
+    pub nodeUserData: *mut c_void,
+    pub menu: MimiMenuTarget,
+}
+
+/// Files or folders were dropped on a node that takes them (`mimiSetFileDrop`).
+/// The paths live until the callback returns.
+#[repr(C)]
+pub struct MimiEventDataFilesDropped {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub node: MimiNode,
+    /// The `userData` the node was made with.
+    pub nodeUserData: *mut c_void,
+    pub pathCount: u32,
+    /// @len pathCount
+    pub paths: *const *const c_char,
+}
+
+/// Files the node takes are over it, or have left.
+#[repr(C)]
+pub struct MimiEventDataFileDropHoverChanged {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub node: MimiNode,
+    /// The `userData` the node was made with.
+    pub nodeUserData: *mut c_void,
+    pub hovering: MimiBool32,
+}
+
+/// An alert was answered: `buttonIndex` is the button chosen. With
+/// `MIMI_REQUEST_OUTCOME_CANCELLED` (the instance ended first), it's 0.
+#[repr(C)]
+pub struct MimiEventDataAlertAnswered {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    /// The `userData` the request was made with.
+    pub userData: *mut c_void,
+    pub outcome: MimiRequestOutcome,
+    pub buttonIndex: u32,
+}
+
+/// An open or save dialog was answered: the paths chosen, none if the user
+/// cancelled (`MIMI_REQUEST_OUTCOME_CANCELLED`). They live until the callback
+/// returns.
+#[repr(C)]
+pub struct MimiEventDataFileDialogAnswered {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    /// The `userData` the request was made with.
+    pub userData: *mut c_void,
+    pub outcome: MimiRequestOutcome,
+    pub pathCount: u32,
+    /// @len pathCount
+    pub paths: *const *const c_char,
+}
+
+/// The clipboard's text, as `mimiRequestClipboardText` asked: NULL if it holds
+/// none.
+#[repr(C)]
+pub struct MimiEventDataClipboardTextReceived {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    /// The `userData` the request was made with.
+    pub userData: *mut c_void,
+    pub outcome: MimiRequestOutcome,
+    /// @optional
+    pub text: *const c_char,
+}
+
+/// A launch, a move to the trash, a notification or a capture is done:
+/// `outcome` says how, and with `MIMI_REQUEST_OUTCOME_FAILED`, `message` why.
+#[repr(C)]
+pub struct MimiEventDataRequestFinished {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    /// The `userData` the request was made with.
+    pub userData: *mut c_void,
+    /// Which request it was.
+    pub request: MimiRequestType,
+    pub outcome: MimiRequestOutcome,
+    pub message: *const c_char,
+}
+
+/// A timer's time came.
+#[repr(C)]
+pub struct MimiEventDataTimerFired {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub timer: MimiTimer,
+    /// The `userData` the timer was made with.
+    pub userData: *mut c_void,
+}
+
+/// What `mimiPostEvent` posted, from whichever thread, now on the instance's.
+#[repr(C)]
+pub struct MimiEventDataPosted {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    /// The `userData` it was posted with.
+    pub userData: *mut c_void,
+}
+
+/// The app's language changed, or its translations did: translate what's
+/// shown again. `language` is a BCP 47 tag.
+#[repr(C)]
+pub struct MimiEventDataLanguageChanged {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub language: *const c_char,
+}
+
+/// The user clicked a notification the app showed: `id` is the id it was shown
+/// with.
+#[repr(C)]
+pub struct MimiEventDataNotificationActivated {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub id: *const c_char,
+}
+
+/// The app was launched again while it runs as a single instance
+/// (`MIMI_INSTANCE_CREATE_SINGLE_INSTANCE_BIT`), or asked to open files: the
+/// new launch's arguments and the files, which live until the callback returns.
+#[repr(C)]
+pub struct MimiEventDataReopened {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub argumentCount: u32,
+    /// @len argumentCount
+    pub arguments: *const *const c_char,
+    pub fileCount: u32,
+    /// @len fileCount
+    pub files: *const *const c_char,
+}
+
 /// Calls the instance's callback with `event`, a struct that starts with
 /// `type` and `next`.
 pub(crate) fn emit<T>(event: &T) {
@@ -321,7 +492,7 @@ pub(crate) fn emit<T>(event: &T) {
     }
 }
 
-fn flag(on: bool) -> MimiBool32 {
+pub(crate) fn flag(on: bool) -> MimiBool32 {
     if on { MIMI_TRUE } else { MIMI_FALSE }
 }
 
@@ -369,6 +540,9 @@ pub(crate) fn deliver_destroyed() {
             let s = s.as_mut()?;
             let id = s.destroyed.pop_front()?;
             s.tab_titles.remove(&id);
+            if let Some(owner) = s.sizes.remove(&id) {
+                owner.dispose();
+            }
             Some((id, s.nodes.remove(&id).unwrap_or(0)))
         });
         let Some((id, user)) = next else { break };
@@ -387,6 +561,13 @@ pub(crate) fn deliver_destroyed() {
 /// the app: each sends `NODE_DESTROYED`, newest first, so a node's
 /// children come before it.
 pub(crate) fn end() {
+    // What's pending gets its answer first, then what was posted; the nodes'
+    // NODE_DESTROYED come last, the last events naming them.
+    requests::cancel_all();
+    timers::stop_all();
+    let instance = SHARED.lock().ok().and_then(|s| s.as_ref().map(|s| s.instance)).unwrap_or(0);
+    timers::ENDED.store(instance, std::sync::atomic::Ordering::Release);
+    timers::deliver_posted(instance);
     STATE.with(|s| {
         if let Some(s) = s.borrow_mut().as_mut() {
             s.ui = None;
@@ -396,6 +577,55 @@ pub(crate) fn end() {
         }
     });
     deliver_destroyed();
+}
+
+/// Starts hearing what the platform tells the instance: the language
+/// changing, a notification clicked, the app launched again.
+pub(crate) fn listen(ui: &Ui) {
+    let owner = mitsuami::reactive::Owner::new_root();
+    owner.with(|| {
+        // An effect, not a watch: it runs again for new translations in the
+        // same language too. Not for the language it starts in.
+        let first = std::cell::Cell::new(true);
+        mitsuami::reactive::effect(move || {
+            let language = c_string(&mitsuami::core::l10n::language().to_string());
+            if first.replace(false) {
+                return;
+            }
+            emit(&MimiEventDataLanguageChanged {
+                r#type: MIMI_TYPE_EVENT_DATA_LANGUAGE_CHANGED,
+                next: std::ptr::null(),
+                language: language.as_ptr(),
+            });
+        });
+        ui.on_notification_activated(|id| {
+            let id = c_string(id);
+            emit(&MimiEventDataNotificationActivated {
+                r#type: MIMI_TYPE_EVENT_DATA_NOTIFICATION_ACTIVATED,
+                next: std::ptr::null(),
+                id: id.as_ptr(),
+            });
+        });
+        ui.on_reopen(|reopen| {
+            let args: Vec<std::ffi::CString> = reopen.args().iter().map(|a| c_string(a)).collect();
+            let files: Vec<std::ffi::CString> = reopen.files().iter().map(|f| c_string(&f.to_string_lossy())).collect();
+            let args: Vec<*const c_char> = args.iter().map(|a| a.as_ptr()).collect();
+            let files_ptrs: Vec<*const c_char> = files.iter().map(|f| f.as_ptr()).collect();
+            emit(&MimiEventDataReopened {
+                r#type: MIMI_TYPE_EVENT_DATA_REOPENED,
+                next: std::ptr::null(),
+                argumentCount: args.len() as u32,
+                arguments: args.as_ptr(),
+                fileCount: files_ptrs.len() as u32,
+                files: files_ptrs.as_ptr(),
+            });
+        });
+    });
+    STATE.with(|s| {
+        if let Some(s) = s.borrow_mut().as_mut() {
+            s.observers.push(owner);
+        }
+    });
 }
 
 /// A task on the `Ui` that delivers `NODE_DESTROYED` events when the turn
@@ -512,6 +742,33 @@ fn deliver(id: NodeId, event: &UiEvent) {
             MimiEventDataWindowMaximizedChanged,
             MIMI_TYPE_EVENT_DATA_WINDOW_MAXIMIZED_CHANGED,
             maximized: flag(*on)
+        ),
+        UiEvent::ContextMenuItem(item) => send!(
+            MimiEventDataMenuItemChosen,
+            MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN,
+            menu: MIMI_MENU_TARGET_CONTEXT_MENU,
+            itemId: *item
+        ),
+        UiEvent::MenuItem(item) => send!(
+            MimiEventDataMenuItemChosen,
+            MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN,
+            menu: MIMI_MENU_TARGET_BUTTON_MENU,
+            itemId: *item
+        ),
+        UiEvent::FilesDropped(dropped) => {
+            let paths: Vec<std::ffi::CString> = dropped.iter().map(|p| c_string(&p.to_string_lossy())).collect();
+            let pointers: Vec<*const c_char> = paths.iter().map(|p| p.as_ptr()).collect();
+            send!(
+                MimiEventDataFilesDropped,
+                MIMI_TYPE_EVENT_DATA_FILES_DROPPED,
+                pathCount: pointers.len() as u32,
+                paths: pointers.as_ptr()
+            )
+        }
+        UiEvent::DropHover(over) => send!(
+            MimiEventDataFileDropHoverChanged,
+            MIMI_TYPE_EVENT_DATA_FILE_DROP_HOVER_CHANGED,
+            hovering: flag(*over)
         ),
         UiEvent::FrameChanged(frame) => {
             let (frame, has_position) = windows::frame_of(frame);

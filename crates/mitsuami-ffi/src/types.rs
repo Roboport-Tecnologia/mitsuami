@@ -42,6 +42,14 @@ pub struct MimiInstance(pub u64);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct MimiNode(pub u64);
 
+/// A timer: made by `mimiCreateTimer`, ended only by `mimiDestroyTimer` (a
+/// one-shot timer stops once it has fired) or with the instance.
+///
+/// @parent MimiInstance
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct MimiTimer(pub u64);
+
 impl MimiNode {
     pub const NULL: MimiNode = MimiNode(0);
 
@@ -68,6 +76,15 @@ pub const MIMI_TYPE_NODE_CREATE_INFO: MimiStructureType = 10;
 pub const MIMI_TYPE_WINDOW_CREATE_INFO: MimiStructureType = 11;
 pub const MIMI_TYPE_SCROLL_VIEW_CREATE_INFO: MimiStructureType = 12;
 pub const MIMI_TYPE_LAYOUT_INFO: MimiStructureType = 13;
+pub const MIMI_TYPE_ALERT_INFO: MimiStructureType = 20;
+pub const MIMI_TYPE_OPEN_FILE_DIALOG_INFO: MimiStructureType = 21;
+pub const MIMI_TYPE_SAVE_FILE_DIALOG_INFO: MimiStructureType = 22;
+pub const MIMI_TYPE_LAUNCH_INFO: MimiStructureType = 23;
+pub const MIMI_TYPE_TRASH_INFO: MimiStructureType = 24;
+pub const MIMI_TYPE_NOTIFICATION_INFO: MimiStructureType = 25;
+pub const MIMI_TYPE_TIMER_CREATE_INFO: MimiStructureType = 26;
+pub const MIMI_TYPE_TRAY_INFO: MimiStructureType = 27;
+pub const MIMI_TYPE_FILE_DROP_INFO: MimiStructureType = 28;
 pub const MIMI_TYPE_EVENT_DATA_INSTANCE_READY: MimiStructureType = 100;
 pub const MIMI_TYPE_EVENT_DATA_NODE_DESTROYED: MimiStructureType = 101;
 pub const MIMI_TYPE_EVENT_DATA_CLICKED: MimiStructureType = 102;
@@ -94,6 +111,20 @@ pub const MIMI_TYPE_EVENT_DATA_WINDOW_ACTIVE_CHANGED: MimiStructureType = 122;
 pub const MIMI_TYPE_EVENT_DATA_WINDOW_FULL_SCREEN_CHANGED: MimiStructureType = 123;
 pub const MIMI_TYPE_EVENT_DATA_WINDOW_MAXIMIZED_CHANGED: MimiStructureType = 124;
 pub const MIMI_TYPE_EVENT_DATA_WINDOW_FRAME_CHANGED: MimiStructureType = 125;
+pub const MIMI_TYPE_EVENT_DATA_NODE_RESIZED: MimiStructureType = 126;
+pub const MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN: MimiStructureType = 127;
+pub const MIMI_TYPE_EVENT_DATA_MENU_OPENING: MimiStructureType = 128;
+pub const MIMI_TYPE_EVENT_DATA_FILES_DROPPED: MimiStructureType = 129;
+pub const MIMI_TYPE_EVENT_DATA_FILE_DROP_HOVER_CHANGED: MimiStructureType = 130;
+pub const MIMI_TYPE_EVENT_DATA_ALERT_ANSWERED: MimiStructureType = 140;
+pub const MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED: MimiStructureType = 141;
+pub const MIMI_TYPE_EVENT_DATA_CLIPBOARD_TEXT_RECEIVED: MimiStructureType = 142;
+pub const MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED: MimiStructureType = 143;
+pub const MIMI_TYPE_EVENT_DATA_TIMER_FIRED: MimiStructureType = 144;
+pub const MIMI_TYPE_EVENT_DATA_POSTED: MimiStructureType = 145;
+pub const MIMI_TYPE_EVENT_DATA_LANGUAGE_CHANGED: MimiStructureType = 146;
+pub const MIMI_TYPE_EVENT_DATA_NOTIFICATION_ACTIVATED: MimiStructureType = 147;
+pub const MIMI_TYPE_EVENT_DATA_REOPENED: MimiStructureType = 148;
 
 /// What every struct the app passes in starts with: for walking `next`
 /// chains.

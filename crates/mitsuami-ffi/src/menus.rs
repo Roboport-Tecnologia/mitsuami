@@ -1,0 +1,445 @@
+//! Menus (context menus, button menus, menu bars, the tray) and what nodes
+//! take or report beyond their properties: file drops, their size.
+
+use mitsuami::core::services::{
+    Menu, MenuBar, MenuCheck, MenuData, MenuEntry, MenuItem, MenuItemData, MenuOnOpen, MenuRole,
+};
+use mitsuami::core::{FileDrop, Prop, Size, WidgetKind};
+use mitsuami::reactive::{Owner, watch};
+
+use super::*;
+
+/// What a menu item is, in a flat list: a submenu is its
+/// `SUBMENU_BEGIN` (its title), its items, and its `SUBMENU_END`.
+pub type MimiMenuItemKind = i32;
+pub const MIMI_MENU_ITEM_KIND_ITEM: MimiMenuItemKind = 0;
+pub const MIMI_MENU_ITEM_KIND_SEPARATOR: MimiMenuItemKind = 1;
+pub const MIMI_MENU_ITEM_KIND_SUBMENU_BEGIN: MimiMenuItemKind = 2;
+pub const MIMI_MENU_ITEM_KIND_SUBMENU_END: MimiMenuItemKind = 3;
+
+/// A menu item's mark.
+pub type MimiMenuCheck = i32;
+pub const MIMI_MENU_CHECK_NONE: MimiMenuCheck = 0;
+pub const MIMI_MENU_CHECK_CHECKBOX_OFF: MimiMenuCheck = 1;
+pub const MIMI_MENU_CHECK_CHECKBOX_ON: MimiMenuCheck = 2;
+pub const MIMI_MENU_CHECK_RADIO_OFF: MimiMenuCheck = 3;
+pub const MIMI_MENU_CHECK_RADIO_ON: MimiMenuCheck = 4;
+
+/// An item every app has, which a platform may move to a place of its own
+/// (macOS's app menu). Menu bars only.
+pub type MimiMenuRole = i32;
+pub const MIMI_MENU_ROLE_NONE: MimiMenuRole = 0;
+pub const MIMI_MENU_ROLE_ABOUT: MimiMenuRole = 1;
+pub const MIMI_MENU_ROLE_SETTINGS: MimiMenuRole = 2;
+pub const MIMI_MENU_ROLE_QUIT: MimiMenuRole = 3;
+
+/// Which menu: what `mimiSetMenu` sets and what a chosen item came from.
+pub type MimiMenuTarget = i32;
+/// A node's context menu, shown on the platform's own gestures.
+pub const MIMI_MENU_TARGET_CONTEXT_MENU: MimiMenuTarget = 1;
+/// A menu button's or split button's menu.
+pub const MIMI_MENU_TARGET_BUTTON_MENU: MimiMenuTarget = 2;
+/// The app's or a window's menu bar.
+pub const MIMI_MENU_TARGET_MENU_BAR: MimiMenuTarget = 3;
+/// The tray icon's menu.
+pub const MIMI_MENU_TARGET_TRAY: MimiMenuTarget = 4;
+
+/// One entry of a menu, in a flat list.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct MimiMenuItem {
+    pub kind: MimiMenuItemKind,
+    /// What choosing the item reports, in `MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN`.
+    pub id: u32,
+    /// An item's or a submenu's title.
+    pub title: *const c_char,
+    pub check: MimiMenuCheck,
+    pub role: MimiMenuRole,
+    /// Its shortcut, shown in the menu (in a menu bar it also chooses the
+    /// item); a zeroed one (`MIMI_KEY_CHARACTER`, character 0) is none.
+    pub shortcut: MimiShortcut,
+    pub disabled: MimiBool32,
+}
+
+/// The tray icon: `mimiSetTray`.
+#[repr(C)]
+pub struct MimiTrayInfo {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub title: *const c_char,
+    /// Its icon in the user's icon theme, by name; `iconFile` where there's
+    /// no theme.
+    pub iconName: *const c_char,
+    pub iconFile: *const c_char,
+    pub tooltip: *const c_char,
+    pub itemCount: u32,
+    /// @len itemCount
+    pub items: *const MimiMenuItem,
+}
+
+/// What a node takes dropped on it.
+pub type MimiFileDropFlags = MimiFlags64;
+pub const MIMI_FILE_DROP_FOLDERS_BIT: MimiFileDropFlags = 0x1;
+/// Any file, whatever its extension.
+pub const MIMI_FILE_DROP_ANY_FILE_BIT: MimiFileDropFlags = 0x2;
+
+/// What a container takes dropped on it from the platform's file manager.
+#[repr(C)]
+pub struct MimiFileDropInfo {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub flags: MimiFileDropFlags,
+    /// Files with these extensions (without the dot), unless
+    /// `MIMI_FILE_DROP_ANY_FILE_BIT` takes any.
+    pub extensionCount: u32,
+    /// @len extensionCount
+    pub extensions: *const *const c_char,
+}
+
+in_structure!(MimiTrayInfo = MIMI_TYPE_TRAY_INFO, MimiFileDropInfo = MIMI_TYPE_FILE_DROP_INFO);
+
+/// A flat list of items as the core's menu entries.
+///
+/// # Safety
+/// `items` points to `count` items.
+pub(crate) unsafe fn entries(items: *const MimiMenuItem, count: u32) -> Result<Vec<MenuEntry>> {
+    // Each open submenu: its title and entries so far.
+    let mut stack: Vec<(String, Vec<MenuEntry>)> = vec![(String::new(), Vec::new())];
+    for (i, item) in unsafe { array(items, count, "items")? }.iter().enumerate() {
+        let what = format!("items[{i}]");
+        let title = unsafe { text(item.title, &format!("{what}.title"))? };
+        match item.kind {
+            MIMI_MENU_ITEM_KIND_ITEM => {
+                let check = match item.check {
+                    MIMI_MENU_CHECK_NONE => MenuCheck::None,
+                    MIMI_MENU_CHECK_CHECKBOX_OFF | MIMI_MENU_CHECK_CHECKBOX_ON => {
+                        MenuCheck::Check(item.check == MIMI_MENU_CHECK_CHECKBOX_ON)
+                    }
+                    MIMI_MENU_CHECK_RADIO_OFF | MIMI_MENU_CHECK_RADIO_ON => {
+                        MenuCheck::Radio(item.check == MIMI_MENU_CHECK_RADIO_ON)
+                    }
+                    other => {
+                        return Err(Error::invalid(format!("{what}.check is {other}, which isn't a MimiMenuCheck")));
+                    }
+                };
+                let role = match item.role {
+                    MIMI_MENU_ROLE_NONE => MenuRole::None,
+                    MIMI_MENU_ROLE_ABOUT => MenuRole::About,
+                    MIMI_MENU_ROLE_SETTINGS => MenuRole::Settings,
+                    MIMI_MENU_ROLE_QUIT => MenuRole::Quit,
+                    other => return Err(Error::invalid(format!("{what}.role is {other}, which isn't a MimiMenuRole"))),
+                };
+                let none = item.shortcut.key == MIMI_KEY_CHARACTER
+                    && item.shortcut.character == 0
+                    && item.shortcut.primary == MIMI_FALSE
+                    && item.shortcut.shift == MIMI_FALSE
+                    && item.shortcut.alt == MIMI_FALSE;
+                let shortcut =
+                    if none { None } else { Some(props::shortcut(&item.shortcut, &format!("{what}.shortcut"))?) };
+                let enabled = !boolean(item.disabled, &format!("{what}.disabled"))?;
+                let data = MenuItemData { id: item.id, title, shortcut, enabled, check, role };
+                stack.last_mut().expect("the top").1.push(MenuEntry::Item(data));
+            }
+            MIMI_MENU_ITEM_KIND_SEPARATOR => stack.last_mut().expect("the top").1.push(MenuEntry::Separator),
+            MIMI_MENU_ITEM_KIND_SUBMENU_BEGIN => stack.push((title, Vec::new())),
+            MIMI_MENU_ITEM_KIND_SUBMENU_END if stack.len() > 1 => {
+                let (title, entries) = stack.pop().expect("a submenu");
+                stack.last_mut().expect("the top").1.push(MenuEntry::Submenu(MenuData { title, entries }));
+            }
+            MIMI_MENU_ITEM_KIND_SUBMENU_END => {
+                return Err(Error::invalid(format!("{what} ends a submenu that didn't begin")));
+            }
+            other => return Err(Error::invalid(format!("{what}.kind is {other}, which isn't a MimiMenuItemKind"))),
+        }
+    }
+    if stack.len() != 1 {
+        return Err(Error::invalid("a submenu doesn't end: SUBMENU_BEGIN without its SUBMENU_END"));
+    }
+    Ok(stack.pop().expect("the top").1)
+}
+
+/// A menu's data as the menu builder takes it, each item sending
+/// `MENU_ITEM_CHOSEN` with `target`, from `node` (null: the app's).
+fn menu_of(data: MenuData, target: MimiMenuTarget, node: Option<NodeId>) -> Menu {
+    let mut menu = Menu::new(data.title);
+    for entry in data.entries {
+        menu = match entry {
+            MenuEntry::Item(item) => {
+                let id = item.id;
+                let mut built =
+                    MenuItem::new(item.title).shortcut(item.shortcut).enabled(item.enabled).role(item.role).on_select(
+                        move || {
+                            events::emit(&MimiEventDataMenuItemChosen {
+                                r#type: MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN,
+                                next: std::ptr::null(),
+                                node: node.map_or(MimiNode::NULL, MimiNode::from),
+                                nodeUserData: node.map_or(std::ptr::null_mut(), user_data),
+                                menu: target,
+                                itemId: id,
+                            })
+                        },
+                    );
+                if let MenuCheck::Check(on) | MenuCheck::Radio(on) = item.check {
+                    built = built.checked(on);
+                }
+                menu.item(built)
+            }
+            MenuEntry::Separator => menu.separator(),
+            MenuEntry::Submenu(sub) => menu.submenu(menu_of(sub, target, node)),
+        };
+    }
+    menu
+}
+
+/// Sets a node's context menu (any node) or button menu (a menu button's or
+/// a split button's). No items: none. Choosing an item sends
+/// `MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN`.
+///
+/// # Safety
+/// `items` points to `itemCount` items.
+///
+/// @errors node
+/// @param items len=itemCount
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiSetMenu(
+    node: MimiNode,
+    menu: MimiMenuTarget,
+    itemCount: u32,
+    items: *const MimiMenuItem,
+) -> MimiResult {
+    api("mimiSetMenu", || {
+        let (ui, id) = crate::node(node)?;
+        let entries = unsafe { entries(items, itemCount)? };
+        let prop = match menu {
+            MIMI_MENU_TARGET_CONTEXT_MENU => Prop::ContextMenu(entries),
+            MIMI_MENU_TARGET_BUTTON_MENU => {
+                if !matches!(ui.kind(id), Some(WidgetKind::MenuButton | WidgetKind::SplitButton)) {
+                    return Err(Error::invalid("only menu buttons and split buttons have a button menu"));
+                }
+                Prop::Menu(entries)
+            }
+            MIMI_MENU_TARGET_MENU_BAR | MIMI_MENU_TARGET_TRAY => {
+                return Err(Error::invalid("menu bars and the tray are set by mimiSetMenuBar and mimiSetTray"));
+            }
+            other => return Err(Error::invalid(format!("menu is {other}, which isn't a MimiMenuTarget"))),
+        };
+        ui.set_prop(id, prop);
+        Ok(())
+    })
+}
+
+/// Builds a node's context or button menu each time it opens, as
+/// `MIMI_BOOL_PROPERTY_BUILDS_CONTEXT_MENU` and `…_BUTTON_MENU` say: the
+/// platform opening it sends `MENU_OPENING`, and the app sets it then.
+pub(crate) fn builds(ui: &Ui, id: NodeId, target: MimiMenuTarget, on: bool) -> Result<()> {
+    if target == MIMI_MENU_TARGET_BUTTON_MENU
+        && !matches!(ui.kind(id), Some(WidgetKind::MenuButton | WidgetKind::SplitButton))
+    {
+        return Err(Error::invalid("only menu buttons and split buttons have a button menu"));
+    }
+    let weak = ui.downgrade();
+    let on_open = on.then(|| {
+        MenuOnOpen::new(move || {
+            events::emit(&MimiEventDataMenuOpening {
+                r#type: MIMI_TYPE_EVENT_DATA_MENU_OPENING,
+                next: std::ptr::null(),
+                node: id.into(),
+                nodeUserData: user_data(id),
+                menu: target,
+            });
+            let props = weak.upgrade().map(|ui| ui.props(id)).unwrap_or_default();
+            if target == MIMI_MENU_TARGET_CONTEXT_MENU {
+                mitsuami::core::find_prop!(props, ContextMenu).unwrap_or_default()
+            } else {
+                mitsuami::core::find_prop!(props, Menu).unwrap_or_default()
+            }
+        })
+    });
+    let prop = if target == MIMI_MENU_TARGET_CONTEXT_MENU {
+        Prop::ContextMenuOnOpen(on_open)
+    } else {
+        Prop::MenuOnOpen(on_open)
+    };
+    ui.set_prop(id, prop);
+    Ok(())
+}
+
+/// Sets the app's menu bar (`window` `MIMI_NULL_HANDLE`) or a window's own
+/// menus: its menus are the top-level submenus of `items`. The platform
+/// shows the app's as its menu bar (macOS's, with the roles' items in the
+/// app menu) or as it shows an app's menus, and a window's with them, in
+/// that window. Choosing an item, by a click or its shortcut, sends
+/// `MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN`. Set it again to change it.
+///
+/// # Safety
+/// `items` points to `itemCount` items.
+///
+/// @errors node
+/// @param window optional
+/// @param items len=itemCount
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiSetMenuBar(
+    instance: MimiInstance,
+    window: MimiNode,
+    itemCount: u32,
+    items: *const MimiMenuItem,
+) -> MimiResult {
+    api("mimiSetMenuBar", || {
+        let ui = nodes::instance_ui(instance)?;
+        let owner = if window.0 == 0 { None } else { Some(windows::window(window, "window")?.1) };
+        let mut bar = MenuBar::new();
+        for entry in unsafe { entries(items, itemCount)? } {
+            let MenuEntry::Submenu(menu) = entry else {
+                return Err(Error::invalid("a menu bar holds menus: each top-level item is a submenu"));
+            };
+            bar = bar.menu(menu_of(menu, MIMI_MENU_TARGET_MENU_BAR, owner));
+        }
+        match owner {
+            Some(window) => ui.set_window_menu(window, bar),
+            None => ui.set_menu(bar),
+        }
+        Ok(())
+    })
+}
+
+/// Shows the app's tray icon (a status item on macOS, an icon in the
+/// notification area elsewhere), or changes it. Choosing an item of its
+/// menu sends `MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN`.
+///
+/// # Safety
+/// `trayInfo` points to a valid `MimiTrayInfo`.
+///
+/// @errors node
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiSetTray(instance: MimiInstance, trayInfo: *const MimiTrayInfo) -> MimiResult {
+    api("mimiSetTray", || {
+        let (info, _) = unsafe { input(trayInfo, "trayInfo", &[])? };
+        let ui = nodes::instance_ui(instance)?;
+        let title = unsafe { text(info.title, "trayInfo.title")? };
+        let icon_name = unsafe { text(info.iconName, "trayInfo.iconName")? };
+        let icon_file = unsafe { text(info.iconFile, "trayInfo.iconFile")? };
+        let tooltip = unsafe { text(info.tooltip, "trayInfo.tooltip")? };
+        let entries = unsafe { entries(info.items, info.itemCount)? };
+        let menu = menu_of(MenuData { title: String::new(), entries }, MIMI_MENU_TARGET_TRAY, None);
+        let mut tray = mitsuami::core::services::TrayIcon::new(title).tooltip(tooltip).menu(menu);
+        let file = (!icon_file.is_empty()).then(|| mitsuami::core::AppIcon::file(icon_file));
+        match (icon_name.is_empty(), file) {
+            (false, Some(file)) => tray = tray.icon(mitsuami::core::AppIcon::named(icon_name).image(file)),
+            (false, None) => tray = tray.icon(mitsuami::core::AppIcon::named(icon_name)),
+            (true, Some(file)) => tray = tray.icon(file),
+            (true, None) => {}
+        }
+        let owner = Owner::new_root();
+        owner.with(|| ui.set_tray(tray));
+        let old = STATE.with(|s| s.borrow_mut().as_mut().and_then(|s| s.tray.replace(owner)));
+        if let Some(old) = old {
+            old.dispose();
+        }
+        Ok(())
+    })
+}
+
+/// Takes the tray icon away. Without one, it does nothing.
+///
+/// @errors node
+#[unsafe(no_mangle)]
+pub extern "C" fn mimiRemoveTray(instance: MimiInstance) -> MimiResult {
+    api("mimiRemoveTray", || {
+        nodes::instance_ui(instance)?;
+        if let Some(owner) = STATE.with(|s| s.borrow_mut().as_mut().and_then(|s| s.tray.take())) {
+            owner.dispose();
+        }
+        Ok(())
+    })
+}
+
+/// Whether the tray icon shows: a desktop may have nowhere to show one
+/// (GNOME without its extension).
+///
+/// # Safety
+/// `shown` is valid for a write.
+///
+/// @errors node
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiGetTrayShown(instance: MimiInstance, shown: *mut MimiBool32) -> MimiResult {
+    api("mimiGetTrayShown", || {
+        let out = unsafe { out_ref(shown, "shown")? };
+        let ui = nodes::instance_ui(instance)?;
+        *out = events::flag(ui.tray_shown().get_untracked());
+        Ok(())
+    })
+}
+
+/// Lets a container take files and folders dropped on it from the
+/// platform's file manager, as `dropInfo` says; NULL: none. It then sends
+/// `MIMI_TYPE_EVENT_DATA_FILE_DROP_HOVER_CHANGED` and `…_FILES_DROPPED`.
+///
+/// # Safety
+/// `dropInfo` is null or points to a valid `MimiFileDropInfo`.
+///
+/// @errors node
+/// @param dropInfo optional
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiSetFileDrop(node: MimiNode, dropInfo: *const MimiFileDropInfo) -> MimiResult {
+    api("mimiSetFileDrop", || {
+        let (ui, id) = crate::node(node)?;
+        let drop = if dropInfo.is_null() {
+            None
+        } else {
+            let (info, _) = unsafe { input(dropInfo, "dropInfo", &[])? };
+            let known = MIMI_FILE_DROP_FOLDERS_BIT | MIMI_FILE_DROP_ANY_FILE_BIT;
+            if info.flags & !known != 0 {
+                return Err(Error::invalid(format!("dropInfo.flags has unknown bits {:#x}", info.flags & !known)));
+            }
+            let extensions: Vec<String> =
+                unsafe { array(info.extensions, info.extensionCount, "dropInfo.extensions")? }
+                    .iter()
+                    .map(|&e| unsafe { text(e, "one of dropInfo.extensions") })
+                    .collect::<Result<_>>()?;
+            let folders = info.flags & MIMI_FILE_DROP_FOLDERS_BIT != 0;
+            match (info.flags & MIMI_FILE_DROP_ANY_FILE_BIT != 0, extensions.is_empty()) {
+                (true, _) => Some(FileDrop { extensions: None, folders }),
+                (false, true) if !folders => None,
+                (false, _) => Some(FileDrop { extensions: Some(extensions), folders }),
+            }
+        };
+        ui.set_prop(id, Prop::FileDrop(drop));
+        Ok(())
+    })
+}
+
+/// Starts or stops `NODE_RESIZED` for a node:
+/// `MIMI_BOOL_PROPERTY_REPORTS_SIZE`.
+pub(crate) fn reports_size(ui: &Ui, id: NodeId, on: bool) {
+    let old = STATE.with(|s| s.borrow_mut().as_mut().and_then(|s| s.sizes.remove(&id.raw())));
+    if let Some(old) = old {
+        old.dispose();
+    }
+    if !on {
+        return;
+    }
+    let send = move |size: Size| {
+        events::emit(&MimiEventDataNodeResized {
+            r#type: MIMI_TYPE_EVENT_DATA_NODE_RESIZED,
+            next: std::ptr::null(),
+            node: id.into(),
+            nodeUserData: user_data(id),
+            size: size.into(),
+        })
+    };
+    let owner = Owner::new_root();
+    owner.with(|| {
+        mitsuami::reactive::provide(ui.clone());
+        let target = mitsuami::core::node_ref();
+        target.attach(ui, id);
+        let size = mitsuami::core::use_size(target);
+        watch(move || size.get(), move |now, _| send(*now));
+    });
+    // Now, as `use_size` starts from the size the node has.
+    send(ui.frame(id).map(|f| f.size).unwrap_or(Size::ZERO));
+    STATE.with(|s| {
+        if let Some(s) = s.borrow_mut().as_mut() {
+            s.sizes.insert(id.raw(), owner);
+        }
+    });
+}

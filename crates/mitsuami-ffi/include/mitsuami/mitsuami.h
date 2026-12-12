@@ -88,6 +88,29 @@ MIMI_DEFINE_HANDLE(MimiInstance)
 MIMI_DEFINE_HANDLE(MimiNode)
 
 /**
+ * A timer: made by `mimiCreateTimer`, ended only by `mimiDestroyTimer` (a
+ * one-shot timer stops once it has fired) or with the instance.
+ * Belongs to a `MimiInstance`, destroyed with it.
+ */
+MIMI_DEFINE_HANDLE(MimiTimer)
+
+/**
+ * What a translation's argument is.
+ */
+typedef enum MimiTranslationArgType {
+    MIMI_TRANSLATION_ARG_TYPE_STRING = 0,
+    /**
+     * A number, formatted for the language.
+     */
+    MIMI_TRANSLATION_ARG_TYPE_NUMBER = 1,
+    /**
+     * A moment, `number` seconds since 1970 (UTC), for Fluent's `DATETIME`.
+     */
+    MIMI_TRANSLATION_ARG_TYPE_DATE = 2,
+    MIMI_TRANSLATION_ARG_TYPE_MAX_ENUM = 0x7FFFFFFF
+} MimiTranslationArgType;
+
+/**
  * How a length is measured.
  */
 typedef enum MimiLengthUnit {
@@ -203,6 +226,65 @@ typedef enum MimiPosition {
     MIMI_POSITION_ABSOLUTE = 1,
     MIMI_POSITION_MAX_ENUM = 0x7FFFFFFF
 } MimiPosition;
+
+/**
+ * What a menu item is, in a flat list: a submenu is its
+ * `SUBMENU_BEGIN` (its title), its items, and its `SUBMENU_END`.
+ */
+typedef enum MimiMenuItemKind {
+    MIMI_MENU_ITEM_KIND_ITEM = 0,
+    MIMI_MENU_ITEM_KIND_SEPARATOR = 1,
+    MIMI_MENU_ITEM_KIND_SUBMENU_BEGIN = 2,
+    MIMI_MENU_ITEM_KIND_SUBMENU_END = 3,
+    MIMI_MENU_ITEM_KIND_MAX_ENUM = 0x7FFFFFFF
+} MimiMenuItemKind;
+
+/**
+ * A menu item's mark.
+ */
+typedef enum MimiMenuCheck {
+    MIMI_MENU_CHECK_NONE = 0,
+    MIMI_MENU_CHECK_CHECKBOX_OFF = 1,
+    MIMI_MENU_CHECK_CHECKBOX_ON = 2,
+    MIMI_MENU_CHECK_RADIO_OFF = 3,
+    MIMI_MENU_CHECK_RADIO_ON = 4,
+    MIMI_MENU_CHECK_MAX_ENUM = 0x7FFFFFFF
+} MimiMenuCheck;
+
+/**
+ * An item every app has, which a platform may move to a place of its own
+ * (macOS's app menu). Menu bars only.
+ */
+typedef enum MimiMenuRole {
+    MIMI_MENU_ROLE_NONE = 0,
+    MIMI_MENU_ROLE_ABOUT = 1,
+    MIMI_MENU_ROLE_SETTINGS = 2,
+    MIMI_MENU_ROLE_QUIT = 3,
+    MIMI_MENU_ROLE_MAX_ENUM = 0x7FFFFFFF
+} MimiMenuRole;
+
+/**
+ * Which menu: what `mimiSetMenu` sets and what a chosen item came from.
+ */
+typedef enum MimiMenuTarget {
+    /**
+     * A node's context menu, shown on the platform's own gestures.
+     */
+    MIMI_MENU_TARGET_CONTEXT_MENU = 1,
+    /**
+     * A menu button's or split button's menu.
+     */
+    MIMI_MENU_TARGET_BUTTON_MENU = 2,
+    /**
+     * The app's or a window's menu bar.
+     */
+    MIMI_MENU_TARGET_MENU_BAR = 3,
+    /**
+     * The tray icon's menu.
+     */
+    MIMI_MENU_TARGET_TRAY = 4,
+    MIMI_MENU_TARGET_MAX_ENUM = 0x7FFFFFFF
+} MimiMenuTarget;
 
 /**
  * What a node is.
@@ -507,6 +589,22 @@ typedef enum MimiBoolProperty {
      * reads: decoration, or the parts of a control composed of others.
      */
     MIMI_BOOL_PROPERTY_A11Y_HIDDEN = 29,
+    /**
+     * The node sends `MIMI_TYPE_EVENT_DATA_NODE_RESIZED` as its laid-out size
+     * changes, and once when this is set.
+     */
+    MIMI_BOOL_PROPERTY_REPORTS_SIZE = 30,
+    /**
+     * The node's context menu is built each time it opens: the platform
+     * opening it sends `MIMI_TYPE_EVENT_DATA_MENU_OPENING`, and the menu the app
+     * sets with `mimiSetMenu` then is the one shown (it depends on what's
+     * selected or under the pointer then).
+     */
+    MIMI_BOOL_PROPERTY_BUILDS_CONTEXT_MENU = 31,
+    /**
+     * As `BUILDS_CONTEXT_MENU`, for a menu button's or split button's menu.
+     */
+    MIMI_BOOL_PROPERTY_BUILDS_BUTTON_MENU = 32,
     MIMI_BOOL_PROPERTY_MAX_ENUM = 0x7FFFFFFF
 } MimiBoolProperty;
 
@@ -960,6 +1058,65 @@ typedef enum MimiA11yRole {
 } MimiA11yRole;
 
 /**
+ * How a request ended.
+ */
+typedef enum MimiRequestOutcome {
+    /**
+     * Done: the answer has what was asked for.
+     */
+    MIMI_REQUEST_OUTCOME_COMPLETED = 0,
+    /**
+     * The user cancelled, or the instance ended before the platform answered.
+     */
+    MIMI_REQUEST_OUTCOME_CANCELLED = 1,
+    /**
+     * The platform can't do it here (no notification server, no trash).
+     */
+    MIMI_REQUEST_OUTCOME_UNAVAILABLE = 2,
+    /**
+     * It failed: the event's message says why.
+     */
+    MIMI_REQUEST_OUTCOME_FAILED = 3,
+    MIMI_REQUEST_OUTCOME_MAX_ENUM = 0x7FFFFFFF
+} MimiRequestOutcome;
+
+/**
+ * Which request a `MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED` answers.
+ */
+typedef enum MimiRequestType {
+    MIMI_REQUEST_TYPE_LAUNCH = 1,
+    MIMI_REQUEST_TYPE_TRASH = 2,
+    MIMI_REQUEST_TYPE_NOTIFICATION = 3,
+    MIMI_REQUEST_TYPE_CAPTURE = 4,
+    MIMI_REQUEST_TYPE_MAX_ENUM = 0x7FFFFFFF
+} MimiRequestType;
+
+/**
+ * How serious an alert is.
+ */
+typedef enum MimiAlertStyle {
+    MIMI_ALERT_STYLE_INFO = 0,
+    MIMI_ALERT_STYLE_WARNING = 1,
+    MIMI_ALERT_STYLE_CRITICAL = 2,
+    MIMI_ALERT_STYLE_MAX_ENUM = 0x7FFFFFFF
+} MimiAlertStyle;
+
+/**
+ * What `mimiLaunch` opens.
+ */
+typedef enum MimiLaunchTarget {
+    /**
+     * A file or folder, in the app the platform opens it with.
+     */
+    MIMI_LAUNCH_TARGET_PATH = 0,
+    /**
+     * A link, in the user's browser or the app for its scheme.
+     */
+    MIMI_LAUNCH_TARGET_URL = 1,
+    MIMI_LAUNCH_TARGET_MAX_ENUM = 0x7FFFFFFF
+} MimiLaunchTarget;
+
+/**
  * What a call did. `MIMI_SUCCESS` and the positive codes succeeded; the
  * negative ones failed and changed nothing. `MIMI_SUCCEEDED(r)` and
  * `MIMI_FAILED(r)` test them; the debug messenger says why one failed.
@@ -1045,6 +1202,15 @@ typedef enum MimiStructureType {
     MIMI_TYPE_WINDOW_CREATE_INFO = 11,
     MIMI_TYPE_SCROLL_VIEW_CREATE_INFO = 12,
     MIMI_TYPE_LAYOUT_INFO = 13,
+    MIMI_TYPE_ALERT_INFO = 20,
+    MIMI_TYPE_OPEN_FILE_DIALOG_INFO = 21,
+    MIMI_TYPE_SAVE_FILE_DIALOG_INFO = 22,
+    MIMI_TYPE_LAUNCH_INFO = 23,
+    MIMI_TYPE_TRASH_INFO = 24,
+    MIMI_TYPE_NOTIFICATION_INFO = 25,
+    MIMI_TYPE_TIMER_CREATE_INFO = 26,
+    MIMI_TYPE_TRAY_INFO = 27,
+    MIMI_TYPE_FILE_DROP_INFO = 28,
     MIMI_TYPE_EVENT_DATA_INSTANCE_READY = 100,
     MIMI_TYPE_EVENT_DATA_NODE_DESTROYED = 101,
     MIMI_TYPE_EVENT_DATA_CLICKED = 102,
@@ -1071,6 +1237,20 @@ typedef enum MimiStructureType {
     MIMI_TYPE_EVENT_DATA_WINDOW_FULL_SCREEN_CHANGED = 123,
     MIMI_TYPE_EVENT_DATA_WINDOW_MAXIMIZED_CHANGED = 124,
     MIMI_TYPE_EVENT_DATA_WINDOW_FRAME_CHANGED = 125,
+    MIMI_TYPE_EVENT_DATA_NODE_RESIZED = 126,
+    MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN = 127,
+    MIMI_TYPE_EVENT_DATA_MENU_OPENING = 128,
+    MIMI_TYPE_EVENT_DATA_FILES_DROPPED = 129,
+    MIMI_TYPE_EVENT_DATA_FILE_DROP_HOVER_CHANGED = 130,
+    MIMI_TYPE_EVENT_DATA_ALERT_ANSWERED = 140,
+    MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED = 141,
+    MIMI_TYPE_EVENT_DATA_CLIPBOARD_TEXT_RECEIVED = 142,
+    MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED = 143,
+    MIMI_TYPE_EVENT_DATA_TIMER_FIRED = 144,
+    MIMI_TYPE_EVENT_DATA_POSTED = 145,
+    MIMI_TYPE_EVENT_DATA_LANGUAGE_CHANGED = 146,
+    MIMI_TYPE_EVENT_DATA_NOTIFICATION_ACTIVATED = 147,
+    MIMI_TYPE_EVENT_DATA_REOPENED = 148,
     MIMI_STRUCTURE_TYPE_MAX_ENUM = 0x7FFFFFFF
 } MimiStructureType;
 
@@ -1187,6 +1367,38 @@ typedef MimiFlags64 MimiLayoutFlags;
 #define MIMI_LAYOUT_HIDDEN_BIT ((MimiLayoutFlags)0x400000)
 
 /**
+ * What a node takes dropped on it.
+ */
+typedef MimiFlags64 MimiFileDropFlags;
+#define MIMI_FILE_DROP_FOLDERS_BIT ((MimiFileDropFlags)0x1)
+/**
+ * Any file, whatever its extension.
+ */
+#define MIMI_FILE_DROP_ANY_FILE_BIT ((MimiFileDropFlags)0x2)
+
+/**
+ * How an open dialog asks.
+ */
+typedef MimiFlags64 MimiOpenFileDialogFlags;
+/**
+ * Folders, not files.
+ */
+#define MIMI_OPEN_FILE_DIALOG_FOLDERS_BIT ((MimiOpenFileDialogFlags)0x1)
+/**
+ * More than one.
+ */
+#define MIMI_OPEN_FILE_DIALOG_MULTIPLE_BIT ((MimiOpenFileDialogFlags)0x2)
+
+/**
+ * How a timer runs.
+ */
+typedef MimiFlags64 MimiTimerCreateFlags;
+/**
+ * It fires every interval until destroyed, not once.
+ */
+#define MIMI_TIMER_CREATE_REPEAT_BIT ((MimiTimerCreateFlags)0x1)
+
+/**
  * How a window is made.
  */
 typedef MimiFlags64 MimiWindowCreateFlags;
@@ -1223,20 +1435,48 @@ typedef struct MimiEventDataWindowActiveChanged MimiEventDataWindowActiveChanged
 typedef struct MimiEventDataWindowFullScreenChanged MimiEventDataWindowFullScreenChanged;
 typedef struct MimiEventDataWindowMaximizedChanged MimiEventDataWindowMaximizedChanged;
 typedef struct MimiEventDataWindowFrameChanged MimiEventDataWindowFrameChanged;
+typedef struct MimiEventDataNodeResized MimiEventDataNodeResized;
+typedef struct MimiEventDataMenuItemChosen MimiEventDataMenuItemChosen;
+typedef struct MimiEventDataMenuOpening MimiEventDataMenuOpening;
+typedef struct MimiEventDataFilesDropped MimiEventDataFilesDropped;
+typedef struct MimiEventDataFileDropHoverChanged MimiEventDataFileDropHoverChanged;
+typedef struct MimiEventDataAlertAnswered MimiEventDataAlertAnswered;
+typedef struct MimiEventDataFileDialogAnswered MimiEventDataFileDialogAnswered;
+typedef struct MimiEventDataClipboardTextReceived MimiEventDataClipboardTextReceived;
+typedef struct MimiEventDataRequestFinished MimiEventDataRequestFinished;
+typedef struct MimiEventDataTimerFired MimiEventDataTimerFired;
+typedef struct MimiEventDataPosted MimiEventDataPosted;
+typedef struct MimiEventDataLanguageChanged MimiEventDataLanguageChanged;
+typedef struct MimiEventDataNotificationActivated MimiEventDataNotificationActivated;
+typedef struct MimiEventDataReopened MimiEventDataReopened;
 typedef struct MimiApplicationInfo MimiApplicationInfo;
 typedef struct MimiInstanceCreateInfo MimiInstanceCreateInfo;
 typedef struct MimiDebugMessengerCallbackData MimiDebugMessengerCallbackData;
 typedef struct MimiDebugMessengerCreateInfo MimiDebugMessengerCreateInfo;
 typedef struct MimiExtensionProperties MimiExtensionProperties;
+typedef struct MimiLocale MimiLocale;
+typedef struct MimiTranslationArg MimiTranslationArg;
 typedef struct MimiLength MimiLength;
 typedef struct MimiEdges MimiEdges;
 typedef struct MimiTrack MimiTrack;
 typedef struct MimiLayoutInfo MimiLayoutInfo;
+typedef struct MimiMenuItem MimiMenuItem;
+typedef struct MimiTrayInfo MimiTrayInfo;
+typedef struct MimiFileDropInfo MimiFileDropInfo;
 typedef struct MimiNodeCreateInfo MimiNodeCreateInfo;
 typedef struct MimiScrollViewCreateInfo MimiScrollViewCreateInfo;
 typedef struct MimiColor MimiColor;
 typedef struct MimiShortcut MimiShortcut;
 typedef struct MimiInsets MimiInsets;
+typedef struct MimiAlertButton MimiAlertButton;
+typedef struct MimiAlertInfo MimiAlertInfo;
+typedef struct MimiFileFilter MimiFileFilter;
+typedef struct MimiOpenFileDialogInfo MimiOpenFileDialogInfo;
+typedef struct MimiSaveFileDialogInfo MimiSaveFileDialogInfo;
+typedef struct MimiLaunchInfo MimiLaunchInfo;
+typedef struct MimiTrashInfo MimiTrashInfo;
+typedef struct MimiNotificationInfo MimiNotificationInfo;
+typedef struct MimiTimerCreateInfo MimiTimerCreateInfo;
 typedef struct MimiBaseInStructure MimiBaseInStructure;
 typedef struct MimiExtent2Df MimiExtent2Df;
 typedef struct MimiOffset2Df MimiOffset2Df;
@@ -1673,6 +1913,212 @@ struct MimiEventDataWindowFrameChanged {
 };
 
 /**
+ * A node that reports it (`MIMI_BOOL_PROPERTY_REPORTS_SIZE`) was laid out at
+ * another size: sent once when the property is set, then on each change.
+ */
+struct MimiEventDataNodeResized {
+    MimiStructureType type;
+    const void *next;
+    MimiNode node;
+    /**
+     * The `userData` the node was made with.
+     */
+    void *nodeUserData;
+    MimiExtent2Df size;
+};
+
+/**
+ * The user chose a menu item: by a click or its shortcut. `node` is the node
+ * whose context menu or button menu it was, the window whose menu bar, or
+ * `MIMI_NULL_HANDLE` for the app's menu bar and the tray.
+ */
+struct MimiEventDataMenuItemChosen {
+    MimiStructureType type;
+    const void *next;
+    MimiNode node;
+    /**
+     * The `userData` the node was made with.
+     */
+    void *nodeUserData;
+    MimiMenuTarget menu;
+    /**
+     * The `id` the item was given.
+     */
+    uint32_t itemId;
+};
+
+/**
+ * A menu the app builds as it opens (`MIMI_BOOL_PROPERTY_BUILDS_CONTEXT_MENU`, `…_BUTTON_MENU`) is
+ * opening: set it with `mimiSetMenu` before returning, and that's the menu
+ * shown.
+ */
+struct MimiEventDataMenuOpening {
+    MimiStructureType type;
+    const void *next;
+    MimiNode node;
+    /**
+     * The `userData` the node was made with.
+     */
+    void *nodeUserData;
+    MimiMenuTarget menu;
+};
+
+/**
+ * Files or folders were dropped on a node that takes them (`mimiSetFileDrop`).
+ * The paths live until the callback returns.
+ */
+struct MimiEventDataFilesDropped {
+    MimiStructureType type;
+    const void *next;
+    MimiNode node;
+    /**
+     * The `userData` the node was made with.
+     */
+    void *nodeUserData;
+    uint32_t pathCount;
+    const char *const *paths;
+};
+
+/**
+ * Files the node takes are over it, or have left.
+ */
+struct MimiEventDataFileDropHoverChanged {
+    MimiStructureType type;
+    const void *next;
+    MimiNode node;
+    /**
+     * The `userData` the node was made with.
+     */
+    void *nodeUserData;
+    MimiBool32 hovering;
+};
+
+/**
+ * An alert was answered: `buttonIndex` is the button chosen. With
+ * `MIMI_REQUEST_OUTCOME_CANCELLED` (the instance ended first), it's 0.
+ */
+struct MimiEventDataAlertAnswered {
+    MimiStructureType type;
+    const void *next;
+    /**
+     * The `userData` the request was made with.
+     */
+    void *userData;
+    MimiRequestOutcome outcome;
+    uint32_t buttonIndex;
+};
+
+/**
+ * An open or save dialog was answered: the paths chosen, none if the user
+ * cancelled (`MIMI_REQUEST_OUTCOME_CANCELLED`). They live until the callback
+ * returns.
+ */
+struct MimiEventDataFileDialogAnswered {
+    MimiStructureType type;
+    const void *next;
+    /**
+     * The `userData` the request was made with.
+     */
+    void *userData;
+    MimiRequestOutcome outcome;
+    uint32_t pathCount;
+    const char *const *paths;
+};
+
+/**
+ * The clipboard's text, as `mimiRequestClipboardText` asked: NULL if it holds
+ * none.
+ */
+struct MimiEventDataClipboardTextReceived {
+    MimiStructureType type;
+    const void *next;
+    /**
+     * The `userData` the request was made with.
+     */
+    void *userData;
+    MimiRequestOutcome outcome;
+    const char *text;
+};
+
+/**
+ * A launch, a move to the trash, a notification or a capture is done:
+ * `outcome` says how, and with `MIMI_REQUEST_OUTCOME_FAILED`, `message` why.
+ */
+struct MimiEventDataRequestFinished {
+    MimiStructureType type;
+    const void *next;
+    /**
+     * The `userData` the request was made with.
+     */
+    void *userData;
+    /**
+     * Which request it was.
+     */
+    MimiRequestType request;
+    MimiRequestOutcome outcome;
+    const char *message;
+};
+
+/**
+ * A timer's time came.
+ */
+struct MimiEventDataTimerFired {
+    MimiStructureType type;
+    const void *next;
+    MimiTimer timer;
+    /**
+     * The `userData` the timer was made with.
+     */
+    void *userData;
+};
+
+/**
+ * What `mimiPostEvent` posted, from whichever thread, now on the instance's.
+ */
+struct MimiEventDataPosted {
+    MimiStructureType type;
+    const void *next;
+    /**
+     * The `userData` it was posted with.
+     */
+    void *userData;
+};
+
+/**
+ * The app's language changed, or its translations did: translate what's
+ * shown again. `language` is a BCP 47 tag.
+ */
+struct MimiEventDataLanguageChanged {
+    MimiStructureType type;
+    const void *next;
+    const char *language;
+};
+
+/**
+ * The user clicked a notification the app showed: `id` is the id it was shown
+ * with.
+ */
+struct MimiEventDataNotificationActivated {
+    MimiStructureType type;
+    const void *next;
+    const char *id;
+};
+
+/**
+ * The app was launched again while it runs as a single instance
+ * (`MIMI_INSTANCE_CREATE_SINGLE_INSTANCE_BIT`), or asked to open files: the
+ * new launch's arguments and the files, which live until the callback returns.
+ */
+struct MimiEventDataReopened {
+    MimiStructureType type;
+    const void *next;
+    uint32_t argumentCount;
+    const char *const *arguments;
+    uint32_t fileCount;
+    const char *const *files;
+};
+
+/**
  * The app, as the platform knows it.
  */
 struct MimiApplicationInfo {
@@ -1766,6 +2212,33 @@ struct MimiExtensionProperties {
 };
 
 /**
+ * A language's translations: Fluent source, as in a `.ftl` file.
+ */
+struct MimiLocale {
+    /**
+     * Its BCP 47 tag (`en-US`, `pt-BR`).
+     */
+    const char *language;
+    const char *source;
+};
+
+/**
+ * A translation's argument: `{ $name }` in the Fluent message.
+ */
+struct MimiTranslationArg {
+    const char *name;
+    MimiTranslationArgType argType;
+    /**
+     * For `MIMI_TRANSLATION_ARG_TYPE_STRING`.
+     */
+    const char *string;
+    /**
+     * For `NUMBER` and `DATE`.
+     */
+    double number;
+};
+
+/**
  * A length: `mimiLengthPoints(8)`, `mimiLengthSpacing(MIMI_SPACING_MD)`.
  */
 struct MimiLength {
@@ -1838,6 +2311,80 @@ struct MimiLayoutInfo {
 };
 
 /**
+ * A key and its modifiers.
+ */
+struct MimiShortcut {
+    MimiKey key;
+    /**
+     * The character, for `MIMI_KEY_CHARACTER` (a Unicode code point); the
+     * number, for `MIMI_KEY_FUNCTION`.
+     */
+    uint32_t character;
+    /**
+     * ⌘ on macOS, Ctrl elsewhere.
+     */
+    MimiBool32 primary;
+    MimiBool32 shift;
+    MimiBool32 alt;
+};
+
+/**
+ * One entry of a menu, in a flat list.
+ */
+struct MimiMenuItem {
+    MimiMenuItemKind kind;
+    /**
+     * What choosing the item reports, in `MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN`.
+     */
+    uint32_t id;
+    /**
+     * An item's or a submenu's title.
+     */
+    const char *title;
+    MimiMenuCheck check;
+    MimiMenuRole role;
+    /**
+     * Its shortcut, shown in the menu (in a menu bar it also chooses the
+     * item); a zeroed one (`MIMI_KEY_CHARACTER`, character 0) is none.
+     */
+    MimiShortcut shortcut;
+    MimiBool32 disabled;
+};
+
+/**
+ * The tray icon: `mimiSetTray`.
+ */
+struct MimiTrayInfo {
+    MimiStructureType type;
+    const void *next;
+    const char *title;
+    /**
+     * Its icon in the user's icon theme, by name; `iconFile` where there's
+     * no theme.
+     */
+    const char *iconName;
+    const char *iconFile;
+    const char *tooltip;
+    uint32_t itemCount;
+    const MimiMenuItem *items;
+};
+
+/**
+ * What a container takes dropped on it from the platform's file manager.
+ */
+struct MimiFileDropInfo {
+    MimiStructureType type;
+    const void *next;
+    MimiFileDropFlags flags;
+    /**
+     * Files with these extensions (without the dot), unless
+     * `MIMI_FILE_DROP_ANY_FILE_BIT` takes any.
+     */
+    uint32_t extensionCount;
+    const char *const *extensions;
+};
+
+/**
  * What `mimiCreateNode` makes. Chain a `MimiLayoutInfo` on `next` to lay it
  * out from the start.
  */
@@ -1876,24 +2423,6 @@ struct MimiScrollViewCreateInfo {
 };
 
 /**
- * A key and its modifiers.
- */
-struct MimiShortcut {
-    MimiKey key;
-    /**
-     * The character, for `MIMI_KEY_CHARACTER` (a Unicode code point); the
-     * number, for `MIMI_KEY_FUNCTION`.
-     */
-    uint32_t character;
-    /**
-     * ⌘ on macOS, Ctrl elsewhere.
-     */
-    MimiBool32 primary;
-    MimiBool32 shift;
-    MimiBool32 alt;
-};
-
-/**
  * Distances in from each side of a box, in points, by where text starts
  * and ends.
  */
@@ -1902,6 +2431,156 @@ struct MimiInsets {
     float end;
     float bottom;
     float start;
+};
+
+/**
+ * One of an alert's buttons.
+ */
+struct MimiAlertButton {
+    const char *title;
+    /**
+     * It destroys something (Delete): drawn so where the platform's alerts
+     * draw one. At most one button is.
+     */
+    MimiBool32 destructive;
+};
+
+/**
+ * What `mimiShowAlert` shows.
+ */
+struct MimiAlertInfo {
+    MimiStructureType type;
+    const void *next;
+    /**
+     * The window it shows on; `MIMI_NULL_HANDLE`: the focused one.
+     */
+    MimiNode window;
+    /**
+     * Given back in its answer.
+     */
+    void *userData;
+    const char *title;
+    const char *message;
+    MimiAlertStyle style;
+    /**
+     * In order of importance, the first the default. None: the platform's
+     * OK.
+     */
+    uint32_t buttonCount;
+    const MimiAlertButton *buttons;
+};
+
+/**
+ * A kind of file a dialog offers: its name, and its extensions (without
+ * the dot); none: every file, as an "All files" choice.
+ */
+struct MimiFileFilter {
+    const char *name;
+    uint32_t extensionCount;
+    const char *const *extensions;
+};
+
+/**
+ * What `mimiShowOpenFileDialog` asks for.
+ */
+struct MimiOpenFileDialogInfo {
+    MimiStructureType type;
+    const void *next;
+    MimiNode window;
+    void *userData;
+    MimiOpenFileDialogFlags flags;
+    const char *title;
+    /**
+     * Where it starts, if it's there.
+     */
+    const char *startFolder;
+    /**
+     * The kinds of file it offers, the first chosen to start with.
+     */
+    uint32_t filterCount;
+    const MimiFileFilter *filters;
+};
+
+/**
+ * What `mimiShowSaveFileDialog` asks for.
+ */
+struct MimiSaveFileDialogInfo {
+    MimiStructureType type;
+    const void *next;
+    MimiNode window;
+    void *userData;
+    const char *title;
+    /**
+     * The name it suggests.
+     */
+    const char *name;
+    const char *startFolder;
+    /**
+     * The kinds of file it offers to save as, the first chosen to start
+     * with.
+     */
+    uint32_t filterCount;
+    const MimiFileFilter *filters;
+};
+
+/**
+ * What `mimiLaunch` opens.
+ */
+struct MimiLaunchInfo {
+    MimiStructureType type;
+    const void *next;
+    MimiNode window;
+    void *userData;
+    MimiLaunchTarget targetType;
+    const char *target;
+};
+
+/**
+ * What `mimiMoveToTrash` moves.
+ */
+struct MimiTrashInfo {
+    MimiStructureType type;
+    const void *next;
+    MimiNode window;
+    void *userData;
+    uint32_t pathCount;
+    const char *const *paths;
+};
+
+/**
+ * What `mimiShowNotification` shows.
+ */
+struct MimiNotificationInfo {
+    MimiStructureType type;
+    const void *next;
+    void *userData;
+    /**
+     * What it's known by: showing another with the same id replaces it,
+     * `mimiWithdrawNotification` takes it away, and a click on it sends
+     * `MIMI_TYPE_EVENT_DATA_NOTIFICATION_ACTIVATED` with it.
+     */
+    const char *id;
+    const char *title;
+    const char *body;
+};
+
+/**
+ * What `mimiCreateTimer` makes.
+ */
+struct MimiTimerCreateInfo {
+    MimiStructureType type;
+    const void *next;
+    MimiTimerCreateFlags flags;
+    /**
+     * How long until it fires, in milliseconds; 0: at the next turn. A
+     * repeating timer's is at least 1: at 0 it would fire every turn, and
+     * the loop would never rest.
+     */
+    uint32_t intervalMilliseconds;
+    /**
+     * Given back in its `MIMI_TYPE_EVENT_DATA_TIMER_FIRED` events.
+     */
+    void *userData;
 };
 
 /**
@@ -1985,6 +2664,54 @@ MIMI_API MimiResult mimiRequestExit(MimiInstance instance);
 MIMI_API MimiResult mimiDestroyInstance(MimiInstance instance);
 
 /**
+ * The app's translations, and the language shown when none of the user's
+ * is there (NULL: the first one given). The app's language is the first
+ * of the user's they have, or the one `mimiSetLanguage` asked for.
+ * mitsuami's own strings follow it.
+ *
+ * `locales` points to `localeCount` locales.
+ */
+MIMI_API MimiResult mimiSetLocales(MimiInstance instance,
+                                   uint32_t localeCount,
+                                   const MimiLocale *locales,
+                                   const char *fallbackLanguage);
+
+/**
+ * Shows the app in `language`, if it has translations for it, over the
+ * user's languages; NULL goes back to them.
+ *
+ * `language` is null or a NUL-terminated string.
+ */
+MIMI_API MimiResult mimiSetLanguage(MimiInstance instance, const char *language);
+
+/**
+ * The app's language, a BCP 47 tag, by the two-call idiom.
+ *
+ * `languageCountOutput` is valid for a write; `language` holds
+ * `languageCapacityInput` bytes.
+ */
+MIMI_API MimiResult mimiGetLanguage(MimiInstance instance,
+                                    uint32_t languageCapacityInput,
+                                    uint32_t *languageCountOutput,
+                                    char *language);
+
+/**
+ * The message `id` in the app's language, with its arguments, by the
+ * two-call idiom. A message no locale has comes back as its id.
+ *
+ * `id` is a NUL-terminated string; `args` points to `argCount` arguments;
+ * `textCountOutput` is valid for a write; `text` holds
+ * `textCapacityInput` bytes.
+ */
+MIMI_API MimiResult mimiTranslate(MimiInstance instance,
+                                  const char *id,
+                                  uint32_t argCount,
+                                  const MimiTranslationArg *args,
+                                  uint32_t textCapacityInput,
+                                  uint32_t *textCountOutput,
+                                  char *text);
+
+/**
  * Changes the parts of a node's layout `layoutInfo.mask` names, and
  * leaves the rest.
  *
@@ -1999,6 +2726,64 @@ MIMI_API MimiResult mimiSetLayout(MimiNode node, const MimiLayoutInfo *layoutInf
  * `frame` is valid for a write.
  */
 MIMI_API MimiResult mimiGetNodeFrame(MimiNode node, MimiRect2Df *frame);
+
+/**
+ * Sets a node's context menu (any node) or button menu (a menu button's or
+ * a split button's). No items: none. Choosing an item sends
+ * `MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN`.
+ *
+ * `items` points to `itemCount` items.
+ */
+MIMI_API MimiResult mimiSetMenu(MimiNode node,
+                                MimiMenuTarget menu,
+                                uint32_t itemCount,
+                                const MimiMenuItem *items);
+
+/**
+ * Sets the app's menu bar (`window` `MIMI_NULL_HANDLE`) or a window's own
+ * menus: its menus are the top-level submenus of `items`. The platform
+ * shows the app's as its menu bar (macOS's, with the roles' items in the
+ * app menu) or as it shows an app's menus, and a window's with them, in
+ * that window. Choosing an item, by a click or its shortcut, sends
+ * `MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN`. Set it again to change it.
+ *
+ * `items` points to `itemCount` items.
+ */
+MIMI_API MimiResult mimiSetMenuBar(MimiInstance instance,
+                                   MimiNode window,
+                                   uint32_t itemCount,
+                                   const MimiMenuItem *items);
+
+/**
+ * Shows the app's tray icon (a status item on macOS, an icon in the
+ * notification area elsewhere), or changes it. Choosing an item of its
+ * menu sends `MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN`.
+ *
+ * `trayInfo` points to a valid `MimiTrayInfo`.
+ */
+MIMI_API MimiResult mimiSetTray(MimiInstance instance, const MimiTrayInfo *trayInfo);
+
+/**
+ * Takes the tray icon away. Without one, it does nothing.
+ */
+MIMI_API MimiResult mimiRemoveTray(MimiInstance instance);
+
+/**
+ * Whether the tray icon shows: a desktop may have nowhere to show one
+ * (GNOME without its extension).
+ *
+ * `shown` is valid for a write.
+ */
+MIMI_API MimiResult mimiGetTrayShown(MimiInstance instance, MimiBool32 *shown);
+
+/**
+ * Lets a container take files and folders dropped on it from the
+ * platform's file manager, as `dropInfo` says; NULL: none. It then sends
+ * `MIMI_TYPE_EVENT_DATA_FILE_DROP_HOVER_CHANGED` and `…_FILES_DROPPED`.
+ *
+ * `dropInfo` is null or points to a valid `MimiFileDropInfo`.
+ */
+MIMI_API MimiResult mimiSetFileDrop(MimiNode node, const MimiFileDropInfo *dropInfo);
 
 /**
  * Makes a node, in no tree yet: append it to a window or a container.
@@ -2226,6 +3011,93 @@ MIMI_API MimiResult mimiGetVisibleRect(MimiNode node, MimiRect2Df *rect);
 MIMI_API MimiResult mimiGetTextAreaInsets(MimiInstance instance, MimiInsets *insets);
 
 /**
+ * Shows an alert; `MIMI_TYPE_EVENT_DATA_ALERT_ANSWERED` says which button
+ * the user chose.
+ *
+ * `alertInfo` points to a valid `MimiAlertInfo`.
+ */
+MIMI_API MimiResult mimiShowAlert(MimiInstance instance, const MimiAlertInfo *alertInfo);
+
+/**
+ * Asks for files or folders to open; `MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED`
+ * has them.
+ *
+ * `dialogInfo` points to a valid `MimiOpenFileDialogInfo`.
+ */
+MIMI_API MimiResult mimiShowOpenFileDialog(MimiInstance instance, const MimiOpenFileDialogInfo *dialogInfo);
+
+/**
+ * Asks where to save a file; `MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED` has
+ * the path.
+ *
+ * `dialogInfo` points to a valid `MimiSaveFileDialogInfo`.
+ */
+MIMI_API MimiResult mimiShowSaveFileDialog(MimiInstance instance, const MimiSaveFileDialogInfo *dialogInfo);
+
+/**
+ * Puts text on the clipboard. If the platform refuses it, the messenger
+ * says so.
+ *
+ * `text` is a NUL-terminated string.
+ */
+MIMI_API MimiResult mimiSetClipboardText(MimiInstance instance, const char *text);
+
+/**
+ * Asks for the clipboard's text; `MIMI_TYPE_EVENT_DATA_CLIPBOARD_TEXT_RECEIVED`
+ * has it.
+ */
+MIMI_API MimiResult mimiRequestClipboardText(MimiInstance instance, void *userData);
+
+/**
+ * Opens a file, folder or link as the platform does;
+ * `MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED` says how it went.
+ *
+ * `launchInfo` points to a valid `MimiLaunchInfo`.
+ */
+MIMI_API MimiResult mimiLaunch(MimiInstance instance, const MimiLaunchInfo *launchInfo);
+
+/**
+ * Moves files and folders to the trash; `MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED`
+ * says how it went.
+ *
+ * `trashInfo` points to a valid `MimiTrashInfo`.
+ */
+MIMI_API MimiResult mimiMoveToTrash(MimiInstance instance, const MimiTrashInfo *trashInfo);
+
+/**
+ * Shows a notification, as the platform shows an app's;
+ * `MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED` says whether it could.
+ *
+ * `notificationInfo` points to a valid `MimiNotificationInfo`.
+ */
+MIMI_API MimiResult mimiShowNotification(MimiInstance instance, const MimiNotificationInfo *notificationInfo);
+
+/**
+ * Takes away the notification shown with this id, if it's still there.
+ *
+ * `id` is a NUL-terminated string.
+ */
+MIMI_API MimiResult mimiWithdrawNotification(MimiInstance instance, const char *id);
+
+/**
+ * Captures a window's content as the platform draws it, offscreen, and
+ * writes it to `path` as a PNG in pixels (the window's scale), for tests
+ * and tools; `MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED` says how it went.
+ *
+ * `path` is a NUL-terminated string.
+ */
+MIMI_API MimiResult mimiCaptureWindow(MimiNode window, const char *path, void *userData);
+
+/**
+ * Tells the user the app can't go on, the platform's own way (a dialog
+ * where there's a screen), for errors before or outside the instance: it
+ * needs none. Call it on the main thread.
+ *
+ * `title` and `message` are NUL-terminated strings.
+ */
+MIMI_API MimiResult mimiShowFatalError(const char *title, const char *message);
+
+/**
  * Writes a result's name (`"MIMI_ERROR_HANDLE_INVALID"`) into `buffer`,
  * which holds `MIMI_MAX_RESULT_STRING_SIZE` bytes. A code this library
  * doesn't know is named `MIMI_UNKNOWN_SUCCESS_<n>` or
@@ -2234,6 +3106,32 @@ MIMI_API MimiResult mimiGetTextAreaInsets(MimiInstance instance, MimiInsets *ins
  * `buffer` is null or holds `MIMI_MAX_RESULT_STRING_SIZE` bytes.
  */
 MIMI_API MimiResult mimiResultToString(MimiResult value, char buffer[MIMI_MAX_RESULT_STRING_SIZE]);
+
+/**
+ * Makes a timer, running from now: it sends
+ * `MIMI_TYPE_EVENT_DATA_TIMER_FIRED` when its time comes, and again each
+ * interval if it repeats. It's the app's until `mimiDestroyTimer`: a
+ * one-shot timer stops once it has fired.
+ *
+ * `createInfo` points to a valid `MimiTimerCreateInfo`; `timer` is valid
+ * for a write.
+ */
+MIMI_API MimiResult mimiCreateTimer(MimiInstance instance,
+                                    const MimiTimerCreateInfo *createInfo,
+                                    MimiTimer *timer);
+
+/**
+ * Stops a timer and lets go of it. `MIMI_NULL_HANDLE` does nothing.
+ */
+MIMI_API MimiResult mimiDestroyTimer(MimiTimer timer);
+
+/**
+ * Sends `MIMI_TYPE_EVENT_DATA_POSTED` with `userData` on the instance's
+ * thread, soon: the way back to it from other threads. Any thread may call
+ * it, while the instance exists and its run hasn't ended; what's posted
+ * before the run ends is delivered before `mimiRunInstance` returns.
+ */
+MIMI_API MimiResult mimiPostEvent(MimiInstance instance, void *userData);
 
 /**
  * Makes a window, empty: append its content to it. It shows at the end of

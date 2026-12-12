@@ -68,6 +68,69 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
                 let e = cast!(MimiEventDataTabCloseRequested);
                 format!("close tab {} {}", tag(e.nodeUserData), e.index)
             }
+            MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN => {
+                let e = cast!(MimiEventDataMenuItemChosen);
+                format!("menu {} {} item {}", tag(e.nodeUserData), e.menu, e.itemId)
+            }
+            MIMI_TYPE_EVENT_DATA_MENU_OPENING => {
+                let e = cast!(MimiEventDataMenuOpening);
+                // Built as it opens: the app sets it now.
+                let items = [menu_item(MIMI_MENU_ITEM_KIND_ITEM, 7, c"Built just now")];
+                assert_eq!(mimiSetMenu(e.node, e.menu, 1, items.as_ptr()), MIMI_SUCCESS);
+                format!("opening {} {}", tag(e.nodeUserData), e.menu)
+            }
+            MIMI_TYPE_EVENT_DATA_FILES_DROPPED => {
+                let e = cast!(MimiEventDataFilesDropped);
+                let paths: Vec<String> = (0..e.pathCount as usize).map(|i| c_text(*e.paths.add(i))).collect();
+                let names: Vec<&str> = paths.iter().map(|p| p.rsplit(['/', '\\']).next().unwrap()).collect();
+                format!("dropped {} {}", tag(e.nodeUserData), names.join(","))
+            }
+            MIMI_TYPE_EVENT_DATA_FILE_DROP_HOVER_CHANGED => {
+                let e = cast!(MimiEventDataFileDropHoverChanged);
+                format!("drop hover {} {}", tag(e.nodeUserData), e.hovering)
+            }
+            MIMI_TYPE_EVENT_DATA_NODE_RESIZED => {
+                let e = cast!(MimiEventDataNodeResized);
+                format!("resized {} {}x{}", tag(e.nodeUserData), e.size.width, e.size.height)
+            }
+            MIMI_TYPE_EVENT_DATA_ALERT_ANSWERED => {
+                let e = cast!(MimiEventDataAlertAnswered);
+                format!("alert {} outcome {} button {}", tag(e.userData), e.outcome, e.buttonIndex)
+            }
+            MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED => {
+                let e = cast!(MimiEventDataFileDialogAnswered);
+                let paths: Vec<String> = (0..e.pathCount as usize).map(|i| c_text(*e.paths.add(i))).collect();
+                format!("files {} outcome {} {:?}", tag(e.userData), e.outcome, paths)
+            }
+            MIMI_TYPE_EVENT_DATA_CLIPBOARD_TEXT_RECEIVED => {
+                let e = cast!(MimiEventDataClipboardTextReceived);
+                let text = if e.text.is_null() { "(none)".to_string() } else { c_text(e.text) };
+                format!("clipboard {} outcome {} {text}", tag(e.userData), e.outcome)
+            }
+            MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED => {
+                let e = cast!(MimiEventDataRequestFinished);
+                format!(
+                    "finished {} request {} outcome {} {:?}",
+                    tag(e.userData),
+                    e.request,
+                    e.outcome,
+                    c_text(e.message)
+                )
+            }
+            MIMI_TYPE_EVENT_DATA_TIMER_FIRED => format!("timer {}", tag(cast!(MimiEventDataTimerFired).userData)),
+            MIMI_TYPE_EVENT_DATA_POSTED => format!("posted {}", tag(cast!(MimiEventDataPosted).userData)),
+            MIMI_TYPE_EVENT_DATA_LANGUAGE_CHANGED => {
+                format!("language {}", c_text(cast!(MimiEventDataLanguageChanged).language))
+            }
+            MIMI_TYPE_EVENT_DATA_NOTIFICATION_ACTIVATED => {
+                format!("notification {}", c_text(cast!(MimiEventDataNotificationActivated).id))
+            }
+            MIMI_TYPE_EVENT_DATA_REOPENED => {
+                let e = cast!(MimiEventDataReopened);
+                let args: Vec<String> = (0..e.argumentCount as usize).map(|i| c_text(*e.arguments.add(i))).collect();
+                let files: Vec<String> = (0..e.fileCount as usize).map(|i| c_text(*e.files.add(i))).collect();
+                format!("reopened {args:?} {files:?}")
+            }
             MIMI_TYPE_EVENT_DATA_WINDOW_CLOSE_REQUESTED => {
                 format!("close {}", tag(cast!(MimiEventDataWindowCloseRequested).nodeUserData))
             }
@@ -355,7 +418,7 @@ async fn making_an_instance_checks_what_it_is_given(app: TestApp) {
 
     // Extensions it doesn't have, unknown flags, no callback.
     let mut info = create_info(&messenger);
-    let names = [c"MIMI_EXT_nothing".as_ptr()];
+    let names = [c"MIMI_ROP_nothing".as_ptr()];
     (info.enabledExtensionCount, info.enabledExtensionNames) = (1, names.as_ptr());
     assert_eq!(unsafe { mimiCreateInstance(&info, &mut instance) }, MIMI_ERROR_EXTENSION_NOT_PRESENT);
     let mut info = create_info(&messenger);
@@ -787,6 +850,442 @@ fn result_name(result: MimiResult) -> String {
     unsafe { c_text(buffer.as_ptr()) }
 }
 
+fn menu_item(kind: MimiMenuItemKind, id: u32, title: &'static CStr) -> MimiMenuItem {
+    MimiMenuItem {
+        kind,
+        id,
+        title: title.as_ptr(),
+        check: 0,
+        role: 0,
+        shortcut: MimiShortcut::default(),
+        disabled: MIMI_FALSE,
+    }
+}
+
+fn window(instance: &Instance, title: &'static CStr) -> MimiNode {
+    let info = MimiWindowCreateInfo {
+        r#type: MIMI_TYPE_WINDOW_CREATE_INFO,
+        next: std::ptr::null(),
+        flags: 0,
+        userData: title.as_ptr() as *mut c_void,
+        title: title.as_ptr(),
+        size: MimiExtent2Df { width: 320.0, height: 200.0 },
+        sizing: MIMI_WINDOW_SIZING_FIXED,
+    };
+    let mut window = MimiNode::NULL;
+    assert_eq!(unsafe { mimiCreateWindow(instance.0, &info, &mut window) }, MIMI_SUCCESS);
+    window
+}
+
+#[mitsuami_test::test]
+async fn an_alert_answers_once_with_the_button_chosen(app: TestApp) {
+    let instance = Instance::attach(app.ui());
+    let buttons = [
+        MimiAlertButton { title: c"Delete".as_ptr(), destructive: MIMI_TRUE },
+        MimiAlertButton { title: c"Cancel".as_ptr(), destructive: MIMI_FALSE },
+    ];
+    let mut info = MimiAlertInfo {
+        r#type: MIMI_TYPE_ALERT_INFO,
+        next: std::ptr::null(),
+        window: MimiNode::NULL,
+        userData: c"delete group".as_ptr() as *mut c_void,
+        title: c"Delete the group?".as_ptr(),
+        message: c"Its repositories stay.".as_ptr(),
+        style: MIMI_ALERT_STYLE_WARNING,
+        buttonCount: 2,
+        buttons: buttons.as_ptr(),
+    };
+    assert_eq!(unsafe { mimiShowAlert(instance.0, &info) }, MIMI_SUCCESS);
+    let alert = app.services().take_alert().expect("an alert is showing");
+    assert_eq!(alert.request.title, "Delete the group?");
+    assert_eq!(alert.request.buttons, ["Delete", "Cancel"]);
+    assert_eq!(alert.request.destructive, Some(0));
+    alert.respond(1);
+    app.settle().await;
+    assert_eq!(heard(), ["alert delete group outcome 0 button 1"]);
+
+    // Two destructive buttons, or an owner that isn't a window: refused.
+    let both = [buttons[0], buttons[0]];
+    info.buttons = both.as_ptr();
+    assert_eq!(unsafe { mimiShowAlert(instance.0, &info) }, MIMI_ERROR_VALIDATION_FAILURE);
+    info.buttons = buttons.as_ptr();
+    info.window = make(&instance, MIMI_NODE_KIND_TEXT, c"x", c"x");
+    assert_eq!(unsafe { mimiShowAlert(instance.0, &info) }, MIMI_ERROR_VALIDATION_FAILURE);
+    assert!(app.services().take_alert().is_none());
+}
+
+#[mitsuami_test::test]
+async fn file_dialogs_answer_with_paths_or_none(app: TestApp) {
+    let instance = Instance::attach(app.ui());
+    let extensions = [c"iso".as_ptr(), c"cue".as_ptr()];
+    let filters = [
+        MimiFileFilter { name: c"Disc images".as_ptr(), extensionCount: 2, extensions: extensions.as_ptr() },
+        MimiFileFilter { name: c"All files".as_ptr(), extensionCount: 0, extensions: std::ptr::null() },
+    ];
+    let open = MimiOpenFileDialogInfo {
+        r#type: MIMI_TYPE_OPEN_FILE_DIALOG_INFO,
+        next: std::ptr::null(),
+        window: MimiNode::NULL,
+        userData: c"open".as_ptr() as *mut c_void,
+        flags: MIMI_OPEN_FILE_DIALOG_MULTIPLE_BIT,
+        title: c"Open images".as_ptr(),
+        startFolder: c"/tmp".as_ptr(),
+        filterCount: 2,
+        filters: filters.as_ptr(),
+    };
+    assert_eq!(unsafe { mimiShowOpenFileDialog(instance.0, &open) }, MIMI_SUCCESS);
+    let asked = app.services().take_open_file().expect("an open dialog");
+    assert!(asked.request.multiple && !asked.request.directories);
+    assert_eq!(asked.request.start_folder, Some("/tmp".into()));
+    assert_eq!(asked.request.filters[0].extensions, ["iso", "cue"]);
+    asked.respond(Some(vec!["/tmp/a.iso".into(), "/tmp/b.cue".into()]));
+
+    let save = MimiSaveFileDialogInfo {
+        r#type: MIMI_TYPE_SAVE_FILE_DIALOG_INFO,
+        next: std::ptr::null(),
+        window: MimiNode::NULL,
+        userData: c"save".as_ptr() as *mut c_void,
+        title: std::ptr::null(),
+        name: c"Draft.md".as_ptr(),
+        startFolder: std::ptr::null(),
+        filterCount: 0,
+        filters: std::ptr::null(),
+    };
+    assert_eq!(unsafe { mimiShowSaveFileDialog(instance.0, &save) }, MIMI_SUCCESS);
+    let asked = app.services().take_save_file().expect("a save dialog");
+    assert_eq!(asked.request.default_name.as_deref(), Some("Draft.md"));
+    asked.respond(None);
+    app.settle().await;
+    assert_eq!(heard(), ["files open outcome 0 [\"/tmp/a.iso\", \"/tmp/b.cue\"]", "files save outcome 1 []"]);
+    let mut bad = open;
+    bad.flags = 0x40;
+    assert_eq!(unsafe { mimiShowOpenFileDialog(instance.0, &bad) }, MIMI_ERROR_VALIDATION_FAILURE);
+}
+
+#[mitsuami_test::test]
+async fn services_report_how_they_went(app: TestApp) {
+    let instance = Instance::attach(app.ui());
+    // The clipboard, both ways.
+    assert_eq!(unsafe { mimiSetClipboardText(instance.0, c"1a2b3c".as_ptr()) }, MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(app.services().clipboard().as_deref(), Some("1a2b3c"));
+    assert_eq!(mimiRequestClipboardText(instance.0, c"paste".as_ptr() as *mut c_void), MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(heard(), ["clipboard paste outcome 0 1a2b3c"]);
+
+    // A link, and a file the platform can't open.
+    let launch = |target: &'static CStr, target_type, tag: &'static CStr| MimiLaunchInfo {
+        r#type: MIMI_TYPE_LAUNCH_INFO,
+        next: std::ptr::null(),
+        window: MimiNode::NULL,
+        userData: tag.as_ptr() as *mut c_void,
+        targetType: target_type,
+        target: target.as_ptr(),
+    };
+    let link = launch(c"https://example.com", MIMI_LAUNCH_TARGET_URL, c"link");
+    assert_eq!(unsafe { mimiLaunch(instance.0, &link) }, MIMI_SUCCESS);
+    let file = launch(c"/tmp/x.iso", MIMI_LAUNCH_TARGET_PATH, c"file");
+    assert_eq!(unsafe { mimiLaunch(instance.0, &file) }, MIMI_SUCCESS);
+    let asked = app.services().take_launch().expect("the link");
+    assert_eq!(asked.request, mitsuami::core::services::Launch::Url("https://example.com".into()));
+    asked.respond(Ok(()));
+    app.services().take_launch().expect("the file").respond(Err(mitsuami::core::services::ServiceError::Unavailable));
+    let paths = [c"/tmp/Draft.md".as_ptr()];
+    let trash = MimiTrashInfo {
+        r#type: MIMI_TYPE_TRASH_INFO,
+        next: std::ptr::null(),
+        window: MimiNode::NULL,
+        userData: c"trash".as_ptr() as *mut c_void,
+        pathCount: 1,
+        paths: paths.as_ptr(),
+    };
+    assert_eq!(unsafe { mimiMoveToTrash(instance.0, &trash) }, MIMI_SUCCESS);
+    app.services()
+        .take_trash()
+        .expect("a request to trash")
+        .respond(Err(mitsuami::core::services::ServiceError::Failed("read-only".into())));
+    app.settle().await;
+    assert_eq!(
+        heard(),
+        [
+            "finished link request 1 outcome 0 \"\"",
+            "finished file request 1 outcome 2 \"\"",
+            "finished trash request 2 outcome 3 \"read-only\""
+        ]
+    );
+
+    // Notifications: shown, and clicked.
+    let notification = MimiNotificationInfo {
+        r#type: MIMI_TYPE_NOTIFICATION_INFO,
+        next: std::ptr::null(),
+        userData: c"notify".as_ptr() as *mut c_void,
+        id: c"build-42".as_ptr(),
+        title: c"Build finished".as_ptr(),
+        body: std::ptr::null(),
+    };
+    assert_eq!(unsafe { mimiShowNotification(instance.0, &notification) }, MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(app.services().notifications().len(), 1);
+    assert!(app.services().click_notification("build-42"));
+    app.settle().await;
+    assert_eq!(heard(), ["finished notify request 3 outcome 0 \"\"", "notification build-42"]);
+}
+
+#[mitsuami_test::test]
+async fn requests_left_pending_are_cancelled_when_the_instance_ends(app: TestApp) {
+    let instance = Instance::attach(app.ui());
+    let info = MimiAlertInfo {
+        r#type: MIMI_TYPE_ALERT_INFO,
+        next: std::ptr::null(),
+        window: MimiNode::NULL,
+        userData: c"unanswered".as_ptr() as *mut c_void,
+        title: c"Still there?".as_ptr(),
+        message: std::ptr::null(),
+        style: 0,
+        buttonCount: 0,
+        buttons: std::ptr::null(),
+    };
+    assert_eq!(unsafe { mimiShowAlert(instance.0, &info) }, MIMI_SUCCESS);
+    assert_eq!(mimiPostEvent(instance.0, c"last post".as_ptr() as *mut c_void), MIMI_SUCCESS);
+    let lone = make(&instance, MIMI_NODE_KIND_TEXT, c"x", c"lone");
+    let _ = lone;
+    assert_eq!(host::detach(instance.0), MIMI_SUCCESS);
+    // Answered once, cancelled; then what was posted; the nodes last.
+    assert_eq!(heard(), ["alert unanswered outcome 1 button 0", "posted last post", "destroyed lone"]);
+    // The platform answering later changes nothing.
+    app.services().take_alert().expect("it was shown").respond(0);
+    app.settle().await;
+    assert!(heard().is_empty());
+    assert_eq!(mimiPostEvent(instance.0, std::ptr::null_mut()), MIMI_ERROR_CALL_ORDER_INVALID);
+}
+
+#[mitsuami_test::test]
+async fn timers_fire_until_destroyed_and_posts_come_back(app: TestApp) {
+    let instance = Instance::attach(app.ui());
+    let timer = |interval, flags, tag: &'static CStr| {
+        let info = MimiTimerCreateInfo {
+            r#type: MIMI_TYPE_TIMER_CREATE_INFO,
+            next: std::ptr::null(),
+            flags,
+            intervalMilliseconds: interval,
+            userData: tag.as_ptr() as *mut c_void,
+        };
+        let mut timer = MimiTimer(0);
+        assert_eq!(unsafe { mimiCreateTimer(instance.0, &info, &mut timer) }, MIMI_SUCCESS);
+        timer
+    };
+    let once = timer(100, 0, c"once");
+    let every = timer(40, MIMI_TIMER_CREATE_REPEAT_BIT, c"every");
+    // A repeating timer's next interval starts when it fires.
+    for _ in 0..3 {
+        app.advance(std::time::Duration::from_millis(40)).await;
+    }
+    let mut fired = heard();
+    fired.sort();
+    assert_eq!(fired, ["timer every", "timer every", "timer every", "timer once"]);
+    // A one-shot timer stays the app's until destroyed.
+    assert_eq!(mimiDestroyTimer(once), MIMI_SUCCESS);
+    assert_eq!(mimiDestroyTimer(once), MIMI_ERROR_HANDLE_INVALID);
+    assert_eq!(mimiDestroyTimer(every), MIMI_SUCCESS);
+    // A repeating timer that would fire every turn is refused.
+    let spinning = MimiTimerCreateInfo {
+        r#type: MIMI_TYPE_TIMER_CREATE_INFO,
+        next: std::ptr::null(),
+        flags: MIMI_TIMER_CREATE_REPEAT_BIT,
+        intervalMilliseconds: 0,
+        userData: std::ptr::null_mut(),
+    };
+    let mut timer = MimiTimer(0);
+    assert_eq!(unsafe { mimiCreateTimer(instance.0, &spinning, &mut timer) }, MIMI_ERROR_VALIDATION_FAILURE);
+    app.advance(std::time::Duration::from_millis(200)).await;
+    assert!(heard().is_empty());
+
+    // From another thread, back on the instance's.
+    let handle = instance.0;
+    let posted =
+        std::thread::spawn(move || mimiPostEvent(handle, c"from a thread".as_ptr() as *mut c_void)).join().unwrap();
+    assert_eq!(posted, MIMI_SUCCESS);
+    assert_eq!(mimiPostEvent(MimiInstance(handle.0 + 1000), std::ptr::null_mut()), MIMI_ERROR_HANDLE_INVALID);
+    app.settle().await;
+    assert_eq!(heard(), ["posted from a thread"]);
+}
+
+#[mitsuami_test::test]
+async fn translations_follow_the_language(app: TestApp) {
+    let instance = Instance::attach(app.ui());
+    let locales = [
+        MimiLocale { language: c"en-US".as_ptr(), source: c"greeting = Hello, { $name }!\n".as_ptr() },
+        MimiLocale { language: c"pt-BR".as_ptr(), source: c"greeting = Olá, { $name }!\n".as_ptr() },
+    ];
+    assert_eq!(unsafe { mimiSetLocales(instance.0, 2, locales.as_ptr(), c"en-US".as_ptr()) }, MIMI_SUCCESS);
+    assert_eq!(unsafe { mimiSetLanguage(instance.0, c"pt-BR".as_ptr()) }, MIMI_SUCCESS);
+    app.settle().await;
+    assert!(heard().contains(&"language pt-BR".to_string()));
+
+    let get = |id: &CStr, args: &[MimiTranslationArg]| {
+        let mut count = 0;
+        let call = |capacity: u32, count: &mut u32, buffer: *mut c_char| unsafe {
+            mimiTranslate(instance.0, id.as_ptr(), args.len() as u32, args.as_ptr(), capacity, count, buffer)
+        };
+        assert_eq!(call(0, &mut count, std::ptr::null_mut()), MIMI_SUCCESS);
+        let mut buffer = vec![0 as c_char; count as usize];
+        assert_eq!(call(1, &mut count, buffer.as_mut_ptr()), MIMI_ERROR_SIZE_INSUFFICIENT);
+        assert_eq!(call(count, &mut count, buffer.as_mut_ptr()), MIMI_SUCCESS);
+        unsafe { c_text(buffer.as_ptr()) }
+    };
+    let name = [MimiTranslationArg {
+        name: c"name".as_ptr(),
+        argType: MIMI_TRANSLATION_ARG_TYPE_STRING,
+        string: c"Ana".as_ptr(),
+        number: 0.0,
+    }];
+    // Fluent isolates placeables in Unicode marks.
+    assert_eq!(get(c"greeting", &name).replace(['\u{2068}', '\u{2069}'], ""), "Olá, Ana!");
+    assert_eq!(get(c"missing", &[]), "missing");
+    let mut count = 0;
+    assert_eq!(unsafe { mimiGetLanguage(instance.0, 0, &mut count, std::ptr::null_mut()) }, MIMI_SUCCESS);
+    let mut language = vec![0 as c_char; count as usize];
+    assert_eq!(unsafe { mimiGetLanguage(instance.0, count, &mut count, language.as_mut_ptr()) }, MIMI_SUCCESS);
+    assert_eq!(unsafe { c_text(language.as_ptr()) }, "pt-BR");
+    assert_eq!(unsafe { mimiSetLanguage(instance.0, c"not a tag!".as_ptr()) }, MIMI_ERROR_VALIDATION_FAILURE);
+    let bad = [MimiTranslationArg { argType: 9, ..name[0] }];
+    let mut count = 0;
+    assert_eq!(
+        unsafe {
+            mimiTranslate(instance.0, c"greeting".as_ptr(), 1, bad.as_ptr(), 0, &mut count, std::ptr::null_mut())
+        },
+        MIMI_ERROR_VALIDATION_FAILURE
+    );
+    assert_eq!(unsafe { mimiSetLanguage(instance.0, std::ptr::null()) }, MIMI_SUCCESS);
+}
+
+#[mitsuami_test::test]
+async fn menus_report_the_item_chosen(app: TestApp) {
+    let instance = Instance::attach(app.ui());
+    let button = make(&instance, MIMI_NODE_KIND_MENU_BUTTON, c"Sort", c"sort");
+    let area = make(&instance, MIMI_NODE_KIND_CONTAINER, c"", c"area");
+    let label = make(&instance, MIMI_NODE_KIND_TEXT, c"Repositories", c"label");
+    let built = make(&instance, MIMI_NODE_KIND_TEXT, c"Built", c"built");
+    assert_eq!(append(area, &[label, built]), MIMI_SUCCESS);
+    let column = make(&instance, MIMI_NODE_KIND_CONTAINER, c"", c"column");
+    assert_eq!(append(column, &[button, area]), MIMI_SUCCESS);
+    let sort = [
+        menu_item(MIMI_MENU_ITEM_KIND_SUBMENU_BEGIN, 0, c"Sort By"),
+        menu_item(MIMI_MENU_ITEM_KIND_ITEM, 1, c"Name"),
+        menu_item(MIMI_MENU_ITEM_KIND_ITEM, 2, c"Date"),
+        menu_item(MIMI_MENU_ITEM_KIND_SUBMENU_END, 0, c""),
+    ];
+    assert_eq!(unsafe { mimiSetMenu(button, MIMI_MENU_TARGET_BUTTON_MENU, 4, sort.as_ptr()) }, MIMI_SUCCESS);
+    let context = [menu_item(MIMI_MENU_ITEM_KIND_ITEM, 5, c"Rename")];
+    assert_eq!(unsafe { mimiSetMenu(label, MIMI_MENU_TARGET_CONTEXT_MENU, 1, context.as_ptr()) }, MIMI_SUCCESS);
+    assert_eq!(mimiSetBoolProperty(built, MIMI_BOOL_PROPERTY_BUILDS_CONTEXT_MENU, MIMI_TRUE), MIMI_SUCCESS);
+    app.mount(move || Adopt(column));
+
+    app.get_by_role(Role::MenuButton, "Sort").choose_menu_item(&["Sort By", "Date"]).await;
+    app.get_by_text("Repositories").choose_menu_item(&["Rename"]).await;
+    app.get_by_text("Built").choose_menu_item(&["Built just now"]).await;
+    assert_eq!(heard(), ["menu sort 2 item 2", "menu label 1 item 5", "opening built 1", "menu built 1 item 7"]);
+
+    // A text has no button menu; submenus must end; a bar holds menus.
+    assert_eq!(
+        unsafe { mimiSetMenu(label, MIMI_MENU_TARGET_BUTTON_MENU, 1, context.as_ptr()) },
+        MIMI_ERROR_VALIDATION_FAILURE
+    );
+    assert_eq!(
+        unsafe { mimiSetMenu(label, MIMI_MENU_TARGET_CONTEXT_MENU, 2, sort.as_ptr()) },
+        MIMI_ERROR_VALIDATION_FAILURE
+    );
+    assert!(last_message().contains("SUBMENU_BEGIN without its SUBMENU_END"));
+    assert_eq!(
+        unsafe { mimiSetMenuBar(instance.0, MimiNode::NULL, 1, context.as_ptr()) },
+        MIMI_ERROR_VALIDATION_FAILURE
+    );
+
+    // The app's menu bar, a window's, and the tray.
+    let file = [
+        menu_item(MIMI_MENU_ITEM_KIND_SUBMENU_BEGIN, 0, c"File"),
+        MimiMenuItem {
+            shortcut: MimiShortcut {
+                key: MIMI_KEY_CHARACTER,
+                character: 'o' as u32,
+                primary: MIMI_TRUE,
+                ..Default::default()
+            },
+            ..menu_item(MIMI_MENU_ITEM_KIND_ITEM, 10, c"Open")
+        },
+        menu_item(MIMI_MENU_ITEM_KIND_SUBMENU_END, 0, c""),
+    ];
+    assert_eq!(unsafe { mimiSetMenuBar(instance.0, MimiNode::NULL, 3, file.as_ptr()) }, MIMI_SUCCESS);
+    let second = window(&instance, c"Second");
+    assert_eq!(unsafe { mimiSetMenuBar(instance.0, second, 3, file.as_ptr()) }, MIMI_SUCCESS);
+    let tray_items = [menu_item(MIMI_MENU_ITEM_KIND_ITEM, 20, c"Show")];
+    let tray = MimiTrayInfo {
+        r#type: MIMI_TYPE_TRAY_INFO,
+        next: std::ptr::null(),
+        title: c"Test".as_ptr(),
+        iconName: c"folder".as_ptr(),
+        iconFile: std::ptr::null(),
+        tooltip: c"Tests".as_ptr(),
+        itemCount: 1,
+        items: tray_items.as_ptr(),
+    };
+    assert_eq!(unsafe { mimiSetTray(instance.0, &tray) }, MIMI_SUCCESS);
+    app.settle().await;
+    assert!(app.services().choose_menu_item(&["File", "Open"]));
+    assert!(app.services().choose_tray_item(&["Show"]));
+    app.settle().await;
+    assert_eq!(heard(), ["menu - 3 item 10", "menu - 4 item 20"]);
+    assert!(app.services().window_menu(second.id()).is_some());
+    let mut shown = 7;
+    assert_eq!(unsafe { mimiGetTrayShown(instance.0, &mut shown) }, MIMI_SUCCESS);
+    assert!(shown == MIMI_TRUE || shown == MIMI_FALSE);
+    assert_eq!(mimiRemoveTray(instance.0), MIMI_SUCCESS);
+    app.settle().await;
+    assert!(app.services().tray().is_none());
+    assert_eq!(mimiDestroyNode(second), MIMI_SUCCESS);
+}
+
+#[mitsuami_test::test]
+async fn nodes_take_files_and_report_their_size(app: TestApp) {
+    let instance = Instance::attach(app.ui());
+    let drop_area = make(&instance, MIMI_NODE_KIND_CONTAINER, c"", c"drop");
+    let label = make(&instance, MIMI_NODE_KIND_TEXT, c"Drop images here", c"label");
+    assert_eq!(append(drop_area, &[label]), MIMI_SUCCESS);
+    let extensions = [c"png".as_ptr()];
+    let info = MimiFileDropInfo {
+        r#type: MIMI_TYPE_FILE_DROP_INFO,
+        next: std::ptr::null(),
+        flags: 0,
+        extensionCount: 1,
+        extensions: extensions.as_ptr(),
+    };
+    assert_eq!(unsafe { mimiSetFileDrop(drop_area, &info) }, MIMI_SUCCESS);
+    let mut sized = layout(MIMI_LAYOUT_WIDTH_BIT | MIMI_LAYOUT_HEIGHT_BIT);
+    (sized.width, sized.height) = (points(200.0), points(80.0));
+    assert_eq!(unsafe { mimiSetLayout(drop_area, &sized) }, MIMI_SUCCESS);
+    app.mount(move || Adopt(drop_area));
+    heard();
+    assert_eq!(mimiSetBoolProperty(drop_area, MIMI_BOOL_PROPERTY_REPORTS_SIZE, MIMI_TRUE), MIMI_SUCCESS);
+    assert_eq!(heard(), ["resized drop 200x80"]);
+    sized.width = points(240.0);
+    assert_eq!(unsafe { mimiSetLayout(drop_area, &sized) }, MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(heard(), ["resized drop 240x80"]);
+    assert_eq!(mimiSetBoolProperty(drop_area, MIMI_BOOL_PROPERTY_REPORTS_SIZE, MIMI_FALSE), MIMI_SUCCESS);
+
+    assert_eq!(set_text(drop_area, MIMI_TEXT_PROPERTY_TEST_ID, c"drop-area"), MIMI_SUCCESS);
+    app.get_by_test_id("drop-area").drop_files(&["/tmp/a.png"]).await;
+    let heard = heard();
+    assert!(heard.contains(&"dropped drop a.png".to_string()), "{heard:?}");
+    assert_eq!(unsafe { mimiSetFileDrop(drop_area, std::ptr::null()) }, MIMI_SUCCESS);
+    assert!(app.ui().props(drop_area.id()).contains(&Prop::FileDrop(None)));
+
+    // A relaunch, handed to the running app.
+    let reopen = mitsuami::core::services::Reopen::new(vec!["--new".into()], None, vec!["/tmp/b.png".into()]);
+    app.reopen(reopen).await;
+    assert!(self::heard().contains(&"reopened [\"--new\"] [\"/tmp/b.png\"]".to_string()));
+}
+
 /// A small deterministic generator for the random calls below.
 struct Lcg(u64);
 
@@ -819,7 +1318,7 @@ async fn random_calls(app: &TestApp, instance: &Instance, seed: u64, steps: u32)
     for step in 0..steps {
         // Mostly live nodes, sometimes the odd handles.
         let node = if rng.below(8) == 0 { rng.pick(&nodes[..4]) } else { rng.pick(&nodes) };
-        let (command, result) = match rng.below(12) {
+        let (command, result) = match rng.below(16) {
             0 | 1 => {
                 let info = MimiNodeCreateInfo {
                     r#type: if rng.below(10) == 0 { rng.pick(&[0, 99]) } else { MIMI_TYPE_NODE_CREATE_INFO },
@@ -845,7 +1344,7 @@ async fn random_calls(app: &TestApp, instance: &Instance, seed: u64, steps: u32)
                 "mimiSetTextProperty",
                 set_text(node, rng.below(16) as i32 - 1, rng.pick(&[c"", c"x", c"a longer text"])),
             ),
-            5 => ("mimiSetBoolProperty", mimiSetBoolProperty(node, rng.below(32) as i32 - 1, rng.below(3))),
+            5 => ("mimiSetBoolProperty", mimiSetBoolProperty(node, rng.below(35) as i32 - 1, rng.below(3))),
             6 => ("mimiSetNumberProperty", mimiSetNumberProperty(node, rng.below(8) as i32 - 1, odd_number(&mut rng))),
             7 => ("mimiSetEnumProperty", mimiSetEnumProperty(node, rng.below(20) as i32 - 1, rng.below(16) as i32 - 2)),
             8 => {
@@ -870,6 +1369,77 @@ async fn random_calls(app: &TestApp, instance: &Instance, seed: u64, steps: u32)
             }
             10 => {
                 ("mimiSetIndexProperty", mimiSetIndexProperty(node, rng.below(3) as i32 - 1, rng.below(5) as i32 - 2))
+            }
+            12 => {
+                let kinds = [0, 0, 0, 1, 2, 3, 7];
+                let items: Vec<MimiMenuItem> = (0..rng.below(5))
+                    .map(|i| MimiMenuItem {
+                        check: rng.below(6) as i32,
+                        role: rng.below(5) as i32,
+                        disabled: rng.below(3),
+                        ..menu_item(rng.pick(&kinds), i, c"item")
+                    })
+                    .collect();
+                let target = rng.below(6) as i32;
+                if rng.below(4) == 0 {
+                    let window = if rng.below(2) == 0 { MimiNode::NULL } else { node };
+                    ("mimiSetMenuBar", unsafe {
+                        mimiSetMenuBar(instance.0, window, items.len() as u32, items.as_ptr())
+                    })
+                } else {
+                    ("mimiSetMenu", unsafe { mimiSetMenu(node, target, items.len() as u32, items.as_ptr()) })
+                }
+            }
+            13 => {
+                let extensions = [c"png".as_ptr(), c"".as_ptr()];
+                let info = MimiFileDropInfo {
+                    r#type: rng.pick(&[MIMI_TYPE_FILE_DROP_INFO, MIMI_TYPE_FILE_DROP_INFO, 0]),
+                    next: std::ptr::null(),
+                    flags: u64::from(rng.below(5)),
+                    extensionCount: rng.below(3),
+                    extensions: extensions.as_ptr(),
+                };
+                let info = if rng.below(4) == 0 { std::ptr::null() } else { &info as *const MimiFileDropInfo };
+                ("mimiSetFileDrop", unsafe { mimiSetFileDrop(node, info) })
+            }
+            14 => {
+                let info = MimiTimerCreateInfo {
+                    r#type: MIMI_TYPE_TIMER_CREATE_INFO,
+                    next: std::ptr::null(),
+                    flags: u64::from(rng.below(3)),
+                    intervalMilliseconds: rng.below(50),
+                    userData: std::ptr::null_mut(),
+                };
+                let mut timer = MimiTimer(0);
+                let made = unsafe { mimiCreateTimer(instance.0, &info, &mut timer) };
+                if made == MIMI_SUCCESS && rng.below(2) == 0 {
+                    ("mimiDestroyTimer", mimiDestroyTimer(timer))
+                } else {
+                    ("mimiCreateTimer", made)
+                }
+            }
+            15 => {
+                let args = [MimiTranslationArg {
+                    name: c"n".as_ptr(),
+                    argType: rng.below(4) as i32,
+                    string: c"x".as_ptr(),
+                    number: odd_number(&mut rng),
+                }];
+                let mut count = 0;
+                let mut buffer = [0 as c_char; 4];
+                let id = rng.pick(&[c"greeting", c""]);
+                let result = unsafe {
+                    mimiTranslate(
+                        instance.0,
+                        id.as_ptr(),
+                        rng.below(2),
+                        args.as_ptr(),
+                        rng.below(5),
+                        &mut count,
+                        buffer.as_mut_ptr(),
+                    )
+                };
+                ("mimiTranslate", result)
             }
             11 if rng.below(2) == 0 => {
                 let mut count = 0;
@@ -897,6 +1467,8 @@ async fn random_calls(app: &TestApp, instance: &Instance, seed: u64, steps: u32)
     }
     app.settle().await;
     heard();
+    // Translating messages no locale has is one of the odd calls.
+    app.take_l10n_errors();
     // Odd enough to fail often, and right often enough to build a tree.
     assert!(succeeded > steps / 4 && succeeded < steps * 9 / 10, "{succeeded} of {steps} succeeded");
     assert!(nodes.len() > steps as usize / 20, "{} nodes made", nodes.len());

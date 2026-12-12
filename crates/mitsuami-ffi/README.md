@@ -210,9 +210,30 @@ percentages, font sizes, natural sizes or grid fractions
 `mimiSelectText`, `mimiSetTabIndex`, `mimiScrollTo`, `mimiScrollIntoView`,
 `mimiGetScrollOffset`, `mimiGetVisibleRect`, `mimiGetTextAreaInsets`.
 
-**Still to come** (`DESIGN.md` §14): services as requests answered by
-events (alerts, dialogs, the clipboard, launching, notifications, timers,
-posting from other threads, translations, the tray, menus), lists, tables,
-trees, drawn widgets, sidebars, images and icons, GPU surfaces, the
-platform extensions (native tweaks and views, QML), mitsuami-extras as
-`MIMI_EXT_extras`, and an embedding mode for hosts that run their own loop.
+**Requests**, answered later by one event each, carrying the request's
+`userData` (`MIMI_REQUEST_OUTCOME_CANCELLED` if the instance ends first):
+`mimiShowAlert`, `mimiShowOpenFileDialog`, `mimiShowSaveFileDialog`,
+`mimiRequestClipboardText`, `mimiLaunch`, `mimiMoveToTrash`,
+`mimiShowNotification`, `mimiCaptureWindow`; and `mimiSetClipboardText`,
+`mimiWithdrawNotification`, `mimiShowFatalError`.
+
+**Timers and threads.** `mimiCreateTimer` (`MIMI_TYPE_EVENT_DATA_TIMER_FIRED`
+until `mimiDestroyTimer`), and `mimiPostEvent`, from any thread, for
+`MIMI_TYPE_EVENT_DATA_POSTED` on the instance's.
+
+**Translations.** `mimiSetLocales` (Fluent), `mimiSetLanguage`,
+`mimiGetLanguage`, `mimiTranslate`, and `MIMI_TYPE_EVENT_DATA_LANGUAGE_CHANGED`.
+
+**Menus.** `mimiSetMenu` (a context menu, a button's menu), `mimiSetMenuBar`
+(the app's or a window's), `mimiSetTray`, `mimiRemoveTray`,
+`mimiGetTrayShown`; every chosen item is
+`MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN`, and a menu built as it opens is
+set during `MIMI_TYPE_EVENT_DATA_MENU_OPENING`.
+
+**Files and sizes.** `mimiSetFileDrop`, and `MIMI_BOOL_PROPERTY_REPORTS_SIZE`
+for `MIMI_TYPE_EVENT_DATA_NODE_RESIZED`.
+
+**Still to come** (`DESIGN.md` §14): lists, tables, trees, drawn widgets,
+sidebars, images and icons, GPU surfaces, the platform extensions (native
+tweaks and views, QML), mitsuami-extras as `MIMI_ROP_extras`, and an
+embedding mode for hosts that run their own loop.

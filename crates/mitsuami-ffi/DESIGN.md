@@ -35,8 +35,10 @@ compile error in the host app.
 - Enums: `MimiNodeKind` with `MIMI_NODE_KIND_BUTTON`; structure types are
   `MIMI_TYPE_WINDOW_CREATE_INFO`, results `MIMI_ERROR_HANDLE_INVALID`.
 - Fields are camelCase (`userData`, `capacityInput`), as OpenXR's are.
-- Extension names: `MIMI_EXT_extras`, `MIMI_KHR_gtk_native`, with their
-  functions, types and constants suffixed `EXT`/`KHR`.
+- Extension names: `MIMI_ROP_extras`, `MIMI_ROP_gtk_native`, with their
+  functions, types and constants suffixed `ROP`. `ROP` is Roboport's
+  vendor tag, as `NV` is NVIDIA's in Vulkan: Khronos' `KHR` (and `EXT`,
+  for multi-vendor extensions) aren't ours to use.
 
 The header is `mitsuami/mitsuami.h` (the core API) plus one header per
 platform extension (`mitsuami/mitsuami_platform.h`, as
@@ -298,13 +300,13 @@ version, and so its soname, is the API version: 1.0.0 is `.so.1`.
 Extensions are listed by `mimiEnumerateInstanceExtensionProperties` (two-call)
 and enabled by name at instance creation:
 
-- `MIMI_EXT_extras`: mitsuami-extras' widgets, in its own header.
-- `MIMI_KHR_gtk_native`, `MIMI_KHR_appkit_native`, `MIMI_KHR_winui_native`,
-  `MIMI_KHR_qt_native` (with QML): platform tweaks and native views,
+- `MIMI_ROP_extras`: mitsuami-extras' widgets, in its own header.
+- `MIMI_ROP_gtk_native`, `MIMI_ROP_appkit_native`, `MIMI_ROP_winui_native`,
+  `MIMI_ROP_qt_native` (with QML): platform tweaks and native views,
   today's `mitsuami_set_native_tweak`, `mitsuami_create_native_view` and
   `mitsuami_qml_load`.
-- The GPU surface's handles per platform (`MIMI_KHR_wayland_surface`…), as
-  Vulkan's `VK_KHR_*_surface`.
+- The GPU surface's handles per platform (`MIMI_ROP_wayland_surface`…), as
+  Vulkan's `VK_KHR_*_surface` are.
 
 A function of an extension that wasn't enabled returns
 `MIMI_ERROR_FUNCTION_UNSUPPORTED`. `mimiGetInstanceProcAddr` gives any
@@ -390,10 +392,14 @@ removed. Nothing is released, so nothing is deprecated first.
    messenger, structs with `type`/`next`, versions, the instance in run
    mode, events through the callback, nodes, properties, layout, children,
    windows, focus and scrolling. 64-bit ids in the core.
-2. **Services as requests.** Alerts, dialogs, clipboard, launch, trash,
-   notifications, captures, timers, posting, translations (the two-call
-   strings), the tray, menus, file drops.
+2. **Services as requests** (done, 2026-12-12). Alerts, dialogs,
+   clipboard, launch, trash, notifications, captures, each answered once
+   by an event (cancelled if the instance ends first); timers as handles
+   (a repeating one's interval is at least 1 ms); posting from any thread;
+   translations (the two-call strings); menus, the menu bar and the tray,
+   with one `MENU_ITEM_CHOSEN` event and menus built as they open; file
+   drops; size reports.
 3. **Callback objects.** Lists, tables, trees, drawn widgets, sidebars,
    images and vector icons, GPU surfaces and their cursors.
-4. **Extensions.** `MIMI_EXT_extras`, the platform ones, `mimiGetInstanceProcAddr`.
+4. **Extensions.** `MIMI_ROP_extras`, the platform ones, `mimiGetInstanceProcAddr`.
 5. **Embedding mode.** `mimiPollEvent`/`mimiWaitEvents`, backend by backend.

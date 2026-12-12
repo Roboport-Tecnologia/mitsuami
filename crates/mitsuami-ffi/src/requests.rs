@@ -1,0 +1,671 @@
+//! Requests: what the platform answers later (alerts, file dialogs, the
+//! clipboard, launching, the trash, notifications, captures). Each call
+//! returns at once, and its answer comes as one event carrying the
+//! request's `userData`: always exactly one, `MIMI_REQUEST_OUTCOME_CANCELLED`
+//! if the instance ends first.
+
+use std::future::Future;
+
+use mitsuami::core::WidgetKind;
+use mitsuami::core::services::{Alert, AlertStyle, FileFilter, Launch, Notification, OpenFile, SaveFile, ServiceError};
+
+use super::*;
+
+/// How a request ended.
+pub type MimiRequestOutcome = i32;
+/// Done: the answer has what was asked for.
+pub const MIMI_REQUEST_OUTCOME_COMPLETED: MimiRequestOutcome = 0;
+/// The user cancelled, or the instance ended before the platform answered.
+pub const MIMI_REQUEST_OUTCOME_CANCELLED: MimiRequestOutcome = 1;
+/// The platform can't do it here (no notification server, no trash).
+pub const MIMI_REQUEST_OUTCOME_UNAVAILABLE: MimiRequestOutcome = 2;
+/// It failed: the event's message says why.
+pub const MIMI_REQUEST_OUTCOME_FAILED: MimiRequestOutcome = 3;
+
+/// Which request a `MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED` answers.
+pub type MimiRequestType = i32;
+pub const MIMI_REQUEST_TYPE_LAUNCH: MimiRequestType = 1;
+pub const MIMI_REQUEST_TYPE_TRASH: MimiRequestType = 2;
+pub const MIMI_REQUEST_TYPE_NOTIFICATION: MimiRequestType = 3;
+pub const MIMI_REQUEST_TYPE_CAPTURE: MimiRequestType = 4;
+
+/// How serious an alert is.
+pub type MimiAlertStyle = i32;
+pub const MIMI_ALERT_STYLE_INFO: MimiAlertStyle = 0;
+pub const MIMI_ALERT_STYLE_WARNING: MimiAlertStyle = 1;
+pub const MIMI_ALERT_STYLE_CRITICAL: MimiAlertStyle = 2;
+
+/// One of an alert's buttons.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct MimiAlertButton {
+    pub title: *const c_char,
+    /// It destroys something (Delete): drawn so where the platform's alerts
+    /// draw one. At most one button is.
+    pub destructive: MimiBool32,
+}
+
+/// What `mimiShowAlert` shows.
+#[repr(C)]
+pub struct MimiAlertInfo {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    /// The window it shows on; `MIMI_NULL_HANDLE`: the focused one.
+    ///
+    /// @optional
+    pub window: MimiNode,
+    /// Given back in its answer.
+    pub userData: *mut c_void,
+    pub title: *const c_char,
+    pub message: *const c_char,
+    pub style: MimiAlertStyle,
+    /// In order of importance, the first the default. None: the platform's
+    /// OK.
+    pub buttonCount: u32,
+    /// @len buttonCount
+    pub buttons: *const MimiAlertButton,
+}
+
+/// A kind of file a dialog offers: its name, and its extensions (without
+/// the dot); none: every file, as an "All files" choice.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct MimiFileFilter {
+    pub name: *const c_char,
+    pub extensionCount: u32,
+    /// @len extensionCount
+    pub extensions: *const *const c_char,
+}
+
+/// How an open dialog asks.
+pub type MimiOpenFileDialogFlags = MimiFlags64;
+/// Folders, not files.
+pub const MIMI_OPEN_FILE_DIALOG_FOLDERS_BIT: MimiOpenFileDialogFlags = 0x1;
+/// More than one.
+pub const MIMI_OPEN_FILE_DIALOG_MULTIPLE_BIT: MimiOpenFileDialogFlags = 0x2;
+
+/// What `mimiShowOpenFileDialog` asks for.
+#[repr(C)]
+pub struct MimiOpenFileDialogInfo {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    /// @optional
+    pub window: MimiNode,
+    pub userData: *mut c_void,
+    pub flags: MimiOpenFileDialogFlags,
+    pub title: *const c_char,
+    /// Where it starts, if it's there.
+    pub startFolder: *const c_char,
+    /// The kinds of file it offers, the first chosen to start with.
+    pub filterCount: u32,
+    /// @len filterCount
+    pub filters: *const MimiFileFilter,
+}
+
+/// What `mimiShowSaveFileDialog` asks for.
+#[repr(C)]
+pub struct MimiSaveFileDialogInfo {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    /// @optional
+    pub window: MimiNode,
+    pub userData: *mut c_void,
+    pub title: *const c_char,
+    /// The name it suggests.
+    pub name: *const c_char,
+    pub startFolder: *const c_char,
+    /// The kinds of file it offers to save as, the first chosen to start
+    /// with.
+    pub filterCount: u32,
+    /// @len filterCount
+    pub filters: *const MimiFileFilter,
+}
+
+/// What `mimiLaunch` opens.
+pub type MimiLaunchTarget = i32;
+/// A file or folder, in the app the platform opens it with.
+pub const MIMI_LAUNCH_TARGET_PATH: MimiLaunchTarget = 0;
+/// A link, in the user's browser or the app for its scheme.
+pub const MIMI_LAUNCH_TARGET_URL: MimiLaunchTarget = 1;
+
+/// What `mimiLaunch` opens.
+#[repr(C)]
+pub struct MimiLaunchInfo {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    /// @optional
+    pub window: MimiNode,
+    pub userData: *mut c_void,
+    pub targetType: MimiLaunchTarget,
+    pub target: *const c_char,
+}
+
+/// What `mimiMoveToTrash` moves.
+#[repr(C)]
+pub struct MimiTrashInfo {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    /// @optional
+    pub window: MimiNode,
+    pub userData: *mut c_void,
+    pub pathCount: u32,
+    /// @len pathCount
+    pub paths: *const *const c_char,
+}
+
+/// What `mimiShowNotification` shows.
+#[repr(C)]
+pub struct MimiNotificationInfo {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub userData: *mut c_void,
+    /// What it's known by: showing another with the same id replaces it,
+    /// `mimiWithdrawNotification` takes it away, and a click on it sends
+    /// `MIMI_TYPE_EVENT_DATA_NOTIFICATION_ACTIVATED` with it.
+    pub id: *const c_char,
+    pub title: *const c_char,
+    pub body: *const c_char,
+}
+
+in_structure!(
+    MimiAlertInfo = MIMI_TYPE_ALERT_INFO,
+    MimiOpenFileDialogInfo = MIMI_TYPE_OPEN_FILE_DIALOG_INFO,
+    MimiSaveFileDialogInfo = MIMI_TYPE_SAVE_FILE_DIALOG_INFO,
+    MimiLaunchInfo = MIMI_TYPE_LAUNCH_INFO,
+    MimiTrashInfo = MIMI_TYPE_TRASH_INFO,
+    MimiNotificationInfo = MIMI_TYPE_NOTIFICATION_INFO,
+);
+
+/// What a pending request answers with, for its cancellation.
+#[derive(Clone, Copy)]
+pub(crate) enum Pending {
+    Alert,
+    FileDialog,
+    Clipboard,
+    Finished(MimiRequestType),
+}
+
+/// Records a request, returning its id.
+fn begin(user: *mut c_void, kind: Pending) -> u64 {
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        let s = s.as_mut().expect("on the instance's thread");
+        s.next_request += 1;
+        s.requests.insert(s.next_request, (user as usize, kind));
+        s.next_request
+    })
+}
+
+/// Takes a request off the books, giving its user data, unless it's been
+/// answered already (cancelled as the instance ended).
+fn finish(id: u64) -> Option<*mut c_void> {
+    STATE.with(|s| s.borrow_mut().as_mut()?.requests.remove(&id).map(|(user, _)| user as *mut c_void))
+}
+
+/// Answers every request still pending, cancelled: the instance is ending.
+pub(crate) fn cancel_all() {
+    let pending: Vec<(u64, (usize, Pending))> =
+        STATE.with(|s| s.borrow_mut().as_mut().map(|s| s.requests.drain().collect()).unwrap_or_default());
+    let mut pending = pending;
+    pending.sort_by_key(|(id, _)| *id);
+    for (_, (user, kind)) in pending {
+        answer(kind, user as *mut c_void, MIMI_REQUEST_OUTCOME_CANCELLED, "");
+    }
+}
+
+/// Sends a request's answer with nothing but an outcome and a message.
+fn answer(kind: Pending, user: *mut c_void, outcome: MimiRequestOutcome, message: &str) {
+    let next = std::ptr::null();
+    match kind {
+        Pending::Alert => events::emit(&MimiEventDataAlertAnswered {
+            r#type: MIMI_TYPE_EVENT_DATA_ALERT_ANSWERED,
+            next,
+            userData: user,
+            outcome,
+            buttonIndex: 0,
+        }),
+        Pending::FileDialog => events::emit(&MimiEventDataFileDialogAnswered {
+            r#type: MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED,
+            next,
+            userData: user,
+            outcome,
+            pathCount: 0,
+            paths: std::ptr::null(),
+        }),
+        Pending::Clipboard => events::emit(&MimiEventDataClipboardTextReceived {
+            r#type: MIMI_TYPE_EVENT_DATA_CLIPBOARD_TEXT_RECEIVED,
+            next,
+            userData: user,
+            outcome,
+            text: std::ptr::null(),
+        }),
+        Pending::Finished(request) => {
+            let message = c_string(message);
+            events::emit(&MimiEventDataRequestFinished {
+                r#type: MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED,
+                next,
+                userData: user,
+                request,
+                outcome,
+                message: message.as_ptr(),
+            })
+        }
+    }
+}
+
+/// The window a request shows on: none, or a window.
+fn owner(window: MimiNode) -> Result<Option<NodeId>> {
+    if window.0 == 0 {
+        return Ok(None);
+    }
+    let (ui, id) = node(window)?;
+    match ui.kind(id) {
+        Some(WidgetKind::Window) => Ok(Some(id)),
+        kind => Err(Error::invalid(format!("window is a {kind:?}, not a window"))),
+    }
+}
+
+/// # Safety
+/// `values` points to `count` strings.
+unsafe fn strings(values: *const *const c_char, count: u32, what: &str) -> Result<Vec<String>> {
+    unsafe { array(values, count, what)? }.iter().map(|&s| unsafe { text(s, &format!("one of {what}")) }).collect()
+}
+
+/// # Safety
+/// `filters` points to `count` filters, each to its extensions.
+unsafe fn filters(filters: *const MimiFileFilter, count: u32) -> Result<Vec<FileFilter>> {
+    unsafe { array(filters, count, "filters")? }
+        .iter()
+        .map(|f| {
+            let name = unsafe { text(f.name, "a filter's name")? };
+            let extensions = unsafe { strings(f.extensions, f.extensionCount, "a filter's extensions")? };
+            Ok(FileFilter::new(name, extensions))
+        })
+        .collect()
+}
+
+/// Sends a finished service's outcome once it's done.
+fn report(
+    ui: &Ui,
+    request: MimiRequestType,
+    user: *mut c_void,
+    done: impl Future<Output = std::result::Result<(), ServiceError>> + 'static,
+) {
+    let id = begin(user, Pending::Finished(request));
+    ui.spawn_local(async move {
+        let (outcome, message) = match done.await {
+            Ok(()) => (MIMI_REQUEST_OUTCOME_COMPLETED, String::new()),
+            Err(ServiceError::Cancelled) => (MIMI_REQUEST_OUTCOME_CANCELLED, String::new()),
+            Err(ServiceError::Unavailable) => (MIMI_REQUEST_OUTCOME_UNAVAILABLE, String::new()),
+            Err(ServiceError::Failed(why)) => (MIMI_REQUEST_OUTCOME_FAILED, why),
+            Err(other) => (MIMI_REQUEST_OUTCOME_FAILED, other.to_string()),
+        };
+        if let Some(user) = finish(id) {
+            answer(Pending::Finished(request), user, outcome, &message);
+        }
+    });
+}
+
+/// Shows an alert; `MIMI_TYPE_EVENT_DATA_ALERT_ANSWERED` says which button
+/// the user chose.
+///
+/// # Safety
+/// `alertInfo` points to a valid `MimiAlertInfo`.
+///
+/// @errors node
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiShowAlert(instance: MimiInstance, alertInfo: *const MimiAlertInfo) -> MimiResult {
+    api("mimiShowAlert", || {
+        let (info, _) = unsafe { input(alertInfo, "alertInfo", &[])? };
+        let ui = nodes::instance_ui(instance)?;
+        let window = owner(info.window)?;
+        let title = unsafe { text(info.title, "alertInfo.title")? };
+        let message = unsafe { text(info.message, "alertInfo.message")? };
+        let mut alert = Alert::new(title);
+        if !message.is_empty() {
+            alert = alert.message(message);
+        }
+        alert.style = match info.style {
+            MIMI_ALERT_STYLE_INFO => AlertStyle::Info,
+            MIMI_ALERT_STYLE_WARNING => AlertStyle::Warning,
+            MIMI_ALERT_STYLE_CRITICAL => AlertStyle::Critical,
+            other => return Err(Error::invalid(format!("alertInfo.style is {other}, which isn't a MimiAlertStyle"))),
+        };
+        let buttons = unsafe { array(info.buttons, info.buttonCount, "alertInfo.buttons")? };
+        let mut destructive = None;
+        for (i, button) in buttons.iter().enumerate() {
+            alert.buttons.push(unsafe { text(button.title, &format!("alertInfo.buttons[{i}].title"))? });
+            if boolean(button.destructive, &format!("alertInfo.buttons[{i}].destructive"))? {
+                if destructive.is_some() {
+                    return Err(Error::invalid("more than one of alertInfo.buttons is destructive"));
+                }
+                destructive = Some(i);
+            }
+        }
+        alert.destructive = destructive;
+        let reply = ui.alert(window, alert);
+        let id = begin(info.userData, Pending::Alert);
+        ui.spawn_local(async move {
+            let index = reply.await;
+            if let Some(user) = finish(id) {
+                events::emit(&MimiEventDataAlertAnswered {
+                    r#type: MIMI_TYPE_EVENT_DATA_ALERT_ANSWERED,
+                    next: std::ptr::null(),
+                    userData: user,
+                    outcome: MIMI_REQUEST_OUTCOME_COMPLETED,
+                    buttonIndex: u32::try_from(index).unwrap_or(u32::MAX),
+                });
+            }
+        });
+        Ok(())
+    })
+}
+
+/// Sends a file dialog's answer.
+fn answer_paths(id: u64, paths: Option<Vec<std::path::PathBuf>>) {
+    let Some(user) = finish(id) else { return };
+    let outcome = if paths.as_ref().is_some_and(|p| !p.is_empty()) {
+        MIMI_REQUEST_OUTCOME_COMPLETED
+    } else {
+        MIMI_REQUEST_OUTCOME_CANCELLED
+    };
+    let paths: Vec<std::ffi::CString> =
+        paths.unwrap_or_default().iter().map(|p| c_string(&p.to_string_lossy())).collect();
+    let pointers: Vec<*const c_char> = paths.iter().map(|p| p.as_ptr()).collect();
+    events::emit(&MimiEventDataFileDialogAnswered {
+        r#type: MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED,
+        next: std::ptr::null(),
+        userData: user,
+        outcome,
+        pathCount: pointers.len() as u32,
+        paths: if pointers.is_empty() { std::ptr::null() } else { pointers.as_ptr() },
+    });
+}
+
+/// Asks for files or folders to open; `MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED`
+/// has them.
+///
+/// # Safety
+/// `dialogInfo` points to a valid `MimiOpenFileDialogInfo`.
+///
+/// @errors node
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiShowOpenFileDialog(
+    instance: MimiInstance,
+    dialogInfo: *const MimiOpenFileDialogInfo,
+) -> MimiResult {
+    api("mimiShowOpenFileDialog", || {
+        let (info, _) = unsafe { input(dialogInfo, "dialogInfo", &[])? };
+        let ui = nodes::instance_ui(instance)?;
+        let window = owner(info.window)?;
+        let known = MIMI_OPEN_FILE_DIALOG_FOLDERS_BIT | MIMI_OPEN_FILE_DIALOG_MULTIPLE_BIT;
+        if info.flags & !known != 0 {
+            return Err(Error::invalid(format!("dialogInfo.flags has unknown bits {:#x}", info.flags & !known)));
+        }
+        let title = unsafe { text(info.title, "dialogInfo.title")? };
+        let start = unsafe { text(info.startFolder, "dialogInfo.startFolder")? };
+        let mut request = OpenFile::new();
+        if !title.is_empty() {
+            request = request.title(title);
+        }
+        request.directories = info.flags & MIMI_OPEN_FILE_DIALOG_FOLDERS_BIT != 0;
+        request.multiple = info.flags & MIMI_OPEN_FILE_DIALOG_MULTIPLE_BIT != 0;
+        request.start_folder = (!start.is_empty()).then(|| start.into());
+        for filter in unsafe { filters(info.filters, info.filterCount)? } {
+            request = request.filter(filter);
+        }
+        let reply = ui.open_file(window, request);
+        let id = begin(info.userData, Pending::FileDialog);
+        ui.spawn_local(async move { answer_paths(id, reply.await) });
+        Ok(())
+    })
+}
+
+/// Asks where to save a file; `MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED` has
+/// the path.
+///
+/// # Safety
+/// `dialogInfo` points to a valid `MimiSaveFileDialogInfo`.
+///
+/// @errors node
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiShowSaveFileDialog(
+    instance: MimiInstance,
+    dialogInfo: *const MimiSaveFileDialogInfo,
+) -> MimiResult {
+    api("mimiShowSaveFileDialog", || {
+        let (info, _) = unsafe { input(dialogInfo, "dialogInfo", &[])? };
+        let ui = nodes::instance_ui(instance)?;
+        let window = owner(info.window)?;
+        let title = unsafe { text(info.title, "dialogInfo.title")? };
+        let name = unsafe { text(info.name, "dialogInfo.name")? };
+        let start = unsafe { text(info.startFolder, "dialogInfo.startFolder")? };
+        let mut request = SaveFile::new();
+        if !title.is_empty() {
+            request = request.title(title);
+        }
+        if !name.is_empty() {
+            request = request.name(name);
+        }
+        request.start_folder = (!start.is_empty()).then(|| start.into());
+        for filter in unsafe { filters(info.filters, info.filterCount)? } {
+            request = request.filter(filter);
+        }
+        let reply = ui.save_file(window, request);
+        let id = begin(info.userData, Pending::FileDialog);
+        ui.spawn_local(async move { answer_paths(id, reply.await.map(|p| vec![p])) });
+        Ok(())
+    })
+}
+
+/// Puts text on the clipboard. If the platform refuses it, the messenger
+/// says so.
+///
+/// # Safety
+/// `text` is a NUL-terminated string.
+///
+/// @errors node
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiSetClipboardText(instance: MimiInstance, text: *const c_char) -> MimiResult {
+    api("mimiSetClipboardText", || {
+        let ui = nodes::instance_ui(instance)?;
+        let text = unsafe { crate::text(text, "text")? };
+        let done = ui.set_clipboard_text(&text);
+        ui.spawn_local(async move {
+            if let Err(e) = done.await {
+                let messenger = SHARED.lock().ok().and_then(|s| s.as_ref().and_then(|s| s.messenger));
+                let message = format!("the clipboard refused the text: {e}");
+                report_message(messenger, MIMI_DEBUG_MESSAGE_SEVERITY_WARNING_BIT, "mimiSetClipboardText", &message);
+            }
+        });
+        Ok(())
+    })
+}
+
+fn report_message(
+    messenger: Option<Messenger>,
+    severity: MimiDebugMessageSeverityFlags,
+    function: &str,
+    message: &str,
+) {
+    crate::report(messenger, severity, function, MIMI_SUCCESS, message);
+}
+
+/// Asks for the clipboard's text; `MIMI_TYPE_EVENT_DATA_CLIPBOARD_TEXT_RECEIVED`
+/// has it.
+///
+/// @errors node
+/// @param userData optional
+#[unsafe(no_mangle)]
+pub extern "C" fn mimiRequestClipboardText(instance: MimiInstance, userData: *mut c_void) -> MimiResult {
+    api("mimiRequestClipboardText", || {
+        let ui = nodes::instance_ui(instance)?;
+        let reply = ui.clipboard_text();
+        let id = begin(userData, Pending::Clipboard);
+        ui.spawn_local(async move {
+            let text = reply.await;
+            let Some(user) = finish(id) else { return };
+            let text = text.map(|t| c_string(&t));
+            events::emit(&MimiEventDataClipboardTextReceived {
+                r#type: MIMI_TYPE_EVENT_DATA_CLIPBOARD_TEXT_RECEIVED,
+                next: std::ptr::null(),
+                userData: user,
+                outcome: MIMI_REQUEST_OUTCOME_COMPLETED,
+                text: text.as_ref().map_or(std::ptr::null(), |t| t.as_ptr()),
+            });
+        });
+        Ok(())
+    })
+}
+
+/// Opens a file, folder or link as the platform does;
+/// `MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED` says how it went.
+///
+/// # Safety
+/// `launchInfo` points to a valid `MimiLaunchInfo`.
+///
+/// @errors node
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiLaunch(instance: MimiInstance, launchInfo: *const MimiLaunchInfo) -> MimiResult {
+    api("mimiLaunch", || {
+        let (info, _) = unsafe { input(launchInfo, "launchInfo", &[])? };
+        let ui = nodes::instance_ui(instance)?;
+        let window = owner(info.window)?;
+        let target = unsafe { text(info.target, "launchInfo.target")? };
+        if target.is_empty() {
+            return Err(Error::invalid("launchInfo.target is empty"));
+        }
+        let target = match info.targetType {
+            MIMI_LAUNCH_TARGET_PATH => Launch::Path(target.into()),
+            MIMI_LAUNCH_TARGET_URL => Launch::Url(target),
+            other => {
+                return Err(Error::invalid(format!(
+                    "launchInfo.targetType is {other}, which isn't a MimiLaunchTarget"
+                )));
+            }
+        };
+        report(&ui, MIMI_REQUEST_TYPE_LAUNCH, info.userData, ui.launch(window, target));
+        Ok(())
+    })
+}
+
+/// Moves files and folders to the trash; `MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED`
+/// says how it went.
+///
+/// # Safety
+/// `trashInfo` points to a valid `MimiTrashInfo`.
+///
+/// @errors node
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiMoveToTrash(instance: MimiInstance, trashInfo: *const MimiTrashInfo) -> MimiResult {
+    api("mimiMoveToTrash", || {
+        let (info, _) = unsafe { input(trashInfo, "trashInfo", &[])? };
+        let ui = nodes::instance_ui(instance)?;
+        let window = owner(info.window)?;
+        let paths = unsafe { strings(info.paths, info.pathCount, "trashInfo.paths")? };
+        if paths.iter().any(String::is_empty) {
+            return Err(Error::invalid("one of trashInfo.paths is empty"));
+        }
+        let trashing = ui.trash(window, paths.into_iter().map(Into::into).collect());
+        report(&ui, MIMI_REQUEST_TYPE_TRASH, info.userData, trashing);
+        Ok(())
+    })
+}
+
+/// Shows a notification, as the platform shows an app's;
+/// `MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED` says whether it could.
+///
+/// # Safety
+/// `notificationInfo` points to a valid `MimiNotificationInfo`.
+///
+/// @errors node
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiShowNotification(
+    instance: MimiInstance,
+    notificationInfo: *const MimiNotificationInfo,
+) -> MimiResult {
+    api("mimiShowNotification", || {
+        let (info, _) = unsafe { input(notificationInfo, "notificationInfo", &[])? };
+        let ui = nodes::instance_ui(instance)?;
+        let id = unsafe { text(info.id, "notificationInfo.id")? };
+        let title = unsafe { text(info.title, "notificationInfo.title")? };
+        let body = unsafe { text(info.body, "notificationInfo.body")? };
+        let mut notification = Notification::new(title);
+        if !body.is_empty() {
+            notification = notification.body(body);
+        }
+        notification.id = (!id.is_empty()).then_some(id);
+        report(&ui, MIMI_REQUEST_TYPE_NOTIFICATION, info.userData, ui.notify(notification));
+        Ok(())
+    })
+}
+
+/// Takes away the notification shown with this id, if it's still there.
+///
+/// # Safety
+/// `id` is a NUL-terminated string.
+///
+/// @errors node
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiWithdrawNotification(instance: MimiInstance, id: *const c_char) -> MimiResult {
+    api("mimiWithdrawNotification", || {
+        let ui = nodes::instance_ui(instance)?;
+        let id = unsafe { text(id, "id")? };
+        ui.withdraw_notification(&id);
+        Ok(())
+    })
+}
+
+/// Captures a window's content as the platform draws it, offscreen, and
+/// writes it to `path` as a PNG in pixels (the window's scale), for tests
+/// and tools; `MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED` says how it went.
+///
+/// # Safety
+/// `path` is a NUL-terminated string.
+///
+/// @errors node
+/// @param userData optional
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiCaptureWindow(window: MimiNode, path: *const c_char, userData: *mut c_void) -> MimiResult {
+    api("mimiCaptureWindow", || {
+        let (ui, id) = windows::window(window, "window")?;
+        let path = unsafe { text(path, "path")? };
+        if path.is_empty() {
+            return Err(Error::invalid("path is empty"));
+        }
+        let image = ui.capture(id);
+        let done = async move {
+            let image = image.await.map_err(|e| ServiceError::Failed(format!("the capture failed: {e:?}")))?;
+            write_png(&path, image.width, image.height, &image.rgba)
+                .map_err(|e| ServiceError::Failed(format!("{path} can't be written: {e}")))
+        };
+        report(&ui, MIMI_REQUEST_TYPE_CAPTURE, userData, done);
+        Ok(())
+    })
+}
+
+fn write_png(path: &str, width: u32, height: u32, rgba: &[u8]) -> std::result::Result<(), png::EncodingError> {
+    let file = std::io::BufWriter::new(std::fs::File::create(path)?);
+    let mut encoder = png::Encoder::new(file, width, height);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder.write_header()?.write_image_data(rgba)
+}
+
+/// Tells the user the app can't go on, the platform's own way (a dialog
+/// where there's a screen), for errors before or outside the instance: it
+/// needs none. Call it on the main thread.
+///
+/// # Safety
+/// `title` and `message` are NUL-terminated strings.
+///
+/// @errors VALIDATION_FAILURE RUNTIME_FAILURE
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiShowFatalError(title: *const c_char, message: *const c_char) -> MimiResult {
+    api("mimiShowFatalError", || {
+        let title = unsafe { text(title, "title")? };
+        let message = unsafe { text(message, "message")? };
+        mitsuami::fatal_error(&title, &message);
+        Ok(())
+    })
+}

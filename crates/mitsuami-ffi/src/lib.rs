@@ -25,21 +25,29 @@ use mitsuami::core::{NodeId, Ui, WeakUi};
 
 mod events;
 mod instance;
+mod l10n;
 mod layout;
+mod menus;
 mod nodes;
 mod props;
 mod queries;
+mod requests;
 mod result;
+mod timers;
 mod types;
 mod windows;
 
 pub use events::*;
 pub use instance::*;
+pub use l10n::*;
 pub use layout::*;
+pub use menus::*;
 pub use nodes::*;
 pub use props::*;
 pub use queries::*;
+pub use requests::*;
 pub use result::*;
+pub use timers::*;
 pub use types::*;
 pub use windows::*;
 
@@ -109,6 +117,17 @@ pub(crate) struct State {
     /// Tab views' titles as the app gave them: the core's follow the pages.
     pub tab_titles: HashMap<u64, Vec<String>>,
     pub ran: bool,
+    /// Requests not answered yet, by id: their user data and what answers.
+    pub requests: HashMap<u64, (usize, requests::Pending)>,
+    pub next_request: u64,
+    pub timers: HashMap<u64, mitsuami::core::task::TaskHandle>,
+    pub next_timer: u64,
+    /// What hears the platform for the instance: the language, notifications
+    /// clicked, relaunches.
+    pub observers: Vec<mitsuami::reactive::Owner>,
+    pub tray: Option<mitsuami::reactive::Owner>,
+    /// Nodes that report their size, and what watches it.
+    pub sizes: HashMap<u64, mitsuami::reactive::Owner>,
 }
 
 thread_local! {
@@ -339,6 +358,17 @@ pub(crate) unsafe fn chain(
     Ok(found)
 }
 
+/// The two-call idiom for strings: `*count` gets the size `text` needs,
+/// with its NUL; with a `capacity` (and `buffer`) that big, it's copied.
+///
+/// # Safety
+/// `count` is null or valid for a write; `buffer` is null or holds
+/// `capacity` bytes.
+pub(crate) unsafe fn write_string(text: &str, capacity: u32, count: *mut u32, buffer: *mut c_char) -> Result<()> {
+    let text = c_string(text);
+    unsafe { write_array(text.as_bytes_with_nul(), capacity, count, buffer.cast()) }
+}
+
 /// The two-call idiom for arrays: `*count` gets how many there are; with a
 /// `capacity` that big, they're copied to `buffer`.
 ///
@@ -381,5 +411,5 @@ pub(crate) unsafe fn out_ref<'a, T>(ptr: *mut T, what: &str) -> Result<&'a mut T
 /// For the tests, and for hosts that run their own `Ui`.
 #[doc(hidden)]
 pub mod host {
-    pub use crate::instance::attach;
+    pub use crate::instance::{attach, detach};
 }

@@ -230,6 +230,13 @@ pub unsafe extern "C" fn mimiCreateInstance(
                 waker: None,
                 tab_titles: HashMap::new(),
                 ran: false,
+                requests: HashMap::new(),
+                next_request: 0,
+                timers: HashMap::new(),
+                next_timer: 0,
+                observers: Vec::new(),
+                tray: None,
+                sizes: HashMap::new(),
             })
         });
         *out = MimiInstance(handle);
@@ -374,11 +381,25 @@ pub fn attach(instance: MimiInstance, ui: &Ui) -> MimiResult {
             }
         });
         ui.spawn_local(events::destroyed_task());
+        ui.spawn_local(timers::posted_task(instance.0));
+        events::listen(ui);
         events::emit(&MimiEventDataInstanceReady {
             r#type: MIMI_TYPE_EVENT_DATA_INSTANCE_READY,
             next: std::ptr::null(),
             instance,
         });
+        Ok(())
+    })
+}
+
+/// Ends `instance`'s run as `mimiRunInstance` does when the platform's loop
+/// returns: pending requests are answered cancelled, timers stop, what was
+/// posted is delivered, and every node sends `NODE_DESTROYED`. For hosts
+/// whose own code runs the `Ui`, and for the tests.
+pub fn detach(instance: MimiInstance) -> MimiResult {
+    api("detach", || {
+        check(instance)?;
+        events::end();
         Ok(())
     })
 }
@@ -414,7 +435,15 @@ pub extern "C" fn mimiDestroyInstance(instance: MimiInstance) -> MimiResult {
                 "the instance is running: destroy it after mimiRunInstance returns",
             ));
         }
-        STATE.with(|s| *s.borrow_mut() = None);
+        let state = STATE.with(|s| s.borrow_mut().take());
+        if let Some(state) = state {
+            for owner in state.observers.into_iter().chain(state.tray).chain(state.sizes.into_values()) {
+                owner.dispose();
+            }
+            for task in state.timers.into_values() {
+                task.cancel();
+            }
+        }
         SETTINGS.with(|s| *s.borrow_mut() = None);
         *SHARED.lock().map_err(|_| Error::new(MIMI_ERROR_RUNTIME_FAILURE, "poisoned"))? = None;
         Ok(())
