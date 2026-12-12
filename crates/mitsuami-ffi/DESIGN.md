@@ -767,8 +767,8 @@ removed. Nothing is released, so nothing is deprecated first.
    `mimiGetInstanceProcAddr`, the generator as a crate. `MIMI_ROP_extras`
    is the proof: extras-ffi moves to it using nothing a third party
    couldn't. Then the platform extensions.
-   With the generator a crate, the wrappers (§12b): `mimiGetNodeInstance`,
-   the core's table of kinds, props and events (§13) and the check it
+   With the generator a crate, the wrappers (§12b) (`mimiGetNodeInstance`
+   is there already, from phase 2's review): the core's table of kinds, props and events (§13) and the check it
    gives every property setter (§9; today only five properties check
    their kind, and the rest are taken by any node and ignored), the
    registry's facts about kinds (§12a), `mitsuami_helpers.h` and

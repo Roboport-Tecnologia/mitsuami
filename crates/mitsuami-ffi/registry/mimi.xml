@@ -1473,6 +1473,14 @@
 `childCountOutput` is valid for a write; `children` holds `childCapacityInput` nodes.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiGetNodeInstance</name></proto>
+            <param><type>MimiNode</type> <name>node</name></param>
+            <param><type>MimiInstance</type>* <name>instance</name></param>
+            <comment>The instance a node belongs to, so code handed only a node (a helper that makes a child in a parent, a control made of others) needs no instance passed beside it.
+
+`instance` is valid for a write.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiGetNodeKind</name></proto>
             <param><type>MimiNode</type> <name>node</name></param>
             <param><type>MimiNodeKind</type>* <name>kind</name></param>
@@ -2021,6 +2029,7 @@ An alert or a dialog the platform shows stays up until the user answers it, for 
             <command name="mimiInsertChild"/>
             <command name="mimiGetParent"/>
             <command name="mimiEnumerateChildren"/>
+            <command name="mimiGetNodeInstance"/>
             <command name="mimiGetNodeKind"/>
             <command name="mimiSetTextProperty"/>
             <command name="mimiSetBoolProperty"/>

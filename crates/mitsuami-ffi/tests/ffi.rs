@@ -1040,6 +1040,12 @@ async fn messages_name_what_was_found_and_which_node(app: TestApp) {
             column.0, save.0, save.0
         )
     );
+    // A node knows its instance.
+    let mut owner = MimiInstance(0);
+    assert_eq!(unsafe { mimiGetNodeInstance(save, &mut owner) }, MIMI_SUCCESS);
+    assert_eq!(owner, instance.0);
+    assert_eq!(unsafe { mimiGetNodeInstance(MimiNode(u64::MAX), &mut owner) }, MIMI_ERROR_HANDLE_INVALID);
+    messages();
     // Without a name, only the handle; NULL takes the name away.
     assert_eq!(unsafe { mimiSetNodeDebugName(save, std::ptr::null()) }, MIMI_SUCCESS);
     assert_eq!(mimiSetNumberProperty(save, MIMI_NUMBER_PROPERTY_VALUE, f64::NAN), MIMI_ERROR_VALIDATION_FAILURE);

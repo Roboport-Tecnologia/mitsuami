@@ -601,6 +601,25 @@ pub unsafe extern "C" fn mimiEnumerateChildren(
     })
 }
 
+/// The instance a node belongs to, so code handed only a node (a helper
+/// that makes a child in a parent, a control made of others) needs no
+/// instance passed beside it.
+///
+/// # Safety
+/// `instance` is valid for a write.
+///
+/// @errors node
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiGetNodeInstance(node: MimiNode, instance: *mut MimiInstance) -> MimiResult {
+    api("mimiGetNodeInstance", &[("node", node.0)], || {
+        let out = unsafe { out_ref(instance, "instance")? };
+        crate::node(node)?;
+        let shared = SHARED.lock().map_err(|_| Error::new(MIMI_ERROR_RUNTIME_FAILURE, "internal", "poisoned"))?;
+        *out = MimiInstance(shared.as_ref().map_or(0, |s| s.instance));
+        Ok(())
+    })
+}
+
 /// What a node is.
 ///
 /// # Safety

@@ -2964,6 +2964,15 @@ MIMI_API MimiResult mimiEnumerateChildren(MimiNode node,
                                           MimiNode *children);
 
 /**
+ * The instance a node belongs to, so code handed only a node (a helper
+ * that makes a child in a parent, a control made of others) needs no
+ * instance passed beside it.
+ *
+ * `instance` is valid for a write.
+ */
+MIMI_API MimiResult mimiGetNodeInstance(MimiNode node, MimiInstance *instance);
+
+/**
  * What a node is.
  *
  * `kind` is valid for a write.

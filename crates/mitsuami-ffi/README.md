@@ -197,7 +197,7 @@ instance per user session, running without windows, the debug messenger),
 `parent` and a chained `MimiLayoutInfo` in one call; `mimiCreateWindow`,
 `mimiCreateScrollView` (with its content); `mimiAppendChildren` (all or
 none), `mimiInsertChild`, `mimiDestroyNode`, `mimiGetParent`,
-`mimiEnumerateChildren`, `mimiGetNodeKind`. The tree stays one the
+`mimiEnumerateChildren`, `mimiGetNodeKind`, `mimiGetNodeInstance`. The tree stays one the
 platforms can show: only containers hold nodes, a scroll view one, a tab
 view page containers, a window its content, toolbar items and one sidebar.
 
