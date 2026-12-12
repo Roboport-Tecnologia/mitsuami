@@ -432,6 +432,8 @@ fn unknown(what: &str, value: i32, enum_name: &str) -> Error {
 ///
 /// # Safety
 /// `value` is null or a NUL-terminated string.
+///
+/// @errors node
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiSetTextProperty(
     node: MimiNode,
@@ -475,6 +477,8 @@ pub unsafe extern "C" fn mimiSetTextProperty(
 }
 
 /// Sets one of a node's flags.
+///
+/// @errors node
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSetBoolProperty(node: MimiNode, property: MimiBoolProperty, value: MimiBool32) -> MimiResult {
     api("mimiSetBoolProperty", || {
@@ -530,6 +534,8 @@ pub extern "C" fn mimiSetBoolProperty(node: MimiNode, property: MimiBoolProperty
 }
 
 /// Sets one of a node's numbers.
+///
+/// @errors node
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSetNumberProperty(node: MimiNode, property: MimiNumberProperty, value: f64) -> MimiResult {
     api("mimiSetNumberProperty", || {
@@ -556,6 +562,8 @@ pub extern "C" fn mimiSetNumberProperty(node: MimiNode, property: MimiNumberProp
 
 /// A slider's or number field's range, and its step (0: the platform's).
 /// Set it before its value, which it clamps.
+///
+/// @errors node
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSetNumberRange(node: MimiNode, min: f64, max: f64, step: f64) -> MimiResult {
     api("mimiSetNumberRange", || {
@@ -574,6 +582,8 @@ pub extern "C" fn mimiSetNumberRange(node: MimiNode, min: f64, max: f64, step: f
 }
 
 /// Sets one of a node's choices: `value` is of the enum `property` names.
+///
+/// @errors node
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSetEnumProperty(node: MimiNode, property: MimiEnumProperty, value: i32) -> MimiResult {
     api("mimiSetEnumProperty", || {
@@ -716,6 +726,8 @@ pub(crate) fn color(c: MimiColor, what: &str) -> Result<Color> {
 }
 
 /// Sets one of a node's colours.
+///
+/// @errors node
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSetColorProperty(node: MimiNode, property: MimiColorProperty, value: MimiColor) -> MimiResult {
     api("mimiSetColorProperty", || {
@@ -744,6 +756,9 @@ unsafe fn strings(values: *const *const c_char, count: u32, what: &str) -> Resul
 ///
 /// # Safety
 /// `values` points to `valueCount` strings.
+///
+/// @errors node
+/// @param values len=valueCount
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiSetStringsProperty(
     node: MimiNode,
@@ -774,6 +789,8 @@ pub unsafe extern "C" fn mimiSetStringsProperty(
 }
 
 /// Sets one of a node's indexes; -1 is none.
+///
+/// @errors node
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSetIndexProperty(node: MimiNode, property: MimiIndexProperty, index: i32) -> MimiResult {
     api("mimiSetIndexProperty", || {
@@ -816,6 +833,10 @@ pub(crate) fn sidebar_items(ui: &Ui, id: NodeId) -> usize {
 ///
 /// # Safety
 /// `titles` points to `count` strings, and `details` is null or does too.
+///
+/// @errors node
+/// @param titles len=count
+/// @param details optional len=count
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiSetSuggestions(
     node: MimiNode,
@@ -888,6 +909,9 @@ pub(crate) fn shortcut(s: &MimiShortcut, what: &str) -> Result<Shortcut> {
 ///
 /// # Safety
 /// `keys` points to `keyCount` shortcuts.
+///
+/// @errors node
+/// @param keys len=keyCount
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiSetKeys(node: MimiNode, keyCount: u32, keys: *const MimiShortcut) -> MimiResult {
     api("mimiSetKeys", || {
@@ -904,6 +928,8 @@ pub unsafe extern "C" fn mimiSetKeys(node: MimiNode, keyCount: u32, keys: *const
 
 /// Makes the node read out as `role` to assistive technology, in place of
 /// what its widget is; `MIMI_A11Y_ROLE_DEFAULT` goes back to the widget's.
+///
+/// @errors node
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSetA11yRole(node: MimiNode, role: MimiA11yRole) -> MimiResult {
     api("mimiSetA11yRole", || {
@@ -961,6 +987,9 @@ pub extern "C" fn mimiSetA11yRole(node: MimiNode, role: MimiA11yRole) -> MimiRes
 /// Names the node by another's text, as a label beside a field does: what
 /// assistive technology reads as its name. `MIMI_NULL_HANDLE` takes it
 /// away.
+///
+/// @errors node
+/// @param label optional
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSetA11yLabelledBy(node: MimiNode, label: MimiNode) -> MimiResult {
     api("mimiSetA11yLabelledBy", || {

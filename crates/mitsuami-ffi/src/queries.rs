@@ -17,6 +17,8 @@ pub struct MimiInsets {
 
 /// Gives a control keyboard focus, as a click or Tab would: a form's field
 /// left empty, say. Done at the end of the turn.
+///
+/// @errors node
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiFocusNode(node: MimiNode) -> MimiResult {
     api("mimiFocusNode", || {
@@ -30,6 +32,8 @@ pub extern "C" fn mimiFocusNode(node: MimiNode) -> MimiResult {
 ///
 /// # Safety
 /// `focused` is valid for a write.
+///
+/// @errors node
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiGetFocusedNode(window: MimiNode, focused: *mut MimiNode) -> MimiResult {
     api("mimiGetFocusedNode", || {
@@ -46,6 +50,8 @@ pub unsafe extern "C" fn mimiGetFocusedNode(window: MimiNode, focused: *mut Mimi
 /// controls are only focused. What's typed then replaces the selection.
 /// Done at the end of the turn, so a field just made takes it once it
 /// shows.
+///
+/// @errors node
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSelectText(node: MimiNode, start: u32, end: u32) -> MimiResult {
     api("mimiSelectText", || {
@@ -60,6 +66,8 @@ pub extern "C" fn mimiSelectText(node: MimiNode, start: u32, end: u32) -> MimiRe
 
 /// Moves a control ahead in the Tab order: controls with a tab index come
 /// first, lowest first, then the rest in tree order. -1 takes it out again.
+///
+/// @errors node
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSetTabIndex(node: MimiNode, tabIndex: i32) -> MimiResult {
     api("mimiSetTabIndex", || {
@@ -76,6 +84,8 @@ pub extern "C" fn mimiSetTabIndex(node: MimiNode, tabIndex: i32) -> MimiResult {
 
 /// Scrolls every scroll view, list and table around the node just enough
 /// to show it.
+///
+/// @errors node
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiScrollIntoView(node: MimiNode) -> MimiResult {
     api("mimiScrollIntoView", || {
@@ -87,6 +97,8 @@ pub extern "C" fn mimiScrollIntoView(node: MimiNode) -> MimiResult {
 
 /// Scrolls a scroll view to this offset of its content, in points, clamped
 /// to its content as laid out: past the end is the end.
+///
+/// @errors node
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiScrollTo(scrollView: MimiNode, offset: MimiOffset2Df) -> MimiResult {
     api("mimiScrollTo", || {
@@ -104,6 +116,8 @@ pub extern "C" fn mimiScrollTo(scrollView: MimiNode, offset: MimiOffset2Df) -> M
 ///
 /// # Safety
 /// `offset` is valid for a write.
+///
+/// @errors node
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiGetScrollOffset(node: MimiNode, offset: *mut MimiOffset2Df) -> MimiResult {
     api("mimiGetScrollOffset", || {
@@ -123,6 +137,8 @@ pub unsafe extern "C" fn mimiGetScrollOffset(node: MimiNode, offset: *mut MimiOf
 ///
 /// # Safety
 /// `rect` is valid for a write.
+///
+/// @errors node
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiGetVisibleRect(node: MimiNode, rect: *mut MimiRect2Df) -> MimiResult {
     api("mimiGetVisibleRect", || {
@@ -139,6 +155,8 @@ pub unsafe extern "C" fn mimiGetVisibleRect(node: MimiNode, rect: *mut MimiRect2
 ///
 /// # Safety
 /// `insets` is valid for a write.
+///
+/// @errors node
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiGetTextAreaInsets(instance: MimiInstance, insets: *mut MimiInsets) -> MimiResult {
     api("mimiGetTextAreaInsets", || {

@@ -93,6 +93,8 @@ pub(crate) fn window(handle: MimiNode, what: &str) -> Result<(Ui, NodeId)> {
 /// # Safety
 /// `createInfo` points to a valid `MimiWindowCreateInfo`; `window` is valid
 /// for a write.
+///
+/// @errors node
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiCreateWindow(
     instance: MimiInstance,
@@ -141,6 +143,8 @@ pub unsafe extern "C" fn mimiCreateWindow(
 
 /// Resizes a window's content, in points. One that follows its content's
 /// height takes only the width.
+///
+/// @errors node
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSetWindowSize(window: MimiNode, size: MimiExtent2Df) -> MimiResult {
     api("mimiSetWindowSize", || {
@@ -158,6 +162,8 @@ pub extern "C" fn mimiSetWindowSize(window: MimiNode, size: MimiExtent2Df) -> Mi
 ///
 /// # Safety
 /// `size` is valid for a write.
+///
+/// @errors node
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiGetWindowSize(window: MimiNode, size: *mut MimiExtent2Df) -> MimiResult {
     api("mimiGetWindowSize", || {
@@ -169,6 +175,8 @@ pub unsafe extern "C" fn mimiGetWindowSize(window: MimiNode, size: *mut MimiExte
 }
 
 /// The least size the user can resize a window's content to, in points.
+///
+/// @errors node
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSetWindowMinSize(window: MimiNode, minSize: MimiExtent2Df) -> MimiResult {
     api("mimiSetWindowMinSize", || {
@@ -186,6 +194,8 @@ pub extern "C" fn mimiSetWindowMinSize(window: MimiNode, minSize: MimiExtent2Df)
 /// `MIMI_TYPE_EVENT_DATA_WINDOW_FRAME_CHANGED`) says, as an app restores
 /// its windows: the position is the platform's own, to hand back, not to
 /// compute with. Without `hasPosition`, only the size.
+///
+/// @errors node
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSetWindowFrame(window: MimiNode, frame: MimiRect2Df, hasPosition: MimiBool32) -> MimiResult {
     api("mimiSetWindowFrame", || {
@@ -210,6 +220,8 @@ pub extern "C" fn mimiSetWindowFrame(window: MimiNode, frame: MimiRect2Df, hasPo
 ///
 /// # Safety
 /// `frame` and `hasPosition` are valid for writes.
+///
+/// @errors node
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiGetWindowFrame(
     window: MimiNode,
@@ -236,6 +248,8 @@ pub unsafe extern "C" fn mimiGetWindowFrame(
 }
 
 /// Brings a window forward and makes it the active one.
+///
+/// @errors node
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiPresentWindow(window: MimiNode) -> MimiResult {
     api("mimiPresentWindow", || {
@@ -246,6 +260,8 @@ pub extern "C" fn mimiPresentWindow(window: MimiNode) -> MimiResult {
 }
 
 /// Centres a window on its screen.
+///
+/// @errors node
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiCenterWindow(window: MimiNode) -> MimiResult {
     api("mimiCenterWindow", || {
@@ -260,6 +276,9 @@ pub extern "C" fn mimiCenterWindow(window: MimiNode) -> MimiResult {
 ///
 /// # Safety
 /// `workArea` is valid for a write.
+///
+/// @errors node FEATURE_UNSUPPORTED
+/// @param window optional
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiGetWorkArea(
     instance: MimiInstance,
@@ -280,6 +299,9 @@ pub unsafe extern "C" fn mimiGetWorkArea(
 
 /// Makes a window modal, before it shows: blocking `owner` (a sheet on
 /// macOS) or, with `MIMI_MODALITY_APPLICATION` or no owner, the whole app.
+///
+/// @errors node
+/// @param owner optional
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSetWindowModal(window: MimiNode, owner: MimiNode, modality: MimiModality) -> MimiResult {
     api("mimiSetWindowModal", || {

@@ -36,6 +36,8 @@ pub struct MimiInstance(pub u64);
 
 /// A node: a widget or a window. Its id is never reused, so a destroyed
 /// node's handle is `MIMI_ERROR_HANDLE_INVALID`, never another node.
+///
+/// @parent MimiInstance
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct MimiNode(pub u64);

@@ -163,6 +163,8 @@ pub(crate) fn instance_ui(instance: MimiInstance) -> Result<Ui> {
 /// # Safety
 /// `createInfo` points to a valid `MimiNodeCreateInfo` and its chain;
 /// `node` is valid for a write.
+///
+/// @errors node
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiCreateNode(
     instance: MimiInstance,
@@ -240,6 +242,8 @@ pub unsafe extern "C" fn mimiCreateNode(
 /// # Safety
 /// `createInfo` points to a valid `MimiScrollViewCreateInfo`; `scrollView`
 /// and `content` are valid for writes.
+///
+/// @errors node
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiCreateScrollView(
     instance: MimiInstance,
@@ -283,6 +287,9 @@ pub unsafe extern "C" fn mimiCreateScrollView(
 /// Destroys a node and everything in it. Each sends
 /// `MIMI_TYPE_EVENT_DATA_NODE_DESTROYED` once the call returns.
 /// `MIMI_NULL_HANDLE` does nothing.
+///
+/// @errors HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID RUNTIME_FAILURE
+/// @param node optional
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiDestroyNode(node: MimiNode) -> MimiResult {
     if node.0 == 0 {
@@ -375,6 +382,9 @@ fn place(ui: &Ui, parent: NodeId, child: NodeId, index: Option<usize>) {
 ///
 /// # Safety
 /// `children` points to `childCount` nodes.
+///
+/// @errors node
+/// @param children len=childCount
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiAppendChildren(
     parent: MimiNode,
@@ -404,6 +414,8 @@ pub unsafe extern "C" fn mimiAppendChildren(
 
 /// Puts `child` in `parent` at `index`, clamped to where nodes of its sort
 /// go (see `mimiAppendChildren`), moving it from where it was.
+///
+/// @errors node
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiInsertChild(parent: MimiNode, child: MimiNode, index: u32) -> MimiResult {
     api("mimiInsertChild", || {
@@ -420,6 +432,8 @@ pub extern "C" fn mimiInsertChild(parent: MimiNode, child: MimiNode, index: u32)
 ///
 /// # Safety
 /// `parent` is valid for a write.
+///
+/// @errors node
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiGetParent(node: MimiNode, parent: *mut MimiNode) -> MimiResult {
     api("mimiGetParent", || {
@@ -435,6 +449,9 @@ pub unsafe extern "C" fn mimiGetParent(node: MimiNode, parent: *mut MimiNode) ->
 /// # Safety
 /// `childCountOutput` is valid for a write; `children` holds
 /// `childCapacityInput` nodes.
+///
+/// @errors node SIZE_INSUFFICIENT
+/// @param children optional len=childCapacityInput
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiEnumerateChildren(
     node: MimiNode,
@@ -453,6 +470,8 @@ pub unsafe extern "C" fn mimiEnumerateChildren(
 ///
 /// # Safety
 /// `kind` is valid for a write.
+///
+/// @errors node
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiGetNodeKind(node: MimiNode, kind: *mut MimiNodeKind) -> MimiResult {
     api("mimiGetNodeKind", || {

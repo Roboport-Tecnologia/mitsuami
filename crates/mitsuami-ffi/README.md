@@ -4,9 +4,14 @@ mitsuami's C API, for C and for bindings to other languages. It's designed
 after Vulkan's and OpenXR's (`DESIGN.md` says how and why): an instance runs
 the app, nodes are typed handles, every call returns a `MimiResult`, and
 everything that happens comes back as an event carrying the app's own data.
-The header is `include/mitsuami/mitsuami.h`, generated from this crate's
-source by `tests/header.rs`, which fails when it's stale
-(`MITSUAMI_UPDATE_SNAPSHOTS=1` rewrites it).
+The header is `include/mitsuami/mitsuami.h`. Beside it,
+`registry/mimi.xml` describes the whole API for generating bindings in any
+language, laid out as OpenXR's `xr.xml`: every type, enum, struct (which
+structs chain on which, which members are arrays of which length, which
+may be NULL) and command (its parameters, the result codes it can return,
+whether any thread may call it). Both are generated from this crate's
+source by `tests/header.rs`, which fails when either is stale
+(`MITSUAMI_UPDATE_SNAPSHOTS=1` rewrites them).
 
 To build against it, use libmitsuami, which packages this crate as one
 shared library for CMake, Meson, pkg-config and make.

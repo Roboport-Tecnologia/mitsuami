@@ -72,6 +72,10 @@ fn result_name(value: MimiResult) -> Option<&'static str> {
 ///
 /// # Safety
 /// `buffer` is null or holds `MIMI_MAX_RESULT_STRING_SIZE` bytes.
+///
+/// @thread any
+/// @errors VALIDATION_FAILURE
+/// @param buffer array=MIMI_MAX_RESULT_STRING_SIZE
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiResultToString(value: MimiResult, buffer: *mut c_char) -> MimiResult {
     if buffer.is_null() {

@@ -45,6 +45,7 @@ pub struct MimiInstanceCreateInfo {
     /// Its icon, an image file. NULL: none.
     pub iconFile: *const c_char,
     pub enabledExtensionCount: u32,
+    /// @len enabledExtensionCount
     pub enabledExtensionNames: *const *const c_char,
     /// Hears every event while `mimiRunInstance` runs. Required for now:
     /// without one the instance would be in embedding mode, which isn't
@@ -64,6 +65,8 @@ pub const MIMI_DEBUG_MESSAGE_SEVERITY_ERROR_BIT: MimiDebugMessageSeverityFlags =
 
 /// A message, for the messenger's callback. It and its strings live until
 /// the callback returns.
+///
+/// @returnedonly
 #[repr(C)]
 pub struct MimiDebugMessengerCallbackData {
     pub r#type: MimiStructureType,
@@ -87,6 +90,8 @@ pub type PFN_mimiDebugMessengerCallback = Option<
 
 /// Where the library's messages go, for the instance's life; chained on
 /// `MimiInstanceCreateInfo`. Without one, warnings and errors go to stderr.
+///
+/// @extends MimiInstanceCreateInfo
 #[repr(C)]
 pub struct MimiDebugMessengerCreateInfo {
     pub r#type: MimiStructureType,
@@ -101,6 +106,8 @@ pub struct MimiDebugMessengerCreateInfo {
 pub const MIMI_MAX_EXTENSION_NAME_SIZE: usize = 128;
 
 /// An extension this library has.
+///
+/// @returnedonly
 #[repr(C)]
 pub struct MimiExtensionProperties {
     pub r#type: MimiStructureType,
@@ -118,6 +125,8 @@ static NEXT_INSTANCE: AtomicU64 = AtomicU64::new(1);
 
 /// The API version this library has: any thread may ask, with or without
 /// an instance.
+///
+/// @thread any
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiGetApiVersion() -> MimiVersion {
     API_VERSION
@@ -128,6 +137,10 @@ pub extern "C" fn mimiGetApiVersion() -> MimiVersion {
 /// # Safety
 /// `propertyCountOutput` is valid for a write; `properties` holds
 /// `propertyCapacityInput` structs, their `type` set.
+///
+/// @thread any
+/// @errors VALIDATION_FAILURE SIZE_INSUFFICIENT RUNTIME_FAILURE
+/// @param properties optional len=propertyCapacityInput
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiEnumerateInstanceExtensionProperties(
     propertyCapacityInput: u32,
@@ -152,6 +165,9 @@ pub unsafe extern "C" fn mimiEnumerateInstanceExtensionProperties(
 /// # Safety
 /// `createInfo` points to a valid `MimiInstanceCreateInfo`; `instance` is
 /// valid for a write.
+///
+/// @thread any
+/// @errors VALIDATION_FAILURE API_VERSION_UNSUPPORTED EXTENSION_NOT_PRESENT FEATURE_UNSUPPORTED LIMIT_REACHED RUNTIME_FAILURE
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiCreateInstance(
     createInfo: *const MimiInstanceCreateInfo,
@@ -161,7 +177,13 @@ pub unsafe extern "C" fn mimiCreateInstance(
     let messenger = unsafe { chained_messenger(createInfo) };
     api_to(messenger, "mimiCreateInstance", || {
         let out = unsafe { out_ref(instance, "instance")? };
-        let (info, _) = unsafe { input(createInfo, "createInfo", &[MIMI_TYPE_DEBUG_MESSENGER_CREATE_INFO])? };
+        let (info, chain) = unsafe { input(createInfo, "createInfo", &[MIMI_TYPE_DEBUG_MESSENGER_CREATE_INFO])? };
+        for (_, ptr) in &chain {
+            let m = unsafe { &*(*ptr as *const MimiDebugMessengerCreateInfo) };
+            if m.pfnUserCallback.is_none() {
+                return Err(Error::invalid("the chained MimiDebugMessengerCreateInfo's pfnUserCallback is NULL"));
+            }
+        }
         let known = MIMI_INSTANCE_CREATE_SINGLE_INSTANCE_BIT | MIMI_INSTANCE_CREATE_RUNS_WITHOUT_WINDOWS_BIT;
         if info.flags & !known != 0 {
             return Err(Error::invalid(format!("createInfo.flags has unknown bits {:#x}", info.flags & !known)));
@@ -255,6 +277,8 @@ pub(crate) fn check(instance: MimiInstance) -> Result<()> {
 /// windows there. When it returns, every node is gone (their
 /// `MIMI_TYPE_EVENT_DATA_NODE_DESTROYED` events delivered). It runs once
 /// per instance.
+///
+/// @errors HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID RUNTIME_FAILURE
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiRunInstance(instance: MimiInstance) -> MimiResult {
     api("mimiRunInstance", || {
@@ -361,6 +385,8 @@ pub fn attach(instance: MimiInstance, ui: &Ui) -> MimiResult {
 
 /// Asks the app to end once this turn is done, windows open or not:
 /// `mimiRunInstance` then returns.
+///
+/// @errors HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID RUNTIME_FAILURE
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiRequestExit(instance: MimiInstance) -> MimiResult {
     api("mimiRequestExit", || {
@@ -372,6 +398,9 @@ pub extern "C" fn mimiRequestExit(instance: MimiInstance) -> MimiResult {
 
 /// Destroys the instance, after `mimiRunInstance` has returned (or before
 /// it ran); another may be made then. `MIMI_NULL_HANDLE` does nothing.
+///
+/// @errors HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID RUNTIME_FAILURE
+/// @param instance optional
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiDestroyInstance(instance: MimiInstance) -> MimiResult {
     if instance.0 == 0 {

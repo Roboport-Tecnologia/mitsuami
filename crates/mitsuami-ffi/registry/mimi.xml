@@ -1,0 +1,1408 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<registry>
+    <comment>mitsuami's C API registry, laid out as OpenXR's xr.xml. Generated from mitsuami-ffi's source by its tests/header.rs: don't edit. A command with thread="any" may be called from any thread; the others only on the instance's. Every MimiResult a command can return is in its successcodes or errorcodes.</comment>
+    <types>
+        <type name="stddef" category="include">#include &lt;stddef.h&gt;</type>
+        <type name="stdint" category="include">#include &lt;stdint.h&gt;</type>
+        <type requires="stdint" name="int32_t"/>
+        <type requires="stdint" name="uint8_t"/>
+        <type requires="stdint" name="uint32_t"/>
+        <type requires="stdint" name="int64_t"/>
+        <type requires="stdint" name="uint64_t"/>
+        <type requires="stddef" name="size_t"/>
+        <type name="char"/>
+        <type name="float"/>
+        <type name="double"/>
+        <type name="void"/>
+        <type category="define">#define <name>MIMI_MAKE_VERSION</name>(major, minor, patch) ((((uint64_t)(major) &amp; 0xffffULL) &lt;&lt; 48) | (((uint64_t)(minor) &amp; 0xffffULL) &lt;&lt; 32) | ((uint64_t)(patch) &amp; 0xffffffffULL))</type>
+        <type category="define">#define <name>MIMI_VERSION_MAJOR</name>(version) ((uint16_t)(((uint64_t)(version) &gt;&gt; 48) &amp; 0xffffULL))</type>
+        <type category="define">#define <name>MIMI_VERSION_MINOR</name>(version) ((uint16_t)(((uint64_t)(version) &gt;&gt; 32) &amp; 0xffffULL))</type>
+        <type category="define">#define <name>MIMI_VERSION_PATCH</name>(version) ((uint32_t)((uint64_t)(version) &amp; 0xffffffffULL))</type>
+        <type category="define">#define <name>MIMI_CURRENT_API_VERSION</name> <type>MIMI_MAKE_VERSION</type>(1, 0, 0)</type>
+        <type category="define">#define <name>MIMI_SUCCEEDED</name>(result) ((result) &gt;= 0)</type>
+        <type category="define">#define <name>MIMI_FAILED</name>(result) ((result) &lt; 0)</type>
+        <type category="define">#define <name>MIMI_UNQUALIFIED_SUCCESS</name>(result) ((result) == 0)</type>
+        <type category="define">#if defined(__LP64__) || defined(_WIN64) || (defined(__x86_64__) &amp;&amp; !defined(__ILP32__)) || defined(_M_X64) || defined(__ia64) || defined(_M_IA64) || defined(__aarch64__) || defined(_M_ARM64) || defined(__powerpc64__)
+#define <name>MIMI_DEFINE_HANDLE</name>(object) typedef struct object##_T *object;
+#else
+#define MIMI_DEFINE_HANDLE(object) typedef uint64_t object;
+#endif</type>
+        <type category="define">#define <name>MIMI_NULL_HANDLE</name> 0</type>
+        <type category="basetype">typedef <type>uint32_t</type> <name>MimiBool32</name>;<comment>A boolean, 32 bits as Vulkan's and OpenXR's are, so bindings don't guess C's `bool`: `MIMI_TRUE` or `MIMI_FALSE`, nothing else.</comment></type>
+        <type category="basetype">typedef <type>uint64_t</type> <name>MimiVersion</name>;<comment>A version: `MIMI_MAKE_VERSION(major, minor, patch)`.</comment></type>
+        <type category="basetype">typedef <type>uint64_t</type> <name>MimiFlags64</name>;<comment></comment></type>
+        <type category="bitmask" bitvalues="MimiInstanceCreateFlagBits">typedef <type>MimiFlags64</type> <name>MimiInstanceCreateFlags</name>;<comment>How the instance starts.</comment></type>
+        <type category="bitmask" bitvalues="MimiDebugMessageSeverityFlagBits">typedef <type>MimiFlags64</type> <name>MimiDebugMessageSeverityFlags</name>;<comment>How serious a message is; as flags, which ones the messenger hears.</comment></type>
+        <type category="bitmask" bitvalues="MimiLayoutFlagBits">typedef <type>MimiFlags64</type> <name>MimiLayoutFlags</name>;<comment>Which of a `MimiLayoutInfo`'s fields to apply.</comment></type>
+        <type category="bitmask" bitvalues="MimiWindowCreateFlagBits">typedef <type>MimiFlags64</type> <name>MimiWindowCreateFlags</name>;<comment>How a window is made.</comment></type>
+        <type category="handle"><type>MIMI_DEFINE_HANDLE</type>(<name>MimiInstance</name>)<comment>The instance: the app. `MIMI_DEFINE_HANDLE` in the header, so each handle type is its own pointer type on 64-bit targets; under it is an id, never an address.</comment></type>
+        <type category="handle" parent="MimiInstance"><type>MIMI_DEFINE_HANDLE</type>(<name>MimiNode</name>)<comment>A node: a widget or a window. Its id is never reused, so a destroyed node's handle is `MIMI_ERROR_HANDLE_INVALID`, never another node.</comment></type>
+        <type name="MimiLengthUnit" category="enum"/>
+        <type name="MimiSpacing" category="enum"/>
+        <type name="MimiLayoutDirection" category="enum"/>
+        <type name="MimiAlign" category="enum"/>
+        <type name="MimiJustify" category="enum"/>
+        <type name="MimiPosition" category="enum"/>
+        <type name="MimiNodeKind" category="enum"/>
+        <type name="MimiScrollAxes" category="enum"/>
+        <type name="MimiTextProperty" category="enum"/>
+        <type name="MimiBoolProperty" category="enum"/>
+        <type name="MimiNumberProperty" category="enum"/>
+        <type name="MimiEnumProperty" category="enum"/>
+        <type name="MimiTextStyle" category="enum"/>
+        <type name="MimiFontWeight" category="enum"/>
+        <type name="MimiTextAlign" category="enum"/>
+        <type name="MimiTextDirection" category="enum"/>
+        <type name="MimiTruncation" category="enum"/>
+        <type name="MimiButtonRole" category="enum"/>
+        <type name="MimiButtonStyle" category="enum"/>
+        <type name="MimiInputPurpose" category="enum"/>
+        <type name="MimiOrientation" category="enum"/>
+        <type name="MimiTabsStyle" category="enum"/>
+        <type name="MimiDocumentTabsStyle" category="enum"/>
+        <type name="MimiHeaderEdge" category="enum"/>
+        <type name="MimiSelectionMode" category="enum"/>
+        <type name="MimiListStyle" category="enum"/>
+        <type name="MimiFileLookup" category="enum"/>
+        <type name="MimiImageFit" category="enum"/>
+        <type name="MimiPlacement" category="enum"/>
+        <type name="MimiColorProperty" category="enum"/>
+        <type name="MimiSemanticColor" category="enum"/>
+        <type name="MimiStringsProperty" category="enum"/>
+        <type name="MimiIndexProperty" category="enum"/>
+        <type name="MimiKey" category="enum"/>
+        <type name="MimiA11yRole" category="enum"/>
+        <type name="MimiResult" category="enum"/>
+        <type name="MimiStructureType" category="enum"/>
+        <type name="MimiWindowSizing" category="enum"/>
+        <type name="MimiModality" category="enum"/>
+        <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiEventCallback</name>)(const <type>MimiEventDataBaseHeader</type>* <name>event</name>, <type>void</type>* <name>userData</name>);<comment>Called with each event, on the instance's thread: see `MimiEventDataBaseHeader`. The event and what it points to live until it returns.</comment></type>
+        <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiDebugMessengerCallback</name>)(<type>MimiDebugMessageSeverityFlags</type> <name>messageSeverity</name>, const <type>MimiDebugMessengerCallbackData</type>* <name>callbackData</name>, <type>void</type>* <name>userData</name>);<comment>Called with each message, on whichever thread the call it's about was made: it must make no `mimi*` calls.</comment></type>
+        <type category="struct" name="MimiEventDataBaseHeader" returnedonly="true">
+            <comment>What every event starts with: switch on `type`, then cast to the event's own struct (`MIMI_TYPE_EVENT_DATA_CLICKED`: `MimiEventDataClicked`).</comment>
+            <member><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+        </type>
+        <type category="struct" name="MimiEventDataInstanceReady" returnedonly="true">
+            <comment>The instance has started: make the windows. The first event.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_INSTANCE_READY"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiInstance</type> <name>instance</name></member>
+        </type>
+        <type category="struct" name="MimiEventDataNodeDestroyed" returnedonly="true">
+            <comment>A node is gone: destroyed by the app, with its parent, or with the instance. The last event that names it: free its `nodeUserData` here. It comes after the call or the turn that destroyed it.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_NODE_DESTROYED"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+        </type>
+        <type category="struct" name="MimiEventDataClicked" returnedonly="true">
+            <comment>A button, a toggle button or a container that reports clicks (`MIMI_BOOL_PROPERTY_CLICKABLE`) was clicked.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_CLICKED"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+        </type>
+        <type category="struct" name="MimiEventDataDoubleClicked" returnedonly="true">
+            <comment>A container that reports it (`MIMI_BOOL_PROPERTY_DOUBLE_CLICKABLE`) was double-clicked.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_DOUBLE_CLICKED"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+        </type>
+        <type category="struct" name="MimiEventDataTextChanged" returnedonly="true">
+            <comment>The user changed a text field's text.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_TEXT_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true" len="null-terminated">const <type>char</type>* <name>text</name></member>
+        </type>
+        <type category="struct" name="MimiEventDataToggled" returnedonly="true">
+            <comment>The user turned a checkbox, a switch or a toggle button on or off.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_TOGGLED"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member><type>MimiBool32</type> <name>checked</name></member>
+        </type>
+        <type category="struct" name="MimiEventDataNumberChanged" returnedonly="true">
+            <comment>The user changed a slider's or a number field's value.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_NUMBER_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member><type>double</type> <name>value</name></member>
+        </type>
+        <type category="struct" name="MimiEventDataSelectionChanged" returnedonly="true">
+            <comment>The user chose an option of a drop-down or a radio group, a tab, or a document tab: `index` is which.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_SELECTION_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member><type>uint32_t</type> <name>index</name></member>
+        </type>
+        <type category="struct" name="MimiColor">
+            <comment>A colour: one of the platform's (`semantic`), or a fixed one.</comment>
+            <member><type>MimiSemanticColor</type> <name>semantic</name></member>
+            <member><type>uint8_t</type> <name>r</name></member>
+            <member><type>uint8_t</type> <name>g</name></member>
+            <member><type>uint8_t</type> <name>b</name></member>
+            <member><type>uint8_t</type> <name>a</name></member>
+        </type>
+        <type category="struct" name="MimiEventDataColorChanged" returnedonly="true">
+            <comment>The user chose a colour in a colour well.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_COLOR_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member><type>MimiColor</type> <name>color</name></member>
+        </type>
+        <type category="struct" name="MimiEventDataSubmitted" returnedonly="true">
+            <comment>Return in a text field.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_SUBMITTED"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+        </type>
+        <type category="struct" name="MimiEventDataSearched" returnedonly="true">
+            <comment>A search field searches, when its platform does: `text` is what for.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_SEARCHED"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true" len="null-terminated">const <type>char</type>* <name>text</name></member>
+        </type>
+        <type category="struct" name="MimiEventDataSuggestionChosen" returnedonly="true">
+            <comment>The user picked a search field's suggestion: `index` is which.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_SUGGESTION_CHOSEN"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member><type>uint32_t</type> <name>index</name></member>
+        </type>
+        <type category="struct" name="MimiEventDataFocusChanged" returnedonly="true">
+            <comment>The node took the keyboard focus, or lost it.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_FOCUS_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member><type>MimiBool32</type> <name>focused</name></member>
+        </type>
+        <type category="struct" name="MimiEventDataHoverChanged" returnedonly="true">
+            <comment>The pointer came over a container that reports it (`MIMI_BOOL_PROPERTY_REPORTS_HOVER`), or left.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_HOVER_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member><type>MimiBool32</type> <name>hovered</name></member>
+        </type>
+        <type category="struct" name="MimiEventDataKeyPressed" returnedonly="true">
+            <comment>A key the node takes (`mimiSetKeys`) was pressed: `index` is its place in the list the app gave.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_KEY_PRESSED"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member><type>uint32_t</type> <name>index</name></member>
+        </type>
+        <type category="struct" name="MimiOffset2Df">
+            <comment>A position, in points.</comment>
+            <member><type>float</type> <name>x</name></member>
+            <member><type>float</type> <name>y</name></member>
+        </type>
+        <type category="struct" name="MimiEventDataScrolled" returnedonly="true">
+            <comment>A scroll view's offset changed, by the user or `mimiScrollTo`.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_SCROLLED"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member><type>MimiOffset2Df</type> <name>offset</name></member>
+        </type>
+        <type category="struct" name="MimiEventDataPopoverShownChanged" returnedonly="true">
+            <comment>The user dismissed a popover (a click outside it, Escape), or it showed.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_POPOVER_SHOWN_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member><type>MimiBool32</type> <name>shown</name></member>
+        </type>
+        <type category="struct" name="MimiEventDataTabCloseRequested" returnedonly="true">
+            <comment>The user asked to close a document tab: `index` is which. It stays until the app takes it away.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_TAB_CLOSE_REQUESTED"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member><type>uint32_t</type> <name>index</name></member>
+        </type>
+        <type category="struct" name="MimiEventDataTabMoved" returnedonly="true">
+            <comment>The user moved a document tab from `fromIndex` to `toIndex`. It's shown there already, and the titles and the chosen tab follow.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_TAB_MOVED"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member><type>uint32_t</type> <name>fromIndex</name></member>
+            <member><type>uint32_t</type> <name>toIndex</name></member>
+        </type>
+        <type category="struct" name="MimiEventDataNewTabRequested" returnedonly="true">
+            <comment>The user asked for a new document tab.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_NEW_TAB_REQUESTED"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+        </type>
+        <type category="struct" name="MimiEventDataWindowCloseRequested" returnedonly="true">
+            <comment>The user asked to close a window: its close button, Escape on a modal one, quitting. It stays until the app destroys it, unless it was made with `MIMI_WINDOW_CREATE_DESTROY_ON_CLOSE_BIT`.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_WINDOW_CLOSE_REQUESTED"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+        </type>
+        <type category="struct" name="MimiExtent2Df">
+            <comment>A size, in points.</comment>
+            <member><type>float</type> <name>width</name></member>
+            <member><type>float</type> <name>height</name></member>
+        </type>
+        <type category="struct" name="MimiEventDataWindowResized" returnedonly="true">
+            <comment>A window's content was resized, by the user or the platform.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_WINDOW_RESIZED"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member><type>MimiExtent2Df</type> <name>size</name></member>
+        </type>
+        <type category="struct" name="MimiEventDataWindowActiveChanged" returnedonly="true">
+            <comment>A window became the active one, taking keys, or stopped being it.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_WINDOW_ACTIVE_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member><type>MimiBool32</type> <name>active</name></member>
+        </type>
+        <type category="struct" name="MimiEventDataWindowFullScreenChanged" returnedonly="true">
+            <comment>The user or the platform put a window in full screen or took it out; not sent for the app's own `MIMI_BOOL_PROPERTY_FULL_SCREEN`.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_WINDOW_FULL_SCREEN_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member><type>MimiBool32</type> <name>fullScreen</name></member>
+        </type>
+        <type category="struct" name="MimiEventDataWindowMaximizedChanged" returnedonly="true">
+            <comment>The user or the platform maximized a window or restored it; not sent for the app's own `MIMI_BOOL_PROPERTY_MAXIMIZED`.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_WINDOW_MAXIMIZED_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member><type>MimiBool32</type> <name>maximized</name></member>
+        </type>
+        <type category="struct" name="MimiRect2Df">
+            <comment>A rectangle, in points.</comment>
+            <member><type>MimiOffset2Df</type> <name>offset</name></member>
+            <member><type>MimiExtent2Df</type> <name>extent</name></member>
+        </type>
+        <type category="struct" name="MimiEventDataWindowFrameChanged" returnedonly="true">
+            <comment>A window's restored frame changed, as it showed or as the user moved or resized it: what `mimiGetWindowFrame` gives.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_WINDOW_FRAME_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member><type>MimiRect2Df</type> <name>frame</name></member>
+            <member><type>MimiBool32</type> <name>hasPosition</name></member>
+        </type>
+        <type category="struct" name="MimiApplicationInfo">
+            <comment>The app, as the platform knows it.</comment>
+            <member optional="true" len="null-terminated">const <type>char</type>* <name>id</name><comment>Its id, reverse-DNS (`com.example.App`); NULL: none.</comment></member>
+            <member optional="true" len="null-terminated">const <type>char</type>* <name>name</name><comment>Its name, as the platform shows it; NULL: the executable's.</comment></member>
+            <member><type>MimiVersion</type> <name>apiVersion</name><comment>The API version the app was written for: `MIMI_CURRENT_API_VERSION`.</comment></member>
+        </type>
+        <type category="struct" name="MimiInstanceCreateInfo">
+            <comment>What `mimiCreateInstance` makes. Chain a `MimiDebugMessengerCreateInfo` on `next` to hear about errors, creating the instance's own included.</comment>
+            <member values="MIMI_TYPE_INSTANCE_CREATE_INFO"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiInstanceCreateFlags</type> <name>flags</name></member>
+            <member><type>MimiApplicationInfo</type> <name>applicationInfo</name></member>
+            <member optional="true" len="null-terminated">const <type>char</type>* <name>iconName</name><comment>Its icon in the user's icon theme, by name, as Linux apps give theirs; `iconFile` where there's no theme. NULL: none.</comment></member>
+            <member optional="true" len="null-terminated">const <type>char</type>* <name>iconFile</name><comment>Its icon, an image file. NULL: none.</comment></member>
+            <member><type>uint32_t</type> <name>enabledExtensionCount</name></member>
+            <member len="enabledExtensionCount">const <type>char</type>* const* <name>enabledExtensionNames</name></member>
+            <member><type>PFN_mimiEventCallback</type> <name>pfnEventCallback</name><comment>Hears every event while `mimiRunInstance` runs. Required for now: without one the instance would be in embedding mode, which isn't available yet (`MIMI_ERROR_FEATURE_UNSUPPORTED`).</comment></member>
+            <member optional="true"><type>void</type>* <name>userData</name><comment>Passed to `pfnEventCallback`.</comment></member>
+        </type>
+        <type category="struct" name="MimiDebugMessengerCallbackData" returnedonly="true">
+            <comment>A message, for the messenger's callback. It and its strings live until the callback returns.</comment>
+            <member values="MIMI_TYPE_DEBUG_MESSENGER_CALLBACK_DATA"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member optional="true" len="null-terminated">const <type>char</type>* <name>functionName</name><comment>The function the message is about (`&quot;mimiCreateNode&quot;`).</comment></member>
+            <member><type>MimiResult</type> <name>result</name><comment>What it returned.</comment></member>
+            <member optional="true" len="null-terminated">const <type>char</type>* <name>message</name></member>
+        </type>
+        <type category="struct" name="MimiDebugMessengerCreateInfo" structextends="MimiInstanceCreateInfo">
+            <comment>Where the library's messages go, for the instance's life; chained on `MimiInstanceCreateInfo`. Without one, warnings and errors go to stderr.</comment>
+            <member values="MIMI_TYPE_DEBUG_MESSENGER_CREATE_INFO"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiDebugMessageSeverityFlags</type> <name>messageSeverities</name><comment>Which severities it hears; 0: warnings and errors.</comment></member>
+            <member><type>PFN_mimiDebugMessengerCallback</type> <name>pfnUserCallback</name></member>
+            <member optional="true"><type>void</type>* <name>userData</name></member>
+        </type>
+        <type category="struct" name="MimiExtensionProperties" returnedonly="true">
+            <comment>An extension this library has.</comment>
+            <member values="MIMI_TYPE_EXTENSION_PROPERTIES"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true"><type>void</type>* <name>next</name></member>
+            <member><type>char</type> <name>extensionName</name>[<enum>MIMI_MAX_EXTENSION_NAME_SIZE</enum>]</member>
+            <member><type>uint32_t</type> <name>extensionVersion</name></member>
+        </type>
+        <type category="struct" name="MimiLength">
+            <comment>A length: `mimiLengthPoints(8)`, `mimiLengthSpacing(MIMI_SPACING_MD)`.</comment>
+            <member><type>MimiLengthUnit</type> <name>unit</name></member>
+            <member><type>float</type> <name>value</name></member>
+        </type>
+        <type category="struct" name="MimiEdges">
+            <comment>Each side of a box, by where text starts and ends, so they follow the text's direction.</comment>
+            <member><type>MimiLength</type> <name>top</name></member>
+            <member><type>MimiLength</type> <name>end</name></member>
+            <member><type>MimiLength</type> <name>bottom</name></member>
+            <member><type>MimiLength</type> <name>start</name></member>
+        </type>
+        <type category="struct" name="MimiTrack">
+            <comment>A grid track's size: between `min` and `max`. `{fr, fr}` is a plain `1fr`.</comment>
+            <member><type>MimiLength</type> <name>min</name></member>
+            <member><type>MimiLength</type> <name>max</name></member>
+        </type>
+        <type category="struct" name="MimiLayoutInfo" structextends="MimiNodeCreateInfo">
+            <comment>Part of a node's layout: the fields `mask` names, as flexbox and CSS grid have them. Fields it doesn't name are left as they were, and aren't read. Chained on a `MimiNodeCreateInfo`, the node is made with it.</comment>
+            <member values="MIMI_TYPE_LAYOUT_INFO"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiLayoutFlags</type> <name>mask</name></member>
+            <member><type>MimiLayoutDirection</type> <name>direction</name></member>
+            <member><type>MimiBool32</type> <name>wrap</name></member>
+            <member><type>MimiLength</type> <name>gap</name></member>
+            <member><type>MimiLength</type> <name>rowGap</name></member>
+            <member><type>MimiLength</type> <name>columnGap</name></member>
+            <member><type>MimiEdges</type> <name>padding</name></member>
+            <member><type>MimiEdges</type> <name>margin</name></member>
+            <member><type>MimiLength</type> <name>width</name></member>
+            <member><type>MimiLength</type> <name>height</name></member>
+            <member><type>MimiLength</type> <name>minWidth</name></member>
+            <member><type>MimiLength</type> <name>minHeight</name></member>
+            <member><type>MimiLength</type> <name>maxWidth</name></member>
+            <member><type>MimiLength</type> <name>maxHeight</name></member>
+            <member><type>MimiLength</type> <name>basis</name></member>
+            <member><type>float</type> <name>grow</name><comment>How much of the free space it takes; nodes start at 0.</comment></member>
+            <member><type>float</type> <name>shrink</name><comment>How much it gives up when space is short; nodes start at 1.</comment></member>
+            <member><type>MimiAlign</type> <name>alignItems</name></member>
+            <member><type>MimiAlign</type> <name>alignSelf</name></member>
+            <member><type>MimiJustify</type> <name>justifyContent</name></member>
+            <member><type>MimiPosition</type> <name>position</name></member>
+            <member><type>MimiEdges</type> <name>inset</name></member>
+            <member><type>uint32_t</type> <name>gridRowCount</name></member>
+            <member len="gridRowCount">const <type>MimiTrack</type>* <name>gridRows</name></member>
+            <member><type>uint32_t</type> <name>gridColumnCount</name></member>
+            <member len="gridColumnCount">const <type>MimiTrack</type>* <name>gridColumns</name></member>
+            <member><type>MimiBool32</type> <name>hidden</name></member>
+        </type>
+        <type category="struct" name="MimiNodeCreateInfo">
+            <comment>What `mimiCreateNode` makes. Chain a `MimiLayoutInfo` on `next` to lay it out from the start.</comment>
+            <member values="MIMI_TYPE_NODE_CREATE_INFO"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNodeKind</type> <name>kind</name></member>
+            <member optional="true"><type>void</type>* <name>userData</name><comment>Given back in its events.</comment></member>
+            <member optional="true" len="null-terminated">const <type>char</type>* <name>text</name><comment>Its text, for kinds that have one: a text's text; a button's, a checkbox's, a switch's or a toolbar item's label; a text field's value; a group's title; an icon's name in the platform's set; a file icon's file. NULL for other kinds.</comment></member>
+        </type>
+        <type category="struct" name="MimiScrollViewCreateInfo">
+            <comment>What `mimiCreateScrollView` makes: the scroll view and its content.</comment>
+            <member values="MIMI_TYPE_SCROLL_VIEW_CREATE_INFO"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiScrollAxes</type> <name>axes</name></member>
+            <member optional="true"><type>void</type>* <name>userData</name><comment>Given back in the scroll view's events.</comment></member>
+            <member optional="true"><type>void</type>* <name>contentUserData</name><comment>Given back in its content's events.</comment></member>
+        </type>
+        <type category="struct" name="MimiShortcut">
+            <comment>A key and its modifiers.</comment>
+            <member><type>MimiKey</type> <name>key</name></member>
+            <member><type>uint32_t</type> <name>character</name><comment>The character, for `MIMI_KEY_CHARACTER` (a Unicode code point); the number, for `MIMI_KEY_FUNCTION`.</comment></member>
+            <member><type>MimiBool32</type> <name>primary</name><comment>⌘ on macOS, Ctrl elsewhere.</comment></member>
+            <member><type>MimiBool32</type> <name>shift</name></member>
+            <member><type>MimiBool32</type> <name>alt</name></member>
+        </type>
+        <type category="struct" name="MimiInsets">
+            <comment>Distances in from each side of a box, in points, by where text starts and ends.</comment>
+            <member><type>float</type> <name>top</name></member>
+            <member><type>float</type> <name>end</name></member>
+            <member><type>float</type> <name>bottom</name></member>
+            <member><type>float</type> <name>start</name></member>
+        </type>
+        <type category="struct" name="MimiBaseInStructure">
+            <comment>What every struct the app passes in starts with: for walking `next` chains.</comment>
+            <member><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>MimiBaseInStructure</type>* <name>next</name></member>
+        </type>
+        <type category="struct" name="MimiWindowCreateInfo">
+            <comment>What `mimiCreateWindow` makes. It shows at the end of the turn it's made in, with its content.</comment>
+            <member values="MIMI_TYPE_WINDOW_CREATE_INFO"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiWindowCreateFlags</type> <name>flags</name></member>
+            <member optional="true"><type>void</type>* <name>userData</name><comment>Given back in its events.</comment></member>
+            <member optional="true" len="null-terminated">const <type>char</type>* <name>title</name></member>
+            <member><type>MimiExtent2Df</type> <name>size</name><comment>Its content's size, in points, as `sizing` says.</comment></member>
+            <member><type>MimiWindowSizing</type> <name>sizing</name></member>
+        </type>
+    </types>
+    <enums name="API Constants" comment="Constants that aren't an enum's">
+        <enum value="128" name="MIMI_MAX_EXTENSION_NAME_SIZE" type="size_t" comment="The size of `MimiExtensionProperties.extensionName`."/>
+        <enum value="64" name="MIMI_MAX_RESULT_STRING_SIZE" type="size_t" comment="The size of the buffer `mimiResultToString` writes."/>
+        <enum value="1" name="MIMI_TRUE" type="MimiBool32" comment=""/>
+        <enum value="0" name="MIMI_FALSE" type="MimiBool32" comment=""/>
+    </enums>
+    <enums name="MimiLengthUnit" type="enum" comment="How a length is measured.">
+        <enum value="0" name="MIMI_LENGTH_UNIT_AUTO" comment="As the layout decides: a zeroed length is auto."/>
+        <enum value="1" name="MIMI_LENGTH_UNIT_POINTS" comment="Points."/>
+        <enum value="2" name="MIMI_LENGTH_UNIT_SPACING" comment="One of the platform's spacings: `value` is a `MimiSpacing`."/>
+        <enum value="3" name="MIMI_LENGTH_UNIT_PERCENT" comment="A percentage of the container's."/>
+        <enum value="4" name="MIMI_LENGTH_UNIT_EM" comment="The node's font size."/>
+        <enum value="5" name="MIMI_LENGTH_UNIT_REM" comment="The platform's body font size."/>
+        <enum value="6" name="MIMI_LENGTH_UNIT_MAX_CONTENT" comment="The node's natural size: a list's least or most size, as high as its rows."/>
+        <enum value="7" name="MIMI_LENGTH_UNIT_FR" comment="A fraction of a grid's free space: grid tracks only."/>
+    </enums>
+    <enums name="MimiSpacing" type="enum" comment="The platform's own spacings, which follow its design: a length's `value` with `MIMI_LENGTH_UNIT_SPACING`.">
+        <enum value="0" name="MIMI_SPACING_NONE" comment=""/>
+        <enum value="1" name="MIMI_SPACING_XS" comment=""/>
+        <enum value="2" name="MIMI_SPACING_SM" comment=""/>
+        <enum value="3" name="MIMI_SPACING_MD" comment=""/>
+        <enum value="4" name="MIMI_SPACING_LG" comment=""/>
+        <enum value="5" name="MIMI_SPACING_XL" comment=""/>
+        <enum value="6" name="MIMI_SPACING_INDENT" comment="A level of indentation, as the platform's forms indent."/>
+    </enums>
+    <enums name="MimiLayoutDirection" type="enum" comment="Which way a container lays out its children.">
+        <enum value="0" name="MIMI_LAYOUT_DIRECTION_COLUMN" comment=""/>
+        <enum value="1" name="MIMI_LAYOUT_DIRECTION_ROW" comment=""/>
+    </enums>
+    <enums name="MimiAlign" type="enum" comment="Where children go across a container (`alignItems`), or one child (`alignSelf`).">
+        <enum value="0" name="MIMI_ALIGN_AUTO" comment="The container's own: stretch, for a child its container's."/>
+        <enum value="1" name="MIMI_ALIGN_START" comment=""/>
+        <enum value="2" name="MIMI_ALIGN_END" comment=""/>
+        <enum value="3" name="MIMI_ALIGN_CENTER" comment=""/>
+        <enum value="4" name="MIMI_ALIGN_STRETCH" comment=""/>
+        <enum value="5" name="MIMI_ALIGN_BASELINE" comment=""/>
+    </enums>
+    <enums name="MimiJustify" type="enum" comment="Where children go along a container, and the room between them.">
+        <enum value="0" name="MIMI_JUSTIFY_AUTO" comment="At the start."/>
+        <enum value="1" name="MIMI_JUSTIFY_START" comment=""/>
+        <enum value="2" name="MIMI_JUSTIFY_END" comment=""/>
+        <enum value="3" name="MIMI_JUSTIFY_CENTER" comment=""/>
+        <enum value="4" name="MIMI_JUSTIFY_STRETCH" comment=""/>
+        <enum value="5" name="MIMI_JUSTIFY_SPACE_BETWEEN" comment=""/>
+        <enum value="6" name="MIMI_JUSTIFY_SPACE_AROUND" comment=""/>
+        <enum value="7" name="MIMI_JUSTIFY_SPACE_EVENLY" comment=""/>
+    </enums>
+    <enums name="MimiPosition" type="enum" comment="How a node is placed.">
+        <enum value="0" name="MIMI_POSITION_RELATIVE" comment="In the flow, moved by `inset`."/>
+        <enum value="1" name="MIMI_POSITION_ABSOLUTE" comment="Out of the flow, `inset` from its container's edges."/>
+    </enums>
+    <enums name="MimiNodeKind" type="enum" comment="What a node is.">
+        <enum value="1" name="MIMI_NODE_KIND_CONTAINER" comment="A box that lays out its children: a column unless its layout says otherwise."/>
+        <enum value="2" name="MIMI_NODE_KIND_TEXT" comment=""/>
+        <enum value="3" name="MIMI_NODE_KIND_BUTTON" comment=""/>
+        <enum value="4" name="MIMI_NODE_KIND_TOGGLE_BUTTON" comment=""/>
+        <enum value="5" name="MIMI_NODE_KIND_MENU_BUTTON" comment=""/>
+        <enum value="6" name="MIMI_NODE_KIND_SPLIT_BUTTON" comment=""/>
+        <enum value="7" name="MIMI_NODE_KIND_TEXT_INPUT" comment=""/>
+        <enum value="8" name="MIMI_NODE_KIND_PASSWORD_INPUT" comment=""/>
+        <enum value="9" name="MIMI_NODE_KIND_SEARCH_INPUT" comment=""/>
+        <enum value="10" name="MIMI_NODE_KIND_TEXT_AREA" comment=""/>
+        <enum value="11" name="MIMI_NODE_KIND_CHECKBOX" comment=""/>
+        <enum value="12" name="MIMI_NODE_KIND_SWITCH" comment=""/>
+        <enum value="13" name="MIMI_NODE_KIND_SELECT" comment="A drop-down: one of its options is always chosen."/>
+        <enum value="14" name="MIMI_NODE_KIND_RADIO_GROUP" comment=""/>
+        <enum value="15" name="MIMI_NODE_KIND_SLIDER" comment=""/>
+        <enum value="16" name="MIMI_NODE_KIND_NUMBER_INPUT" comment=""/>
+        <enum value="17" name="MIMI_NODE_KIND_COLOR_WELL" comment=""/>
+        <enum value="18" name="MIMI_NODE_KIND_PROGRESS" comment=""/>
+        <enum value="19" name="MIMI_NODE_KIND_SPINNER" comment=""/>
+        <enum value="20" name="MIMI_NODE_KIND_SEPARATOR" comment=""/>
+        <enum value="21" name="MIMI_NODE_KIND_IMAGE" comment=""/>
+        <enum value="22" name="MIMI_NODE_KIND_ICON" comment="An icon from the platform's own set, by name, or a vector icon."/>
+        <enum value="23" name="MIMI_NODE_KIND_FILE_ICON" comment="A file's or folder's icon, as the platform's file manager shows it."/>
+        <enum value="24" name="MIMI_NODE_KIND_GROUP" comment="A titled box around related controls: a column."/>
+        <enum value="25" name="MIMI_NODE_KIND_SPLIT" comment="Two panes the user resizes."/>
+        <enum value="26" name="MIMI_NODE_KIND_TABS" comment="A tab view: each child container is a page."/>
+        <enum value="27" name="MIMI_NODE_KIND_DOCUMENT_TABS" comment="A document tab strip: its titles are its tabs."/>
+        <enum value="28" name="MIMI_NODE_KIND_POPOVER" comment="A container shown over the content, anchored to its parent."/>
+        <enum value="29" name="MIMI_NODE_KIND_TOOLBAR_ITEM" comment="A container in a window's toolbar."/>
+        <enum value="30" name="MIMI_NODE_KIND_SIDEBAR" comment="A window's sidebar."/>
+        <enum value="31" name="MIMI_NODE_KIND_GPU_SURFACE" comment="A surface the app draws on with its own GPU API."/>
+        <enum value="32" name="MIMI_NODE_KIND_WINDOW" comment="Made by `mimiCreateWindow`."/>
+        <enum value="33" name="MIMI_NODE_KIND_SCROLL_VIEW" comment="Made by `mimiCreateScrollView`."/>
+        <enum value="34" name="MIMI_NODE_KIND_LIST" comment=""/>
+        <enum value="35" name="MIMI_NODE_KIND_TABLE" comment=""/>
+        <enum value="36" name="MIMI_NODE_KIND_TREE" comment=""/>
+        <enum value="37" name="MIMI_NODE_KIND_DRAWN" comment="A widget the app draws."/>
+        <enum value="38" name="MIMI_NODE_KIND_NATIVE_VIEW" comment="A view the app made with the platform's own toolkit."/>
+    </enums>
+    <enums name="MimiScrollAxes" type="enum" comment="Which way a scroll view scrolls.">
+        <enum value="0" name="MIMI_SCROLL_AXES_VERTICAL" comment=""/>
+        <enum value="1" name="MIMI_SCROLL_AXES_HORIZONTAL" comment=""/>
+        <enum value="2" name="MIMI_SCROLL_AXES_BOTH" comment=""/>
+    </enums>
+    <enums name="MimiTextProperty" type="enum" comment="A node's text that `mimiSetTextProperty` sets.">
+        <enum value="1" name="MIMI_TEXT_PROPERTY_TEXT" comment="A text's text."/>
+        <enum value="2" name="MIMI_TEXT_PROPERTY_LABEL" comment="A button's caption; a checkbox's, a switch's or a toolbar item's label."/>
+        <enum value="3" name="MIMI_TEXT_PROPERTY_TITLE" comment="A window's or a group's title."/>
+        <enum value="4" name="MIMI_TEXT_PROPERTY_VALUE" comment="A text field's text."/>
+        <enum value="5" name="MIMI_TEXT_PROPERTY_PLACEHOLDER" comment="What a text field shows while it's empty."/>
+        <enum value="6" name="MIMI_TEXT_PROPERTY_TOOLTIP" comment="What the platform shows by the pointer when it rests on a control."/>
+        <enum value="7" name="MIMI_TEXT_PROPERTY_ICON" comment="An icon's name in the platform's own set: an SF Symbol, a themed icon, a Segoe Fluent Icons glyph."/>
+        <enum value="8" name="MIMI_TEXT_PROPERTY_ERROR" comment="What's wrong with a text field's text; empty: nothing."/>
+        <enum value="9" name="MIMI_TEXT_PROPERTY_FILE" comment="The file or folder a file icon shows the icon of."/>
+        <enum value="10" name="MIMI_TEXT_PROPERTY_TEST_ID" comment="What tests find the node by."/>
+        <enum value="11" name="MIMI_TEXT_PROPERTY_A11Y_LABEL" comment="The name assistive technology reads."/>
+        <enum value="12" name="MIMI_TEXT_PROPERTY_A11Y_DESCRIPTION" comment="More about the node, read after its name: what a field is for."/>
+        <enum value="13" name="MIMI_TEXT_PROPERTY_A11Y_VALUE" comment="Its value as read out (&quot;3 of 5&quot;, &quot;50%&quot;), for a control composed of others; empty: the widget's own."/>
+    </enums>
+    <enums name="MimiBoolProperty" type="enum" comment="A node's flag that `mimiSetBoolProperty` sets.">
+        <enum value="1" name="MIMI_BOOL_PROPERTY_ENABLED" comment="It takes input (nodes are enabled unless set false)."/>
+        <enum value="2" name="MIMI_BOOL_PROPERTY_CHECKED" comment="A checkbox, a switch or a toggle button is on."/>
+        <enum value="3" name="MIMI_BOOL_PROPERTY_TABS_CLOSABLE" comment="Document tabs' close buttons (and the platform's close keys)."/>
+        <enum value="4" name="MIMI_BOOL_PROPERTY_TABS_REORDERABLE" comment="Document tabs the user can drag to another place."/>
+        <enum value="5" name="MIMI_BOOL_PROPERTY_NEW_TAB_BUTTON" comment="Document tabs' new-tab button."/>
+        <enum value="6" name="MIMI_BOOL_PROPERTY_ICON_ONLY" comment="A button shows only its icon; its caption stays its name."/>
+        <enum value="7" name="MIMI_BOOL_PROPERTY_HEADER" comment="A container that's its window's header: on macOS a strip in the title bar, under the title, spanning the window; elsewhere the content's top."/>
+        <enum value="8" name="MIMI_BOOL_PROPERTY_CLICKABLE" comment="A container reports `MIMI_TYPE_EVENT_DATA_CLICKED` when it, or a label or icon inside it, is clicked (a control inside keeps its clicks). Pointers only."/>
+        <enum value="9" name="MIMI_BOOL_PROPERTY_SIDEBAR_PANE" comment="A container that's a pane down its window's side that navigates: on WinUI under tabs in the title bar, on the chosen tab's layer."/>
+        <enum value="10" name="MIMI_BOOL_PROPERTY_SELECTABLE" comment="A text the user can select and copy. Set it before the text is in a window: a platform may not change it afterwards."/>
+        <enum value="11" name="MIMI_BOOL_PROPERTY_POPOVER_SHOWN" comment="A popover is shown by its parent."/>
+        <enum value="12" name="MIMI_BOOL_PROPERTY_SEARCH_ON_RETURN" comment="A search field searches on Return (and when cleared), not as the user types."/>
+        <enum value="13" name="MIMI_BOOL_PROPERTY_CLICK_THROUGH" comment="A container the pointer passes through, with everything in it, to what's under it."/>
+        <enum value="14" name="MIMI_BOOL_PROPERTY_READ_ONLY" comment="A text field or text area shows its text, which can be selected, but not edited."/>
+        <enum value="15" name="MIMI_BOOL_PROPERTY_LINE_WRAP" comment="A text area's lines wrap to its width (they do unless set false)."/>
+        <enum value="16" name="MIMI_BOOL_PROPERTY_FOLLOWS_END" comment="A text area keeps its end in view as its text is set: a log."/>
+        <enum value="17" name="MIMI_BOOL_PROPERTY_REPORTS_HOVER" comment="A container reports the pointer coming over it, or anything inside it, and leaving (`MIMI_TYPE_EVENT_DATA_HOVER_CHANGED`)."/>
+        <enum value="18" name="MIMI_BOOL_PROPERTY_SIDEBAR_SHOWN" comment="A sidebar is shown beside the window's content, or hidden, as the platform hides one."/>
+        <enum value="19" name="MIMI_BOOL_PROPERTY_MIXED" comment="A checkbox shows the mixed state (some of what it stands for is on), over `CHECKED`. A click leaves it wherever the platform lands; the app clears it then."/>
+        <enum value="20" name="MIMI_BOOL_PROPERTY_WRAP_AROUND" comment="A number field goes from its maximum to its minimum when stepped past it, and back."/>
+        <enum value="21" name="MIMI_BOOL_PROPERTY_ITALIC" comment="A text in italics."/>
+        <enum value="22" name="MIMI_BOOL_PROPERTY_RUNNING" comment="A spinner spins. Stopped, it shows nothing but keeps its place."/>
+        <enum value="23" name="MIMI_BOOL_PROPERTY_SCROLL_BARS" comment="A scroll view shows its scroll bars, as the platform shows them (it does unless set false). Without them it still scrolls."/>
+        <enum value="24" name="MIMI_BOOL_PROPERTY_DOUBLE_CLICKABLE" comment="A container reports `MIMI_TYPE_EVENT_DATA_DOUBLE_CLICKED` when it, or a label inside it, is double-clicked. Pointers only."/>
+        <enum value="25" name="MIMI_BOOL_PROPERTY_THUMBNAIL" comment="A file icon shows a preview of what's in the file, where the platform makes one."/>
+        <enum value="26" name="MIMI_BOOL_PROPERTY_FULL_SCREEN" comment="A window fills its screen, the platform's own way."/>
+        <enum value="27" name="MIMI_BOOL_PROPERTY_MAXIMIZED" comment="A window fills its screen's work area, as the platform's maximize (on macOS, zoom) does."/>
+        <enum value="28" name="MIMI_BOOL_PROPERTY_RESIZABLE" comment="The user can resize a window (they can unless set false)."/>
+        <enum value="29" name="MIMI_BOOL_PROPERTY_A11Y_HIDDEN" comment="Leaves the node, and what's in it, out of what assistive technology reads: decoration, or the parts of a control composed of others."/>
+    </enums>
+    <enums name="MimiNumberProperty" type="enum" comment="A node's number that `mimiSetNumberProperty` sets.">
+        <enum value="1" name="MIMI_NUMBER_PROPERTY_VALUE" comment="A progress bar's, a slider's or a number field's value; a split's first pane's length, in points."/>
+        <enum value="2" name="MIMI_NUMBER_PROPERTY_ICON_SIZE" comment="An icon's size, in points."/>
+        <enum value="3" name="MIMI_NUMBER_PROPERTY_MAX_LINES" comment="A text's most lines, the last cut off with the platform's ellipsis; 0 shows them all."/>
+        <enum value="4" name="MIMI_NUMBER_PROPERTY_LINES" comment="How many lines tall a text area is at its natural size; it scrolls past them."/>
+        <enum value="5" name="MIMI_NUMBER_PROPERTY_PROGRESS" comment="How far along a progress bar is, from 0 to 1 (clamped); NaN or a negative value: not known, an indeterminate bar the platform animates."/>
+    </enums>
+    <enums name="MimiEnumProperty" type="enum" comment="A node's choice that `mimiSetEnumProperty` sets: its value is of the enum each names.">
+        <enum value="1" name="MIMI_ENUM_PROPERTY_TEXT_STYLE" comment="A `MimiTextStyle`."/>
+        <enum value="2" name="MIMI_ENUM_PROPERTY_FONT_WEIGHT" comment="A `MimiFontWeight`."/>
+        <enum value="3" name="MIMI_ENUM_PROPERTY_TEXT_ALIGN" comment="A `MimiTextAlign`."/>
+        <enum value="4" name="MIMI_ENUM_PROPERTY_TEXT_DIRECTION" comment="A `MimiTextDirection`."/>
+        <enum value="5" name="MIMI_ENUM_PROPERTY_TRUNCATION" comment="A `MimiTruncation`."/>
+        <enum value="6" name="MIMI_ENUM_PROPERTY_BUTTON_ROLE" comment="A `MimiButtonRole`."/>
+        <enum value="7" name="MIMI_ENUM_PROPERTY_BUTTON_STYLE" comment="A `MimiButtonStyle`."/>
+        <enum value="8" name="MIMI_ENUM_PROPERTY_INPUT_PURPOSE" comment="A `MimiInputPurpose`."/>
+        <enum value="9" name="MIMI_ENUM_PROPERTY_ORIENTATION" comment="A `MimiOrientation`."/>
+        <enum value="10" name="MIMI_ENUM_PROPERTY_TABS_STYLE" comment="A `MimiTabsStyle`."/>
+        <enum value="11" name="MIMI_ENUM_PROPERTY_DOCUMENT_TABS_STYLE" comment="A `MimiDocumentTabsStyle`."/>
+        <enum value="12" name="MIMI_ENUM_PROPERTY_HEADER_EDGE" comment="A `MimiHeaderEdge`."/>
+        <enum value="13" name="MIMI_ENUM_PROPERTY_SELECTION_MODE" comment="A `MimiSelectionMode`."/>
+        <enum value="14" name="MIMI_ENUM_PROPERTY_LIST_STYLE" comment="A `MimiListStyle`."/>
+        <enum value="15" name="MIMI_ENUM_PROPERTY_FILE_LOOKUP" comment="A `MimiFileLookup`."/>
+        <enum value="16" name="MIMI_ENUM_PROPERTY_IMAGE_FIT" comment="A `MimiImageFit`."/>
+        <enum value="17" name="MIMI_ENUM_PROPERTY_PLACEMENT" comment="A `MimiPlacement`: windows only."/>
+    </enums>
+    <enums name="MimiTextStyle" type="enum" comment="A text's style, from the platform's type scale.">
+        <enum value="0" name="MIMI_TEXT_STYLE_BODY" comment=""/>
+        <enum value="1" name="MIMI_TEXT_STYLE_LARGE_TITLE" comment=""/>
+        <enum value="2" name="MIMI_TEXT_STYLE_TITLE" comment=""/>
+        <enum value="3" name="MIMI_TEXT_STYLE_HEADLINE" comment=""/>
+        <enum value="4" name="MIMI_TEXT_STYLE_CALLOUT" comment=""/>
+        <enum value="5" name="MIMI_TEXT_STYLE_CAPTION" comment=""/>
+        <enum value="6" name="MIMI_TEXT_STYLE_MONOSPACE" comment=""/>
+    </enums>
+    <enums name="MimiFontWeight" type="enum" comment="">
+        <enum value="0" name="MIMI_FONT_WEIGHT_REGULAR" comment=""/>
+        <enum value="1" name="MIMI_FONT_WEIGHT_MEDIUM" comment=""/>
+        <enum value="2" name="MIMI_FONT_WEIGHT_SEMIBOLD" comment=""/>
+        <enum value="3" name="MIMI_FONT_WEIGHT_BOLD" comment=""/>
+    </enums>
+    <enums name="MimiTextAlign" type="enum" comment="Where a text's lines go, by its direction.">
+        <enum value="0" name="MIMI_TEXT_ALIGN_START" comment=""/>
+        <enum value="1" name="MIMI_TEXT_ALIGN_CENTER" comment=""/>
+        <enum value="2" name="MIMI_TEXT_ALIGN_END" comment=""/>
+    </enums>
+    <enums name="MimiTextDirection" type="enum" comment="Which way text runs, and so where `start` and `end` are.">
+        <enum value="0" name="MIMI_TEXT_DIRECTION_INHERIT" comment="Its container's, and at the top, the app's language's."/>
+        <enum value="1" name="MIMI_TEXT_DIRECTION_LTR" comment=""/>
+        <enum value="2" name="MIMI_TEXT_DIRECTION_RTL" comment=""/>
+    </enums>
+    <enums name="MimiTruncation" type="enum" comment="Where a text too long for its room is cut, with the platform's ellipsis.">
+        <enum value="0" name="MIMI_TRUNCATION_END" comment=""/>
+        <enum value="1" name="MIMI_TRUNCATION_START" comment=""/>
+        <enum value="2" name="MIMI_TRUNCATION_MIDDLE" comment=""/>
+    </enums>
+    <enums name="MimiButtonRole" type="enum" comment="What a button does in its window.">
+        <enum value="0" name="MIMI_BUTTON_ROLE_NORMAL" comment=""/>
+        <enum value="1" name="MIMI_BUTTON_ROLE_DEFAULT" comment="Return presses it."/>
+        <enum value="2" name="MIMI_BUTTON_ROLE_CANCEL" comment="Escape presses it."/>
+        <enum value="3" name="MIMI_BUTTON_ROLE_DESTRUCTIVE" comment="It deletes or discards: the platform marks it so."/>
+    </enums>
+    <enums name="MimiButtonStyle" type="enum" comment="">
+        <enum value="0" name="MIMI_BUTTON_STYLE_AUTOMATIC" comment=""/>
+        <enum value="1" name="MIMI_BUTTON_STYLE_BORDERED" comment=""/>
+        <enum value="2" name="MIMI_BUTTON_STYLE_BORDERLESS" comment=""/>
+        <enum value="3" name="MIMI_BUTTON_STYLE_PROMINENT" comment=""/>
+    </enums>
+    <enums name="MimiInputPurpose" type="enum" comment="What a text field is for, so the platform offers the right keyboard and autofill.">
+        <enum value="0" name="MIMI_INPUT_PURPOSE_TEXT" comment=""/>
+        <enum value="1" name="MIMI_INPUT_PURPOSE_EMAIL" comment=""/>
+        <enum value="2" name="MIMI_INPUT_PURPOSE_URL" comment=""/>
+        <enum value="3" name="MIMI_INPUT_PURPOSE_PHONE" comment=""/>
+    </enums>
+    <enums name="MimiOrientation" type="enum" comment="A split's, a slider's or a separator's direction.">
+        <enum value="0" name="MIMI_ORIENTATION_HORIZONTAL" comment=""/>
+        <enum value="1" name="MIMI_ORIENTATION_VERTICAL" comment=""/>
+    </enums>
+    <enums name="MimiTabsStyle" type="enum" comment="">
+        <enum value="0" name="MIMI_TABS_STYLE_AUTOMATIC" comment=""/>
+        <enum value="1" name="MIMI_TABS_STYLE_TAB_BAR" comment=""/>
+        <enum value="2" name="MIMI_TABS_STYLE_NAVIGATION" comment=""/>
+    </enums>
+    <enums name="MimiDocumentTabsStyle" type="enum" comment="">
+        <enum value="0" name="MIMI_DOCUMENT_TABS_STYLE_AUTOMATIC" comment=""/>
+        <enum value="1" name="MIMI_DOCUMENT_TABS_STYLE_STRIP" comment=""/>
+        <enum value="2" name="MIMI_DOCUMENT_TABS_STYLE_WINDOW" comment=""/>
+        <enum value="3" name="MIMI_DOCUMENT_TABS_STYLE_TITLE_ROW" comment=""/>
+    </enums>
+    <enums name="MimiHeaderEdge" type="enum" comment="The line under a window's header.">
+        <enum value="0" name="MIMI_HEADER_EDGE_AUTOMATIC" comment=""/>
+        <enum value="1" name="MIMI_HEADER_EDGE_SOFT" comment=""/>
+        <enum value="2" name="MIMI_HEADER_EDGE_HARD" comment=""/>
+    </enums>
+    <enums name="MimiSelectionMode" type="enum" comment="">
+        <enum value="0" name="MIMI_SELECTION_MODE_NONE" comment=""/>
+        <enum value="1" name="MIMI_SELECTION_MODE_SINGLE" comment=""/>
+        <enum value="2" name="MIMI_SELECTION_MODE_MULTIPLE" comment=""/>
+    </enums>
+    <enums name="MimiListStyle" type="enum" comment="">
+        <enum value="0" name="MIMI_LIST_STYLE_AUTOMATIC" comment=""/>
+        <enum value="1" name="MIMI_LIST_STYLE_PLAIN" comment=""/>
+        <enum value="2" name="MIMI_LIST_STYLE_FRAMED" comment=""/>
+    </enums>
+    <enums name="MimiFileLookup" type="enum" comment="Where a file icon's icon comes from.">
+        <enum value="0" name="MIMI_FILE_LOOKUP_DISK" comment="The file itself, on disk."/>
+        <enum value="1" name="MIMI_FILE_LOOKUP_FILE_NAME" comment="Its name's extension: for files that aren't there."/>
+        <enum value="2" name="MIMI_FILE_LOOKUP_FOLDER" comment="A folder's icon."/>
+    </enums>
+    <enums name="MimiImageFit" type="enum" comment="How an image fills its box.">
+        <enum value="0" name="MIMI_IMAGE_FIT_CONTAIN" comment="Whole, its aspect kept."/>
+        <enum value="1" name="MIMI_IMAGE_FIT_STRETCH" comment=""/>
+    </enums>
+    <enums name="MimiPlacement" type="enum" comment="Where a window first shows.">
+        <enum value="0" name="MIMI_PLACEMENT_SYSTEM" comment="Where the platform puts new windows."/>
+        <enum value="1" name="MIMI_PLACEMENT_CENTERED" comment=""/>
+    </enums>
+    <enums name="MimiColorProperty" type="enum" comment="A node's colour that `mimiSetColorProperty` sets.">
+        <enum value="1" name="MIMI_COLOR_PROPERTY_TEXT" comment="A text's or an icon's colour; an icon in full colour keeps its own."/>
+        <enum value="2" name="MIMI_COLOR_PROPERTY_COLOR_WELL" comment="A colour well's colour: fixed, its alpha ignored."/>
+    </enums>
+    <enums name="MimiSemanticColor" type="enum" comment="One of the platform's own colours, which follow dark mode, high contrast and the accent.">
+        <enum value="0" name="MIMI_SEMANTIC_COLOR_NONE" comment="Not one: the colour's fixed `r`, `g`, `b`, `a`."/>
+        <enum value="1" name="MIMI_SEMANTIC_COLOR_LABEL" comment=""/>
+        <enum value="2" name="MIMI_SEMANTIC_COLOR_SECONDARY_LABEL" comment=""/>
+        <enum value="3" name="MIMI_SEMANTIC_COLOR_PLACEHOLDER" comment=""/>
+        <enum value="4" name="MIMI_SEMANTIC_COLOR_ACCENT" comment=""/>
+        <enum value="5" name="MIMI_SEMANTIC_COLOR_ON_ACCENT" comment="Text and icons on the accent colour."/>
+        <enum value="6" name="MIMI_SEMANTIC_COLOR_SEPARATOR" comment=""/>
+        <enum value="7" name="MIMI_SEMANTIC_COLOR_CONTROL_BACKGROUND" comment=""/>
+        <enum value="8" name="MIMI_SEMANTIC_COLOR_WINDOW_BACKGROUND" comment=""/>
+        <enum value="9" name="MIMI_SEMANTIC_COLOR_ERROR" comment=""/>
+        <enum value="10" name="MIMI_SEMANTIC_COLOR_WARNING" comment=""/>
+        <enum value="11" name="MIMI_SEMANTIC_COLOR_SUCCESS" comment=""/>
+    </enums>
+    <enums name="MimiStringsProperty" type="enum" comment="A node's list of strings that `mimiSetStringsProperty` sets.">
+        <enum value="1" name="MIMI_STRINGS_PROPERTY_TAB_TITLES" comment="A tab view's or document tabs' titles, in order: one per page for a tab view (those past its pages wait for theirs)."/>
+        <enum value="2" name="MIMI_STRINGS_PROPERTY_OPTIONS" comment="A drop-down's or radio group's options, in order."/>
+        <enum value="3" name="MIMI_STRINGS_PROPERTY_TAB_ICONS" comment="A tab view's icons, a name in the platform's own set per tab, in order (an empty one: none), where the platform's tabs show one."/>
+    </enums>
+    <enums name="MimiIndexProperty" type="enum" comment="A node's index that `mimiSetIndexProperty` sets.">
+        <enum value="1" name="MIMI_INDEX_PROPERTY_SELECTED" comment="The chosen option, tab or document tab."/>
+    </enums>
+    <enums name="MimiKey" type="enum" comment="A key on the keyboard, for shortcuts.">
+        <enum value="0" name="MIMI_KEY_CHARACTER" comment="The key that types `MimiShortcut.character`."/>
+        <enum value="1" name="MIMI_KEY_ENTER" comment=""/>
+        <enum value="2" name="MIMI_KEY_ESCAPE" comment=""/>
+        <enum value="3" name="MIMI_KEY_TAB" comment=""/>
+        <enum value="4" name="MIMI_KEY_BACKSPACE" comment="The key that deletes backwards: Delete (⌫) on Apple keyboards."/>
+        <enum value="5" name="MIMI_KEY_DELETE" comment="The key that deletes forwards."/>
+        <enum value="6" name="MIMI_KEY_UP" comment=""/>
+        <enum value="7" name="MIMI_KEY_DOWN" comment=""/>
+        <enum value="8" name="MIMI_KEY_LEFT" comment=""/>
+        <enum value="9" name="MIMI_KEY_RIGHT" comment=""/>
+        <enum value="10" name="MIMI_KEY_HOME" comment=""/>
+        <enum value="11" name="MIMI_KEY_END" comment=""/>
+        <enum value="12" name="MIMI_KEY_PAGE_UP" comment=""/>
+        <enum value="13" name="MIMI_KEY_PAGE_DOWN" comment=""/>
+        <enum value="14" name="MIMI_KEY_FUNCTION" comment="A function key: `MimiShortcut.character` is its number (1 for F1)."/>
+    </enums>
+    <enums name="MimiA11yRole" type="enum" comment="What a node is to assistive technology, for `mimiSetA11yRole`: a container composed of other controls can read out as one control.">
+        <enum value="0" name="MIMI_A11Y_ROLE_DEFAULT" comment="The widget's own."/>
+        <enum value="1" name="MIMI_A11Y_ROLE_NONE" comment="Nothing: read out as part of what's around it."/>
+        <enum value="2" name="MIMI_A11Y_ROLE_WINDOW" comment=""/>
+        <enum value="3" name="MIMI_A11Y_ROLE_GROUP" comment=""/>
+        <enum value="4" name="MIMI_A11Y_ROLE_STATIC_TEXT" comment=""/>
+        <enum value="5" name="MIMI_A11Y_ROLE_HEADING" comment=""/>
+        <enum value="6" name="MIMI_A11Y_ROLE_BUTTON" comment=""/>
+        <enum value="7" name="MIMI_A11Y_ROLE_TOGGLE_BUTTON" comment=""/>
+        <enum value="8" name="MIMI_A11Y_ROLE_MENU_BUTTON" comment=""/>
+        <enum value="9" name="MIMI_A11Y_ROLE_TEXT_FIELD" comment=""/>
+        <enum value="10" name="MIMI_A11Y_ROLE_SEARCH_FIELD" comment=""/>
+        <enum value="11" name="MIMI_A11Y_ROLE_TEXT_AREA" comment=""/>
+        <enum value="12" name="MIMI_A11Y_ROLE_CHECKBOX" comment=""/>
+        <enum value="13" name="MIMI_A11Y_ROLE_SWITCH" comment=""/>
+        <enum value="14" name="MIMI_A11Y_ROLE_RADIO_GROUP" comment=""/>
+        <enum value="15" name="MIMI_A11Y_ROLE_RADIO_BUTTON" comment=""/>
+        <enum value="16" name="MIMI_A11Y_ROLE_COMBO_BOX" comment=""/>
+        <enum value="17" name="MIMI_A11Y_ROLE_PROGRESS_BAR" comment=""/>
+        <enum value="18" name="MIMI_A11Y_ROLE_IMAGE" comment=""/>
+        <enum value="19" name="MIMI_A11Y_ROLE_SEPARATOR" comment=""/>
+        <enum value="20" name="MIMI_A11Y_ROLE_SLIDER" comment=""/>
+        <enum value="21" name="MIMI_A11Y_ROLE_SPIN_BUTTON" comment=""/>
+        <enum value="22" name="MIMI_A11Y_ROLE_COLOR_WELL" comment=""/>
+        <enum value="23" name="MIMI_A11Y_ROLE_LIST" comment=""/>
+        <enum value="24" name="MIMI_A11Y_ROLE_LIST_ITEM" comment=""/>
+        <enum value="25" name="MIMI_A11Y_ROLE_TABLE" comment=""/>
+        <enum value="26" name="MIMI_A11Y_ROLE_COLUMN_HEADER" comment=""/>
+        <enum value="27" name="MIMI_A11Y_ROLE_ROW" comment=""/>
+        <enum value="28" name="MIMI_A11Y_ROLE_CELL" comment=""/>
+        <enum value="29" name="MIMI_A11Y_ROLE_TREE" comment=""/>
+        <enum value="30" name="MIMI_A11Y_ROLE_TREE_ITEM" comment=""/>
+        <enum value="31" name="MIMI_A11Y_ROLE_SCROLL_AREA" comment=""/>
+        <enum value="32" name="MIMI_A11Y_ROLE_TAB_GROUP" comment=""/>
+        <enum value="33" name="MIMI_A11Y_ROLE_TAB" comment=""/>
+        <enum value="34" name="MIMI_A11Y_ROLE_TAB_LIST" comment=""/>
+    </enums>
+    <enums name="MimiResult" type="enum" comment="What a call did. `MIMI_SUCCESS` and the positive codes succeeded; the negative ones failed and changed nothing. `MIMI_SUCCEEDED(r)` and `MIMI_FAILED(r)` test them; the debug messenger says why one failed.">
+        <enum value="0" name="MIMI_SUCCESS" comment=""/>
+        <enum value="1" name="MIMI_EVENT_UNAVAILABLE" comment="`mimiPollEvent` found no event waiting."/>
+        <enum value="2" name="MIMI_TIMEOUT_EXPIRED" comment="`mimiWaitEvents` waited its whole timeout."/>
+        <enum value="-1" name="MIMI_ERROR_VALIDATION_FAILURE" comment="An argument is wrong: a NULL that can't be, a struct of the wrong type, a value out of its range, a string that isn't UTF-8."/>
+        <enum value="-2" name="MIMI_ERROR_RUNTIME_FAILURE" comment="Something went wrong inside the library or the platform."/>
+        <enum value="-3" name="MIMI_ERROR_HANDLE_INVALID" comment="A handle is `MIMI_NULL_HANDLE`, or names something destroyed."/>
+        <enum value="-4" name="MIMI_ERROR_WRONG_THREAD" comment="Called on another thread than the instance's."/>
+        <enum value="-5" name="MIMI_ERROR_CALL_ORDER_INVALID" comment="Called when it can't be: before the instance runs, from a callback that rules it out."/>
+        <enum value="-6" name="MIMI_ERROR_SIZE_INSUFFICIENT" comment="The buffer given to a two-call function is too small."/>
+        <enum value="-7" name="MIMI_ERROR_FEATURE_UNSUPPORTED" comment="Not on this platform, or not in this mode."/>
+        <enum value="-8" name="MIMI_ERROR_EXTENSION_NOT_PRESENT" comment="An extension asked for isn't in this library."/>
+        <enum value="-9" name="MIMI_ERROR_FUNCTION_UNSUPPORTED" comment="The function's extension wasn't enabled."/>
+        <enum value="-10" name="MIMI_ERROR_API_VERSION_UNSUPPORTED" comment="The app was written for an API version this library doesn't have."/>
+        <enum value="-11" name="MIMI_ERROR_LIMIT_REACHED" comment="There already is one, of something there's one of."/>
+        <enum value="-12" name="MIMI_ERROR_FILE_ACCESS_ERROR" comment="A file couldn't be read or written."/>
+        <enum value="-13" name="MIMI_ERROR_INITIALIZATION_FAILED" comment="The platform couldn't start."/>
+    </enums>
+    <enums name="MimiStructureType" type="enum" comment="What a struct is: every struct the app and the library exchange starts with its type and a `next` pointer for structs chained on it.">
+        <enum value="0" name="MIMI_TYPE_UNKNOWN" comment=""/>
+        <enum value="1" name="MIMI_TYPE_INSTANCE_CREATE_INFO" comment=""/>
+        <enum value="2" name="MIMI_TYPE_DEBUG_MESSENGER_CREATE_INFO" comment=""/>
+        <enum value="3" name="MIMI_TYPE_DEBUG_MESSENGER_CALLBACK_DATA" comment=""/>
+        <enum value="4" name="MIMI_TYPE_EXTENSION_PROPERTIES" comment=""/>
+        <enum value="10" name="MIMI_TYPE_NODE_CREATE_INFO" comment=""/>
+        <enum value="11" name="MIMI_TYPE_WINDOW_CREATE_INFO" comment=""/>
+        <enum value="12" name="MIMI_TYPE_SCROLL_VIEW_CREATE_INFO" comment=""/>
+        <enum value="13" name="MIMI_TYPE_LAYOUT_INFO" comment=""/>
+        <enum value="100" name="MIMI_TYPE_EVENT_DATA_INSTANCE_READY" comment=""/>
+        <enum value="101" name="MIMI_TYPE_EVENT_DATA_NODE_DESTROYED" comment=""/>
+        <enum value="102" name="MIMI_TYPE_EVENT_DATA_CLICKED" comment=""/>
+        <enum value="103" name="MIMI_TYPE_EVENT_DATA_DOUBLE_CLICKED" comment=""/>
+        <enum value="104" name="MIMI_TYPE_EVENT_DATA_TEXT_CHANGED" comment=""/>
+        <enum value="105" name="MIMI_TYPE_EVENT_DATA_TOGGLED" comment=""/>
+        <enum value="106" name="MIMI_TYPE_EVENT_DATA_NUMBER_CHANGED" comment=""/>
+        <enum value="107" name="MIMI_TYPE_EVENT_DATA_SELECTION_CHANGED" comment=""/>
+        <enum value="108" name="MIMI_TYPE_EVENT_DATA_COLOR_CHANGED" comment=""/>
+        <enum value="109" name="MIMI_TYPE_EVENT_DATA_SUBMITTED" comment=""/>
+        <enum value="110" name="MIMI_TYPE_EVENT_DATA_SEARCHED" comment=""/>
+        <enum value="111" name="MIMI_TYPE_EVENT_DATA_SUGGESTION_CHOSEN" comment=""/>
+        <enum value="112" name="MIMI_TYPE_EVENT_DATA_FOCUS_CHANGED" comment=""/>
+        <enum value="113" name="MIMI_TYPE_EVENT_DATA_HOVER_CHANGED" comment=""/>
+        <enum value="114" name="MIMI_TYPE_EVENT_DATA_KEY_PRESSED" comment=""/>
+        <enum value="115" name="MIMI_TYPE_EVENT_DATA_SCROLLED" comment=""/>
+        <enum value="116" name="MIMI_TYPE_EVENT_DATA_POPOVER_SHOWN_CHANGED" comment=""/>
+        <enum value="117" name="MIMI_TYPE_EVENT_DATA_TAB_CLOSE_REQUESTED" comment=""/>
+        <enum value="118" name="MIMI_TYPE_EVENT_DATA_TAB_MOVED" comment=""/>
+        <enum value="119" name="MIMI_TYPE_EVENT_DATA_NEW_TAB_REQUESTED" comment=""/>
+        <enum value="120" name="MIMI_TYPE_EVENT_DATA_WINDOW_CLOSE_REQUESTED" comment=""/>
+        <enum value="121" name="MIMI_TYPE_EVENT_DATA_WINDOW_RESIZED" comment=""/>
+        <enum value="122" name="MIMI_TYPE_EVENT_DATA_WINDOW_ACTIVE_CHANGED" comment=""/>
+        <enum value="123" name="MIMI_TYPE_EVENT_DATA_WINDOW_FULL_SCREEN_CHANGED" comment=""/>
+        <enum value="124" name="MIMI_TYPE_EVENT_DATA_WINDOW_MAXIMIZED_CHANGED" comment=""/>
+        <enum value="125" name="MIMI_TYPE_EVENT_DATA_WINDOW_FRAME_CHANGED" comment=""/>
+    </enums>
+    <enums name="MimiWindowSizing" type="enum" comment="How a window's size follows its content.">
+        <enum value="0" name="MIMI_WINDOW_SIZING_FIXED" comment="`size` is its content's size; the user may resize it."/>
+        <enum value="1" name="MIMI_WINDOW_SIZING_FIT_CONTENT_HEIGHT" comment="`size.width` wide, and as tall as its content when it shows."/>
+        <enum value="2" name="MIMI_WINDOW_SIZING_FOLLOW_CONTENT_HEIGHT" comment="`size.width` wide, and as tall as its content, always, as a dialog."/>
+        <enum value="3" name="MIMI_WINDOW_SIZING_FOLLOW_CONTENT_HEIGHT_UNTIL_RESIZED" comment="As `FOLLOW_CONTENT_HEIGHT` until the user resizes it."/>
+        <enum value="4" name="MIMI_WINDOW_SIZING_SCREEN_FRACTION" comment="`size` is a fraction (0 to 1) of the screen's work area."/>
+    </enums>
+    <enums name="MimiModality" type="enum" comment="Whom a modal window blocks.">
+        <enum value="0" name="MIMI_MODALITY_OWNER" comment="The owner window: a sheet on macOS. Without an owner, the app."/>
+        <enum value="1" name="MIMI_MODALITY_APPLICATION" comment="The whole app."/>
+    </enums>
+    <enums name="MimiInstanceCreateFlagBits" type="bitmask">
+        <enum value="0x1" name="MIMI_INSTANCE_CREATE_SINGLE_INSTANCE_BIT" comment="One process per app id and user session: launching it again hands the launch to the running one, and the new one ends."/>
+        <enum value="0x2" name="MIMI_INSTANCE_CREATE_RUNS_WITHOUT_WINDOWS_BIT" comment="It keeps running while no window is open, until `mimiRequestExit`."/>
+    </enums>
+    <enums name="MimiDebugMessageSeverityFlagBits" type="bitmask">
+        <enum value="0x1" name="MIMI_DEBUG_MESSAGE_SEVERITY_VERBOSE_BIT" comment=""/>
+        <enum value="0x10" name="MIMI_DEBUG_MESSAGE_SEVERITY_INFO_BIT" comment=""/>
+        <enum value="0x100" name="MIMI_DEBUG_MESSAGE_SEVERITY_WARNING_BIT" comment=""/>
+        <enum value="0x1000" name="MIMI_DEBUG_MESSAGE_SEVERITY_ERROR_BIT" comment="A call failed."/>
+    </enums>
+    <enums name="MimiLayoutFlagBits" type="bitmask">
+        <enum value="0x1" name="MIMI_LAYOUT_DIRECTION_BIT" comment=""/>
+        <enum value="0x2" name="MIMI_LAYOUT_WRAP_BIT" comment=""/>
+        <enum value="0x4" name="MIMI_LAYOUT_GAP_BIT" comment="`gap` between rows and between columns."/>
+        <enum value="0x8" name="MIMI_LAYOUT_ROW_GAP_BIT" comment=""/>
+        <enum value="0x10" name="MIMI_LAYOUT_COLUMN_GAP_BIT" comment=""/>
+        <enum value="0x20" name="MIMI_LAYOUT_PADDING_BIT" comment=""/>
+        <enum value="0x40" name="MIMI_LAYOUT_MARGIN_BIT" comment=""/>
+        <enum value="0x80" name="MIMI_LAYOUT_WIDTH_BIT" comment=""/>
+        <enum value="0x100" name="MIMI_LAYOUT_HEIGHT_BIT" comment=""/>
+        <enum value="0x200" name="MIMI_LAYOUT_MIN_WIDTH_BIT" comment=""/>
+        <enum value="0x400" name="MIMI_LAYOUT_MIN_HEIGHT_BIT" comment=""/>
+        <enum value="0x800" name="MIMI_LAYOUT_MAX_WIDTH_BIT" comment=""/>
+        <enum value="0x1000" name="MIMI_LAYOUT_MAX_HEIGHT_BIT" comment=""/>
+        <enum value="0x2000" name="MIMI_LAYOUT_BASIS_BIT" comment=""/>
+        <enum value="0x4000" name="MIMI_LAYOUT_GROW_BIT" comment=""/>
+        <enum value="0x8000" name="MIMI_LAYOUT_SHRINK_BIT" comment=""/>
+        <enum value="0x10000" name="MIMI_LAYOUT_ALIGN_ITEMS_BIT" comment=""/>
+        <enum value="0x20000" name="MIMI_LAYOUT_ALIGN_SELF_BIT" comment=""/>
+        <enum value="0x40000" name="MIMI_LAYOUT_JUSTIFY_CONTENT_BIT" comment=""/>
+        <enum value="0x80000" name="MIMI_LAYOUT_POSITION_BIT" comment="`position` and `inset`."/>
+        <enum value="0x100000" name="MIMI_LAYOUT_GRID_ROWS_BIT" comment="`gridRowCount` and `gridRows`: makes it a grid."/>
+        <enum value="0x200000" name="MIMI_LAYOUT_GRID_COLUMNS_BIT" comment="`gridColumnCount` and `gridColumns`: makes it a grid."/>
+        <enum value="0x400000" name="MIMI_LAYOUT_HIDDEN_BIT" comment="`hidden`: a hidden node takes no room, and keeps its layout for when it shows again."/>
+    </enums>
+    <enums name="MimiWindowCreateFlagBits" type="bitmask">
+        <enum value="0x1" name="MIMI_WINDOW_CREATE_DESTROY_ON_CLOSE_BIT" comment="The window goes as soon as the user asks to close it, instead of staying until the app destroys it."/>
+    </enums>
+    <commands>
+        <command thread="any">
+            <proto><type>MimiVersion</type> <name>mimiGetApiVersion</name></proto>
+            <comment>The API version this library has: any thread may ask, with or without an instance.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_SIZE_INSUFFICIENT,MIMI_ERROR_RUNTIME_FAILURE" thread="any">
+            <proto><type>MimiResult</type> <name>mimiEnumerateInstanceExtensionProperties</name></proto>
+            <param><type>uint32_t</type> <name>propertyCapacityInput</name></param>
+            <param><type>uint32_t</type>* <name>propertyCountOutput</name></param>
+            <param optional="true" len="propertyCapacityInput"><type>MimiExtensionProperties</type>* <name>properties</name></param>
+            <comment>The extensions this library has, by the two-call idiom: none yet.
+
+`propertyCountOutput` is valid for a write; `properties` holds `propertyCapacityInput` structs, their `type` set.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_API_VERSION_UNSUPPORTED,MIMI_ERROR_EXTENSION_NOT_PRESENT,MIMI_ERROR_FEATURE_UNSUPPORTED,MIMI_ERROR_LIMIT_REACHED,MIMI_ERROR_RUNTIME_FAILURE" thread="any">
+            <proto><type>MimiResult</type> <name>mimiCreateInstance</name></proto>
+            <param>const <type>MimiInstanceCreateInfo</type>* <name>createInfo</name></param>
+            <param><type>MimiInstance</type>* <name>instance</name></param>
+            <comment>Makes the instance: checks the app's API version and the extensions it enables, and keeps how it runs. It doesn't start the platform: `mimiRunInstance` does. One instance at a time; the thread that makes it is the one every other call is made on (the main thread, as macOS requires).
+
+`createInfo` points to a valid `MimiInstanceCreateInfo`; `instance` is valid for a write.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiRunInstance</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <comment>Starts the platform and runs its loop until the last window is destroyed (or, with `MIMI_INSTANCE_CREATE_RUNS_WITHOUT_WINDOWS_BIT`, until `mimiRequestExit`), calling the event callback as things happen. The first event is `MIMI_TYPE_EVENT_DATA_INSTANCE_READY`: make the windows there. When it returns, every node is gone (their `MIMI_TYPE_EVENT_DATA_NODE_DESTROYED` events delivered). It runs once per instance.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiRequestExit</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <comment>Asks the app to end once this turn is done, windows open or not: `mimiRunInstance` then returns.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiDestroyInstance</name></proto>
+            <param optional="true"><type>MimiInstance</type> <name>instance</name></param>
+            <comment>Destroys the instance, after `mimiRunInstance` has returned (or before it ran); another may be made then. `MIMI_NULL_HANDLE` does nothing.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiSetLayout</name></proto>
+            <param><type>MimiNode</type> <name>node</name></param>
+            <param>const <type>MimiLayoutInfo</type>* <name>layoutInfo</name></param>
+            <comment>Changes the parts of a node's layout `layoutInfo.mask` names, and leaves the rest.
+
+`layoutInfo` points to a valid `MimiLayoutInfo`.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiGetNodeFrame</name></proto>
+            <param><type>MimiNode</type> <name>node</name></param>
+            <param><type>MimiRect2Df</type>* <name>frame</name></param>
+            <comment>Where a node was laid out, in points from its window's content's top left, as of the last layout (the end of the last turn).
+
+`frame` is valid for a write.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiCreateNode</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param>const <type>MimiNodeCreateInfo</type>* <name>createInfo</name></param>
+            <param><type>MimiNode</type>* <name>node</name></param>
+            <comment>Makes a node, in no tree yet: append it to a window or a container. Windows, scroll views, lists, tables, trees, drawn widgets and native views have their own `mimiCreate*`.
+
+`createInfo` points to a valid `MimiNodeCreateInfo` and its chain; `node` is valid for a write.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiCreateScrollView</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param>const <type>MimiScrollViewCreateInfo</type>* <name>createInfo</name></param>
+            <param><type>MimiNode</type>* <name>scrollView</name></param>
+            <param><type>MimiNode</type>* <name>content</name></param>
+            <comment>Makes a scroll view along `axes` and the container it scrolls: append to `*content`. The content keeps its natural length along the scrolling axes and stretches across the other; it's a column unless it scrolls only sideways.
+
+`createInfo` points to a valid `MimiScrollViewCreateInfo`; `scrollView` and `content` are valid for writes.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiDestroyNode</name></proto>
+            <param optional="true"><type>MimiNode</type> <name>node</name></param>
+            <comment>Destroys a node and everything in it. Each sends `MIMI_TYPE_EVENT_DATA_NODE_DESTROYED` once the call returns. `MIMI_NULL_HANDLE` does nothing.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiAppendChildren</name></proto>
+            <param><type>MimiNode</type> <name>parent</name></param>
+            <param><type>uint32_t</type> <name>childCount</name></param>
+            <param len="childCount">const <type>MimiNode</type>* <name>children</name></param>
+            <comment>Puts `children` last in `parent`, in order, each among the nodes of its sort: a window's content first, then its toolbar items and its sidebar; a container's content, then its popovers. A child already in a tree moves. If any can't go there, none moves.
+
+`children` points to `childCount` nodes.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiInsertChild</name></proto>
+            <param><type>MimiNode</type> <name>parent</name></param>
+            <param><type>MimiNode</type> <name>child</name></param>
+            <param><type>uint32_t</type> <name>index</name></param>
+            <comment>Puts `child` in `parent` at `index`, clamped to where nodes of its sort go (see `mimiAppendChildren`), moving it from where it was.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiGetParent</name></proto>
+            <param><type>MimiNode</type> <name>node</name></param>
+            <param><type>MimiNode</type>* <name>parent</name></param>
+            <comment>A node's parent: `MIMI_NULL_HANDLE` for a window, or a node in no tree.
+
+`parent` is valid for a write.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_SIZE_INSUFFICIENT">
+            <proto><type>MimiResult</type> <name>mimiEnumerateChildren</name></proto>
+            <param><type>MimiNode</type> <name>node</name></param>
+            <param><type>uint32_t</type> <name>childCapacityInput</name></param>
+            <param><type>uint32_t</type>* <name>childCountOutput</name></param>
+            <param optional="true" len="childCapacityInput"><type>MimiNode</type>* <name>children</name></param>
+            <comment>A node's children, in order, by the two-call idiom.
+
+`childCountOutput` is valid for a write; `children` holds `childCapacityInput` nodes.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiGetNodeKind</name></proto>
+            <param><type>MimiNode</type> <name>node</name></param>
+            <param><type>MimiNodeKind</type>* <name>kind</name></param>
+            <comment>What a node is.
+
+`kind` is valid for a write.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiSetTextProperty</name></proto>
+            <param><type>MimiNode</type> <name>node</name></param>
+            <param><type>MimiTextProperty</type> <name>property</name></param>
+            <param optional="true" len="null-terminated">const <type>char</type>* <name>value</name></param>
+            <comment>Sets one of a node's texts.
+
+`value` is null or a NUL-terminated string.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiSetBoolProperty</name></proto>
+            <param><type>MimiNode</type> <name>node</name></param>
+            <param><type>MimiBoolProperty</type> <name>property</name></param>
+            <param><type>MimiBool32</type> <name>value</name></param>
+            <comment>Sets one of a node's flags.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiSetNumberProperty</name></proto>
+            <param><type>MimiNode</type> <name>node</name></param>
+            <param><type>MimiNumberProperty</type> <name>property</name></param>
+            <param><type>double</type> <name>value</name></param>
+            <comment>Sets one of a node's numbers.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiSetNumberRange</name></proto>
+            <param><type>MimiNode</type> <name>node</name></param>
+            <param><type>double</type> <name>min</name></param>
+            <param><type>double</type> <name>max</name></param>
+            <param><type>double</type> <name>step</name></param>
+            <comment>A slider's or number field's range, and its step (0: the platform's). Set it before its value, which it clamps.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiSetEnumProperty</name></proto>
+            <param><type>MimiNode</type> <name>node</name></param>
+            <param><type>MimiEnumProperty</type> <name>property</name></param>
+            <param><type>int32_t</type> <name>value</name></param>
+            <comment>Sets one of a node's choices: `value` is of the enum `property` names.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiSetColorProperty</name></proto>
+            <param><type>MimiNode</type> <name>node</name></param>
+            <param><type>MimiColorProperty</type> <name>property</name></param>
+            <param><type>MimiColor</type> <name>value</name></param>
+            <comment>Sets one of a node's colours.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiSetStringsProperty</name></proto>
+            <param><type>MimiNode</type> <name>node</name></param>
+            <param><type>MimiStringsProperty</type> <name>property</name></param>
+            <param><type>uint32_t</type> <name>valueCount</name></param>
+            <param len="valueCount">const <type>char</type>* const* <name>values</name></param>
+            <comment>Sets one of a node's lists of strings.
+
+`values` points to `valueCount` strings.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiSetIndexProperty</name></proto>
+            <param><type>MimiNode</type> <name>node</name></param>
+            <param><type>MimiIndexProperty</type> <name>property</name></param>
+            <param><type>int32_t</type> <name>index</name></param>
+            <comment>Sets one of a node's indexes; -1 is none.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiSetSuggestions</name></proto>
+            <param><type>MimiNode</type> <name>node</name></param>
+            <param><type>uint32_t</type> <name>count</name></param>
+            <param len="count">const <type>char</type>* const* <name>titles</name></param>
+            <param optional="true" len="count">const <type>char</type>* const* <name>details</name></param>
+            <comment>What a search field suggests for its text: titles, and as many details (NULL, or a NULL or empty one, for none), shown under it as its platform shows a field's suggestions. None: no list. Picking one sends `MIMI_TYPE_EVENT_DATA_SUGGESTION_CHOSEN`.
+
+`titles` points to `count` strings, and `details` is null or does too.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiSetKeys</name></proto>
+            <param><type>MimiNode</type> <name>node</name></param>
+            <param><type>uint32_t</type> <name>keyCount</name></param>
+            <param len="keyCount">const <type>MimiShortcut</type>* <name>keys</name></param>
+            <comment>The keys a container takes while it, or a control in it, has keyboard focus and the focused control doesn't use them: each sends `MIMI_TYPE_EVENT_DATA_KEY_PRESSED` with its index here. On a text field or search field, the keys it takes before its own editing (the arrows, Return, Escape). None: it takes none.
+
+`keys` points to `keyCount` shortcuts.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiSetA11yRole</name></proto>
+            <param><type>MimiNode</type> <name>node</name></param>
+            <param><type>MimiA11yRole</type> <name>role</name></param>
+            <comment>Makes the node read out as `role` to assistive technology, in place of what its widget is; `MIMI_A11Y_ROLE_DEFAULT` goes back to the widget's.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiSetA11yLabelledBy</name></proto>
+            <param><type>MimiNode</type> <name>node</name></param>
+            <param optional="true"><type>MimiNode</type> <name>label</name></param>
+            <comment>Names the node by another's text, as a label beside a field does: what assistive technology reads as its name. `MIMI_NULL_HANDLE` takes it away.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiFocusNode</name></proto>
+            <param><type>MimiNode</type> <name>node</name></param>
+            <comment>Gives a control keyboard focus, as a click or Tab would: a form's field left empty, say. Done at the end of the turn.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiGetFocusedNode</name></proto>
+            <param><type>MimiNode</type> <name>window</name></param>
+            <param><type>MimiNode</type>* <name>focused</name></param>
+            <comment>The control with keyboard focus in a window, or `MIMI_NULL_HANDLE`.
+
+`focused` is valid for a write.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiSelectText</name></proto>
+            <param><type>MimiNode</type> <name>node</name></param>
+            <param><type>uint32_t</type> <name>start</name></param>
+            <param><type>uint32_t</type> <name>end</name></param>
+            <comment>Focuses a text field or text area and selects its text from `start` to `end`, counted in characters as people see them (grapheme clusters); past its end is cut to it, so `UINT32_MAX` selects to the end. Other controls are only focused. What's typed then replaces the selection. Done at the end of the turn, so a field just made takes it once it shows.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiSetTabIndex</name></proto>
+            <param><type>MimiNode</type> <name>node</name></param>
+            <param><type>int32_t</type> <name>tabIndex</name></param>
+            <comment>Moves a control ahead in the Tab order: controls with a tab index come first, lowest first, then the rest in tree order. -1 takes it out again.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiScrollIntoView</name></proto>
+            <param><type>MimiNode</type> <name>node</name></param>
+            <comment>Scrolls every scroll view, list and table around the node just enough to show it.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiScrollTo</name></proto>
+            <param><type>MimiNode</type> <name>scrollView</name></param>
+            <param><type>MimiOffset2Df</type> <name>offset</name></param>
+            <comment>Scrolls a scroll view to this offset of its content, in points, clamped to its content as laid out: past the end is the end.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiGetScrollOffset</name></proto>
+            <param><type>MimiNode</type> <name>node</name></param>
+            <param><type>MimiOffset2Df</type>* <name>offset</name></param>
+            <comment>A scroll view's, list's or table's scroll offset, in points.
+
+`offset` is valid for a write.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiGetVisibleRect</name></proto>
+            <param><type>MimiNode</type> <name>node</name></param>
+            <param><type>MimiRect2Df</type>* <name>rect</name></param>
+            <comment>The part of a node that shows, in its window's coordinates: its frame clipped by every scroll view around it and by the window. An empty rectangle if none of it shows.
+
+`rect` is valid for a write.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiGetTextAreaInsets</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param><type>MimiInsets</type>* <name>insets</name></param>
+            <comment>Where a text area's first line starts on this platform, in points from its edges: what a hint laid over it lines up with, where the platform's text area shows no placeholder.
+
+`insets` is valid for a write.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE" thread="any">
+            <proto><type>MimiResult</type> <name>mimiResultToString</name></proto>
+            <param><type>MimiResult</type> <name>value</name></param>
+            <param><type>char</type> <name>buffer</name>[<enum>MIMI_MAX_RESULT_STRING_SIZE</enum>]</param>
+            <comment>Writes a result's name (`&quot;MIMI_ERROR_HANDLE_INVALID&quot;`) into `buffer`, which holds `MIMI_MAX_RESULT_STRING_SIZE` bytes. A code this library doesn't know is named `MIMI_UNKNOWN_SUCCESS_&lt;n&gt;` or `MIMI_UNKNOWN_FAILURE_&lt;n&gt;`. Any thread may call it.
+
+`buffer` is null or holds `MIMI_MAX_RESULT_STRING_SIZE` bytes.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiCreateWindow</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param>const <type>MimiWindowCreateInfo</type>* <name>createInfo</name></param>
+            <param><type>MimiNode</type>* <name>window</name></param>
+            <comment>Makes a window, empty: append its content to it. It shows at the end of the turn, and the run ends when the last window is destroyed.
+
+`createInfo` points to a valid `MimiWindowCreateInfo`; `window` is valid for a write.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiSetWindowSize</name></proto>
+            <param><type>MimiNode</type> <name>window</name></param>
+            <param><type>MimiExtent2Df</type> <name>size</name></param>
+            <comment>Resizes a window's content, in points. One that follows its content's height takes only the width.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiGetWindowSize</name></proto>
+            <param><type>MimiNode</type> <name>window</name></param>
+            <param><type>MimiExtent2Df</type>* <name>size</name></param>
+            <comment>A window's content size, in points.
+
+`size` is valid for a write.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiSetWindowMinSize</name></proto>
+            <param><type>MimiNode</type> <name>window</name></param>
+            <param><type>MimiExtent2Df</type> <name>minSize</name></param>
+            <comment>The least size the user can resize a window's content to, in points.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiSetWindowFrame</name></proto>
+            <param><type>MimiNode</type> <name>window</name></param>
+            <param><type>MimiRect2Df</type> <name>frame</name></param>
+            <param><type>MimiBool32</type> <name>hasPosition</name></param>
+            <comment>Puts a window where a frame from `mimiGetWindowFrame` (or `MIMI_TYPE_EVENT_DATA_WINDOW_FRAME_CHANGED`) says, as an app restores its windows: the position is the platform's own, to hand back, not to compute with. Without `hasPosition`, only the size.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiGetWindowFrame</name></proto>
+            <param><type>MimiNode</type> <name>window</name></param>
+            <param><type>MimiRect2Df</type>* <name>frame</name></param>
+            <param><type>MimiBool32</type>* <name>hasPosition</name></param>
+            <comment>A window's restored frame: its content size, and where the platform says it is (`*hasPosition` false where it can't tell: Wayland, GTK).
+
+`frame` and `hasPosition` are valid for writes.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiPresentWindow</name></proto>
+            <param><type>MimiNode</type> <name>window</name></param>
+            <comment>Brings a window forward and makes it the active one.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiCenterWindow</name></proto>
+            <param><type>MimiNode</type> <name>window</name></param>
+            <comment>Centres a window on its screen.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FEATURE_UNSUPPORTED">
+            <proto><type>MimiResult</type> <name>mimiGetWorkArea</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param optional="true"><type>MimiNode</type> <name>window</name></param>
+            <param><type>MimiExtent2Df</type>* <name>workArea</name></param>
+            <comment>The size of the work area (the screen less the platform's bars and docks) of the screen `window` is on, or the main one for `MIMI_NULL_HANDLE`.
+
+`workArea` is valid for a write.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiSetWindowModal</name></proto>
+            <param><type>MimiNode</type> <name>window</name></param>
+            <param optional="true"><type>MimiNode</type> <name>owner</name></param>
+            <param><type>MimiModality</type> <name>modality</name></param>
+            <comment>Makes a window modal, before it shows: blocking `owner` (a sheet on macOS) or, with `MIMI_MODALITY_APPLICATION` or no owner, the whole app.</comment>
+        </command>
+    </commands>
+    <feature api="mimi" name="MIMI_VERSION_1_0" number="1.0">
+        <require>
+            <type name="MIMI_MAKE_VERSION"/>
+            <type name="MIMI_VERSION_MAJOR"/>
+            <type name="MIMI_VERSION_MINOR"/>
+            <type name="MIMI_VERSION_PATCH"/>
+            <type name="MIMI_CURRENT_API_VERSION"/>
+            <type name="MIMI_SUCCEEDED"/>
+            <type name="MIMI_FAILED"/>
+            <type name="MIMI_UNQUALIFIED_SUCCESS"/>
+            <type name="MIMI_DEFINE_HANDLE"/>
+            <type name="MIMI_NULL_HANDLE"/>
+            <type name="MimiBool32"/>
+            <type name="MimiVersion"/>
+            <type name="MimiFlags64"/>
+            <type name="MimiInstanceCreateFlags"/>
+            <type name="MimiDebugMessageSeverityFlags"/>
+            <type name="MimiLayoutFlags"/>
+            <type name="MimiWindowCreateFlags"/>
+            <type name="MimiInstance"/>
+            <type name="MimiNode"/>
+            <type name="MimiLengthUnit"/>
+            <type name="MimiSpacing"/>
+            <type name="MimiLayoutDirection"/>
+            <type name="MimiAlign"/>
+            <type name="MimiJustify"/>
+            <type name="MimiPosition"/>
+            <type name="MimiNodeKind"/>
+            <type name="MimiScrollAxes"/>
+            <type name="MimiTextProperty"/>
+            <type name="MimiBoolProperty"/>
+            <type name="MimiNumberProperty"/>
+            <type name="MimiEnumProperty"/>
+            <type name="MimiTextStyle"/>
+            <type name="MimiFontWeight"/>
+            <type name="MimiTextAlign"/>
+            <type name="MimiTextDirection"/>
+            <type name="MimiTruncation"/>
+            <type name="MimiButtonRole"/>
+            <type name="MimiButtonStyle"/>
+            <type name="MimiInputPurpose"/>
+            <type name="MimiOrientation"/>
+            <type name="MimiTabsStyle"/>
+            <type name="MimiDocumentTabsStyle"/>
+            <type name="MimiHeaderEdge"/>
+            <type name="MimiSelectionMode"/>
+            <type name="MimiListStyle"/>
+            <type name="MimiFileLookup"/>
+            <type name="MimiImageFit"/>
+            <type name="MimiPlacement"/>
+            <type name="MimiColorProperty"/>
+            <type name="MimiSemanticColor"/>
+            <type name="MimiStringsProperty"/>
+            <type name="MimiIndexProperty"/>
+            <type name="MimiKey"/>
+            <type name="MimiA11yRole"/>
+            <type name="MimiResult"/>
+            <type name="MimiStructureType"/>
+            <type name="MimiWindowSizing"/>
+            <type name="MimiModality"/>
+            <type name="PFN_mimiEventCallback"/>
+            <type name="PFN_mimiDebugMessengerCallback"/>
+            <type name="MimiEventDataBaseHeader"/>
+            <type name="MimiEventDataInstanceReady"/>
+            <type name="MimiEventDataNodeDestroyed"/>
+            <type name="MimiEventDataClicked"/>
+            <type name="MimiEventDataDoubleClicked"/>
+            <type name="MimiEventDataTextChanged"/>
+            <type name="MimiEventDataToggled"/>
+            <type name="MimiEventDataNumberChanged"/>
+            <type name="MimiEventDataSelectionChanged"/>
+            <type name="MimiEventDataColorChanged"/>
+            <type name="MimiEventDataSubmitted"/>
+            <type name="MimiEventDataSearched"/>
+            <type name="MimiEventDataSuggestionChosen"/>
+            <type name="MimiEventDataFocusChanged"/>
+            <type name="MimiEventDataHoverChanged"/>
+            <type name="MimiEventDataKeyPressed"/>
+            <type name="MimiEventDataScrolled"/>
+            <type name="MimiEventDataPopoverShownChanged"/>
+            <type name="MimiEventDataTabCloseRequested"/>
+            <type name="MimiEventDataTabMoved"/>
+            <type name="MimiEventDataNewTabRequested"/>
+            <type name="MimiEventDataWindowCloseRequested"/>
+            <type name="MimiEventDataWindowResized"/>
+            <type name="MimiEventDataWindowActiveChanged"/>
+            <type name="MimiEventDataWindowFullScreenChanged"/>
+            <type name="MimiEventDataWindowMaximizedChanged"/>
+            <type name="MimiEventDataWindowFrameChanged"/>
+            <type name="MimiApplicationInfo"/>
+            <type name="MimiInstanceCreateInfo"/>
+            <type name="MimiDebugMessengerCallbackData"/>
+            <type name="MimiDebugMessengerCreateInfo"/>
+            <type name="MimiExtensionProperties"/>
+            <type name="MimiLength"/>
+            <type name="MimiEdges"/>
+            <type name="MimiTrack"/>
+            <type name="MimiLayoutInfo"/>
+            <type name="MimiNodeCreateInfo"/>
+            <type name="MimiScrollViewCreateInfo"/>
+            <type name="MimiColor"/>
+            <type name="MimiShortcut"/>
+            <type name="MimiInsets"/>
+            <type name="MimiBaseInStructure"/>
+            <type name="MimiExtent2Df"/>
+            <type name="MimiOffset2Df"/>
+            <type name="MimiRect2Df"/>
+            <type name="MimiWindowCreateInfo"/>
+            <enum name="MIMI_MAX_EXTENSION_NAME_SIZE"/>
+            <enum name="MIMI_MAX_RESULT_STRING_SIZE"/>
+            <enum name="MIMI_TRUE"/>
+            <enum name="MIMI_FALSE"/>
+            <command name="mimiGetApiVersion"/>
+            <command name="mimiEnumerateInstanceExtensionProperties"/>
+            <command name="mimiCreateInstance"/>
+            <command name="mimiRunInstance"/>
+            <command name="mimiRequestExit"/>
+            <command name="mimiDestroyInstance"/>
+            <command name="mimiSetLayout"/>
+            <command name="mimiGetNodeFrame"/>
+            <command name="mimiCreateNode"/>
+            <command name="mimiCreateScrollView"/>
+            <command name="mimiDestroyNode"/>
+            <command name="mimiAppendChildren"/>
+            <command name="mimiInsertChild"/>
+            <command name="mimiGetParent"/>
+            <command name="mimiEnumerateChildren"/>
+            <command name="mimiGetNodeKind"/>
+            <command name="mimiSetTextProperty"/>
+            <command name="mimiSetBoolProperty"/>
+            <command name="mimiSetNumberProperty"/>
+            <command name="mimiSetNumberRange"/>
+            <command name="mimiSetEnumProperty"/>
+            <command name="mimiSetColorProperty"/>
+            <command name="mimiSetStringsProperty"/>
+            <command name="mimiSetIndexProperty"/>
+            <command name="mimiSetSuggestions"/>
+            <command name="mimiSetKeys"/>
+            <command name="mimiSetA11yRole"/>
+            <command name="mimiSetA11yLabelledBy"/>
+            <command name="mimiFocusNode"/>
+            <command name="mimiGetFocusedNode"/>
+            <command name="mimiSelectText"/>
+            <command name="mimiSetTabIndex"/>
+            <command name="mimiScrollIntoView"/>
+            <command name="mimiScrollTo"/>
+            <command name="mimiGetScrollOffset"/>
+            <command name="mimiGetVisibleRect"/>
+            <command name="mimiGetTextAreaInsets"/>
+            <command name="mimiResultToString"/>
+            <command name="mimiCreateWindow"/>
+            <command name="mimiSetWindowSize"/>
+            <command name="mimiGetWindowSize"/>
+            <command name="mimiSetWindowMinSize"/>
+            <command name="mimiSetWindowFrame"/>
+            <command name="mimiGetWindowFrame"/>
+            <command name="mimiPresentWindow"/>
+            <command name="mimiCenterWindow"/>
+            <command name="mimiGetWorkArea"/>
+            <command name="mimiSetWindowModal"/>
+        </require>
+    </feature>
+    <extensions/>
+</registry>

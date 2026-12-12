@@ -346,6 +346,25 @@ static void on_event(const MimiEventDataBaseHeader *event, void *userData)
 The callback takes `userData` last, as Vulkan's callbacks do. No globals,
 no casts to `uint8_t *`, no lengths, and the errors are codes.
 
+## 12a. The registry
+
+`registry/mimi.xml` is the API as data, laid out as OpenXR's `xr.xml`, for
+generating bindings in any language: types, enums and bitmasks with their
+values, handles with their parents, structs with their `type` values,
+`structextends`, member lengths and optional members, function pointers,
+and commands with their parameters (`len`, `optional`), `successcodes`,
+`errorcodes` and, where any thread may call them, `thread="any"`.
+
+Vulkan and OpenXR write their XML by hand and generate headers from it.
+Here the Rust source is the truth: `tests/header.rs` parses it into one
+model and writes both the header and the registry from that model, so
+neither can drift. What C types can't say comes from `@` lines in the doc
+comments (`@errors`, `@param … len=…`, `@extends`…), which the header
+leaves out. Every command that returns a `MimiResult` must declare its
+codes, and the random-call test fails if a command returns one its
+`errorcodes` don't list. cbindgen derives its own header from the same
+source, and the generator checks every struct and prototype against it.
+
 ## 13. What changes in the core (mitsuami 3.0)
 
 - `NodeId` is 64-bit, its counter checked (it can't wrap in practice:

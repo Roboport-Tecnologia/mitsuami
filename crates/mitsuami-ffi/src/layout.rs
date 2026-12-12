@@ -136,7 +136,10 @@ const ALL_BITS: MimiLayoutFlags = 0x7fffff;
 
 /// Part of a node's layout: the fields `mask` names, as flexbox and CSS
 /// grid have them. Fields it doesn't name are left as they were, and
-/// aren't read.
+/// aren't read. Chained on a `MimiNodeCreateInfo`, the node is made with
+/// it.
+///
+/// @extends MimiNodeCreateInfo
 #[repr(C)]
 pub struct MimiLayoutInfo {
     pub r#type: MimiStructureType,
@@ -166,8 +169,10 @@ pub struct MimiLayoutInfo {
     pub position: MimiPosition,
     pub inset: MimiEdges,
     pub gridRowCount: u32,
+    /// @len gridRowCount
     pub gridRows: *const MimiTrack,
     pub gridColumnCount: u32,
+    /// @len gridColumnCount
     pub gridColumns: *const MimiTrack,
     pub hidden: MimiBool32,
 }
@@ -382,6 +387,8 @@ pub(crate) unsafe fn read(info: *const MimiLayoutInfo, what: &str) -> Result<Lay
 ///
 /// # Safety
 /// `layoutInfo` points to a valid `MimiLayoutInfo`.
+///
+/// @errors node
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiSetLayout(node: MimiNode, layoutInfo: *const MimiLayoutInfo) -> MimiResult {
     api("mimiSetLayout", || {
@@ -397,6 +404,8 @@ pub unsafe extern "C" fn mimiSetLayout(node: MimiNode, layoutInfo: *const MimiLa
 ///
 /// # Safety
 /// `frame` is valid for a write.
+///
+/// @errors node
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiGetNodeFrame(node: MimiNode, frame: *mut MimiRect2Df) -> MimiResult {
     api("mimiGetNodeFrame", || {

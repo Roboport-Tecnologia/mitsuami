@@ -364,6 +364,11 @@ async fn making_an_instance_checks_what_it_is_given(app: TestApp) {
     let mut info = create_info(&messenger);
     info.pfnEventCallback = None;
     assert_eq!(unsafe { mimiCreateInstance(&info, &mut instance) }, MIMI_ERROR_FEATURE_UNSUPPORTED);
+    // A messenger with nothing to call.
+    let mut silent = crate::messenger();
+    silent.pfnUserCallback = None;
+    let info = create_info(&silent);
+    assert_eq!(unsafe { mimiCreateInstance(&info, &mut instance) }, MIMI_ERROR_VALIDATION_FAILURE);
     // A struct chained that it doesn't take.
     let mut info = create_info(&messenger);
     let stray = layout(0);
@@ -756,6 +761,32 @@ async fn keys_and_tabs_report_what_the_app_gave(app: TestApp) {
     assert_eq!(heard(), ["key field 1", "close tab tabs 1"]);
 }
 
+/// The result codes `registry/mimi.xml` says each command can return.
+fn registry_codes() -> std::collections::HashMap<String, Vec<String>> {
+    let xml = include_str!("../registry/mimi.xml");
+    let mut codes = std::collections::HashMap::new();
+    // Definitions only, not the feature's `<command name=…/>` list.
+    for command in xml.split("<command ").skip(1).filter(|c| c.contains("<proto>")) {
+        let attr = |name: &str| {
+            command
+                .split_once(&format!("{name}=\""))
+                .map(|(_, rest)| rest.split('"').next().unwrap().split(',').map(str::to_string).collect::<Vec<_>>())
+                .unwrap_or_default()
+        };
+        let name = command.split("<name>").nth(1).unwrap().split('<').next().unwrap().to_string();
+        let mut all = attr("successcodes");
+        all.extend(attr("errorcodes"));
+        codes.insert(name, all);
+    }
+    codes
+}
+
+fn result_name(result: MimiResult) -> String {
+    let mut buffer = [0 as c_char; MIMI_MAX_RESULT_STRING_SIZE];
+    assert_eq!(unsafe { mimiResultToString(result, buffer.as_mut_ptr()) }, MIMI_SUCCESS);
+    unsafe { c_text(buffer.as_ptr()) }
+}
+
 /// A small deterministic generator for the random calls below.
 struct Lcg(u64);
 
@@ -779,6 +810,7 @@ fn odd_number(rng: &mut Lcg) -> f64 {
 
 async fn random_calls(app: &TestApp, instance: &Instance, seed: u64, steps: u32) {
     let mut rng = Lcg(seed);
+    let codes = registry_codes();
     let root = make(instance, MIMI_NODE_KIND_CONTAINER, c"", c"root");
     app.mount(move || Adopt(root));
     // Live nodes, some destroyed ones, and handles nothing ever had.
@@ -787,7 +819,7 @@ async fn random_calls(app: &TestApp, instance: &Instance, seed: u64, steps: u32)
     for step in 0..steps {
         // Mostly live nodes, sometimes the odd handles.
         let node = if rng.below(8) == 0 { rng.pick(&nodes[..4]) } else { rng.pick(&nodes) };
-        let result = match rng.below(12) {
+        let (command, result) = match rng.below(12) {
             0 | 1 => {
                 let info = MimiNodeCreateInfo {
                     r#type: if rng.below(10) == 0 { rng.pick(&[0, 99]) } else { MIMI_TYPE_NODE_CREATE_INFO },
@@ -801,18 +833,21 @@ async fn random_calls(app: &TestApp, instance: &Instance, seed: u64, steps: u32)
                 if made != MimiNode::NULL {
                     nodes.push(made);
                 }
-                result
+                ("mimiCreateNode", result)
             }
             2 => {
                 let children: Vec<MimiNode> = (0..rng.below(4)).map(|_| rng.pick(&nodes)).collect();
-                append(node, &children)
+                ("mimiAppendChildren", append(node, &children))
             }
-            3 if rng.below(6) == 0 => mimiDestroyNode(node),
-            3 => mimiInsertChild(node, rng.pick(&nodes), rng.below(6)),
-            4 => set_text(node, rng.below(16) as i32 - 1, rng.pick(&[c"", c"x", c"a longer text"])),
-            5 => mimiSetBoolProperty(node, rng.below(32) as i32 - 1, rng.below(3)),
-            6 => mimiSetNumberProperty(node, rng.below(8) as i32 - 1, odd_number(&mut rng)),
-            7 => mimiSetEnumProperty(node, rng.below(20) as i32 - 1, rng.below(16) as i32 - 2),
+            3 if rng.below(6) == 0 => ("mimiDestroyNode", mimiDestroyNode(node)),
+            3 => ("mimiInsertChild", mimiInsertChild(node, rng.pick(&nodes), rng.below(6))),
+            4 => (
+                "mimiSetTextProperty",
+                set_text(node, rng.below(16) as i32 - 1, rng.pick(&[c"", c"x", c"a longer text"])),
+            ),
+            5 => ("mimiSetBoolProperty", mimiSetBoolProperty(node, rng.below(32) as i32 - 1, rng.below(3))),
+            6 => ("mimiSetNumberProperty", mimiSetNumberProperty(node, rng.below(8) as i32 - 1, odd_number(&mut rng))),
+            7 => ("mimiSetEnumProperty", mimiSetEnumProperty(node, rng.below(20) as i32 - 1, rng.below(16) as i32 - 2)),
             8 => {
                 let mut l = layout(u64::from(rng.next()) & 0xff_ffff);
                 let length = |rng: &mut Lcg| MimiLength { unit: rng.below(9) as i32, value: odd_number(rng) as f32 };
@@ -825,25 +860,34 @@ async fn random_calls(app: &TestApp, instance: &Instance, seed: u64, steps: u32)
                 (l.wrap, l.hidden) = (rng.below(3), rng.below(3));
                 let tracks = [MimiTrack { min: length(&mut rng), max: length(&mut rng) }];
                 (l.gridRowCount, l.gridRows) = (rng.below(2), tracks.as_ptr());
-                unsafe { mimiSetLayout(node, &l) }
+                ("mimiSetLayout", unsafe { mimiSetLayout(node, &l) })
             }
             9 => {
                 let options = [c"a".as_ptr(), c"b".as_ptr(), c"c".as_ptr()];
-                unsafe { mimiSetStringsProperty(node, rng.below(5) as i32 - 1, rng.below(4), options.as_ptr()) }
+                let result =
+                    unsafe { mimiSetStringsProperty(node, rng.below(5) as i32 - 1, rng.below(4), options.as_ptr()) };
+                ("mimiSetStringsProperty", result)
             }
-            10 => mimiSetIndexProperty(node, rng.below(3) as i32 - 1, rng.below(5) as i32 - 2),
+            10 => {
+                ("mimiSetIndexProperty", mimiSetIndexProperty(node, rng.below(3) as i32 - 1, rng.below(5) as i32 - 2))
+            }
             11 if rng.below(2) == 0 => {
                 let mut count = 0;
                 let mut buffer = [MimiNode::NULL; 2];
-                unsafe { mimiEnumerateChildren(node, rng.below(3), &mut count, buffer.as_mut_ptr()) }
+                ("mimiEnumerateChildren", unsafe {
+                    mimiEnumerateChildren(node, rng.below(3), &mut count, buffer.as_mut_ptr())
+                })
             }
             _ => {
                 let mut frame = MimiRect2Df::default();
-                unsafe { mimiGetNodeFrame(node, &mut frame) }
+                ("mimiGetNodeFrame", unsafe { mimiGetNodeFrame(node, &mut frame) })
             }
         };
         // Whatever the arguments, an answer: never a panic inside.
         assert_ne!(result, MIMI_ERROR_RUNTIME_FAILURE, "step {step}: {:?}", messages());
+        // Only codes the registry says the command can return.
+        let name = result_name(result);
+        assert!(codes[command].contains(&name), "step {step}: {command} returned {name}, which mimi.xml doesn't list");
         succeeded += u32::from(result == MIMI_SUCCESS);
         messages();
         if step % 50 == 49 {

@@ -27,7 +27,11 @@ png.workspace = true
 
 [dev-dependencies]
 mitsuami-test.workspace = true
+# The header and registry generator (tests/header.rs): syn reads the
+# source; cbindgen's own header is what the result is checked against.
 cbindgen.workspace = true
+quote.workspace = true
+syn.workspace = true
 
 [[test]]
 name = "ffi"

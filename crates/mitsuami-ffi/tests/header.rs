@@ -1,94 +1,642 @@
-//! The C header, `include/mitsuami/mitsuami.h`, is generated from this
-//! crate's source, so it can't drift from the API: this test fails when it's
-//! stale, and `MITSUAMI_UPDATE_SNAPSHOTS=1` writes it, as it accepts
-//! snapshots.
+//! The C header (`include/mitsuami/mitsuami.h`) and the API registry
+//! (`registry/mimi.xml`, as Vulkan's `vk.xml` and OpenXR's `xr.xml`, for
+//! generating bindings in any language) are generated from this crate's
+//! source, from one model of the API, so they can't drift from it or from
+//! each other. This test fails when either is stale;
+//! `MITSUAMI_UPDATE_SNAPSHOTS=1` writes them, as it accepts snapshots.
 //!
-//! cbindgen writes the functions and structs. The enums it can't: the
-//! source declares each as an `i32` type and its constants (taking a raw
-//! `i32` from C, as an enum value C passes may be any number), and the
-//! header gets a real `typedef enum`, so C compilers check switches over
-//! them. The handles, macros and inline helpers are written here.
+//! The model comes from parsing the source with syn:
+//!
+//! - `pub type Name = i32;` and its constants are an enum, a real
+//!   `typedef enum` in C (the Rust takes a raw `i32`, as C may pass any
+//!   number); `pub type NameFlags = MimiFlags64;` and its constants a
+//!   bitmask; other aliases of integers base types; `pub type PFN_* =
+//!   Option<fn>` function pointers.
+//! - `#[repr(C)]` structs are structs; `#[repr(transparent)]` ones handles.
+//! - `#[unsafe(no_mangle)]` functions are commands.
+//!
+//! What C types can't say comes from `@` lines in doc comments, which the
+//! header leaves out: a command's `@errors` (required for every command
+//! that returns a `MimiResult`; `node` stands for the five every call on a
+//! node can return) and `@successes`, `@thread any`, `@param <name>
+//! optional|len=<param>|array=<constant>`; a member's `@optional` and
+//! `@len <member>`; a struct's `@extends <struct>` and `@returnedonly`; a
+//! handle's `@parent`. Strings (`const char *`) are always optional and
+//! NUL-terminated, as `next` and `userData` are always optional.
+//!
+//! cbindgen derives a header from the same source on its own: the test
+//! compares every struct and function with it, so the model's C can't be
+//! wrong where cbindgen's is right. Where a C and a C++ compiler are
+//! installed, the header must compile with both, warnings as errors.
 
-use std::path::Path;
+use std::collections::{BTreeSet, HashMap};
+use std::fmt::Write;
+use std::path::{Path, PathBuf};
+
+use syn::ext::IdentExt;
 
 const GUARD: &str = "MITSUAMI_H";
+const HEADER: &str = "include/mitsuami/mitsuami.h";
+const REGISTRY: &str = "registry/mimi.xml";
+const BANNER: &str = "Generated from mitsuami-ffi's source by its tests/header.rs: don't edit.";
 
 fn main() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let path = dir.join("include/mitsuami/mitsuami.h");
-    let text = generate(dir);
-    let old = std::fs::read_to_string(&path).unwrap_or_default();
-    if old == text {
-        println!("header: up to date");
-        return;
-    }
+    let api = Api::read(&dir.join("src"));
+    let header = header(&api);
+    let registry = registry(&api);
+    oracle(dir, &api);
+    compile(&header);
+
     let update = std::env::var("MITSUAMI_UPDATE_SNAPSHOTS").is_ok_and(|v| v == "1" || v == "true");
-    if update {
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(&path, text).unwrap();
-        println!("header: wrote {}", path.display());
-    } else {
-        eprintln!(
-            "header: {} is stale; `MITSUAMI_UPDATE_SNAPSHOTS=1 cargo test -p mitsuami-ffi --test header` writes it",
-            path.display()
-        );
+    let mut stale = false;
+    for (path, text) in [(HEADER, header), (REGISTRY, registry)] {
+        let path = dir.join(path);
+        if std::fs::read_to_string(&path).unwrap_or_default() == text {
+            println!("{}: up to date", path.display());
+        } else if update {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, text).unwrap();
+            println!("{}: written", path.display());
+        } else {
+            eprintln!("{} is stale", path.display());
+            stale = true;
+        }
+    }
+    if stale {
+        eprintln!("`MITSUAMI_UPDATE_SNAPSHOTS=1 cargo test -p mitsuami-ffi --test header` writes them");
         std::process::exit(1);
     }
 }
 
-/// An enum the source declares as `pub type Name = i32;` and constants.
-struct Enum {
-    name: String,
-    doc: Vec<String>,
-    values: Vec<(String, String, Vec<String>)>,
+// The model.
+
+/// A C type: a base type, pointed to through as many levels as `consts`
+/// has (innermost first, each saying whether what it points to is const),
+/// or an array of `array` of them.
+#[derive(Clone, Debug, PartialEq)]
+struct CType {
+    base: String,
+    consts: Vec<bool>,
+    array: Option<String>,
 }
 
-fn generate(dir: &Path) -> String {
-    let sources = sources(&dir.join("src"));
-    let enums = enums(&sources);
-    let (major, minor, patch) = api_version(&sources);
+#[derive(Clone, Debug, Default)]
+struct Doc {
+    lines: Vec<String>,
+    tags: Vec<(String, String)>,
+}
 
-    let mut exclude: Vec<String> = vec!["MimiInstance".into(), "MimiNode".into()];
-    for e in &enums {
-        exclude.push(e.name.clone());
-        exclude.extend(e.values.iter().map(|(name, _, _)| name.clone()));
+impl Doc {
+    fn tag(&self, name: &str) -> Option<&str> {
+        self.tags.iter().find(|(t, _)| t == name).map(|(_, v)| v.as_str())
     }
-    let mut config = cbindgen::Config {
-        language: cbindgen::Language::C,
-        cpp_compat: true,
-        // Written below, around the helpers too: cbindgen puts its trailer
-        // after its guard.
-        include_guard: None,
-        sys_includes: vec!["stddef.h".into(), "stdint.h".into()],
-        no_includes: true,
-        usize_is_size_t: true,
-        documentation_style: cbindgen::DocumentationStyle::Doxy,
-        after_includes: Some(format!("{}\n{}", prelude(major, minor, patch), enum_text(&enums))),
-        ..Default::default()
-    };
-    config.function.prefix = Some("MIMI_API".into());
-    config.parse.parse_deps = false;
-    config.export.exclude = exclude.clone();
-    // Structs reached only through `next` or a cast (chained create infos,
-    // events), and types no signature names, are the API's too.
-    config.export.include = exported(&sources).into_iter().filter(|name| !exclude.contains(name)).collect();
-    let mut out = Vec::new();
-    cbindgen::Builder::new()
-        .with_config(config)
-        .with_crate(dir)
-        .generate()
-        .expect("cbindgen generates the header")
-        .write(&mut out);
-    let body = String::from_utf8(out).unwrap();
-    format!(
-        "/* mitsuami's C API. Generated from mitsuami-ffi's source by its tests/header.rs: don't edit. */\n\n\
-         #ifndef {GUARD}\n#define {GUARD}\n{body}\n{HELPERS}\n#endif /* {GUARD} */\n"
-    )
+    fn tags(&self, name: &str) -> impl Iterator<Item = &str> {
+        self.tags.iter().filter(move |(t, _)| t == name).map(|(_, v)| v.as_str())
+    }
 }
 
-/// What goes before everything: the import macro, versions, results and
-/// handles.
-fn prelude(major: u64, minor: u64, patch: u64) -> String {
+#[derive(Clone, Debug)]
+struct Value {
+    name: String,
+    value: String,
+    doc: Doc,
+}
+
+#[derive(Clone, Debug)]
+struct Member {
+    name: String,
+    ty: CType,
+    doc: Doc,
+    optional: bool,
+    len: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+struct Struct {
+    name: String,
+    doc: Doc,
+    members: Vec<Member>,
+    type_value: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+struct Param {
+    name: String,
+    ty: CType,
+    optional: bool,
+    len: Option<String>,
+    array: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+struct Command {
+    name: String,
+    doc: Doc,
+    ret: Option<CType>,
+    params: Vec<Param>,
+    successes: Vec<String>,
+    errors: Vec<String>,
+    any_thread: bool,
+}
+
+#[derive(Clone, Debug)]
+struct FuncPointer {
+    name: String,
+    doc: Doc,
+    ret: Option<CType>,
+    params: Vec<Param>,
+}
+
+#[derive(Default)]
+struct Api {
+    version: (u64, u64, u64),
+    /// Base types: name, its C type, doc.
+    basetypes: Vec<(String, String, Doc)>,
+    handles: Vec<(String, Option<String>, Doc)>,
+    enums: Vec<(String, Doc, Vec<Value>)>,
+    /// Bitmasks: name, the base type, doc, bits.
+    bitmasks: Vec<(String, String, Doc, Vec<Value>)>,
+    /// Constants of no enum: name, C type, value, doc.
+    constants: Vec<(String, String, String, Doc)>,
+    funcpointers: Vec<FuncPointer>,
+    structs: Vec<Struct>,
+    commands: Vec<Command>,
+}
+
+/// The result codes every call on a node can return, which `@errors node`
+/// stands for.
+const NODE_ERRORS: [&str; 5] =
+    ["VALIDATION_FAILURE", "HANDLE_INVALID", "WRONG_THREAD", "CALL_ORDER_INVALID", "RUNTIME_FAILURE"];
+
+fn doc_of(attrs: &[syn::Attribute]) -> Doc {
+    let mut doc = Doc::default();
+    for attr in attrs {
+        if !attr.path().is_ident("doc") {
+            continue;
+        }
+        let syn::Meta::NameValue(nv) = &attr.meta else { continue };
+        let syn::Expr::Lit(syn::ExprLit { lit: syn::Lit::Str(s), .. }) = &nv.value else { continue };
+        let value = s.value();
+        let line = value.strip_prefix(' ').unwrap_or(&value).to_string();
+        if let Some(tag) = line.strip_prefix('@') {
+            let (name, rest) = tag.split_once(' ').unwrap_or((tag, ""));
+            doc.tags.push((name.to_string(), rest.trim().to_string()));
+        } else if line != "# Safety" {
+            doc.lines.push(line);
+        }
+    }
+    while doc.lines.last().is_some_and(|l| l.is_empty()) {
+        doc.lines.pop();
+    }
+    doc
+}
+
+fn has_attr(attrs: &[syn::Attribute], text: &str) -> bool {
+    attrs.iter().any(|a| quote_tokens(&a.meta).contains(text))
+}
+
+fn quote_tokens(meta: &syn::Meta) -> String {
+    use quote::ToTokens;
+    meta.to_token_stream().to_string().replace(' ', "")
+}
+
+fn is_pub(vis: &syn::Visibility) -> bool {
+    matches!(vis, syn::Visibility::Public(_))
+}
+
+fn last_ident(path: &syn::Path) -> String {
+    path.segments.last().unwrap().ident.unraw().to_string()
+}
+
+fn ctype(ty: &syn::Type) -> CType {
+    match ty {
+        syn::Type::Ptr(p) => {
+            let mut inner = ctype(&p.elem);
+            inner.consts.push(p.const_token.is_some());
+            inner
+        }
+        syn::Type::Array(a) => {
+            let len = match &a.len {
+                syn::Expr::Path(p) => last_ident(&p.path),
+                syn::Expr::Lit(syn::ExprLit { lit: syn::Lit::Int(i), .. }) => i.to_string(),
+                other => panic!("an array length {}", quote_expr(other)),
+            };
+            CType { array: Some(len), ..ctype(&a.elem) }
+        }
+        syn::Type::Path(p) => {
+            let name = last_ident(&p.path);
+            let base = match name.as_str() {
+                "i32" => "int32_t",
+                "u32" => "uint32_t",
+                "i64" => "int64_t",
+                "u64" => "uint64_t",
+                "u8" => "uint8_t",
+                "f32" => "float",
+                "f64" => "double",
+                "usize" => "size_t",
+                "c_char" => "char",
+                "c_void" => "void",
+                other if other.starts_with("Mimi") || other.starts_with("PFN_mimi") => other,
+                other => panic!("a type the API can't have: {other}"),
+            };
+            CType { base: base.to_string(), consts: Vec::new(), array: None }
+        }
+        other => panic!("a type the API can't have: {}", {
+            use quote::ToTokens;
+            other.to_token_stream()
+        }),
+    }
+}
+
+fn quote_expr(expr: &syn::Expr) -> String {
+    use quote::ToTokens;
+    expr.to_token_stream().to_string()
+}
+
+/// A constant's value as C writes it: `1`, `-1`, `0x100`.
+fn value_of(expr: &syn::Expr) -> String {
+    match expr {
+        syn::Expr::Lit(syn::ExprLit { lit: syn::Lit::Int(i), .. }) => i.to_string(),
+        syn::Expr::Unary(syn::ExprUnary { op: syn::UnOp::Neg(_), expr, .. }) => format!("-{}", value_of(expr)),
+        other => panic!("a constant whose value isn't a number: {}", quote_expr(other)),
+    }
+}
+
+impl Api {
+    fn read(src: &Path) -> Api {
+        let mut files: Vec<PathBuf> = std::fs::read_dir(src)
+            .unwrap()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|e| e == "rs"))
+            .collect();
+        files.sort();
+        let mut api = Api::default();
+        let mut consts: Vec<(String, String, String, Doc)> = Vec::new();
+        for file in files {
+            let text = std::fs::read_to_string(&file).unwrap();
+            let parsed = syn::parse_file(&text).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+            for item in parsed.items {
+                api.item(item, &mut consts);
+            }
+        }
+        // Constants go to their enum or bitmask, or stand alone.
+        for (name, ty, value, doc) in consts {
+            let value = Value { name: name.clone(), value: value.clone(), doc: doc.clone() };
+            if let Some(e) = api.enums.iter_mut().find(|e| e.0 == ty) {
+                e.2.push(value);
+            } else if let Some(b) = api.bitmasks.iter_mut().find(|b| b.0 == ty) {
+                b.3.push(value);
+            } else {
+                let c = ctype(&syn::parse_str::<syn::Type>(&ty).unwrap());
+                api.constants.push((name, c.base, value.value, doc));
+            }
+        }
+        api.check();
+        api
+    }
+
+    fn item(&mut self, item: syn::Item, consts: &mut Vec<(String, String, String, Doc)>) {
+        match item {
+            syn::Item::Const(c) if c.ident == "API_VERSION" => {
+                let syn::Expr::Call(call) = &*c.expr else { panic!("API_VERSION is make_version(…)") };
+                let parts: Vec<u64> = call.args.iter().map(|a| value_of(a).parse().unwrap()).collect();
+                self.version = (parts[0], parts[1], parts[2]);
+            }
+            syn::Item::Const(c) if is_pub(&c.vis) => {
+                let ty = {
+                    use quote::ToTokens;
+                    c.ty.to_token_stream().to_string()
+                };
+                consts.push((c.ident.to_string(), ty, value_of(&c.expr), doc_of(&c.attrs)));
+            }
+            syn::Item::Type(t) if is_pub(&t.vis) => {
+                let name = t.ident.to_string();
+                let doc = doc_of(&t.attrs);
+                match &*t.ty {
+                    syn::Type::Path(p) if p.path.is_ident("Option") || last_ident(&p.path) == "Option" => {
+                        self.funcpointers.push(funcpointer(name, doc, p));
+                    }
+                    syn::Type::Path(p) => {
+                        let target = last_ident(&p.path);
+                        match target.as_str() {
+                            "i32" => self.enums.push((name, doc, Vec::new())),
+                            "u32" | "u64" => self.basetypes.push((name, ctype(&t.ty).base, doc)),
+                            "MimiFlags64" => self.bitmasks.push((name, target, doc, Vec::new())),
+                            other => panic!("pub type {name} = {other}: not a kind of type the API has"),
+                        }
+                    }
+                    _ => panic!("pub type {name}: not a kind of type the API has"),
+                }
+            }
+            syn::Item::Struct(s) if is_pub(&s.vis) && s.ident.to_string().starts_with("Mimi") => {
+                let name = s.ident.to_string();
+                let doc = doc_of(&s.attrs);
+                if has_attr(&s.attrs, "repr(transparent)") {
+                    let parent = doc.tag("parent").map(str::to_string);
+                    self.handles.push((name, parent, doc));
+                    return;
+                }
+                assert!(has_attr(&s.attrs, "repr(C)"), "{name} isn't #[repr(C)]");
+                let syn::Fields::Named(fields) = s.fields else { panic!("{name}'s fields aren't named") };
+                let members: Vec<Member> = fields
+                    .named
+                    .iter()
+                    .map(|f| {
+                        let name = f.ident.as_ref().unwrap().unraw().to_string();
+                        let ty = ctype(&f.ty);
+                        let doc = doc_of(&f.attrs);
+                        let optional = doc.tag("optional").is_some()
+                            || name == "next"
+                            || name.ends_with("userData")
+                            || name.ends_with("UserData")
+                            || is_string(&ty);
+                        let len = doc.tag("len").map(str::to_string);
+                        Member { name, ty, doc, optional, len }
+                    })
+                    .collect();
+                self.structs.push(Struct { name, doc, members, type_value: None });
+            }
+            syn::Item::Fn(f) if is_pub(&f.vis) && has_attr(&f.attrs, "no_mangle") => {
+                self.commands.push(command(&f));
+            }
+            _ => {}
+        }
+    }
+
+    /// Checks what the model needs that C doesn't say, and fills in each
+    /// struct's `type` value.
+    fn check(&mut self) {
+        let results: Vec<String> = self
+            .enums
+            .iter()
+            .find(|e| e.0 == "MimiResult")
+            .expect("MimiResult")
+            .2
+            .iter()
+            .map(|v| v.name.clone())
+            .collect();
+        let types: Vec<String> = self
+            .enums
+            .iter()
+            .find(|e| e.0 == "MimiStructureType")
+            .expect("MimiStructureType")
+            .2
+            .iter()
+            .map(|v| v.name.clone())
+            .collect();
+        let structs: Vec<String> = self.structs.iter().map(|s| s.name.clone()).collect();
+        for s in &mut self.structs {
+            if s.members.first().is_some_and(|m| m.name == "type" && m.ty.base == "MimiStructureType") {
+                let expected = format!("MIMI_TYPE_{}", screaming(&s.name["Mimi".len()..]));
+                if types.contains(&expected) {
+                    s.type_value = Some(expected);
+                } else {
+                    assert!(
+                        ["MimiBaseInStructure", "MimiEventDataBaseHeader"].contains(&s.name.as_str()),
+                        "{} starts with type, and there's no {expected}",
+                        s.name
+                    );
+                }
+            }
+            for extends in s.doc.tags("extends") {
+                assert!(structs.iter().any(|n| n == extends), "{} extends {extends}, which isn't a struct", s.name);
+            }
+            for m in &s.members {
+                if let Some(len) = &m.len {
+                    assert!(
+                        s.members.iter().any(|o| &o.name == len),
+                        "{}.{}'s len {len} isn't a member",
+                        s.name,
+                        m.name
+                    );
+                }
+            }
+        }
+        for c in &self.commands {
+            if c.ret.as_ref().is_some_and(|r| r.base == "MimiResult") {
+                assert!(!c.errors.is_empty(), "{} returns a MimiResult and says no @errors", c.name);
+            }
+            for code in c.errors.iter().chain(&c.successes) {
+                assert!(results.contains(code), "{}: {code} isn't a MimiResult", c.name);
+            }
+            for p in &c.params {
+                if let Some(len) = &p.len {
+                    assert!(
+                        c.params.iter().any(|o| &o.name == len),
+                        "{}'s {} len {len} isn't a parameter",
+                        c.name,
+                        p.name
+                    );
+                }
+            }
+        }
+        for (name, parent, _) in &self.handles {
+            if let Some(parent) = parent {
+                assert!(self.handles.iter().any(|h| &h.0 == parent), "{name}'s parent {parent} isn't a handle");
+            }
+        }
+    }
+}
+
+fn is_string(ty: &CType) -> bool {
+    ty.base == "char" && ty.consts == [true] && ty.array.is_none()
+}
+
+/// `@param name optional len=x array=y` lines, applied to `params`.
+fn apply_params(name: &str, doc: &Doc, params: &mut [Param]) {
+    for line in doc.tags("param") {
+        let mut words = line.split_whitespace();
+        let param = words.next().unwrap_or_else(|| panic!("{name}: an empty @param"));
+        let p =
+            params.iter_mut().find(|p| p.name == param).unwrap_or_else(|| panic!("{name} has no parameter {param}"));
+        for word in words {
+            match word.split_once('=') {
+                None if word == "optional" => p.optional = true,
+                Some(("len", len)) => p.len = Some(len.to_string()),
+                Some(("array", size)) => p.array = Some(size.to_string()),
+                _ => panic!("{name}: @param {param} {word}: optional, len=… or array=…"),
+            }
+        }
+    }
+}
+
+fn params_of<'a>(inputs: impl Iterator<Item = (String, &'a syn::Type)>) -> Vec<Param> {
+    inputs
+        .map(|(name, ty)| {
+            let ty = ctype(ty);
+            let optional = is_string(&ty) || name.ends_with("userData") || name.ends_with("UserData");
+            Param { name, ty, optional, len: None, array: None }
+        })
+        .collect()
+}
+
+fn ret_of(output: &syn::ReturnType) -> Option<CType> {
+    match output {
+        syn::ReturnType::Default => None,
+        syn::ReturnType::Type(_, ty) => Some(ctype(ty)),
+    }
+}
+
+fn command(f: &syn::ItemFn) -> Command {
+    let name = f.sig.ident.to_string();
+    let doc = doc_of(&f.attrs);
+    let inputs = f.sig.inputs.iter().map(|arg| match arg {
+        syn::FnArg::Typed(t) => {
+            let syn::Pat::Ident(id) = &*t.pat else { panic!("{name}: a parameter without a name") };
+            (id.ident.unraw().to_string(), &*t.ty)
+        }
+        syn::FnArg::Receiver(_) => panic!("{name}: self"),
+    });
+    let mut params = params_of(inputs);
+    apply_params(&name, &doc, &mut params);
+    let prefixed = |code: &str| -> String {
+        if code.starts_with("MIMI_") { code.to_string() } else { format!("MIMI_ERROR_{code}") }
+    };
+    let mut errors = Vec::new();
+    for line in doc.tags("errors") {
+        for word in line.split_whitespace() {
+            if word == "node" {
+                errors.extend(NODE_ERRORS.iter().map(|c| prefixed(c)));
+            } else {
+                errors.push(prefixed(word));
+            }
+        }
+    }
+    let mut seen = BTreeSet::new();
+    errors.retain(|e| seen.insert(e.clone()));
+    let mut successes = Vec::new();
+    let ret = ret_of(&f.sig.output);
+    if ret.as_ref().is_some_and(|r| r.base == "MimiResult") {
+        successes.push("MIMI_SUCCESS".to_string());
+        for line in doc.tags("successes") {
+            successes.extend(line.split_whitespace().map(|w| format!("MIMI_{w}")));
+        }
+    }
+    let any_thread = match doc.tag("thread") {
+        None => false,
+        Some("any") => true,
+        Some(other) => panic!("{name}: @thread {other}: only `any`"),
+    };
+    Command { name, doc, ret, params, successes, errors, any_thread }
+}
+
+fn funcpointer(name: String, doc: Doc, path: &syn::TypePath) -> FuncPointer {
+    let syn::PathArguments::AngleBracketed(args) = &path.path.segments.last().unwrap().arguments else {
+        panic!("{name}: Option<fn>")
+    };
+    let Some(syn::GenericArgument::Type(syn::Type::BareFn(f))) = args.args.first() else {
+        panic!("{name}: Option<fn>")
+    };
+    let inputs = f.inputs.iter().map(|a| {
+        let (id, _) = a.name.as_ref().unwrap_or_else(|| panic!("{name}: name its parameters"));
+        (id.unraw().to_string(), &a.ty)
+    });
+    let mut params = params_of(inputs);
+    apply_params(&name, &doc, &mut params);
+    FuncPointer { name, doc, ret: ret_of(&f.output), params }
+}
+
+/// `MimiNodeKind` as `MIMI_NODE_KIND`, `NodeKind` as `NODE_KIND`.
+fn screaming(name: &str) -> String {
+    let mut out = String::new();
+    let chars: Vec<char> = name.chars().collect();
+    for (i, c) in chars.iter().enumerate() {
+        if c.is_uppercase() && i > 0 && !chars[i - 1].is_ascii_digit() && !chars[i - 1].is_uppercase() {
+            out.push('_');
+        }
+        out.push(c.to_ascii_uppercase());
+    }
+    out
+}
+
+// C.
+
+/// A declaration: `const char *const *values`, `char name[SIZE]`.
+fn decl(ty: &CType, name: &str) -> String {
+    let mut out = if ty.consts.first() == Some(&true) { format!("const {}", ty.base) } else { ty.base.clone() };
+    if ty.consts.is_empty() {
+        out.push(' ');
+    } else {
+        out.push_str(" *");
+        for &c in &ty.consts[1..] {
+            out.push_str(if c { "const *" } else { "*" });
+        }
+    }
+    out.push_str(name);
+    if let Some(len) = &ty.array {
+        let _ = write!(out, "[{len}]");
+    }
+    out
+}
+
+/// A parameter as the header declares it: an `array=` one as an array.
+fn param_decl(p: &Param) -> String {
+    match &p.array {
+        Some(size) => {
+            let mut ty = p.ty.clone();
+            ty.consts.pop();
+            ty.array = Some(size.clone());
+            decl(&ty, &p.name)
+        }
+        None => decl(&p.ty, &p.name),
+    }
+}
+
+fn c_doc(doc: &Doc, indent: &str) -> String {
+    if doc.lines.is_empty() {
+        return String::new();
+    }
+    let mut out = format!("{indent}/**\n");
+    for line in &doc.lines {
+        if line.is_empty() {
+            let _ = writeln!(out, "{indent} *");
+        } else {
+            let _ = writeln!(out, "{indent} * {line}");
+        }
+    }
+    let _ = writeln!(out, "{indent} */");
+    out
+}
+
+fn prototype(ret: &Option<CType>, name: &str, params: &[String], prefix: &str) -> String {
+    let ret = ret.as_ref().map_or("void".to_string(), |r| decl(r, "").trim_end().to_string());
+    let one_line =
+        format!("{prefix}{ret} {name}({});", if params.is_empty() { "void".into() } else { params.join(", ") });
+    if one_line.len() <= 110 {
+        return one_line;
+    }
+    let indent = " ".repeat(format!("{prefix}{ret} {name}(").len());
+    format!("{prefix}{ret} {name}({});", params.join(&format!(",\n{indent}")))
+}
+
+/// Structs in an order C takes: each after the structs it holds by value.
+fn struct_order(api: &Api) -> Vec<&Struct> {
+    let mut done: Vec<&str> = Vec::new();
+    let mut out = Vec::new();
+    fn visit<'a>(api: &'a Api, s: &'a Struct, done: &mut Vec<&'a str>, out: &mut Vec<&'a Struct>) {
+        if done.contains(&s.name.as_str()) {
+            return;
+        }
+        done.push(&s.name);
+        for m in &s.members {
+            if m.ty.consts.is_empty()
+                && let Some(dep) = api.structs.iter().find(|d| d.name == m.ty.base)
+            {
+                visit(api, dep, done, out);
+            }
+        }
+        out.push(s);
+    }
+    for s in &api.structs {
+        visit(api, s, &mut done, &mut out);
+    }
+    out
+}
+
+fn prelude(api: &Api) -> String {
+    let (major, minor, patch) = api.version;
     format!(
         r#"#if defined(_WIN32) && !defined(MIMI_STATIC)
 #define MIMI_API __declspec(dllimport)
@@ -128,12 +676,6 @@ fn prelude(major: u64, minor: u64, patch: u64) -> String {
 #define MIMI_NULL_HANDLE 0
 #endif
 #endif
-
-/** The app: made by `mimiCreateInstance`. */
-MIMI_DEFINE_HANDLE(MimiInstance)
-/** A widget or a window. Its id is never reused: a destroyed node's handle is
-    `MIMI_ERROR_HANDLE_INVALID`, never another node. */
-MIMI_DEFINE_HANDLE(MimiNode)
 "#
     )
 }
@@ -217,124 +759,446 @@ MIMI_INLINE MimiColor mimiColorSemantic(MimiSemanticColor semantic)
 }
 "#;
 
-/// Every source file, sorted, with its text.
-fn sources(src: &Path) -> Vec<(std::path::PathBuf, String)> {
-    let mut files = Vec::new();
-    for entry in std::fs::read_dir(src).unwrap().flatten() {
-        let path = entry.path();
-        if path.extension().is_some_and(|e| e == "rs") {
-            let text = std::fs::read_to_string(&path).unwrap();
-            files.push((path, text));
+fn header(api: &Api) -> String {
+    let mut h = String::new();
+    let _ = writeln!(h, "/* mitsuami's C API. {BANNER} */\n");
+    let _ = writeln!(h, "#ifndef {GUARD}\n#define {GUARD}\n");
+    h.push_str("#include <stddef.h>\n#include <stdint.h>\n\n");
+    h.push_str(&prelude(api));
+    h.push_str("\n#if defined(__cplusplus)\nextern \"C\" {\n#endif\n");
+
+    for (name, base, doc) in &api.basetypes {
+        let _ = write!(h, "\n{}typedef {base} {name};\n", c_doc(doc, ""));
+    }
+    h.push('\n');
+    for (name, ty, value, doc) in &api.constants {
+        let _ = writeln!(h, "{}#define {name} (({ty}){value})", c_doc(doc, ""));
+    }
+    for (name, parent, doc) in &api.handles {
+        let mut doc = doc.clone();
+        if let Some(parent) = parent {
+            doc.lines.push(format!("Belongs to a `{parent}`, destroyed with it."));
+        }
+        let _ = write!(h, "\n{}MIMI_DEFINE_HANDLE({name})\n", c_doc(&doc, ""));
+    }
+    for (name, doc, values) in &api.enums {
+        let _ = write!(h, "\n{}typedef enum {name} {{\n", c_doc(doc, ""));
+        for v in values {
+            let _ = writeln!(h, "{}    {} = {},", c_doc(&v.doc, "    "), v.name, v.value);
+        }
+        let _ = writeln!(h, "    {}_MAX_ENUM = 0x7FFFFFFF\n}} {name};", screaming(name));
+    }
+    for (name, base, doc, bits) in &api.bitmasks {
+        let _ = write!(h, "\n{}typedef {base} {name};\n", c_doc(doc, ""));
+        for b in bits {
+            let _ = writeln!(h, "{}#define {} (({name}){})", c_doc(&b.doc, ""), b.name, b.value);
         }
     }
-    files.sort();
-    files
-}
-
-/// Every `pub struct` and `pub type` the source declares.
-fn exported(sources: &[(std::path::PathBuf, String)]) -> Vec<String> {
-    let mut names = Vec::new();
-    for (_, text) in sources {
-        for line in text.lines().map(str::trim) {
-            let rest = line.strip_prefix("pub struct ").or_else(|| line.strip_prefix("pub type "));
-            if let Some(rest) = rest {
-                let name: String = rest.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
-                if name.starts_with("Mimi") || name.starts_with("PFN_mimi") {
-                    names.push(name);
-                }
-            }
+    h.push('\n');
+    for s in &api.structs {
+        let _ = writeln!(h, "typedef struct {0} {0};", s.name);
+    }
+    for f in &api.funcpointers {
+        let params: Vec<String> = f.params.iter().map(param_decl).collect();
+        let _ =
+            write!(h, "\n{}{}\n", c_doc(&f.doc, ""), prototype(&f.ret, &format!("(*{})", f.name), &params, "typedef "));
+    }
+    for s in struct_order(api) {
+        let _ = write!(h, "\n{}struct {} {{\n", c_doc(&s.doc, ""), s.name);
+        for m in &s.members {
+            let _ = writeln!(h, "{}    {};", c_doc(&m.doc, "    "), decl(&m.ty, &m.name));
         }
+        h.push_str("};\n");
     }
-    names
+    for c in &api.commands {
+        let params: Vec<String> = c.params.iter().map(param_decl).collect();
+        let _ = write!(h, "\n{}{}\n", c_doc(&c.doc, ""), prototype(&c.ret, &c.name, &params, "MIMI_API "));
+    }
+    h.push('\n');
+    h.push_str(HELPERS);
+    h.push_str("\n#if defined(__cplusplus)\n} /* extern \"C\" */\n#endif\n");
+    let _ = writeln!(h, "\n#endif /* {GUARD} */");
+    h
 }
 
-/// `make_version(1, 0, 0)` in `API_VERSION`'s definition.
-fn api_version(sources: &[(std::path::PathBuf, String)]) -> (u64, u64, u64) {
-    for (_, text) in sources {
-        for line in text.lines() {
-            if let Some(rest) = line.trim().strip_prefix("pub(crate) const API_VERSION: MimiVersion = make_version(") {
-                let parts: Vec<u64> =
-                    rest.trim_end_matches(");").split(',').map(|p| p.trim().parse().unwrap()).collect();
-                return (parts[0], parts[1], parts[2]);
-            }
-        }
-    }
-    panic!("API_VERSION isn't defined");
+// The registry.
+
+fn esc(text: &str) -> String {
+    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 
-/// The enums: `pub type Name = i32;` and the constants of that type that
-/// follow it, each with its doc comment.
-fn enums(sources: &[(std::path::PathBuf, String)]) -> Vec<Enum> {
-    let mut enums: Vec<Enum> = Vec::new();
-    for (_, text) in sources {
-        let mut doc: Vec<String> = Vec::new();
-        for line in text.lines().map(str::trim) {
-            if let Some(d) = line.strip_prefix("///") {
-                doc.push(d.strip_prefix(' ').unwrap_or(d).to_string());
-                continue;
-            }
-            if let Some(rest) = line.strip_prefix("pub type ")
-                && let Some(name) = rest.strip_suffix(" = i32;")
-            {
-                enums.push(Enum { name: name.to_string(), doc: std::mem::take(&mut doc), values: Vec::new() });
-                continue;
-            }
-            if let Some(rest) = line.strip_prefix("pub const ")
-                && let Some((name, rest)) = rest.split_once(": ")
-                && let Some((ty, value)) = rest.split_once(" = ")
-                && let Some(e) = enums.iter_mut().find(|e| e.name == ty)
-            {
-                let value = value.trim_end_matches(';').to_string();
-                e.values.push((name.to_string(), value, std::mem::take(&mut doc)));
-                continue;
-            }
-            doc.clear();
-        }
-    }
-    enums
-}
-
-fn doc_comment(doc: &[String], indent: &str) -> String {
-    if doc.is_empty() {
-        return String::new();
-    }
-    let mut out = format!("{indent}/**\n");
-    for line in doc {
+/// A doc as one line, for a `comment`.
+fn comment(doc: &Doc) -> String {
+    let mut out = String::new();
+    for line in &doc.lines {
         if line.is_empty() {
-            out.push_str(&format!("{indent} *\n"));
+            out.push_str("\n\n");
         } else {
-            out.push_str(&format!("{indent} * {line}\n"));
+            if !out.is_empty() && !out.ends_with('\n') {
+                out.push(' ');
+            }
+            out.push_str(line);
         }
     }
-    out.push_str(&format!("{indent} */\n"));
+    esc(&out)
+}
+
+/// A type in the registry's markup: `const <type>char</type>* const*`.
+fn xml_type(ty: &CType) -> String {
+    let mut out = if ty.consts.first() == Some(&true) { "const ".to_string() } else { String::new() };
+    let _ = write!(out, "<type>{}</type>", ty.base);
+    if !ty.consts.is_empty() {
+        out.push('*');
+        for &c in &ty.consts[1..] {
+            out.push_str(if c { " const*" } else { "*" });
+        }
+    }
     out
 }
 
-/// The enums as C: `typedef enum Name { ..., NAME_MAX_ENUM = 0x7FFFFFFF } Name;`,
-/// the last value making each 32 bits, as Vulkan's are.
-fn enum_text(enums: &[Enum]) -> String {
-    let mut out = String::new();
-    for e in enums {
-        out.push('\n');
-        out.push_str(&doc_comment(&e.doc, ""));
-        out.push_str(&format!("typedef enum {} {{\n", e.name));
-        for (name, value, doc) in &e.values {
-            out.push_str(&doc_comment(doc, "    "));
-            out.push_str(&format!("    {name} = {value},\n"));
+fn xml_decl(ty: &CType, name: &str, array: Option<&str>) -> String {
+    let mut ty = ty.clone();
+    // An `array=` parameter: a pointer the header writes as an array.
+    let array = match array {
+        Some(size) => {
+            ty.consts.pop();
+            Some(size.to_string())
         }
-        out.push_str(&format!("    {}_MAX_ENUM = 0x7FFFFFFF\n}} {};\n", screaming(&e.name), e.name));
+        None => ty.array.take(),
+    };
+    let mut out = format!("{} <name>{name}</name>", xml_type(&ty));
+    if let Some(len) = array {
+        let len = if len.chars().all(|c| c.is_ascii_digit()) { len } else { format!("<enum>{len}</enum>") };
+        let _ = write!(out, "[{len}]");
     }
     out
 }
 
-/// `MimiNodeKind` as `MIMI_NODE_KIND`.
-fn screaming(name: &str) -> String {
-    let mut out = String::new();
-    for (i, c) in name.chars().enumerate() {
-        if c.is_uppercase() && i > 0 {
-            out.push('_');
-        }
-        out.push(c.to_ascii_uppercase());
+fn registry(api: &Api) -> String {
+    let mut x = String::new();
+    x.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<registry>\n");
+    let _ = writeln!(
+        x,
+        "    <comment>mitsuami's C API registry, laid out as OpenXR's xr.xml. {BANNER} A command \
+         with thread=\"any\" may be called from any thread; the others only on the instance's. \
+         Every MimiResult a command can return is in its successcodes or errorcodes.</comment>"
+    );
+    x.push_str("    <types>\n");
+    x.push_str("        <type name=\"stddef\" category=\"include\">#include &lt;stddef.h&gt;</type>\n");
+    x.push_str("        <type name=\"stdint\" category=\"include\">#include &lt;stdint.h&gt;</type>\n");
+    for base in ["int32_t", "uint8_t", "uint32_t", "int64_t", "uint64_t"] {
+        let _ = writeln!(x, "        <type requires=\"stdint\" name=\"{base}\"/>");
     }
-    out
+    x.push_str("        <type requires=\"stddef\" name=\"size_t\"/>\n");
+    for base in ["char", "float", "double", "void"] {
+        let _ = writeln!(x, "        <type name=\"{base}\"/>");
+    }
+    let (major, minor, patch) = api.version;
+    let defines = [
+        (
+            "MIMI_MAKE_VERSION",
+            "#define <name>MIMI_MAKE_VERSION</name>(major, minor, patch) ((((uint64_t)(major) &amp; 0xffffULL) &lt;&lt; 48) | (((uint64_t)(minor) &amp; 0xffffULL) &lt;&lt; 32) | ((uint64_t)(patch) &amp; 0xffffffffULL))".to_string(),
+        ),
+        (
+            "MIMI_VERSION_MAJOR",
+            "#define <name>MIMI_VERSION_MAJOR</name>(version) ((uint16_t)(((uint64_t)(version) &gt;&gt; 48) &amp; 0xffffULL))".to_string(),
+        ),
+        (
+            "MIMI_VERSION_MINOR",
+            "#define <name>MIMI_VERSION_MINOR</name>(version) ((uint16_t)(((uint64_t)(version) &gt;&gt; 32) &amp; 0xffffULL))".to_string(),
+        ),
+        (
+            "MIMI_VERSION_PATCH",
+            "#define <name>MIMI_VERSION_PATCH</name>(version) ((uint32_t)((uint64_t)(version) &amp; 0xffffffffULL))".to_string(),
+        ),
+        (
+            "MIMI_CURRENT_API_VERSION",
+            format!("#define <name>MIMI_CURRENT_API_VERSION</name> <type>MIMI_MAKE_VERSION</type>({major}, {minor}, {patch})"),
+        ),
+        ("MIMI_SUCCEEDED", "#define <name>MIMI_SUCCEEDED</name>(result) ((result) &gt;= 0)".to_string()),
+        ("MIMI_FAILED", "#define <name>MIMI_FAILED</name>(result) ((result) &lt; 0)".to_string()),
+        ("MIMI_UNQUALIFIED_SUCCESS", "#define <name>MIMI_UNQUALIFIED_SUCCESS</name>(result) ((result) == 0)".to_string()),
+        (
+            "MIMI_DEFINE_HANDLE",
+            "#if defined(__LP64__) || defined(_WIN64) || (defined(__x86_64__) &amp;&amp; !defined(__ILP32__)) || defined(_M_X64) || defined(__ia64) || defined(_M_IA64) || defined(__aarch64__) || defined(_M_ARM64) || defined(__powerpc64__)\n#define <name>MIMI_DEFINE_HANDLE</name>(object) typedef struct object##_T *object;\n#else\n#define MIMI_DEFINE_HANDLE(object) typedef uint64_t object;\n#endif".to_string(),
+        ),
+        ("MIMI_NULL_HANDLE", "#define <name>MIMI_NULL_HANDLE</name> 0".to_string()),
+    ];
+    for (_, text) in &defines {
+        let _ = writeln!(x, "        <type category=\"define\">{text}</type>");
+    }
+    for (name, base, doc) in &api.basetypes {
+        let _ = writeln!(
+            x,
+            "        <type category=\"basetype\">typedef <type>{base}</type> <name>{name}</name>;<comment>{}</comment></type>",
+            comment(doc)
+        );
+    }
+    for (name, base, doc, _) in &api.bitmasks {
+        let _ = writeln!(
+            x,
+            "        <type category=\"bitmask\" bitvalues=\"{}\">typedef <type>{base}</type> <name>{name}</name>;<comment>{}</comment></type>",
+            bits_name(name),
+            comment(doc)
+        );
+    }
+    for (name, parent, doc) in &api.handles {
+        let parent = parent.as_ref().map_or(String::new(), |p| format!(" parent=\"{p}\""));
+        let _ = writeln!(
+            x,
+            "        <type category=\"handle\"{parent}><type>MIMI_DEFINE_HANDLE</type>(<name>{name}</name>)<comment>{}</comment></type>",
+            comment(doc)
+        );
+    }
+    for (name, _, _) in &api.enums {
+        let _ = writeln!(x, "        <type name=\"{name}\" category=\"enum\"/>");
+    }
+    for f in &api.funcpointers {
+        let ret = f.ret.as_ref().map_or("<type>void</type>".to_string(), xml_type);
+        let params: Vec<String> = f.params.iter().map(|p| xml_decl(&p.ty, &p.name, p.array.as_deref())).collect();
+        let _ = writeln!(
+            x,
+            "        <type category=\"funcpointer\">typedef {ret} (*<name>{}</name>)({});<comment>{}</comment></type>",
+            f.name,
+            params.join(", "),
+            comment(&f.doc)
+        );
+    }
+    for s in struct_order(api) {
+        let mut attrs = format!("category=\"struct\" name=\"{}\"", s.name);
+        if s.name.starts_with("MimiEventData") || s.doc.tag("returnedonly").is_some() {
+            attrs.push_str(" returnedonly=\"true\"");
+        }
+        let extends: Vec<&str> = s.doc.tags("extends").collect();
+        if !extends.is_empty() {
+            let _ = write!(attrs, " structextends=\"{}\"", extends.join(","));
+        }
+        let _ = writeln!(x, "        <type {attrs}>");
+        if !s.doc.lines.is_empty() {
+            let _ = writeln!(x, "            <comment>{}</comment>", comment(&s.doc));
+        }
+        for m in &s.members {
+            let mut attrs = String::new();
+            if m.name == "type"
+                && let Some(value) = &s.type_value
+            {
+                let _ = write!(attrs, " values=\"{value}\"");
+            }
+            if m.optional {
+                attrs.push_str(" optional=\"true\"");
+            }
+            if let Some(len) = &m.len {
+                let _ = write!(attrs, " len=\"{len}\"");
+            } else if is_string(&m.ty) {
+                attrs.push_str(" len=\"null-terminated\"");
+            }
+            let note =
+                if m.doc.lines.is_empty() { String::new() } else { format!("<comment>{}</comment>", comment(&m.doc)) };
+            let _ = writeln!(x, "            <member{attrs}>{}{note}</member>", xml_decl(&m.ty, &m.name, None));
+        }
+        x.push_str("        </type>\n");
+    }
+    x.push_str("    </types>\n");
+
+    x.push_str("    <enums name=\"API Constants\" comment=\"Constants that aren't an enum's\">\n");
+    for (name, ty, value, doc) in &api.constants {
+        let _ =
+            writeln!(x, "        <enum value=\"{value}\" name=\"{name}\" type=\"{ty}\" comment=\"{}\"/>", comment(doc));
+    }
+    x.push_str("    </enums>\n");
+    for (name, doc, values) in &api.enums {
+        let _ = writeln!(x, "    <enums name=\"{name}\" type=\"enum\" comment=\"{}\">", comment(doc));
+        for v in values {
+            let _ = writeln!(
+                x,
+                "        <enum value=\"{}\" name=\"{}\" comment=\"{}\"/>",
+                v.value,
+                v.name,
+                comment(&v.doc)
+            );
+        }
+        x.push_str("    </enums>\n");
+    }
+    for (name, _, _, bits) in &api.bitmasks {
+        let _ = writeln!(x, "    <enums name=\"{}\" type=\"bitmask\">", bits_name(name));
+        for b in bits {
+            let _ = writeln!(
+                x,
+                "        <enum value=\"{}\" name=\"{}\" comment=\"{}\"/>",
+                b.value,
+                b.name,
+                comment(&b.doc)
+            );
+        }
+        x.push_str("    </enums>\n");
+    }
+
+    x.push_str("    <commands>\n");
+    for c in &api.commands {
+        let mut attrs = String::new();
+        if !c.successes.is_empty() {
+            let _ = write!(attrs, " successcodes=\"{}\"", c.successes.join(","));
+        }
+        if !c.errors.is_empty() {
+            let _ = write!(attrs, " errorcodes=\"{}\"", c.errors.join(","));
+        }
+        if c.any_thread {
+            attrs.push_str(" thread=\"any\"");
+        }
+        let _ = writeln!(x, "        <command{attrs}>");
+        let ret = c.ret.as_ref().map_or("<type>void</type>".to_string(), xml_type);
+        let _ = writeln!(x, "            <proto>{ret} <name>{}</name></proto>", c.name);
+        for p in &c.params {
+            let mut attrs = String::new();
+            if p.optional {
+                attrs.push_str(" optional=\"true\"");
+            }
+            if let Some(len) = &p.len {
+                let _ = write!(attrs, " len=\"{len}\"");
+            } else if is_string(&p.ty) {
+                attrs.push_str(" len=\"null-terminated\"");
+            }
+            let _ = writeln!(x, "            <param{attrs}>{}</param>", xml_decl(&p.ty, &p.name, p.array.as_deref()));
+        }
+        if !c.doc.lines.is_empty() {
+            let _ = writeln!(x, "            <comment>{}</comment>", comment(&c.doc));
+        }
+        x.push_str("        </command>\n");
+    }
+    x.push_str("    </commands>\n");
+
+    let _ = writeln!(x, "    <feature api=\"mimi\" name=\"MIMI_VERSION_{major}_{minor}\" number=\"{major}.{minor}\">");
+    x.push_str("        <require>\n");
+    for (name, _) in &defines {
+        let _ = writeln!(x, "            <type name=\"{name}\"/>");
+    }
+    let types = api
+        .basetypes
+        .iter()
+        .map(|b| &b.0)
+        .chain(api.bitmasks.iter().map(|b| &b.0))
+        .chain(api.handles.iter().map(|h| &h.0))
+        .chain(api.enums.iter().map(|e| &e.0))
+        .chain(api.funcpointers.iter().map(|f| &f.name))
+        .chain(api.structs.iter().map(|s| &s.name));
+    for name in types {
+        let _ = writeln!(x, "            <type name=\"{name}\"/>");
+    }
+    for (name, _, _, _) in &api.constants {
+        let _ = writeln!(x, "            <enum name=\"{name}\"/>");
+    }
+    for c in &api.commands {
+        let _ = writeln!(x, "            <command name=\"{}\"/>", c.name);
+    }
+    x.push_str("        </require>\n    </feature>\n    <extensions/>\n</registry>\n");
+    x
+}
+
+/// `MimiInstanceCreateFlags`' bits: `MimiInstanceCreateFlagBits`.
+fn bits_name(flags: &str) -> String {
+    format!("{}FlagBits", flags.trim_end_matches("Flags"))
+}
+
+// Checks.
+
+/// cbindgen's own header from the same source: each struct's members and
+/// each function's prototype must match the model's, as C reads them.
+fn oracle(dir: &Path, api: &Api) {
+    let mut exclude: Vec<String> = api.handles.iter().map(|h| h.0.clone()).collect();
+    for (name, _, values) in &api.enums {
+        exclude.push(name.clone());
+        exclude.extend(values.iter().map(|v| v.name.clone()));
+    }
+    let mut config = cbindgen::Config {
+        language: cbindgen::Language::C,
+        no_includes: true,
+        usize_is_size_t: true,
+        documentation: false,
+        ..Default::default()
+    };
+    config.parse.parse_deps = false;
+    config.export.exclude = exclude;
+    config.export.include = api.structs.iter().map(|s| s.name.clone()).collect();
+    let mut out = Vec::new();
+    cbindgen::Builder::new()
+        .with_config(config)
+        .with_crate(dir)
+        .generate()
+        .expect("cbindgen generates a header")
+        .write(&mut out);
+    let theirs = String::from_utf8(out).unwrap();
+    let norm = |s: &str| -> String {
+        let s = s.replace("struct ", "");
+        let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
+        s.replace(" *", "*").replace("* ", "*").replace("( ", "(").replace(" )", ")")
+    };
+
+    let mut mismatches = Vec::new();
+    for s in &api.structs {
+        let start = format!("typedef struct {} {{", s.name);
+        let Some(at) = theirs.find(&start) else {
+            mismatches.push(format!("cbindgen has no struct {}", s.name));
+            continue;
+        };
+        let body_end = theirs[at..].find(&format!("}} {};", s.name)).unwrap() + at;
+        let fields: Vec<String> =
+            theirs[at + start.len()..body_end].split(';').map(norm).filter(|f| !f.is_empty()).collect();
+        let ours: Vec<String> = s.members.iter().map(|m| norm(&decl(&m.ty, &m.name))).collect();
+        if fields != ours {
+            mismatches.push(format!("{}: cbindgen {fields:?}, ours {ours:?}", s.name));
+        }
+    }
+    // Prototypes end in `;`; preprocessor lines don't, so they go first.
+    let code: String = theirs.lines().filter(|l| !l.trim_start().starts_with('#')).collect::<Vec<_>>().join("\n");
+    let flat = code.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut functions: HashMap<String, String> = HashMap::new();
+    for proto in flat.split(';') {
+        let proto = proto.trim();
+        if let Some(open) = proto.find('(')
+            && let Some(name) = proto[..open].split_whitespace().last()
+            && name.starts_with("mimi")
+        {
+            functions.insert(name.to_string(), norm(proto));
+        }
+    }
+    for c in &api.commands {
+        let params: Vec<String> = c.params.iter().map(|p| decl(&p.ty, &p.name)).collect();
+        let ours = norm(&prototype(&c.ret, &c.name, &params, ""));
+        let ours = ours.trim_end_matches(';').to_string();
+        match functions.remove(&c.name) {
+            Some(theirs) if theirs == ours => {}
+            Some(theirs) => mismatches.push(format!("{}: cbindgen `{theirs}`, ours `{ours}`", c.name)),
+            None => mismatches.push(format!("cbindgen has no function {}", c.name)),
+        }
+    }
+    mismatches.extend(functions.keys().map(|name| format!("{name} is cbindgen's and not the model's")));
+    assert!(mismatches.is_empty(), "the model and cbindgen disagree:\n{}", mismatches.join("\n"));
+}
+
+/// The header compiles as C and C++, warnings as errors, where the
+/// compilers are installed.
+fn compile(header: &str) {
+    let dir = std::env::temp_dir().join(format!("mitsuami-header-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("mitsuami")).unwrap();
+    std::fs::write(dir.join("mitsuami/mitsuami.h"), header).unwrap();
+    let source = "#include <mitsuami/mitsuami.h>\nint main(void) { MimiNode node = MIMI_NULL_HANDLE; return MIMI_FAILED(mimiDestroyNode(node)); }\n";
+    std::fs::write(dir.join("check.c"), source).unwrap();
+    std::fs::write(dir.join("check.cpp"), source).unwrap();
+    let runs = [
+        ("cc", vec!["-std=c99", "check.c"]),
+        ("cc", vec!["-std=c11", "check.c"]),
+        ("c++", vec!["-std=c++17", "check.cpp"]),
+    ];
+    for (compiler, args) in runs {
+        let status = std::process::Command::new(compiler)
+            .current_dir(&dir)
+            .args(["-I.", "-fsyntax-only", "-Wall", "-Wextra", "-pedantic", "-Werror"])
+            .args(&args)
+            .status();
+        match status {
+            Ok(status) => assert!(status.success(), "the header doesn't compile with {compiler} {args:?}"),
+            Err(_) => println!("{compiler} isn't installed: the header isn't compiled with it"),
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }
