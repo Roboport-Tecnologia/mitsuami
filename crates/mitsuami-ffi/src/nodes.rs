@@ -334,7 +334,7 @@ pub extern "C" fn mitsuami_set_window_size(window: u32, width: f32, height: f32)
 fn is_window(ui: &Ui, id: u32) -> Result<(), String> {
     match ui.kind(node(id)) {
         Some(WidgetKind::Window) => Ok(()),
-        _ => Err(format!("{id} is not a window")),
+        _ => Err(format!("node {id} isn't a window")),
     }
 }
 

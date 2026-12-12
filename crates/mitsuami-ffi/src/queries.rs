@@ -46,7 +46,7 @@ pub unsafe extern "C" fn mitsuami_work_area(window: u32, size: *mut f32) -> bool
     guard(|| {
         let ui = ui()?;
         let window = (window != 0).then(|| node(window));
-        let area = ui.work_area(window).ok_or("the platform can't tell")?;
+        let area = ui.work_area(window).ok_or("the platform can't tell the work area")?;
         unsafe {
             *size = area.width;
             *size.add(1) = area.height;
@@ -100,7 +100,9 @@ pub extern "C" fn mitsuami_scroll_into_view(id: u32) -> bool {
 pub unsafe extern "C" fn mitsuami_scroll_offset(id: u32, offset: *mut f32) -> bool {
     guard(|| {
         let ui = ui()?;
-        let at = ui.scroll_offset(existing(&ui, id)?).ok_or("not a scroll view, list or table")?;
+        let at = ui
+            .scroll_offset(existing(&ui, id)?)
+            .ok_or_else(|| format!("node {id} isn't a scroll view, list or table"))?;
         unsafe {
             *offset = at.x;
             *offset.add(1) = at.y;
@@ -120,7 +122,7 @@ pub unsafe extern "C" fn mitsuami_scroll_offset(id: u32, offset: *mut f32) -> bo
 pub unsafe extern "C" fn mitsuami_visible_rect(id: u32, rect: *mut f32) -> bool {
     guard(|| {
         let ui = ui()?;
-        let shown = ui.visible_rect(existing(&ui, id)?).ok_or("none of it shows")?;
+        let shown = ui.visible_rect(existing(&ui, id)?).ok_or_else(|| format!("none of node {id} shows"))?;
         unsafe {
             *rect = shown.origin.x;
             *rect.add(1) = shown.origin.y;
