@@ -252,7 +252,8 @@ pub fn generate(library: &Library) {
     let update = std::env::var("MITSUAMI_UPDATE_SNAPSHOTS").is_ok_and(|v| v == "1" || v == "true");
     let mut stale = false;
     for (path, text) in files {
-        if std::fs::read_to_string(&path).unwrap_or_default() == text {
+        // As checked out: Git on Windows may give it CRLF line ends.
+        if std::fs::read_to_string(&path).unwrap_or_default().replace("\r\n", "\n") == text {
             println!("{}: up to date", path.display());
         } else if update {
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
