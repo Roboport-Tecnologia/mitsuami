@@ -236,7 +236,10 @@ platform lets go is destroyed, its nodes sending `NODE_DESTROYED`. During
 it, calls that destroy nodes or change rows fail. `mimiCreateList` and
 `mimiSetRows`; `mimiCreateTable`, with typed columns and `pfnBuildCell`
 for each cell, `mimiSetTableSort`, `mimiSetTableColumnTitle` and the
-`TABLE_SORT_CHANGED` event; for any of the three, `mimiSetRowSelection`,
+`TABLE_SORT_CHANGED` event; `mimiCreateTree`, its rows given per parent
+(`mimiSetTreeRoots`, `mimiSetTreeChildren`, as they're read), with
+`mimiSetTreeRowLoading`, `mimiSetTreeExpanded` and the
+`TREE_ROW_EXPANDED_CHANGED` event; for any of the three, `mimiSetRowSelection`,
 `mimiScrollToRow` and `mimiSetRowFiles`, and the events
 `ROW_SELECTION_CHANGED`, `ROW_ACTIVATED` and `ROWS_MOVED` (where the
 create info's `moveFlags` let rows be dragged).

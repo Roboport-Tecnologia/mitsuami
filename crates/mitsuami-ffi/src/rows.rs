@@ -87,6 +87,7 @@ pub(crate) struct Rows {
     /// A list's or table's keys; a tree's rows are its own.
     pub keys: Option<Signal<Vec<u64>>>,
     pub table: Option<tables::TableState>,
+    pub tree: Option<trees::TreeState>,
 }
 
 /// The parts every kind of rows has: the selection, as the app set it, the
@@ -330,6 +331,9 @@ pub unsafe extern "C" fn mimiSetRowFiles(
             // The rows send their files: built again, they send these.
             if let Some(keys) = state.keys {
                 keys.update(|_| {});
+            }
+            if let Some(tree) = &state.tree {
+                tree.data.update(|_| {});
             }
             Ok(())
         })

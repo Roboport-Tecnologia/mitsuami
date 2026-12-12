@@ -162,6 +162,10 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
                 let e = cast!(MimiEventDataTableSortChanged);
                 format!("sorted {} by {} order {}", tag(e.nodeUserData), e.column, e.order)
             }
+            MIMI_TYPE_EVENT_DATA_TREE_ROW_EXPANDED_CHANGED => {
+                let e = cast!(MimiEventDataTreeRowExpandedChanged);
+                format!("expanded {} row {} {}", tag(e.nodeUserData), e.row, e.expanded)
+            }
             MIMI_TYPE_EVENT_DATA_WINDOW_CLOSE_REQUESTED => {
                 format!("close {}", tag(cast!(MimiEventDataWindowCloseRequested).nodeUserData))
             }
@@ -1540,6 +1544,86 @@ async fn a_table_builds_cells_under_its_columns_and_reports_sorts(app: TestApp) 
     assert_eq!(unsafe { mimiCreateList(instance.0, &list_info(0), &mut list) }, MIMI_SUCCESS);
     assert_eq!(mimiSetTableSort(list, 0, MIMI_SORT_ORDER_ASCENDING), MIMI_ERROR_VALIDATION_FAILURE);
     assert!(last_message().contains("[MIMI-SetTableSort-table-kind]"));
+}
+
+fn tree_item(key: u64, opens: bool) -> MimiTreeItem {
+    MimiTreeItem {
+        r#type: MIMI_TYPE_TREE_ITEM,
+        next: std::ptr::null(),
+        key,
+        flags: if opens { MIMI_TREE_ITEM_OPENS_BIT } else { 0 },
+    }
+}
+
+#[mitsuami_test::test]
+async fn a_tree_nests_rows_read_as_they_open(app: TestApp) {
+    let instance = Instance::attach(app.ui());
+    let mut sized = layout(MIMI_LAYOUT_HEIGHT_BIT);
+    sized.height = points(300.0);
+    let info = MimiTreeCreateInfo {
+        r#type: MIMI_TYPE_TREE_CREATE_INFO,
+        next: (&sized as *const MimiLayoutInfo).cast(),
+        parent: MimiNode::NULL,
+        userData: c"tree".as_ptr() as *mut c_void,
+        moveFlags: 0,
+        pfnBuildRow: Some(build_row),
+    };
+    let mut tree = MimiNode::NULL;
+    assert_eq!(unsafe { mimiCreateTree(instance.0, &info, &mut tree) }, MIMI_SUCCESS);
+    app.mount(move || Adopt(tree));
+    let names = || -> Vec<String> {
+        app.a11y_tree().walk().into_iter().filter(|n| n.role == Role::TreeItem).filter_map(|n| n.name.clone()).collect()
+    };
+
+    // A folder and a file; the folder's children come later.
+    let roots = [tree_item(1, true), tree_item(2, false)];
+    assert_eq!(unsafe { mimiSetTreeRoots(tree, 2, roots.as_ptr()) }, MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(names(), ["Item 1", "Item 2"]);
+    heard();
+
+    // The user opens the folder: the app reads its children then.
+    app.get_by_role(Role::TreeItem, "Item 1").expand().await;
+    assert_eq!(heard(), ["expanded tree row 1 1"]);
+    assert_eq!(mimiSetTreeRowLoading(tree, 1, MIMI_TRUE), MIMI_SUCCESS);
+    let children = [tree_item(10, true), tree_item(11, false)];
+    assert_eq!(unsafe { mimiSetTreeChildren(tree, 1, 2, children.as_ptr()) }, MIMI_SUCCESS);
+    assert_eq!(mimiSetTreeRowLoading(tree, 1, MIMI_FALSE), MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(names(), ["Item 1", "Item 10", "Item 11", "Item 2"]);
+
+    // The app opens and closes rows without hearing it back.
+    let open = [10u64];
+    assert_eq!(unsafe { mimiSetTreeExpanded(tree, 1, open.as_ptr()) }, MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(names(), ["Item 1", "Item 2"], "closing 1 hides 10, which stays open inside it");
+    // (Its rows' nodes go, as rows the platform lets go do.)
+    assert!(!heard().iter().any(|e| e.starts_with("expanded")));
+    app.get_by_role(Role::TreeItem, "Item 1").expand().await;
+    assert_eq!(heard(), ["expanded tree row 1 1"]);
+
+    // A row moves when given to another parent; one can't go inside itself.
+    let moved = [tree_item(11, false)];
+    assert_eq!(unsafe { mimiSetTreeChildren(tree, 10, 1, moved.as_ptr()) }, MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(names(), ["Item 1", "Item 10", "Item 11", "Item 2"]);
+    let itself = [tree_item(1, true)];
+    assert_eq!(unsafe { mimiSetTreeChildren(tree, 10, 1, itself.as_ptr()) }, MIMI_ERROR_VALIDATION_FAILURE);
+    assert!(last_message().contains("[MIMI-SetTreeChildren-items-cycle]"));
+    // A file has no children, and a row the tree hasn't none either.
+    assert_eq!(unsafe { mimiSetTreeChildren(tree, 2, 1, moved.as_ptr()) }, MIMI_ERROR_VALIDATION_FAILURE);
+    assert!(last_message().contains("[MIMI-SetTreeChildren-parent-opens]"));
+    assert_eq!(unsafe { mimiSetTreeChildren(tree, 99, 1, moved.as_ptr()) }, MIMI_ERROR_VALIDATION_FAILURE);
+    assert!(last_message().contains("[MIMI-SetTreeChildren-parent-unknown]"));
+    // Rows gone take what was under them.
+    let only_file = [tree_item(2, false)];
+    assert_eq!(unsafe { mimiSetTreeRoots(tree, 1, only_file.as_ptr()) }, MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(names(), ["Item 2"]);
+    assert_eq!(unsafe { mimiSetTreeChildren(tree, 10, 1, moved.as_ptr()) }, MIMI_ERROR_VALIDATION_FAILURE);
+    // Trees take tree rows, not a list's.
+    assert_eq!(unsafe { mimiSetRows(tree, 1, open.as_ptr()) }, MIMI_ERROR_VALIDATION_FAILURE);
+    heard();
 }
 
 #[mitsuami_test::test]

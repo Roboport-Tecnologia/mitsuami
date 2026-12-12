@@ -1266,6 +1266,8 @@ typedef enum MimiStructureType {
     MIMI_TYPE_LIST_CREATE_INFO = 35,
     MIMI_TYPE_TABLE_COLUMN = 36,
     MIMI_TYPE_TABLE_CREATE_INFO = 37,
+    MIMI_TYPE_TREE_ITEM = 38,
+    MIMI_TYPE_TREE_CREATE_INFO = 39,
     MIMI_TYPE_ALERT_BUTTON = 30,
     MIMI_TYPE_FILE_FILTER = 31,
     MIMI_TYPE_EVENT_DATA_INSTANCE_READY = 100,
@@ -1305,6 +1307,7 @@ typedef enum MimiStructureType {
     MIMI_TYPE_EVENT_DATA_ROW_ACTIVATED = 134,
     MIMI_TYPE_EVENT_DATA_ROWS_MOVED = 135,
     MIMI_TYPE_EVENT_DATA_TABLE_SORT_CHANGED = 136,
+    MIMI_TYPE_EVENT_DATA_TREE_ROW_EXPANDED_CHANGED = 137,
     MIMI_TYPE_EVENT_DATA_ALERT_ANSWERED = 200,
     MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED = 201,
     MIMI_TYPE_EVENT_DATA_CLIPBOARD_TEXT_RECEIVED = 202,
@@ -1510,6 +1513,16 @@ typedef MimiFlags64 MimiTimerCreateFlags;
 #define MIMI_TIMER_CREATE_REPEAT_BIT ((MimiTimerCreateFlags)0x1)
 
 /**
+ * What a tree's row does.
+ */
+typedef MimiFlags64 MimiTreeItemFlags;
+/**
+ * It opens (a folder, empty or with children not read yet), with the
+ * platform's disclosure; without, it never does (a file).
+ */
+#define MIMI_TREE_ITEM_OPENS_BIT ((MimiTreeItemFlags)0x1)
+
+/**
  * How a window is made.
  */
 typedef MimiFlags64 MimiWindowCreateFlags;
@@ -1601,6 +1614,9 @@ typedef struct MimiTableColumn MimiTableColumn;
 typedef struct MimiTableCreateInfo MimiTableCreateInfo;
 typedef struct MimiEventDataTableSortChanged MimiEventDataTableSortChanged;
 typedef struct MimiTimerCreateInfo MimiTimerCreateInfo;
+typedef struct MimiTreeItem MimiTreeItem;
+typedef struct MimiTreeCreateInfo MimiTreeCreateInfo;
+typedef struct MimiEventDataTreeRowExpandedChanged MimiEventDataTreeRowExpandedChanged;
 typedef struct MimiBaseInStructure MimiBaseInStructure;
 typedef struct MimiExtent2Df MimiExtent2Df;
 typedef struct MimiOffset2Df MimiOffset2Df;
@@ -3023,6 +3039,59 @@ struct MimiTimerCreateInfo {
 };
 
 /**
+ * One of a tree's rows, among its parent's.
+ */
+struct MimiTreeItem {
+    MimiStructureType type;
+    const void *next;
+    /**
+     * Its key, unique in the tree.
+     */
+    MimiRowKey key;
+    MimiTreeItemFlags flags;
+};
+
+/**
+ * What `mimiCreateTree` makes. Chain a `MimiLayoutInfo` on `next` to lay it
+ * out from the start.
+ */
+struct MimiTreeCreateInfo {
+    MimiStructureType type;
+    const void *next;
+    MimiNode parent;
+    /**
+     * Given back in its events and to `pfnBuildRow`.
+     */
+    void *userData;
+    /**
+     * Where the user can drag rows within it: onto a row (into a folder),
+     * between rows (among a folder's rows); 0: rows don't move.
+     */
+    MimiRowMoveFlags moveFlags;
+    /**
+     * Required. The row's own container is what the platform indents.
+     */
+    PFN_mimiBuildRowCallback pfnBuildRow;
+};
+
+/**
+ * The user opened or closed a row (its disclosure, the platform's keys,
+ * assistive technology): read its children then, if they aren't yet. Not
+ * sent for the app's own `mimiSetTreeExpanded`.
+ */
+struct MimiEventDataTreeRowExpandedChanged {
+    MimiStructureType type;
+    const void *next;
+    MimiNode node;
+    /**
+     * The `userData` the node was made with.
+     */
+    void *nodeUserData;
+    MimiRowKey row;
+    MimiBool32 expanded;
+};
+
+/**
  * What every struct the app passes in starts with: for walking `next`
  * chains.
  */
@@ -3751,6 +3820,58 @@ MIMI_API MimiResult mimiDestroyTimer(MimiTimer timer);
  * before the run ends is delivered before `mimiRunInstance` returns.
  */
 MIMI_API MimiResult mimiPostEvent(MimiInstance instance, void *userData);
+
+/**
+ * Makes a tree: the platform's own tree control, which draws disclosures,
+ * indents the levels, and has the app build each row (with
+ * `pfnBuildRow`) only as it shows it. Its rows are `mimiSetTreeRoots`' and
+ * `mimiSetTreeChildren`'s; every row starts closed.
+ *
+ * `createInfo` points to a valid `MimiTreeCreateInfo` and its chain;
+ * `tree` is valid for a write.
+ */
+MIMI_API MimiResult mimiCreateTree(MimiInstance instance,
+                                   const MimiTreeCreateInfo *createInfo,
+                                   MimiNode *tree);
+
+/**
+ * Sets a tree's top rows, in order. A key that was under another row
+ * moves to the top; rows no longer in the tree go, with what was under
+ * them.
+ *
+ * `items` points to `itemCount` items.
+ */
+MIMI_API MimiResult mimiSetTreeRoots(MimiNode tree, uint32_t itemCount, const MimiTreeItem *items);
+
+/**
+ * Sets the children of one of a tree's rows that opens, in order: when
+ * the user first opens it (`TREE_ROW_EXPANDED_CHANGED`), or before. A key
+ * that was under another row moves here; rows no longer in the tree go,
+ * with what was under them.
+ *
+ * `items` points to `itemCount` items.
+ */
+MIMI_API MimiResult mimiSetTreeChildren(MimiNode tree,
+                                        MimiRowKey parent,
+                                        uint32_t itemCount,
+                                        const MimiTreeItem *items);
+
+/**
+ * Says a row's children are being read (a folder on a network share):
+ * once it has for half a second, the platform's spinner shows where the
+ * row's disclosure is, so a folder read quicker opens without one
+ * flashing. Set it back when `mimiSetTreeChildren` has them.
+ */
+MIMI_API MimiResult mimiSetTreeRowLoading(MimiNode tree, MimiRowKey row, MimiBool32 loading);
+
+/**
+ * Opens these rows, closing the others. A key stays while its row is in a
+ * closed one, so opening that shows it open again. Not reported back as
+ * `TREE_ROW_EXPANDED_CHANGED`.
+ *
+ * `rows` points to `rowCount` keys.
+ */
+MIMI_API MimiResult mimiSetTreeExpanded(MimiNode tree, uint32_t rowCount, const MimiRowKey *rows);
 
 /**
  * Makes a window, empty: append its content to it. It shows at the end of

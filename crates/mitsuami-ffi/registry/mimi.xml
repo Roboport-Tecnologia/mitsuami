@@ -44,6 +44,7 @@
         <type category="bitmask" bitvalues="MimiRowMoveFlagBits">typedef <type>MimiFlags64</type> <name>MimiRowMoveFlags</name>;<comment>Where a list's or tree's rows can be dragged to, within it.</comment></type>
         <type category="bitmask" bitvalues="MimiTableColumnFlagBits">typedef <type>MimiFlags64</type> <name>MimiTableColumnFlags</name>;<comment>What a table's column does.</comment></type>
         <type category="bitmask" bitvalues="MimiTimerCreateFlagBits">typedef <type>MimiFlags64</type> <name>MimiTimerCreateFlags</name>;<comment>How a timer runs.</comment></type>
+        <type category="bitmask" bitvalues="MimiTreeItemFlagBits">typedef <type>MimiFlags64</type> <name>MimiTreeItemFlags</name>;<comment>What a tree's row does.</comment></type>
         <type category="bitmask" bitvalues="MimiWindowCreateFlagBits">typedef <type>MimiFlags64</type> <name>MimiWindowCreateFlags</name>;<comment>How a window is made.</comment></type>
         <type category="handle"><type>MIMI_DEFINE_HANDLE</type>(<name>MimiInstance</name>)<comment>The instance: the app. `MIMI_DEFINE_HANDLE` in the header, so each handle type is its own pointer type on 64-bit targets; under it is an id, never an address.</comment></type>
         <type category="handle" parent="MimiInstance"><type>MIMI_DEFINE_HANDLE</type>(<name>MimiNode</name>)<comment>A node: a widget or a window. Its id is never reused, so a destroyed node's handle is `MIMI_ERROR_HANDLE_INVALID`, never another node.</comment></type>
@@ -816,6 +817,31 @@
             <member><type>uint32_t</type> <name>intervalMilliseconds</name><comment>How long until it fires, in milliseconds; 0: at the next turn. A repeating timer's is at least 1: at 0 it would fire every turn, and the loop would never rest.</comment></member>
             <member optional="true"><type>void</type>* <name>userData</name><comment>Given back in its `MIMI_TYPE_EVENT_DATA_TIMER_FIRED` events.</comment></member>
         </type>
+        <type category="struct" name="MimiTreeItem">
+            <comment>One of a tree's rows, among its parent's.</comment>
+            <member values="MIMI_TYPE_TREE_ITEM"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiRowKey</type> <name>key</name><comment>Its key, unique in the tree.</comment></member>
+            <member><type>MimiTreeItemFlags</type> <name>flags</name></member>
+        </type>
+        <type category="struct" name="MimiTreeCreateInfo">
+            <comment>What `mimiCreateTree` makes. Chain a `MimiLayoutInfo` on `next` to lay it out from the start.</comment>
+            <member values="MIMI_TYPE_TREE_CREATE_INFO"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member optional="true"><type>MimiNode</type> <name>parent</name></member>
+            <member optional="true"><type>void</type>* <name>userData</name><comment>Given back in its events and to `pfnBuildRow`.</comment></member>
+            <member><type>MimiRowMoveFlags</type> <name>moveFlags</name><comment>Where the user can drag rows within it: onto a row (into a folder), between rows (among a folder's rows); 0: rows don't move.</comment></member>
+            <member><type>PFN_mimiBuildRowCallback</type> <name>pfnBuildRow</name><comment>Required. The row's own container is what the platform indents.</comment></member>
+        </type>
+        <type category="struct" name="MimiEventDataTreeRowExpandedChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+            <comment>The user opened or closed a row (its disclosure, the platform's keys, assistive technology): read its children then, if they aren't yet. Not sent for the app's own `mimiSetTreeExpanded`.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_TREE_ROW_EXPANDED_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member><type>MimiRowKey</type> <name>row</name></member>
+            <member><type>MimiBool32</type> <name>expanded</name></member>
+        </type>
         <type category="struct" name="MimiBaseInStructure">
             <comment>What every struct the app passes in starts with: for walking `next` chains.</comment>
             <member><type>MimiStructureType</type> <name>type</name></member>
@@ -1278,6 +1304,8 @@
         <enum value="35" name="MIMI_TYPE_LIST_CREATE_INFO" comment=""/>
         <enum value="36" name="MIMI_TYPE_TABLE_COLUMN" comment=""/>
         <enum value="37" name="MIMI_TYPE_TABLE_CREATE_INFO" comment=""/>
+        <enum value="38" name="MIMI_TYPE_TREE_ITEM" comment=""/>
+        <enum value="39" name="MIMI_TYPE_TREE_CREATE_INFO" comment=""/>
         <enum value="30" name="MIMI_TYPE_ALERT_BUTTON" comment=""/>
         <enum value="31" name="MIMI_TYPE_FILE_FILTER" comment=""/>
         <enum value="100" name="MIMI_TYPE_EVENT_DATA_INSTANCE_READY" comment=""/>
@@ -1317,6 +1345,7 @@
         <enum value="134" name="MIMI_TYPE_EVENT_DATA_ROW_ACTIVATED" comment=""/>
         <enum value="135" name="MIMI_TYPE_EVENT_DATA_ROWS_MOVED" comment=""/>
         <enum value="136" name="MIMI_TYPE_EVENT_DATA_TABLE_SORT_CHANGED" comment=""/>
+        <enum value="137" name="MIMI_TYPE_EVENT_DATA_TREE_ROW_EXPANDED_CHANGED" comment=""/>
         <enum value="200" name="MIMI_TYPE_EVENT_DATA_ALERT_ANSWERED" comment=""/>
         <enum value="201" name="MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED" comment=""/>
         <enum value="202" name="MIMI_TYPE_EVENT_DATA_CLIPBOARD_TEXT_RECEIVED" comment=""/>
@@ -1397,6 +1426,9 @@
     </enums>
     <enums name="MimiTimerCreateFlagBits" type="bitmask">
         <enum value="0x1" name="MIMI_TIMER_CREATE_REPEAT_BIT" comment="It fires every interval until destroyed, not once."/>
+    </enums>
+    <enums name="MimiTreeItemFlagBits" type="bitmask">
+        <enum value="0x1" name="MIMI_TREE_ITEM_OPENS_BIT" comment="It opens (a folder, empty or with children not read yet), with the platform's disclosure; without, it never does (a file)."/>
     </enums>
     <enums name="MimiWindowCreateFlagBits" type="bitmask">
         <enum value="0x1" name="MIMI_WINDOW_CREATE_DESTROY_ON_CLOSE_BIT" comment="The window goes as soon as the user asks to close it, instead of staying until the app destroys it."/>
@@ -2015,6 +2047,50 @@ An alert or a dialog the platform shows stays up until the user answers it, for 
             <comment>Sends `MIMI_TYPE_EVENT_DATA_POSTED` with `userData` on the instance's thread, soon: the way back to it from other threads. Any thread may call it, while the instance exists and its run hasn't ended; what's posted before the run ends is delivered before `mimiRunInstance` returns.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiCreateTree</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param>const <type>MimiTreeCreateInfo</type>* <name>createInfo</name></param>
+            <param><type>MimiNode</type>* <name>tree</name></param>
+            <comment>Makes a tree: the platform's own tree control, which draws disclosures, indents the levels, and has the app build each row (with `pfnBuildRow`) only as it shows it. Its rows are `mimiSetTreeRoots`' and `mimiSetTreeChildren`'s; every row starts closed.
+
+`createInfo` points to a valid `MimiTreeCreateInfo` and its chain; `tree` is valid for a write.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiSetTreeRoots</name></proto>
+            <param><type>MimiNode</type> <name>tree</name></param>
+            <param><type>uint32_t</type> <name>itemCount</name></param>
+            <param len="itemCount">const <type>MimiTreeItem</type>* <name>items</name></param>
+            <comment>Sets a tree's top rows, in order. A key that was under another row moves to the top; rows no longer in the tree go, with what was under them.
+
+`items` points to `itemCount` items.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiSetTreeChildren</name></proto>
+            <param><type>MimiNode</type> <name>tree</name></param>
+            <param><type>MimiRowKey</type> <name>parent</name></param>
+            <param><type>uint32_t</type> <name>itemCount</name></param>
+            <param len="itemCount">const <type>MimiTreeItem</type>* <name>items</name></param>
+            <comment>Sets the children of one of a tree's rows that opens, in order: when the user first opens it (`TREE_ROW_EXPANDED_CHANGED`), or before. A key that was under another row moves here; rows no longer in the tree go, with what was under them.
+
+`items` points to `itemCount` items.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiSetTreeRowLoading</name></proto>
+            <param><type>MimiNode</type> <name>tree</name></param>
+            <param><type>MimiRowKey</type> <name>row</name></param>
+            <param><type>MimiBool32</type> <name>loading</name></param>
+            <comment>Says a row's children are being read (a folder on a network share): once it has for half a second, the platform's spinner shows where the row's disclosure is, so a folder read quicker opens without one flashing. Set it back when `mimiSetTreeChildren` has them.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiSetTreeExpanded</name></proto>
+            <param><type>MimiNode</type> <name>tree</name></param>
+            <param><type>uint32_t</type> <name>rowCount</name></param>
+            <param len="rowCount">const <type>MimiRowKey</type>* <name>rows</name></param>
+            <comment>Opens these rows, closing the others. A key stays while its row is in a closed one, so opening that shows it open again. Not reported back as `TREE_ROW_EXPANDED_CHANGED`.
+
+`rows` points to `rowCount` keys.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiCreateWindow</name></proto>
             <param><type>MimiInstance</type> <name>instance</name></param>
             <param>const <type>MimiWindowCreateInfo</type>* <name>createInfo</name></param>
@@ -2111,6 +2187,7 @@ An alert or a dialog the platform shows stays up until the user answers it, for 
             <type name="MimiRowMoveFlags"/>
             <type name="MimiTableColumnFlags"/>
             <type name="MimiTimerCreateFlags"/>
+            <type name="MimiTreeItemFlags"/>
             <type name="MimiWindowCreateFlags"/>
             <type name="MimiInstance"/>
             <type name="MimiNode"/>
@@ -2252,6 +2329,9 @@ An alert or a dialog the platform shows stays up until the user answers it, for 
             <type name="MimiTableCreateInfo"/>
             <type name="MimiEventDataTableSortChanged"/>
             <type name="MimiTimerCreateInfo"/>
+            <type name="MimiTreeItem"/>
+            <type name="MimiTreeCreateInfo"/>
+            <type name="MimiEventDataTreeRowExpandedChanged"/>
             <type name="MimiBaseInStructure"/>
             <type name="MimiExtent2Df"/>
             <type name="MimiOffset2Df"/>
@@ -2338,6 +2418,11 @@ An alert or a dialog the platform shows stays up until the user answers it, for 
             <command name="mimiCreateTimer"/>
             <command name="mimiDestroyTimer"/>
             <command name="mimiPostEvent"/>
+            <command name="mimiCreateTree"/>
+            <command name="mimiSetTreeRoots"/>
+            <command name="mimiSetTreeChildren"/>
+            <command name="mimiSetTreeRowLoading"/>
+            <command name="mimiSetTreeExpanded"/>
             <command name="mimiCreateWindow"/>
             <command name="mimiSetWindowSize"/>
             <command name="mimiGetWindowSize"/>

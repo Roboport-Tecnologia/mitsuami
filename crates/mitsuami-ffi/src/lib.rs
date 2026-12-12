@@ -39,6 +39,7 @@ mod rows;
 mod sidebars;
 mod tables;
 mod timers;
+mod trees;
 mod types;
 mod windows;
 
@@ -58,6 +59,7 @@ pub use rows::*;
 pub use sidebars::*;
 pub use tables::*;
 pub use timers::*;
+pub use trees::*;
 pub use types::*;
 pub use windows::*;
 
