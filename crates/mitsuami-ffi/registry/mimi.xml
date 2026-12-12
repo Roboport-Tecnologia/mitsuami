@@ -171,6 +171,12 @@
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiInstance</type> <name>instance</name></member>
         </type>
+        <type category="struct" name="MimiEventDataInstanceEnded" returnedonly="true" parentstruct="MimiEventDataBaseHeader">
+            <comment>An embedded instance's app is done: its last window closed, or `mimiRequestExit`. Every node has sent `NODE_DESTROYED` and its other calls fail now: destroy it, which may be done in this callback. The last event. A running instance's end is `mimiRunInstance` returning.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_INSTANCE_ENDED"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiInstance</type> <name>instance</name></member>
+        </type>
         <type category="struct" name="MimiEventDataNodeHeader" returnedonly="true" parentstruct="MimiEventDataBaseHeader">
             <comment>How every event about a node starts: after `type` and `next`, the node and the `userData` it was made with. `mimiGetEventNode` gives it for any event, so an app that keeps an object per node sends each event to its object without a case per event type.</comment>
             <member><type>MimiStructureType</type> <name>type</name></member>
@@ -1728,6 +1734,7 @@
         <enum value="206" name="MIMI_TYPE_EVENT_DATA_LANGUAGE_CHANGED" comment=""/>
         <enum value="207" name="MIMI_TYPE_EVENT_DATA_NOTIFICATION_ACTIVATED" comment=""/>
         <enum value="208" name="MIMI_TYPE_EVENT_DATA_REOPENED" comment=""/>
+        <enum value="209" name="MIMI_TYPE_EVENT_DATA_INSTANCE_ENDED" comment=""/>
     </enums>
     <enums name="MimiWindowSizing" type="enum" comment="How a window's size follows its content.">
         <enum value="0" name="MIMI_WINDOW_SIZING_FIXED" comment="`size` is its content's size; the user may resize it."/>
@@ -1749,6 +1756,7 @@
     <enums name="MimiInstanceCreateFlagBits" type="bitmask">
         <enum value="0x1" name="MIMI_INSTANCE_CREATE_SINGLE_INSTANCE_BIT" comment="One process per app id and user session: launching it again hands the launch to the running one, and the new one ends."/>
         <enum value="0x2" name="MIMI_INSTANCE_CREATE_RUNS_WITHOUT_WINDOWS_BIT" comment="It keeps running while no window is open, until `mimiRequestExit`."/>
+        <enum value="0x4" name="MIMI_INSTANCE_CREATE_EMBEDDED_BIT" comment="The host owns the loop: the platform starts as the instance is made, and the host's loop turns it, the platform's own (a GTK, Qt or AppKit app hosting the windows) or its code through `mimiPumpEvents`. `mimiRunInstance` isn't called. Not with `MIMI_INSTANCE_CREATE_SINGLE_INSTANCE_BIT`: the host's app is the instance."/>
     </enums>
     <enums name="MimiDebugMessageSeverityFlagBits" type="bitmask">
         <enum value="0x1" name="MIMI_DEBUG_MESSAGE_SEVERITY_VERBOSE_BIT" comment=""/>
@@ -1926,6 +1934,12 @@
 
 `createInfo` points to a valid `MimiInstanceCreateInfo`; `instance` is valid for a write.</comment>
         </command>
+        <command successcodes="MIMI_SUCCESS,MIMI_TIMEOUT_EXPIRED" errorcodes="MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_FEATURE_UNSUPPORTED,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiPumpEvents</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param><type>int64_t</type> <name>timeoutNs</name></param>
+            <comment>Turns an embedded instance's platform loop from the host's own: what's ready, after waiting up to `timeoutNs` nanoseconds for something to be (0: not at all; negative: as long as it takes), calling the event callback from inside. `MIMI_TIMEOUT_EXPIRED` if nothing came. A platform's nested loop (a menu tracked, a live resize on macOS) keeps it from returning until that ends, the callback called meanwhile. `MIMI_ERROR_FEATURE_UNSUPPORTED` where the platform's loop can only be its own app's: a host that runs that loop calls nothing.</comment>
+        </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiRunInstance</name></proto>
             <param><type>MimiInstance</type> <name>instance</name></param>
@@ -1939,7 +1953,7 @@
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiDestroyInstance</name></proto>
             <param optional="true"><type>MimiInstance</type> <name>instance</name></param>
-            <comment>Destroys the instance, after `mimiRunInstance` has returned (or before it ran); another may be made then. `MIMI_NULL_HANDLE` does nothing.</comment>
+            <comment>Destroys the instance, after `mimiRunInstance` has returned (or before it ran); another may be made then. An embedded instance may be destroyed whenever the host is done with it, but from the event callback only for `MIMI_TYPE_EVENT_DATA_INSTANCE_ENDED`: what's left of its app ends first, every node sending `NODE_DESTROYED`, and its windows close. `MIMI_NULL_HANDLE` does nothing.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetLocales</name></proto>
@@ -2750,6 +2764,7 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <type name="MimiPathElement"/>
             <type name="MimiEventDataBaseHeader"/>
             <type name="MimiEventDataInstanceReady"/>
+            <type name="MimiEventDataInstanceEnded"/>
             <type name="MimiEventDataNodeHeader"/>
             <type name="MimiEventDataNodeDestroyed"/>
             <type name="MimiEventDataClicked"/>
@@ -2870,6 +2885,7 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <command name="mimiEnumerateInstanceExtensionProperties"/>
             <command name="mimiGetInstanceProcAddr"/>
             <command name="mimiCreateInstance"/>
+            <command name="mimiPumpEvents"/>
             <command name="mimiRunInstance"/>
             <command name="mimiRequestExit"/>
             <command name="mimiDestroyInstance"/>

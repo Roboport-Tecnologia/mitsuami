@@ -146,6 +146,7 @@ int32_t mq_is_initialized(void);
 int32_t mq_is_exiting(void);
 void mq_process_events(void);
 void mq_exec(void);
+int32_t mq_pump(int32_t timeout_ms);
 void mq_quit(void);
 void mq_fatal_error(const char* title, const char* message);
 // Tests: accept the next fatal error once it shows, and read what it showed

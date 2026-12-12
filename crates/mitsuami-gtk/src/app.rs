@@ -3,10 +3,11 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Duration;
 
 use gtk::glib;
 use mitsuami_core::services::MenuBar;
-use mitsuami_core::{AppInfo, RunOptions, Ui};
+use mitsuami_core::{AppInfo, Embedded, RunOptions, Ui};
 
 use crate::backend::{BackendOptions, GtkBackend};
 
@@ -67,6 +68,100 @@ pub fn run_with(info: AppInfo, options: RunOptions, setup: impl FnOnce(&Ui)) {
     if let Some(id) = &info.id {
         glib::set_prgname(Some(id.as_str()));
     }
+    let main_loop = glib::MainLoop::new(None, false);
+    let ended: Rc<dyn Fn()> = {
+        let main_loop = main_loop.clone();
+        Rc::new(move || main_loop.quit())
+    };
+    let (ui, handle) = start_ui(info, ended.clone());
+    setup(&ui);
+    ui.tick();
+    handle.show_pending_windows();
+    // The session ending asks the app as its Quit does; the answer is due
+    // now, so its handlers run in this turn.
+    let _session = {
+        let (ui, handle) = (ui.clone(), handle.clone());
+        crate::session::watch(
+            Rc::new(move || {
+                ui.request_quit();
+                ui.tick();
+                handle.show_pending_windows();
+                ui.windows().is_empty()
+            }),
+            ended,
+            startup_id,
+        )
+    };
+    schedule_tick();
+    if !ui.should_end() {
+        main_loop.run();
+    }
+    SCHEDULE_TICK.with(|s| s.borrow_mut().take());
+}
+
+/// Starts the app on a loop the host turns: GLib's default context, run by
+/// a GTK app that hosts mitsuami's windows, or pumped by the host's own
+/// code ([`Embedded::pump`]). `setup` creates the windows, which show on
+/// the loop's first turn, as the app's first tick runs then; `ended` is
+/// called once the app is done (its last window closed, or
+/// [`Ui::quit`]), for the host to drop it. The host's application is the
+/// app: there's no single instance, and the session is the host's to
+/// answer.
+pub fn start(info: AppInfo, setup: impl FnOnce(&Ui), ended: impl Fn() + 'static) -> Embedded {
+    if let Some(id) = &info.id
+        && glib::prgname().is_none()
+    {
+        glib::set_prgname(Some(id.as_str()));
+    }
+    let once = Cell::new(false);
+    let (ui, _) = start_ui(
+        info,
+        Rc::new(move || {
+            if !once.replace(true) {
+                ended();
+            }
+        }),
+    );
+    setup(&ui);
+    // The first turn is the host loop's.
+    schedule_tick();
+    Embedded::new(ui, Some(Box::new(pump)), || SCHEDULE_TICK.with(|s| _ = s.borrow_mut().take()))
+}
+
+/// Most turns' worth of what's ready that a pump handles: GTK's frame clock
+/// keeps sources ready while something animates.
+const PUMP_LIMIT: usize = 64;
+
+/// Turns GLib's default context, as [`Embedded::pump`] does.
+fn pump(wait: Option<Duration>) -> bool {
+    let context = glib::MainContext::default();
+    let mut any = false;
+    if wait != Some(Duration::ZERO) {
+        let expired = Rc::new(Cell::new(false));
+        let timer = wait.map(|wait| {
+            let expired = expired.clone();
+            glib::timeout_add_local_once(wait, move || expired.set(true))
+        });
+        context.iteration(true);
+        any = !expired.get();
+        if let Some(timer) = timer
+            && !expired.get()
+        {
+            timer.remove();
+        }
+    }
+    for _ in 0..PUMP_LIMIT {
+        if !context.iteration(false) {
+            break;
+        }
+        any = true;
+    }
+    any
+}
+
+/// GTK started and a `Ui` on it, ticking from GLib's loop: what running
+/// and starting share. `ended` is called when the app is done.
+fn start_ui(info: AppInfo, ended: Rc<dyn Fn()>) -> (Ui, crate::GtkHandle) {
     init();
     let backend = GtkBackend::new(BackendOptions::default());
     let handle = backend.handle();
@@ -74,7 +169,6 @@ pub fn run_with(info: AppInfo, options: RunOptions, setup: impl FnOnce(&Ui)) {
     ui.set_app_info(info);
     // The standard menu (Quit), until the app installs its own.
     ui.set_menu(MenuBar::new());
-    let main_loop = glib::MainLoop::new(None, false);
 
     // One pending tick at a time, as an idle source that runs ahead of GTK's
     // own layout and drawing (those have lower priorities). After each tick,
@@ -84,13 +178,13 @@ pub fn run_with(info: AppInfo, options: RunOptions, setup: impl FnOnce(&Ui)) {
     let scheduled = Rc::new(Cell::new(false));
     let timer: Rc<Cell<Option<glib::SourceId>>> = Rc::default();
     let schedule: Rc<dyn Fn()> = {
-        let (weak, handle, main_loop) = (ui.downgrade(), handle.downgrade(), main_loop.clone());
+        let (weak, handle) = (ui.downgrade(), handle.downgrade());
         Rc::new(move || {
             if scheduled.replace(true) {
                 return;
             }
-            let (weak, handle, main_loop, scheduled, timer) =
-                (weak.clone(), handle.clone(), main_loop.clone(), scheduled.clone(), timer.clone());
+            let (weak, handle, ended, scheduled, timer) =
+                (weak.clone(), handle.clone(), ended.clone(), scheduled.clone(), timer.clone());
             glib::idle_add_local_full(glib::Priority::HIGH_IDLE, move || {
                 scheduled.set(false);
                 let (Some(ui), Some(handle)) = (weak.upgrade(), handle.upgrade()) else {
@@ -109,7 +203,7 @@ pub fn run_with(info: AppInfo, options: RunOptions, setup: impl FnOnce(&Ui)) {
                     })));
                 }
                 if ui.should_end() {
-                    main_loop.quit();
+                    ended();
                 }
                 glib::ControlFlow::Break
             });
@@ -139,29 +233,7 @@ pub fn run_with(info: AppInfo, options: RunOptions, setup: impl FnOnce(&Ui)) {
         })
     };
     crate::application::connect(&handle, reopened);
-    setup(&ui);
-    ui.tick();
-    handle.show_pending_windows();
-    // The session ending asks the app as its Quit does; the answer is due
-    // now, so its handlers run in this turn.
-    let _session = {
-        let (ui, handle, main_loop) = (ui.clone(), handle.clone(), main_loop.clone());
-        crate::session::watch(
-            Rc::new(move || {
-                ui.request_quit();
-                ui.tick();
-                handle.show_pending_windows();
-                ui.windows().is_empty()
-            }),
-            Rc::new(move || main_loop.quit()),
-            startup_id,
-        )
-    };
-    schedule_tick();
-    if !ui.should_end() {
-        main_loop.run();
-    }
-    SCHEDULE_TICK.with(|s| s.borrow_mut().take());
+    (ui, handle)
 }
 
 fn schedule_tick() {

@@ -750,15 +750,23 @@ void mq_init(mq_callback callback) {
     static int argc = 1;
     static char name[] = "mitsuami";
     static char* argv[] = {name, nullptr};
-    // Kirigami apps use QApplication: the desktop style draws with QStyle.
-    auto* app = new QApplication(argc, argv);
-    app->setQuitOnLastWindowClosed(false);
-    // Outside Plasma no platform theme picks the widget style, and Qt falls
-    // back to Fusion; KDE apps pick Breeze then (KStyleManager), and so do we.
-    const QString theme = qEnvironmentVariable("QT_QPA_PLATFORMTHEME");
-    const bool plasma = theme.isEmpty() ? qEnvironmentVariable("XDG_CURRENT_DESKTOP").contains("KDE") : theme == "kde";
-    if (!plasma && qEnvironmentVariableIsEmpty("QT_STYLE_OVERRIDE")) QApplication::setStyle("breeze");
-    if (qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_STYLE")) QQuickStyle::setStyle("org.kde.desktop");
+    // A Qt app hosting mitsuami's windows (an embedded start) has its
+    // application already, with its own style and its own say on quitting.
+    auto* app = qobject_cast<QGuiApplication*>(QCoreApplication::instance());
+    if (!app) {
+        // Kirigami apps use QApplication: the desktop style draws with QStyle.
+        auto* ours = new QApplication(argc, argv);
+        ours->setQuitOnLastWindowClosed(false);
+        app = ours;
+        // Outside Plasma no platform theme picks the widget style, and Qt
+        // falls back to Fusion; KDE apps pick Breeze then (KStyleManager),
+        // and so do we.
+        const QString theme = qEnvironmentVariable("QT_QPA_PLATFORMTHEME");
+        const bool plasma =
+            theme.isEmpty() ? qEnvironmentVariable("XDG_CURRENT_DESKTOP").contains("KDE") : theme == "kde";
+        if (!plasma && qEnvironmentVariableIsEmpty("QT_STYLE_OVERRIDE")) QApplication::setStyle("breeze");
+        if (qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_STYLE")) QQuickStyle::setStyle("org.kde.desktop");
+    }
     // Our windows' `mitsuamiFocused`: whether the window has the keyboard.
     // QML's `active` is also true for a focused window's transient parent,
     // and so for its siblings, and Qt's window shortcuts match by it.
@@ -789,6 +797,28 @@ void mq_process_events(void) {
 }
 
 void mq_exec(void) { QCoreApplication::exec(); }
+
+// Turns the loop from outside, as a host's own loop does: what's ready,
+// after waiting up to `timeout_ms` for something (0: not at all, -1: as
+// long as it takes). Whether anything was handled.
+int32_t mq_pump(int32_t timeout_ms) {
+    auto* dispatcher = QAbstractEventDispatcher::instance(g_main_thread);
+    if (!dispatcher) return 0;
+    bool any = false;
+    if (timeout_ms != 0) {
+        bool expired = false;
+        QTimer timer;
+        timer.setSingleShot(true);
+        timer.setTimerType(Qt::PreciseTimer);
+        QObject::connect(&timer, &QTimer::timeout, [&expired]() { expired = true; });
+        if (timeout_ms > 0) timer.start(timeout_ms);
+        dispatcher->processEvents(QEventLoop::AllEvents | QEventLoop::WaitForMoreEvents);
+        any = !expired;
+    }
+    if (dispatcher->processEvents(QEventLoop::AllEvents)) any = true;
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    return any;
+}
 
 void mq_quit(void) { QCoreApplication::quit(); }
 

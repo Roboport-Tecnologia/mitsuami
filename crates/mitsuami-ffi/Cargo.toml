@@ -37,5 +37,9 @@ name = "ffi"
 harness = false
 
 [[test]]
+name = "embedded"
+harness = false
+
+[[test]]
 name = "header"
 harness = false

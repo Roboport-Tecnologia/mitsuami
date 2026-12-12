@@ -2,22 +2,25 @@
 
 use block2::RcBlock;
 use mitsuami_core::services::{MenuBar, Reopen};
-use mitsuami_core::{AppInfo, RunOptions, Ui};
+use std::cell::Cell;
+use std::rc::Rc;
+
+use mitsuami_core::{AppInfo, Embedded, RunOptions, Ui};
 use objc2::rc::Retained;
 use objc2::runtime::{NSObject, NSObjectProtocol, ProtocolObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
     NSAlert, NSAlertStyle, NSApplication, NSApplicationActivationPolicy, NSApplicationDelegate,
-    NSApplicationTerminateReply, NSEvent, NSEventModifierFlags, NSEventType,
+    NSApplicationTerminateReply, NSEvent, NSEventMask, NSEventModifierFlags, NSEventType,
 };
 use std::sync::Arc;
 
 use objc2_core_foundation::{
     CFAbsoluteTimeGetCurrent, CFRunLoop, CFRunLoopActivity, CFRunLoopObserver, CFRunLoopTimer, kCFRunLoopCommonModes,
 };
-use objc2_foundation::{NSArray, NSBundle, NSNumber, NSPoint, NSString, NSURL};
+use objc2_foundation::{NSArray, NSBundle, NSDate, NSDefaultRunLoopMode, NSNumber, NSPoint, NSString, NSURL};
 
-use crate::backend::{AppKitBackend, BackendOptions};
+use crate::backend::{AppKitBackend, AppKitHandle, BackendOptions};
 
 /// Ends `NSApplication::run`. `stop:` only takes effect once an event has
 /// been processed, and we're in a run-loop observer rather than an event
@@ -203,29 +206,7 @@ pub fn run_with(info: AppInfo, options: RunOptions, setup: impl FnOnce(&Ui)) {
     app.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
     crate::notifications::listen();
 
-    let run_loop = CFRunLoop::main().expect("main run loop");
-    // Common modes include event tracking, so live resizing relayouts too.
-    let common = unsafe { kCFRunLoopCommonModes };
-
-    // One timer, re-armed after every tick for the next `sleep` deadline.
-    // Firing just makes the loop turn; the observer below does the work.
-    let fire = RcBlock::new(|_: *mut CFRunLoopTimer| {});
-    let timer =
-        unsafe { CFRunLoopTimer::with_handler(None, NEVER, 1.0e9, 0, 0, Some(&fire)) }.expect("create run loop timer");
-    run_loop.add_timer(Some(&timer), common);
-
-    let tick = RcBlock::new(move |_: *mut CFRunLoopObserver, _: CFRunLoopActivity| {
-        ui.tick();
-        handle.show_pending_windows();
-        let next = ui.time_to_next_timer().map_or(NEVER, |d| CFAbsoluteTimeGetCurrent() + d.as_secs_f64());
-        timer.set_next_fire_date(next);
-        if ui.should_end() {
-            stop(&NSApplication::sharedApplication(main_thread()));
-        }
-    });
-    let observer =
-        unsafe { CFRunLoopObserver::with_handler(None, CFRunLoopActivity::BeforeWaiting.0, true, 0, Some(&tick)) };
-    run_loop.add_observer(observer.as_deref(), common);
+    let _hook = Hook::new(&ui, &handle, Rc::new(|| stop(&NSApplication::sharedApplication(main_thread()))));
 
     // An app that starts with no window (one that runs in the background,
     // perhaps started at login) doesn't take the focus.
@@ -233,6 +214,169 @@ pub fn run_with(info: AppInfo, options: RunOptions, setup: impl FnOnce(&Ui)) {
         app.activate();
     }
     app.run();
+}
+
+/// Starts the app on the main run loop as the host turns it: `NSApp.run`
+/// in a Cocoa app that hosts mitsuami's windows (its activation policy,
+/// delegate, menu bar and notifications stay its own), or the host's code
+/// through [`Embedded::pump`]. `setup` creates the windows, which show on
+/// the loop's first turn; `ended` is called once the app is done (its last
+/// window closed, or [`Ui::quit`]), for the host to drop it.
+pub fn start(info: AppInfo, setup: impl FnOnce(&Ui), ended: impl Fn() + 'static) -> Embedded {
+    let mtm = main_thread();
+    let backend = AppKitBackend::new(mtm, BackendOptions::default());
+    let handle = backend.handle();
+    let ui = Ui::new(backend);
+    ui.set_app_info(info);
+    ui.set_commit_scheduler(wake_main_run_loop);
+    ui.set_waker(Arc::new(wake_main_run_loop));
+    setup(&ui);
+    let once = Cell::new(false);
+    let hook = Hook::new(
+        &ui,
+        &handle,
+        Rc::new(move || {
+            if !once.replace(true) {
+                ended();
+            }
+        }),
+    );
+    // The first turn is the host loop's.
+    wake_main_run_loop();
+    let tick = hook.tick.clone();
+    let pump = move |wait| pump(mtm, &tick, wait);
+    Embedded::new(ui, Some(Box::new(pump)), move || drop(hook))
+}
+
+/// Most events a pump handles: one that keeps coming (a drag) mustn't hold
+/// the host's loop.
+const PUMP_LIMIT: usize = 64;
+
+thread_local! {
+    /// Whether a pump waits for an event: a tick then posts one, so the
+    /// wait ends with what the tick did.
+    static PUMPING: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Turns the main run loop from the host's own, as [`Embedded::pump`]
+/// does: AppKit's events, and the run loop's sources, timers and
+/// observers (the tick among them) with them.
+fn pump(mtm: MainThreadMarker, tick: &Rc<dyn Fn()>, wait: Option<std::time::Duration>) -> bool {
+    let app = NSApplication::sharedApplication(mtm);
+    // No `NSApp.run`: what it does first.
+    if !app.isRunning() && !LAUNCHED.with(|l| l.replace(true)) {
+        app.finishLaunching();
+    }
+    let until = match wait {
+        Some(wait) if wait.is_zero() => NSDate::distantPast(),
+        Some(wait) => NSDate::dateWithTimeIntervalSinceNow(wait.as_secs_f64()),
+        None => NSDate::distantFuture(),
+    };
+    let mode = unsafe { NSDefaultRunLoopMode };
+    let mut any = false;
+    PUMPING.with(|p| p.set(true));
+    for turn in 0..PUMP_LIMIT {
+        let until = if turn == 0 { until.clone() } else { NSDate::distantPast() };
+        let event = app.nextEventMatchingMask_untilDate_inMode_dequeue(NSEventMask::Any, Some(&until), mode, true);
+        PUMPING.with(|p| p.set(false));
+        let Some(event) = event else { break };
+        any = true;
+        // The tick's own, which only ended the wait.
+        if event.r#type() == NSEventType::ApplicationDefined && event.subtype().0 == PUMP_SUBTYPE {
+            continue;
+        }
+        app.sendEvent(&event);
+    }
+    PUMPING.with(|p| p.set(false));
+    app.updateWindows();
+    // The run loop says it's about to wait only when it waits.
+    tick();
+    any
+}
+
+thread_local! {
+    static LAUNCHED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// The subtype of the event a tick posts to end a pump's wait.
+const PUMP_SUBTYPE: i16 = 0x6d69;
+
+/// Posts the event that ends a pump's wait.
+fn end_pump_wait(mtm: MainThreadMarker) {
+    let event = NSEvent::otherEventWithType_location_modifierFlags_timestamp_windowNumber_context_subtype_data1_data2(
+        NSEventType::ApplicationDefined,
+        NSPoint::new(0.0, 0.0),
+        NSEventModifierFlags::empty(),
+        0.0,
+        0,
+        None,
+        PUMP_SUBTYPE,
+        0,
+        0,
+    );
+    if let Some(event) = event {
+        NSApplication::sharedApplication(mtm).postEvent_atStart(&event, false);
+    }
+}
+
+/// The UI's tick on the main run loop, as it's about to wait, in every
+/// common mode (event tracking among them, so a live resize relayouts
+/// too), with one timer re-armed after each tick for the next `sleep`
+/// deadline. `ended` is called once the app is done; the ticks stop then,
+/// and when this goes.
+struct Hook {
+    observer: Option<objc2_core_foundation::CFRetained<CFRunLoopObserver>>,
+    timer: objc2_core_foundation::CFRetained<CFRunLoopTimer>,
+    tick: Rc<dyn Fn()>,
+}
+
+impl Hook {
+    fn new(ui: &Ui, handle: &AppKitHandle, ended: Rc<dyn Fn()>) -> Hook {
+        let run_loop = CFRunLoop::main().expect("main run loop");
+        let common = unsafe { kCFRunLoopCommonModes };
+        // Firing just makes the loop turn; the observer does the work.
+        let fire = RcBlock::new(|_: *mut CFRunLoopTimer| {});
+        let timer = unsafe { CFRunLoopTimer::with_handler(None, NEVER, 1.0e9, 0, 0, Some(&fire)) }
+            .expect("create run loop timer");
+        run_loop.add_timer(Some(&timer), common);
+        let running = Rc::new(Cell::new(true));
+        let tick: Rc<dyn Fn()> = {
+            let (weak, handle, timer) = (ui.downgrade(), handle.clone(), timer.clone());
+            Rc::new(move || {
+                if !running.get() {
+                    return;
+                }
+                let Some(ui) = weak.upgrade() else { return };
+                ui.tick();
+                handle.show_pending_windows();
+                let next = ui.time_to_next_timer().map_or(NEVER, |d| CFAbsoluteTimeGetCurrent() + d.as_secs_f64());
+                timer.set_next_fire_date(next);
+                if PUMPING.with(Cell::get) {
+                    end_pump_wait(main_thread());
+                }
+                if ui.should_end() {
+                    running.set(false);
+                    ended();
+                }
+            })
+        };
+        let observer = {
+            let tick = tick.clone();
+            let block = RcBlock::new(move |_: *mut CFRunLoopObserver, _: CFRunLoopActivity| tick());
+            unsafe { CFRunLoopObserver::with_handler(None, CFRunLoopActivity::BeforeWaiting.0, true, 0, Some(&block)) }
+        };
+        run_loop.add_observer(observer.as_deref(), common);
+        Hook { observer, timer, tick }
+    }
+}
+
+impl Drop for Hook {
+    fn drop(&mut self) {
+        if let Some(observer) = &self.observer {
+            observer.invalidate();
+        }
+        self.timer.invalidate();
+    }
 }
 
 /// Prepares AppKit for tests: no Dock icon, no menu bar takeover.

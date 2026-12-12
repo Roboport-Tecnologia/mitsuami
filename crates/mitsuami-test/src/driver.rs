@@ -206,3 +206,18 @@ pub(crate) fn with_pool<R>(f: impl FnOnce() -> R) -> R {
         f()
     }
 }
+
+/// Starts this platform's toolkit as the native tests have it (a private
+/// display, Qt offscreen…), for a test that starts an app itself, as an
+/// embedded host does.
+#[doc(hidden)]
+pub fn init_native_platform() {
+    #[cfg(target_os = "macos")]
+    let _ = mitsuami_appkit::init_for_tests();
+    #[cfg(all(target_os = "linux", not(feature = "kde")))]
+    mitsuami_gtk::init_for_tests();
+    #[cfg(all(target_os = "linux", feature = "kde"))]
+    mitsuami_kirigami::init_for_tests();
+    #[cfg(windows)]
+    mitsuami_winui::init_for_tests();
+}

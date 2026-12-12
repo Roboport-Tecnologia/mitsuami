@@ -635,11 +635,20 @@ impl Backend for GtkBackend {
     /// the icon of that name; the app's image is for the other platforms.
     fn set_app_info(&mut self, info: &AppInfo) {
         self.state.borrow_mut().app_id = info.id.clone();
+        // The process's, which an app that hosts mitsuami's windows (an
+        // embedded start) has set already, and keeps.
         if let Some(id) = &info.id {
-            glib::set_prgname(Some(id.as_str()));
-            gtk::Window::set_default_icon_name(id);
+            if glib::prgname().is_none_or(|name| name == id.as_str()) {
+                glib::set_prgname(Some(id.as_str()));
+            }
+            if gtk::Window::default_icon_name().is_none() {
+                gtk::Window::set_default_icon_name(id);
+            }
         }
-        if let Some(name) = &info.name {
+        // GLib gives the program's name for an application name never set.
+        if let Some(name) = &info.name
+            && glib::application_name().is_none_or(|set| Some(&set) == glib::prgname().as_ref())
+        {
             glib::set_application_name(name);
         }
     }

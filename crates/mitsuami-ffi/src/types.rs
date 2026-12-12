@@ -170,6 +170,7 @@ pub const MIMI_TYPE_EVENT_DATA_POSTED: MimiStructureType = 205;
 pub const MIMI_TYPE_EVENT_DATA_LANGUAGE_CHANGED: MimiStructureType = 206;
 pub const MIMI_TYPE_EVENT_DATA_NOTIFICATION_ACTIVATED: MimiStructureType = 207;
 pub const MIMI_TYPE_EVENT_DATA_REOPENED: MimiStructureType = 208;
+pub const MIMI_TYPE_EVENT_DATA_INSTANCE_ENDED: MimiStructureType = 209;
 
 /// What every struct the app passes in starts with: for walking `next`
 /// chains.
@@ -316,6 +317,7 @@ pub fn structure_type_name(value: MimiStructureType) -> Option<&'static str> {
         MIMI_TYPE_EVENT_DATA_LANGUAGE_CHANGED => "MIMI_TYPE_EVENT_DATA_LANGUAGE_CHANGED",
         MIMI_TYPE_EVENT_DATA_NOTIFICATION_ACTIVATED => "MIMI_TYPE_EVENT_DATA_NOTIFICATION_ACTIVATED",
         MIMI_TYPE_EVENT_DATA_REOPENED => "MIMI_TYPE_EVENT_DATA_REOPENED",
+        MIMI_TYPE_EVENT_DATA_INSTANCE_ENDED => "MIMI_TYPE_EVENT_DATA_INSTANCE_ENDED",
         _ => return None,
     })
 }

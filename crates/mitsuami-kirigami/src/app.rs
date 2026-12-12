@@ -1,6 +1,6 @@
 //! Running an app: Qt initialization and the event loop hook.
 
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::fs;
 use std::io::{self, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
@@ -9,9 +9,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use mitsuami_core::services::MenuBar;
-use mitsuami_core::{AppInfo, RunOptions, Ui};
+use mitsuami_core::{AppInfo, Embedded, RunOptions, Ui};
 
-use crate::backend::{BackendOptions, KirigamiBackend};
+use crate::backend::{BackendOptions, KirigamiBackend, KirigamiHandle};
 use crate::ffi;
 
 fn init() {
@@ -82,47 +82,13 @@ pub fn run_with(info: AppInfo, options: RunOptions, setup: impl FnOnce(&Ui)) {
             }
         }
     }
-    let backend = KirigamiBackend::new(BackendOptions::default());
-    let handle = backend.handle();
-    let ui = Ui::new(backend);
-    ui.set_app_info(info);
-    // The standard menu (Quit), until the app installs its own.
-    ui.set_menu(MenuBar::new());
-
-    // The UI ticks whenever Qt's loop is about to sleep, and anything that
-    // needs a tick wakes the loop, so it goes round once more. After each
-    // tick, one timer is re-armed for the next `sleep` deadline.
-    let timer = Rc::new(ffi::Timer::new(ffi::wake));
-    let ticking = Rc::new(Cell::new(false));
-    let running = Rc::new(RefCell::new(true));
-    {
-        let (weak, handle, timer, running, ticking) =
-            (ui.downgrade(), handle.clone(), timer.clone(), running.clone(), ticking.clone());
-        ffi::watch_loop(move || {
-            if ticking.replace(true) || !*running.borrow() {
-                return;
-            }
-            if let Some(ui) = weak.upgrade() {
-                ui.tick();
-                handle.show_pending_windows();
-                timer.stop();
-                if let Some(delay) = ui.time_to_next_timer() {
-                    timer.start(delay.as_millis().min(i32::MAX as u128) as i32);
-                }
-                if ui.should_end() {
-                    *running.borrow_mut() = false;
-                    ffi::quit();
-                }
-            }
-            ticking.set(false);
-        });
-    }
+    let (ui, handle, _tick, running) = start_ui(info, Rc::new(ffi::quit));
     // The session ending (logging out) is the app's Quit, as the drawer's
     // is, and runs now: the answer is due before the signal returns. A
     // window left open keeps the session. Inside a tick (Qt's loop turned
     // from within one) the Ui can't run, and the app keeps the session.
     {
-        let (weak, handle, ticking) = (ui.downgrade(), handle.clone(), ticking.clone());
+        let (weak, handle, ticking) = (ui.downgrade(), handle.clone(), TICKING.with(Rc::clone));
         ffi::watch_session_end(move || {
             let Some(ui) = weak.upgrade() else { return false };
             if ticking.replace(true) {
@@ -134,6 +100,94 @@ pub fn run_with(info: AppInfo, options: RunOptions, setup: impl FnOnce(&Ui)) {
             ticking.set(false);
             !ui.windows().is_empty()
         });
+    }
+    setup(&ui);
+    ui.tick();
+    handle.show_pending_windows();
+    if !ui.should_end() {
+        ffi::exec();
+    }
+    running.set(false);
+}
+
+/// Starts the app on a loop the host turns: Qt's, run by a Qt app that
+/// hosts mitsuami's windows (its `QApplication` is used, with its style
+/// and its say on quitting), or pumped by the host's own code
+/// ([`Embedded::pump`]). `setup` creates the windows, which show on the
+/// loop's first turn; `ended` is called once the app is done (its last
+/// window closed, or [`Ui::quit`]), for the host to drop it. The host's
+/// application is the app: there's no single instance, and the session
+/// is the host's to answer.
+pub fn start(info: AppInfo, setup: impl FnOnce(&Ui), ended: impl Fn() + 'static) -> Embedded {
+    init();
+    let once = Cell::new(false);
+    let ended = move || {
+        if !once.replace(true) {
+            ended();
+        }
+    };
+    let (ui, _, tick, running) = start_ui(info, Rc::new(ended));
+    setup(&ui);
+    // The first turn is the host loop's.
+    ffi::wake();
+    let pump = move |wait| {
+        let any = ffi::pump(wait);
+        // Qt says it's about to wait only when it waits.
+        tick();
+        any
+    };
+    Embedded::new(ui, Some(Box::new(pump)), move || running.set(false))
+}
+
+thread_local! {
+    /// Whether a tick is under way, which Qt's loop turned from within it
+    /// mustn't start again.
+    static TICKING: Rc<Cell<bool>> = Rc::new(Cell::new(false));
+}
+
+/// A `Ui` on Qt, ticking as Qt's loop is about to sleep: what running and
+/// starting share. `ended` is called when the app is done. Gives the
+/// tick, for a pump to run when Qt didn't wait, and whether the app runs:
+/// its ticks stop once that's false (Qt keeps calling them).
+fn start_ui(info: AppInfo, ended: Rc<dyn Fn()>) -> (Ui, KirigamiHandle, Rc<dyn Fn()>, Rc<Cell<bool>>) {
+    let backend = KirigamiBackend::new(BackendOptions::default());
+    let handle = backend.handle();
+    let ui = Ui::new(backend);
+    ui.set_app_info(info);
+    // The standard menu (Quit), until the app installs its own.
+    ui.set_menu(MenuBar::new());
+
+    // The UI ticks whenever Qt's loop is about to sleep, and anything that
+    // needs a tick wakes the loop, so it goes round once more. After each
+    // tick, one timer is re-armed for the next `sleep` deadline.
+    let timer = Rc::new(ffi::Timer::new(ffi::wake));
+    let running = Rc::new(Cell::new(true));
+    let tick: Rc<dyn Fn()> = {
+        let (weak, handle, timer, ticking, running) =
+            (ui.downgrade(), handle.clone(), timer.clone(), TICKING.with(Rc::clone), running.clone());
+        Rc::new(move || {
+            if !running.get() || ticking.replace(true) {
+                return;
+            }
+            if let Some(ui) = weak.upgrade() {
+                ui.tick();
+                handle.show_pending_windows();
+                timer.stop();
+                if let Some(delay) = ui.time_to_next_timer() {
+                    timer.start(delay.as_millis().min(i32::MAX as u128) as i32);
+                }
+                if ui.should_end() {
+                    running.set(false);
+                    ticking.set(false);
+                    return ended();
+                }
+            }
+            ticking.set(false);
+        })
+    };
+    {
+        let tick = tick.clone();
+        ffi::watch_loop(move || tick());
     }
     ui.set_commit_scheduler(ffi::wake);
     handle.set_wake(ffi::wake);
@@ -148,13 +202,7 @@ pub fn run_with(info: AppInfo, options: RunOptions, setup: impl FnOnce(&Ui)) {
             }
         });
     }
-    setup(&ui);
-    ui.tick();
-    handle.show_pending_windows();
-    if !ui.should_end() {
-        ffi::exec();
-    }
-    *running.borrow_mut() = false;
+    (ui, handle, tick, running)
 }
 
 /// A new directory of this process's own, only it can read, for files Qt

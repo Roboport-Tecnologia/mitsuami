@@ -63,7 +63,7 @@ mod tabs;
 mod tweak;
 
 #[cfg(target_os = "linux")]
-pub use app::{fatal_error, init_for_tests, run, run_with};
+pub use app::{fatal_error, init_for_tests, run, run_with, start};
 #[cfg(target_os = "linux")]
 pub use backend::{BackendOptions, GtkBackend, GtkHandle};
 #[cfg(target_os = "linux")]

@@ -51,6 +51,7 @@ pub(crate) static COMMANDS: &[(bool, Function)] = &[
     (false, crate::function!(mimiMoveToTrash)),
     (false, crate::function!(mimiPostEvent)),
     (false, crate::function!(mimiPresentWindow)),
+    (false, crate::function!(mimiPumpEvents)),
     (false, crate::function!(mimiRedraw)),
     (false, crate::function!(mimiReleaseSurface)),
     (false, crate::function!(mimiRemoveTray)),

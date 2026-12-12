@@ -13,6 +13,13 @@ pub type MimiInstanceCreateFlags = MimiFlags64;
 pub const MIMI_INSTANCE_CREATE_SINGLE_INSTANCE_BIT: MimiInstanceCreateFlags = 0x1;
 /// It keeps running while no window is open, until `mimiRequestExit`.
 pub const MIMI_INSTANCE_CREATE_RUNS_WITHOUT_WINDOWS_BIT: MimiInstanceCreateFlags = 0x2;
+/// The host owns the loop: the platform starts as the instance is made,
+/// and the host's loop turns it, the platform's own (a GTK, Qt or AppKit
+/// app hosting the windows) or its code through `mimiPumpEvents`.
+/// `mimiRunInstance` isn't called. Not with
+/// `MIMI_INSTANCE_CREATE_SINGLE_INSTANCE_BIT`: the host's app is the
+/// instance.
+pub const MIMI_INSTANCE_CREATE_EMBEDDED_BIT: MimiInstanceCreateFlags = 0x4;
 
 /// The app, as the platform knows it.
 #[repr(C)]
@@ -304,12 +311,22 @@ pub unsafe extern "C" fn mimiCreateInstance(
                 ));
             }
         }
-        let known = MIMI_INSTANCE_CREATE_SINGLE_INSTANCE_BIT | MIMI_INSTANCE_CREATE_RUNS_WITHOUT_WINDOWS_BIT;
+        let known = MIMI_INSTANCE_CREATE_SINGLE_INSTANCE_BIT
+            | MIMI_INSTANCE_CREATE_RUNS_WITHOUT_WINDOWS_BIT
+            | MIMI_INSTANCE_CREATE_EMBEDDED_BIT;
         if info.flags & !known != 0 {
             return Err(Error::of(
                 "createInfo.flags",
                 "bits",
                 format!("createInfo.flags has unknown bits {:#x}", info.flags & !known),
+            ));
+        }
+        let embedded = info.flags & MIMI_INSTANCE_CREATE_EMBEDDED_BIT != 0;
+        if embedded && info.flags & MIMI_INSTANCE_CREATE_SINGLE_INSTANCE_BIT != 0 {
+            return Err(Error::of(
+                "createInfo.flags",
+                "embedded-single",
+                "an embedded instance can't be single instance: the host's app is the instance",
             ));
         }
         let app = &info.applicationInfo;
@@ -369,9 +386,127 @@ pub unsafe extern "C" fn mimiCreateInstance(
                 unnamed_check: Vec::new(),
             })
         });
+        if embedded && let Err(error) = start_embedded(MimiInstance(handle)) {
+            forget();
+            return Err(error);
+        }
         *out = MimiInstance(handle);
         Ok(())
     })
+}
+
+/// Starts an embedded instance's platform on the host's loop. The app is
+/// ready, and says so, on the loop's first turn.
+fn start_embedded(instance: MimiInstance) -> Result<()> {
+    let ended = move || {
+        events::end();
+        let ending = events::Ending::new();
+        events::emit(&MimiEventDataInstanceEnded {
+            r#type: MIMI_TYPE_EVENT_DATA_INSTANCE_ENDED,
+            next: std::ptr::null(),
+            instance,
+        });
+        drop(ending);
+    };
+    let app = app_of_settings().setup(move |ui| {
+        let at_first_turn = ui.clone();
+        ui.spawn_local(async move {
+            if attach(instance, &at_first_turn) != MIMI_SUCCESS {
+                at_first_turn.quit();
+            }
+        });
+    });
+    let embedded = app.start(ended).ok_or_else(|| {
+        Error::new(
+            MIMI_ERROR_FEATURE_UNSUPPORTED,
+            "embedded",
+            "this platform's loop can't be a host's: run the instance with mimiRunInstance",
+        )
+    })?;
+    EMBEDDED.with(|e| e.borrow_mut().0 = Some(std::rc::Rc::new(embedded)));
+    Ok(())
+}
+
+/// The app the create info's settings describe, for the platform to start.
+fn app_of_settings() -> App {
+    let (flags, id, name, icon_name, icon_file) = SETTINGS.with(|s| s.borrow_mut().take()).unwrap_or_default();
+    let mut app = App::new();
+    if !id.is_empty() {
+        app = app.id(id);
+    }
+    if !name.is_empty() {
+        app = app.name(name);
+    }
+    let file = (!icon_file.is_empty()).then(|| mitsuami::core::AppIcon::file(icon_file));
+    let icon = match (icon_name.is_empty(), file) {
+        (false, Some(file)) => Some(mitsuami::core::AppIcon::named(icon_name).image(file)),
+        (false, None) => Some(mitsuami::core::AppIcon::named(icon_name)),
+        (true, file) => file,
+    };
+    if let Some(icon) = icon {
+        app = app.icon(icon);
+    }
+    if flags & MIMI_INSTANCE_CREATE_SINGLE_INSTANCE_BIT != 0 {
+        app = app.single_instance();
+    }
+    if flags & MIMI_INSTANCE_CREATE_RUNS_WITHOUT_WINDOWS_BIT != 0 {
+        app = app.runs_without_windows();
+    }
+    app
+}
+
+/// Turns an embedded instance's platform loop from the host's own: what's
+/// ready, after waiting up to `timeoutNs` nanoseconds for something to be
+/// (0: not at all; negative: as long as it takes), calling the event
+/// callback from inside. `MIMI_TIMEOUT_EXPIRED` if nothing came. A
+/// platform's nested loop (a menu tracked, a live resize on macOS) keeps
+/// it from returning until that ends, the callback called meanwhile.
+/// `MIMI_ERROR_FEATURE_UNSUPPORTED` where the platform's loop can only be
+/// its own app's: a host that runs that loop calls nothing.
+///
+/// @errors HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID FEATURE_UNSUPPORTED RUNTIME_FAILURE
+/// @successes TIMEOUT_EXPIRED
+#[unsafe(no_mangle)]
+pub extern "C" fn mimiPumpEvents(instance: MimiInstance, timeoutNs: i64) -> MimiResult {
+    let mut handled = true;
+    let result = api("mimiPumpEvents", &[("instance", instance.0)], || {
+        check(instance)?;
+        let embedded = EMBEDDED.with(|e| e.borrow().0.clone()).ok_or_else(|| {
+            Error::new(
+                MIMI_ERROR_CALL_ORDER_INVALID,
+                "not-embedded",
+                "the instance isn't embedded: mimiRunInstance runs its loop",
+            )
+        })?;
+        if PUMPING.with(|p| p.replace(true)) {
+            return Err(Error::new(
+                MIMI_ERROR_CALL_ORDER_INVALID,
+                "pumping",
+                "mimiPumpEvents is running already: it was called from inside itself",
+            ));
+        }
+        struct Pumping;
+        impl Drop for Pumping {
+            fn drop(&mut self) {
+                PUMPING.with(|p| p.set(false));
+            }
+        }
+        let _pumping = Pumping;
+        let wait = match timeoutNs {
+            ..0 => None,
+            0 => Some(std::time::Duration::ZERO),
+            ns => Some(std::time::Duration::from_nanos(ns as u64)),
+        };
+        handled = embedded.pump(wait).ok_or_else(|| {
+            Error::new(
+                MIMI_ERROR_FEATURE_UNSUPPORTED,
+                "pump",
+                "this platform's loop can't be turned from outside: the host runs it, and calls nothing",
+            )
+        })?;
+        Ok(())
+    });
+    if result == MIMI_SUCCESS && !handled { MIMI_TIMEOUT_EXPIRED } else { result }
 }
 
 /// The extensions a create info enables, checked: each one the library
@@ -460,38 +595,23 @@ pub(crate) fn check(instance: MimiInstance) -> Result<()> {
 pub extern "C" fn mimiRunInstance(instance: MimiInstance) -> MimiResult {
     api("mimiRunInstance", &[("instance", instance.0)], || {
         check(instance)?;
+        if EMBEDDED.with(|e| e.borrow().0.is_some()) {
+            return Err(Error::new(
+                MIMI_ERROR_CALL_ORDER_INVALID,
+                "embedded",
+                "the instance is embedded: the host's loop runs it, or mimiPumpEvents",
+            ));
+        }
         let already = STATE.with(|s| s.borrow().as_ref().is_some_and(|s| s.ran));
         if already {
             return Err(Error::new(MIMI_ERROR_CALL_ORDER_INVALID, "ran", "the instance has run already: it runs once"));
         }
-        let (flags, id, name, icon_name, icon_file) = SETTINGS.with(|s| s.borrow_mut().take()).unwrap_or_default();
         STATE.with(|s| {
             if let Some(s) = s.borrow_mut().as_mut() {
                 s.ran = true;
             }
         });
-        let mut app = App::new();
-        if !id.is_empty() {
-            app = app.id(id);
-        }
-        if !name.is_empty() {
-            app = app.name(name);
-        }
-        let file = (!icon_file.is_empty()).then(|| mitsuami::core::AppIcon::file(icon_file));
-        let icon = match (icon_name.is_empty(), file) {
-            (false, Some(file)) => Some(mitsuami::core::AppIcon::named(icon_name).image(file)),
-            (false, None) => Some(mitsuami::core::AppIcon::named(icon_name)),
-            (true, file) => file,
-        };
-        if let Some(icon) = icon {
-            app = app.icon(icon);
-        }
-        if flags & MIMI_INSTANCE_CREATE_SINGLE_INSTANCE_BIT != 0 {
-            app = app.single_instance();
-        }
-        if flags & MIMI_INSTANCE_CREATE_RUNS_WITHOUT_WINDOWS_BIT != 0 {
-            app = app.runs_without_windows();
-        }
+        let app = app_of_settings();
         // Cleared however the run ends, a panic in the platform's loop too.
         struct Running;
         impl Drop for Running {
@@ -588,7 +708,11 @@ pub extern "C" fn mimiRequestExit(instance: MimiInstance) -> MimiResult {
 }
 
 /// Destroys the instance, after `mimiRunInstance` has returned (or before
-/// it ran); another may be made then. `MIMI_NULL_HANDLE` does nothing.
+/// it ran); another may be made then. An embedded instance may be
+/// destroyed whenever the host is done with it, but from the event
+/// callback only for `MIMI_TYPE_EVENT_DATA_INSTANCE_ENDED`: what's left
+/// of its app ends first, every node sending `NODE_DESTROYED`, and its
+/// windows close. `MIMI_NULL_HANDLE` does nothing.
 ///
 /// @errors HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID RUNTIME_FAILURE
 /// @param instance optional
@@ -606,26 +730,67 @@ pub extern "C" fn mimiDestroyInstance(instance: MimiInstance) -> MimiResult {
                 "the instance is running: destroy it after mimiRunInstance returns",
             ));
         }
-        let state = STATE.with(|s| s.borrow_mut().take());
-        if let Some(state) = state {
-            for owner in state.observers.into_iter().chain(state.tray).chain(state.sizes.into_values()) {
-                owner.dispose();
+        if let Some(embedded) = EMBEDDED.with(|e| e.borrow().0.clone()) {
+            if events::in_callback() && !events::Ending::now() {
+                return Err(Error::new(
+                    MIMI_ERROR_CALL_ORDER_INVALID,
+                    "in-callback",
+                    "an embedded instance is destroyed from the event callback only when it ended: \
+                     destroy it after the callback returns",
+                ));
             }
-            for task in state.timers.into_values() {
-                task.cancel();
+            // Ended by the host: as if by the app, but for the event.
+            if STATE.with(|s| s.borrow().as_ref().is_some_and(|s| s.ui.is_some())) {
+                events::end();
             }
+            EMBEDDED.with(|e| e.borrow_mut().0.take());
+            // Its windows close now, or once mimiPumpEvents, which holds it,
+            // returns.
+            drop(embedded);
         }
-        rows::forget_all();
-        drawn::forget_all();
-        events::dispose_all_owned();
-        surfaces::forget_all();
-        SETTINGS.with(|s| *s.borrow_mut() = None);
-        *SHARED.lock().map_err(|_| Error::new(MIMI_ERROR_RUNTIME_FAILURE, "internal", "poisoned"))? = None;
+        forget();
         Ok(())
     })
+}
+
+/// Lets go of the instance's state: another may be made.
+fn forget() {
+    let state = STATE.with(|s| s.borrow_mut().take());
+    if let Some(state) = state {
+        for owner in state.observers.into_iter().chain(state.tray).chain(state.sizes.into_values()) {
+            owner.dispose();
+        }
+        for task in state.timers.into_values() {
+            task.cancel();
+        }
+    }
+    rows::forget_all();
+    drawn::forget_all();
+    events::dispose_all_owned();
+    surfaces::forget_all();
+    SETTINGS.with(|s| *s.borrow_mut() = None);
+    if let Ok(mut shared) = SHARED.lock() {
+        *shared = None;
+    }
 }
 
 thread_local! {
     /// Whether `mimiRunInstance` is running the platform's loop.
     static RUNNING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// An embedded instance's app, started on the host's loop. A pump
+    /// holds it too while it turns.
+    static EMBEDDED: RefCell<Kept> = const { RefCell::new(Kept(None)) };
+    /// Whether `mimiPumpEvents` is turning the loop.
+    static PUMPING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// An embedded instance's app. Left alive when the thread ends (the host
+/// exited without destroying the instance), it's let go of unclosed: its
+/// windows' toolkit is going too, and the thread's other locals with it.
+struct Kept(Option<std::rc::Rc<mitsuami::core::Embedded>>);
+
+impl Drop for Kept {
+    fn drop(&mut self) {
+        std::mem::forget(self.0.take());
+    }
 }

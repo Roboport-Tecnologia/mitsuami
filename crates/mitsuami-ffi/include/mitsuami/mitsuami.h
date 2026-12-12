@@ -1629,6 +1629,7 @@ typedef enum MimiStructureType {
     MIMI_TYPE_EVENT_DATA_LANGUAGE_CHANGED = 206,
     MIMI_TYPE_EVENT_DATA_NOTIFICATION_ACTIVATED = 207,
     MIMI_TYPE_EVENT_DATA_REOPENED = 208,
+    MIMI_TYPE_EVENT_DATA_INSTANCE_ENDED = 209,
     MIMI_STRUCTURE_TYPE_MAX_ENUM = 0x7FFFFFFF
 } MimiStructureType;
 
@@ -1706,6 +1707,15 @@ typedef MimiFlags64 MimiInstanceCreateFlags;
  * It keeps running while no window is open, until `mimiRequestExit`.
  */
 #define MIMI_INSTANCE_CREATE_RUNS_WITHOUT_WINDOWS_BIT ((MimiInstanceCreateFlags)0x2)
+/**
+ * The host owns the loop: the platform starts as the instance is made,
+ * and the host's loop turns it, the platform's own (a GTK, Qt or AppKit
+ * app hosting the windows) or its code through `mimiPumpEvents`.
+ * `mimiRunInstance` isn't called. Not with
+ * `MIMI_INSTANCE_CREATE_SINGLE_INSTANCE_BIT`: the host's app is the
+ * instance.
+ */
+#define MIMI_INSTANCE_CREATE_EMBEDDED_BIT ((MimiInstanceCreateFlags)0x4)
 
 /**
  * How serious a message is; as flags, which ones the messenger hears.
@@ -1879,6 +1889,7 @@ typedef struct MimiEventDataDrawnAction MimiEventDataDrawnAction;
 typedef struct MimiPathElement MimiPathElement;
 typedef struct MimiEventDataBaseHeader MimiEventDataBaseHeader;
 typedef struct MimiEventDataInstanceReady MimiEventDataInstanceReady;
+typedef struct MimiEventDataInstanceEnded MimiEventDataInstanceEnded;
 typedef struct MimiEventDataNodeHeader MimiEventDataNodeHeader;
 typedef struct MimiEventDataNodeDestroyed MimiEventDataNodeDestroyed;
 typedef struct MimiEventDataClicked MimiEventDataClicked;
@@ -2132,6 +2143,18 @@ struct MimiEventDataBaseHeader {
  * The instance has started: make the windows. The first event.
  */
 struct MimiEventDataInstanceReady {
+    MimiStructureType type;
+    const void *next;
+    MimiInstance instance;
+};
+
+/**
+ * An embedded instance's app is done: its last window closed, or
+ * `mimiRequestExit`. Every node has sent `NODE_DESTROYED` and its other
+ * calls fail now: destroy it, which may be done in this callback. The
+ * last event. A running instance's end is `mimiRunInstance` returning.
+ */
+struct MimiEventDataInstanceEnded {
     MimiStructureType type;
     const void *next;
     MimiInstance instance;
@@ -3856,6 +3879,7 @@ typedef MimiResult (*PFN_mimiGetInstanceProcAddr)(MimiInstance instance,
                                                   PFN_mimiVoidFunction *function);
 typedef MimiResult (*PFN_mimiCreateInstance)(const MimiInstanceCreateInfo *createInfo,
                                              MimiInstance *instance);
+typedef MimiResult (*PFN_mimiPumpEvents)(MimiInstance instance, int64_t timeoutNs);
 typedef MimiResult (*PFN_mimiRunInstance)(MimiInstance instance);
 typedef MimiResult (*PFN_mimiRequestExit)(MimiInstance instance);
 typedef MimiResult (*PFN_mimiDestroyInstance)(MimiInstance instance);
@@ -4158,6 +4182,18 @@ MIMI_API MimiResult mimiGetInstanceProcAddr(MimiInstance instance,
 MIMI_API MimiResult mimiCreateInstance(const MimiInstanceCreateInfo *createInfo, MimiInstance *instance);
 
 /**
+ * Turns an embedded instance's platform loop from the host's own: what's
+ * ready, after waiting up to `timeoutNs` nanoseconds for something to be
+ * (0: not at all; negative: as long as it takes), calling the event
+ * callback from inside. `MIMI_TIMEOUT_EXPIRED` if nothing came. A
+ * platform's nested loop (a menu tracked, a live resize on macOS) keeps
+ * it from returning until that ends, the callback called meanwhile.
+ * `MIMI_ERROR_FEATURE_UNSUPPORTED` where the platform's loop can only be
+ * its own app's: a host that runs that loop calls nothing.
+ */
+MIMI_API MimiResult mimiPumpEvents(MimiInstance instance, int64_t timeoutNs);
+
+/**
  * Starts the platform and runs its loop until the last window is
  * destroyed (or, with `MIMI_INSTANCE_CREATE_RUNS_WITHOUT_WINDOWS_BIT`,
  * until `mimiRequestExit`), calling the event callback as things happen.
@@ -4176,7 +4212,11 @@ MIMI_API MimiResult mimiRequestExit(MimiInstance instance);
 
 /**
  * Destroys the instance, after `mimiRunInstance` has returned (or before
- * it ran); another may be made then. `MIMI_NULL_HANDLE` does nothing.
+ * it ran); another may be made then. An embedded instance may be
+ * destroyed whenever the host is done with it, but from the event
+ * callback only for `MIMI_TYPE_EVENT_DATA_INSTANCE_ENDED`: what's left
+ * of its app ends first, every node sending `NODE_DESTROYED`, and its
+ * windows close. `MIMI_NULL_HANDLE` does nothing.
  */
 MIMI_API MimiResult mimiDestroyInstance(MimiInstance instance);
 

@@ -1,8 +1,11 @@
 //! Starting an app on the native backend of the target platform.
 
+use std::cell::Cell;
+use std::rc::Rc;
+
 use mitsuami_core::l10n::Locales;
 use mitsuami_core::{
-    AnyView, AppIcon, AppInfo, CurrentWindow, Prop, RunOptions, Ui, UiEvent, View, WindowSize, provide_stores,
+    AnyView, AppIcon, AppInfo, CurrentWindow, Embedded, Prop, RunOptions, Ui, UiEvent, View, WindowSize, provide_stores,
 };
 use mitsuami_reactive::{IntoValue, Owner, Value, effect, provide};
 use mitsuami_widgets::Window;
@@ -160,37 +163,8 @@ impl App {
             !self.options.single_instance || self.info.id.is_some(),
             "mitsuami: App::single_instance needs App::id, which is how a later launch finds the first"
         );
-        let options = self.options;
-        let (info, locales, windows, setups) = (self.info, self.locales, self.windows, self.setups);
-        let runs_without_windows = self.runs_without_windows;
-        let setup = move |ui: &Ui| {
-            ui.set_runs_without_windows(runs_without_windows);
-            // Before any window, so the first is in the app's language.
-            if let Some(locales) = locales {
-                ui.set_locales(locales);
-            }
-            // The app scope makes the Ui available to every component
-            // (`inject::<Ui>()`, `spawn_local`, `sleep`) and holds the
-            // stores; it lives as long as the app.
-            let app = Owner::new_root();
-            app.with(|| {
-                provide(ui.clone());
-                provide_stores();
-            });
-            for window in windows {
-                match window {
-                    Startup::Spec(spec) => open(ui, app, spec),
-                    // Made and built in the app scope; its placeholder is in
-                    // no tree.
-                    Startup::View(window) => {
-                        app.with(|| window().build(ui));
-                    }
-                }
-            }
-            for setup in setups {
-                app.with(|| setup(ui));
-            }
-        };
+        let options = self.options.clone();
+        let (info, setup) = self.into_setup(Rc::default());
         #[cfg(target_os = "macos")]
         mitsuami_appkit::run_with(info, options, setup);
         #[cfg(all(target_os = "linux", feature = "kde"))]
@@ -207,25 +181,91 @@ impl App {
             panic!("mitsuami: no native backend for this platform");
         }
     }
+
+    /// Starts the app on a loop the host turns, in place of [`App::run`]:
+    /// the platform's own, run by an app that hosts mitsuami's windows, or
+    /// turned by the host's code through [`Embedded::pump`]. It returns
+    /// once the windows are made; `ended` is called when the app is done
+    /// (its last window closed, or [`Ui::quit`]), and dropping the
+    /// `Embedded` closes what's left. `None` where the platform's loop
+    /// can't be the host's (WinUI's is its own).
+    ///
+    /// # Panics
+    /// With [`App::single_instance`]: the host's application is the
+    /// instance.
+    pub fn start(self, ended: impl Fn() + 'static) -> Option<Embedded> {
+        assert!(
+            !self.options.single_instance,
+            "mitsuami: App::single_instance is for App::run: a started app's instance is its host's"
+        );
+        let scope: Rc<Cell<Option<Owner>>> = Rc::default();
+        let (info, setup) = self.into_setup(scope.clone());
+        let started: Option<Embedded>;
+        #[cfg(target_os = "macos")]
+        {
+            started = Some(mitsuami_appkit::start(info, setup, ended));
+        }
+        #[cfg(all(target_os = "linux", feature = "kde"))]
+        {
+            started = Some(mitsuami_kirigami::start(info, setup, ended));
+        }
+        #[cfg(all(target_os = "linux", feature = "gtk", not(feature = "kde")))]
+        {
+            started = Some(mitsuami_gtk::start(info, setup, ended));
+        }
+        #[cfg(not(any(target_os = "macos", all(target_os = "linux", any(feature = "gtk", feature = "kde")))))]
+        {
+            let _ = (info, setup, ended);
+            started = None;
+        }
+        let mut started = started?;
+        // The app's scope, which holds its `Ui` and its stores, goes with it.
+        started.also_on_drop(move || {
+            if let Some(scope) = scope.take() {
+                scope.dispose();
+            }
+        });
+        Some(started)
+    }
+
+    /// The app's info, and what makes its windows once a backend has a
+    /// `Ui`, keeping the app's scope in `scope`.
+    fn into_setup(self, scope: Rc<Cell<Option<Owner>>>) -> (AppInfo, impl FnOnce(&Ui)) {
+        let (info, locales, windows, setups) = (self.info, self.locales, self.windows, self.setups);
+        let runs_without_windows = self.runs_without_windows;
+        let setup = move |ui: &Ui| {
+            ui.set_runs_without_windows(runs_without_windows);
+            // Before any window, so the first is in the app's language.
+            if let Some(locales) = locales {
+                ui.set_locales(locales);
+            }
+            // The app scope makes the Ui available to every component
+            // (`inject::<Ui>()`, `spawn_local`, `sleep`) and holds the
+            // stores; it lives as long as the app.
+            let app = Owner::new_root();
+            app.with(|| {
+                provide(ui.clone());
+                provide_stores();
+            });
+            scope.set(Some(app));
+            for window in windows {
+                match window {
+                    Startup::Spec(spec) => open(ui, app, spec),
+                    // Made and built in the app scope; its placeholder is in
+                    // no tree.
+                    Startup::View(window) => {
+                        app.with(|| window().build(ui));
+                    }
+                }
+            }
+            for setup in setups {
+                app.with(|| setup(ui));
+            }
+        };
+        (info, setup)
+    }
 }
 
-/// Tells the user the app can't run, the platform's way, and returns once
-/// they dismiss it: for a failure before [`App::run`], or one that keeps
-/// it from running at all (a missing file it needs, a server it can't
-/// reach). It needs no running app: an `NSAlert` on macOS, a
-/// `QMessageBox` on Kirigami (Qt starts for it), a `gtk::AlertDialog` on
-/// GTK and a Win32 message box on Windows, which works when the Windows
-/// App Runtime is what's missing. Call it on the main thread. Where there's
-/// nothing to show it on (GTK without a display, AppKit off the main
-/// thread) it returns at once, so an app that may run without a desktop
-/// writes the message to stderr too.
-///
-/// ```ignore
-/// if let Err(error) = load_library() {
-///     mitsuami::fatal_error("Player can't start", &format!("{error}"));
-///     std::process::exit(1);
-/// }
-/// ```
 pub fn fatal_error(title: &str, message: &str) {
     #[cfg(target_os = "macos")]
     mitsuami_appkit::fatal_error(title, message);

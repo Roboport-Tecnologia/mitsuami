@@ -225,6 +225,23 @@ required: events arrive one way, through it, as they happen. The first is
     `mimiPumpEvents` from returning until it ends, and the callback is
     still called meanwhile. Where a backend can't be pumped from outside,
     `mimiPumpEvents` is `MIMI_ERROR_FEATURE_UNSUPPORTED`.
+  - `INSTANCE_READY` comes on the loop's first turn, not inside
+    `mimiCreateInstance`, and the windows made then show on that turn.
+  - When the app is done (its last window closed, or `mimiRequestExit`)
+    every node sends `NODE_DESTROYED`, then
+    `MIMI_TYPE_EVENT_DATA_INSTANCE_ENDED` comes, the last event, and the
+    host destroys the instance, in that callback if it likes. It may
+    destroy it before, whenever it's done with it, though from the
+    callback only then: elsewhere in it the platform is mid-turn. What's
+    left ends as if the app had: the nodes go and the windows close.
+  - The host's app is the instance: an embedded one isn't single
+    instance, and its process names, its Qt application and style, and
+    on macOS its activation policy, delegate and menu bar stay the
+    host's. A Qt host's `QApplication` is used, not made.
+  - GTK, Qt and AppKit start embedded and pump (AppKit's only
+    type-checked); WinUI's loop is its own app's
+    (`Application::Start`), so there an embedded instance is
+    `MIMI_ERROR_FEATURE_UNSUPPORTED` at `mimiCreateInstance`.
 
 There's no queue to poll (SDL's `SDL_PollEvent`, OpenXR's `xrPollEvent`),
 on purpose. Some events need their answer before the callback returns
@@ -735,9 +752,10 @@ three ways: on the ABI, with the helpers, and in C++.
   reach the ABI (`NODE_DESTROYED` for each node of a subtree).
 - One-shot services answer exactly once, `Cancelled` when their window or
   the app goes first.
-- Embedded mode: a `Ui` attached to a loop the host already runs, and
-  backends that can be pumped from outside (`Ui::pump`, per backend;
-  phase 5).
+- Embedded mode: each backend's `start`, beside its `run_with`, which
+  hooks the `Ui` into a loop the host turns and returns an `Embedded`
+  that can `pump` it from outside, and `App::start` over them (phase 5,
+  done, 2026-12-12).
 - One-shot services can be cancelled by the app: what they show is taken
   down, and they answer `Cancelled`. In Rust, dropping an alert's or a
   file dialog's future does it: each has a `DialogId`, and
@@ -812,4 +830,5 @@ removed. Nothing is released, so nothing is deprecated first.
    work, as is `mitsuami_app.h` after the C showcase has moved.
 5. **Embedded mode.** `MIMI_INSTANCE_CREATE_EMBEDDED_BIT`: first under a
    host that runs the platform's loop, then `mimiPumpEvents`, backend by
-   backend.
+   backend. (Done, 2026-12-12, for GTK, Qt and AppKit, AppKit's only
+   type-checked; WinUI says it can't, §6.)

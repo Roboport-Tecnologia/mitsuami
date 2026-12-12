@@ -44,7 +44,7 @@ mod story;
 mod visual;
 
 pub use app::TestApp;
-pub use driver::Mode;
+pub use driver::{Mode, init_native_platform};
 pub use locator::{Expectation, Locator};
 pub use mitsuami_headless::{
     FakeServicesHandle, Pending, PendingAlert, PendingLaunch, PendingOpen, PendingSave, PendingTrash,

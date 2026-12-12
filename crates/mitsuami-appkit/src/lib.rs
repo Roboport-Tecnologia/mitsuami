@@ -61,7 +61,7 @@ mod tray;
 mod tweak;
 
 #[cfg(target_os = "macos")]
-pub use app::{fatal_error, init_for_tests, run, run_with};
+pub use app::{fatal_error, init_for_tests, run, run_with, start};
 #[cfg(target_os = "macos")]
 pub use backend::{AppKitBackend, AppKitHandle, BackendOptions};
 #[cfg(target_os = "macos")]

@@ -23,6 +23,17 @@ pub struct MimiEventDataInstanceReady {
     pub instance: MimiInstance,
 }
 
+/// An embedded instance's app is done: its last window closed, or
+/// `mimiRequestExit`. Every node has sent `NODE_DESTROYED` and its other
+/// calls fail now: destroy it, which may be done in this callback. The
+/// last event. A running instance's end is `mimiRunInstance` returning.
+#[repr(C)]
+pub struct MimiEventDataInstanceEnded {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub instance: MimiInstance,
+}
+
 /// How every event about a node starts: after `type` and `next`, the node
 /// and the `userData` it was made with. `mimiGetEventNode` gives it for any
 /// event, so an app that keeps an object per node sends each event to its
@@ -584,8 +595,26 @@ pub(crate) fn emit<T>(event: &T) {
     trace_event((event as *const T).cast());
     let callback = STATE.with(|s| s.borrow().as_ref().map(|s| (s.callback, s.user)));
     if let Some((Some(callback), user)) = callback {
+        struct Inside;
+        impl Drop for Inside {
+            fn drop(&mut self) {
+                CALLBACKS.with(|c| c.set(c.get() - 1));
+            }
+        }
+        CALLBACKS.with(|c| c.set(c.get() + 1));
+        let _inside = Inside;
         unsafe { callback((event as *const T).cast(), user as *mut c_void) };
     }
+}
+
+thread_local! {
+    /// How deep in the event callback the thread is.
+    static CALLBACKS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// Whether the thread is in the event callback.
+pub(crate) fn in_callback() -> bool {
+    CALLBACKS.with(|c| c.get() > 0)
 }
 
 /// At VERBOSE: an event about to be delivered, with the node it's about.
@@ -1021,5 +1050,30 @@ fn deliver(id: NodeId, event: &UiEvent) {
             )
         }
         _ => {}
+    }
+}
+
+thread_local! {
+    static ENDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// While alive, the event delivered is `INSTANCE_ENDED`, from whose
+/// callback the instance may be destroyed.
+pub(crate) struct Ending;
+
+impl Ending {
+    pub(crate) fn new() -> Ending {
+        ENDING.with(|e| e.set(true));
+        Ending
+    }
+
+    pub(crate) fn now() -> bool {
+        ENDING.with(|e| e.get())
+    }
+}
+
+impl Drop for Ending {
+    fn drop(&mut self) {
+        ENDING.with(|e| e.set(false));
     }
 }

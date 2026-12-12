@@ -21,6 +21,7 @@ unsafe extern "C" {
     fn mq_is_exiting() -> i32;
     fn mq_process_events();
     fn mq_exec();
+    fn mq_pump(timeout_ms: i32) -> i32;
     fn mq_quit();
     fn mq_fatal_error(title: *const c_char, message: *const c_char);
     fn mq_test_accept_next_fatal_error();
@@ -352,6 +353,16 @@ pub(crate) fn process_events() {
 
 pub(crate) fn exec() {
     unsafe { mq_exec() }
+}
+
+/// Turns Qt's loop from outside, waiting up to `wait` first (`None`: as
+/// long as it takes); whether anything was handled.
+pub(crate) fn pump(wait: Option<std::time::Duration>) -> bool {
+    let ms = match wait {
+        None => -1,
+        Some(wait) => wait.as_nanos().div_ceil(1_000_000).min(i32::MAX as u128) as i32,
+    };
+    unsafe { mq_pump(ms) != 0 }
 }
 
 pub(crate) fn quit() {
