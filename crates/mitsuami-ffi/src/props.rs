@@ -33,6 +33,8 @@ pub enum MitsuamiTextProp {
     A11yValue = 12,
 }
 
+/// Sets one of a node's `MitsuamiTextProp`s.
+///
 /// # Safety
 /// The value is as [`string`] says.
 #[unsafe(no_mangle)]
@@ -177,6 +179,7 @@ pub enum MitsuamiBoolProp {
     A11yHidden = 34,
 }
 
+/// Sets one of a node's `MitsuamiBoolProp`s.
 #[unsafe(no_mangle)]
 pub extern "C" fn mitsuami_set_bool(id: u32, prop: u32, value: bool) -> bool {
     guard(|| {
@@ -248,6 +251,7 @@ pub enum MitsuamiNumberProp {
     Progress = 5,
 }
 
+/// Sets one of a node's `MitsuamiNumberProp`s.
 #[unsafe(no_mangle)]
 pub extern "C" fn mitsuami_set_number(id: u32, prop: u32, value: f64) -> bool {
     guard(|| {
@@ -756,6 +760,8 @@ pub enum MitsuamiEnumProp {
     Placement = 17,
 }
 
+/// Sets one of a node's `MitsuamiEnumProp`s to one of that prop's
+/// values, as its enum numbers them.
 #[unsafe(no_mangle)]
 pub extern "C" fn mitsuami_set_enum(id: u32, prop: u32, value: u32) -> bool {
     guard(|| {

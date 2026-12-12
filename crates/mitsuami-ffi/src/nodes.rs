@@ -644,6 +644,7 @@ pub extern "C" fn mitsuami_insert_child(parent: u32, child: u32, index: usize) -
     .is_some()
 }
 
+/// Puts `child` last in `parent`.
 #[unsafe(no_mangle)]
 pub extern "C" fn mitsuami_append_child(parent: u32, child: u32) -> bool {
     guard(|| {

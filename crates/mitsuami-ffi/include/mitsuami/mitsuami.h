@@ -2172,6 +2172,9 @@ bool mitsuami_set_text_cursor(uint32_t id,
  */
 MITSUAMI_API bool mitsuami_insert_child(uint32_t parent, uint32_t child, size_t index);
 
+/**
+ * Puts `child` last in `parent`.
+ */
 MITSUAMI_API bool mitsuami_append_child(uint32_t parent, uint32_t child);
 
 /**
@@ -2275,13 +2278,21 @@ MITSUAMI_API bool mitsuami_fatal_error(struct MitsuamiStr title, struct Mitsuami
 MITSUAMI_API void mitsuami_post(void (*callback)(void*), void *user);
 
 /**
+ * Sets one of a node's `MitsuamiTextProp`s.
+ *
  * # Safety
  * The value is as [`string`] says.
  */
 MITSUAMI_API bool mitsuami_set_text(uint32_t id, uint32_t prop, const uint8_t *value, size_t len);
 
+/**
+ * Sets one of a node's `MitsuamiBoolProp`s.
+ */
 MITSUAMI_API bool mitsuami_set_bool(uint32_t id, uint32_t prop, bool value);
 
+/**
+ * Sets one of a node's `MitsuamiNumberProp`s.
+ */
 MITSUAMI_API bool mitsuami_set_number(uint32_t id, uint32_t prop, double value);
 
 /**
@@ -2425,6 +2436,10 @@ bool mitsuami_set_suggestions(uint32_t id,
  */
 MITSUAMI_API bool mitsuami_set_index(uint32_t id, uint32_t prop, ptrdiff_t index);
 
+/**
+ * Sets one of a node's `MitsuamiEnumProp`s to one of that prop's
+ * values, as its enum numbers them.
+ */
 MITSUAMI_API bool mitsuami_set_enum(uint32_t id, uint32_t prop, uint32_t value);
 
 /**
@@ -2612,6 +2627,10 @@ bool mitsuami_set_position(uint32_t id,
                            struct MitsuamiLength bottom,
                            struct MitsuamiLength start);
 
+/**
+ * Room kept around a node, outside it: top, end, bottom, start (end and
+ * start follow the text direction).
+ */
 MITSUAMI_API
 bool mitsuami_set_margin(uint32_t id,
                          struct MitsuamiLength top,
@@ -2635,11 +2654,18 @@ bool mitsuami_set_max_size(uint32_t id,
                            struct MitsuamiLength width,
                            struct MitsuamiLength height);
 
+/**
+ * The size the layout gives a node; auto: its content's.
+ */
 MITSUAMI_API
 bool mitsuami_set_size(uint32_t id,
                        struct MitsuamiLength width,
                        struct MitsuamiLength height);
 
+/**
+ * How much of its container's free room, along the container's axis, a
+ * node takes, against its siblings' grow; 0, the default: none.
+ */
 MITSUAMI_API bool mitsuami_set_grow(uint32_t id, float grow);
 
 /**
@@ -2853,12 +2879,14 @@ MITSUAMI_INLINE MitsuamiStr mitsuami_str(const char *s)
     return out;
 }
 
+/* No length: the layout decides. */
 MITSUAMI_INLINE MitsuamiLength mitsuami_auto(void)
 {
     MitsuamiLength l = {0, 0};
     return l;
 }
 
+/* A length in points (logical pixels). */
 MITSUAMI_INLINE MitsuamiLength mitsuami_px(float points)
 {
     MitsuamiLength l = {1, points};
@@ -2872,6 +2900,7 @@ MITSUAMI_INLINE MitsuamiLength mitsuami_spacing(unsigned token)
     return l;
 }
 
+/* A percentage of the container's size. */
 MITSUAMI_INLINE MitsuamiLength mitsuami_percent(float percent)
 {
     MitsuamiLength l = {3, percent};
@@ -2899,6 +2928,7 @@ MITSUAMI_INLINE MitsuamiTrack mitsuami_track(MitsuamiLength length)
     return t;
 }
 
+/* `mitsuami_set_text` with a NUL-terminated string. */
 MITSUAMI_INLINE bool mitsuami_set_text_c(uint32_t id, uint32_t prop, const char *value)
 {
     MitsuamiStr s = mitsuami_str(value);

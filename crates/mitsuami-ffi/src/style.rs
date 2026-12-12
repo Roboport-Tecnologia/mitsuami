@@ -153,6 +153,8 @@ pub extern "C" fn mitsuami_set_position(
     .is_some()
 }
 
+/// Room kept around a node, outside it: top, end, bottom, start (end and
+/// start follow the text direction).
 #[unsafe(no_mangle)]
 pub extern "C" fn mitsuami_set_margin(
     id: u32,
@@ -197,6 +199,7 @@ pub extern "C" fn mitsuami_set_max_size(id: u32, width: MitsuamiLength, height: 
     .is_some()
 }
 
+/// The size the layout gives a node; auto: its content's.
 #[unsafe(no_mangle)]
 pub extern "C" fn mitsuami_set_size(id: u32, width: MitsuamiLength, height: MitsuamiLength) -> bool {
     guard(|| {
@@ -210,6 +213,8 @@ pub extern "C" fn mitsuami_set_size(id: u32, width: MitsuamiLength, height: Mits
     .is_some()
 }
 
+/// How much of its container's free room, along the container's axis, a
+/// node takes, against its siblings' grow; 0, the default: none.
 #[unsafe(no_mangle)]
 pub extern "C" fn mitsuami_set_grow(id: u32, grow: f32) -> bool {
     guard(|| {

@@ -18,12 +18,14 @@ MITSUAMI_INLINE MitsuamiStr mitsuami_str(const char *s)
     return out;
 }
 
+/* No length: the layout decides. */
 MITSUAMI_INLINE MitsuamiLength mitsuami_auto(void)
 {
     MitsuamiLength l = {0, 0};
     return l;
 }
 
+/* A length in points (logical pixels). */
 MITSUAMI_INLINE MitsuamiLength mitsuami_px(float points)
 {
     MitsuamiLength l = {1, points};
@@ -37,6 +39,7 @@ MITSUAMI_INLINE MitsuamiLength mitsuami_spacing(unsigned token)
     return l;
 }
 
+/* A percentage of the container's size. */
 MITSUAMI_INLINE MitsuamiLength mitsuami_percent(float percent)
 {
     MitsuamiLength l = {3, percent};
@@ -64,6 +67,7 @@ MITSUAMI_INLINE MitsuamiTrack mitsuami_track(MitsuamiLength length)
     return t;
 }
 
+/* `mitsuami_set_text` with a NUL-terminated string. */
 MITSUAMI_INLINE bool mitsuami_set_text_c(uint32_t id, uint32_t prop, const char *value)
 {
     MitsuamiStr s = mitsuami_str(value);
