@@ -11,6 +11,51 @@ use mitsuami::core::{Color, NodeId, Prop, TextStyle, Ui, View};
 use mitsuami_ffi::*;
 use mitsuami_test::prelude::*;
 
+/// An extension, as a crate of controls would be: one function, which
+/// echoes a value about a node.
+mod echo {
+    use mitsuami_ffi::extend::{Extension, extension_api, node, out_ref};
+    use mitsuami_ffi::{MimiNode, MimiResult};
+
+    pub static EXTENSION: Extension = Extension {
+        name: "MIMI_TEST_echo",
+        version: 3,
+        number: 900,
+        requires: &[],
+        functions: &[mitsuami_ffi::function!(mimiEchoTEST)],
+        kinds: &[],
+    };
+
+    /// Gives `value` back, for a node that exists.
+    ///
+    /// # Safety
+    /// `echoed` is valid for a write.
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn mimiEchoTEST(of: MimiNode, value: u32, echoed: *mut u32) -> MimiResult {
+        extension_api(&EXTENSION, "mimiEchoTEST", &[("node", of.0)], || {
+            let out = unsafe { out_ref(echoed, "echoed")? };
+            node(of)?;
+            *out = value;
+            Ok(())
+        })
+    }
+}
+
+/// An extension that needs `echo` enabled with it.
+mod needs_echo {
+    pub static EXTENSION: mitsuami_ffi::extend::Extension = mitsuami_ffi::extend::Extension {
+        name: "MIMI_TEST_needs_echo",
+        version: 1,
+        number: 901,
+        requires: &["MIMI_TEST_echo"],
+        functions: &[],
+        kinds: &[],
+    };
+}
+
+// The test binary is a library of the core and these.
+mitsuami_ffi::extensions![echo, needs_echo];
+
 thread_local! {
     static HEARD: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     /// The handles requests' answers named, in order.
@@ -546,9 +591,6 @@ async fn making_an_instance_checks_what_it_is_given(app: TestApp) {
     assert_eq!(mimiDestroyInstance(instance), MIMI_SUCCESS);
     assert_eq!(mimiDestroyInstance(instance), MIMI_ERROR_HANDLE_INVALID);
     assert_eq!(mimiDestroyInstance(MimiInstance(0)), MIMI_SUCCESS);
-    let mut count = 7;
-    assert_eq!(unsafe { mimiEnumerateInstanceExtensionProperties(0, &mut count, std::ptr::null_mut()) }, MIMI_SUCCESS);
-    assert_eq!(count, 0);
 }
 
 #[mitsuami_test::test]
@@ -1863,6 +1905,79 @@ async fn a_gpu_surface_is_held_from_any_thread_and_takes_input(app: TestApp) {
     assert_eq!(mimiReleaseSurface(held), MIMI_SUCCESS);
     assert_eq!(mimiReleaseSurface(held), MIMI_ERROR_HANDLE_INVALID);
     assert_eq!(unsafe { mimiGetSurfaceSize(held, &mut size) }, MIMI_ERROR_HANDLE_INVALID);
+    heard();
+}
+
+#[mitsuami_test::test]
+async fn extensions_are_listed_enabled_and_found_by_name(app: TestApp) {
+    // Listed, with their versions, before any instance.
+    let mut count = 0;
+    assert_eq!(unsafe { mimiEnumerateInstanceExtensionProperties(0, &mut count, std::ptr::null_mut()) }, MIMI_SUCCESS);
+    assert_eq!(count, 2);
+    let blank = || MimiExtensionProperties {
+        r#type: MIMI_TYPE_EXTENSION_PROPERTIES,
+        next: std::ptr::null_mut(),
+        extensionName: [0; MIMI_MAX_EXTENSION_NAME_SIZE],
+        extensionVersion: 0,
+    };
+    let mut listed = [blank(), blank()];
+    assert_eq!(
+        unsafe { mimiEnumerateInstanceExtensionProperties(1, &mut count, listed.as_mut_ptr()) },
+        MIMI_ERROR_SIZE_INSUFFICIENT
+    );
+    assert_eq!(unsafe { mimiEnumerateInstanceExtensionProperties(2, &mut count, listed.as_mut_ptr()) }, MIMI_SUCCESS);
+    let names: Vec<(String, u32)> =
+        listed.iter().map(|p| (unsafe { c_text(p.extensionName.as_ptr()) }, p.extensionVersion)).collect();
+    assert_eq!(names, [("MIMI_TEST_echo".to_string(), 3), ("MIMI_TEST_needs_echo".to_string(), 1)]);
+
+    // Without an instance, only what needs none.
+    let lookup = |instance: MimiInstance, name: &CStr| {
+        let mut f: PFN_mimiVoidFunction = None;
+        let result = unsafe { mimiGetInstanceProcAddr(instance, name.as_ptr(), &mut f) };
+        (result, f.is_some())
+    };
+    assert_eq!(lookup(MimiInstance(0), c"mimiCreateInstance"), (MIMI_SUCCESS, true));
+    assert_eq!(lookup(MimiInstance(0), c"mimiCreateNode"), (MIMI_ERROR_FUNCTION_UNSUPPORTED, false));
+
+    // An extension needs what it requires enabled with it.
+    let messenger = messenger();
+    let mut info = create_info(&messenger);
+    let needs = [c"MIMI_TEST_needs_echo".as_ptr()];
+    (info.enabledExtensionCount, info.enabledExtensionNames) = (1, needs.as_ptr());
+    let mut instance = MimiInstance(0);
+    assert_eq!(unsafe { mimiCreateInstance(&info, &mut instance) }, MIMI_ERROR_VALIDATION_FAILURE);
+    assert!(last_message().contains("[MIMI-CreateInstance-enabledExtensionNames-requires]"));
+    let twice = [c"MIMI_TEST_echo".as_ptr(), c"MIMI_TEST_echo".as_ptr()];
+    (info.enabledExtensionCount, info.enabledExtensionNames) = (2, twice.as_ptr());
+    assert_eq!(unsafe { mimiCreateInstance(&info, &mut instance) }, MIMI_ERROR_VALIDATION_FAILURE);
+
+    // An instance without them: their functions aren't its.
+    let instance = Instance::attach(app.ui());
+    assert_eq!(lookup(instance.0, c"mimiCreateNode"), (MIMI_SUCCESS, true));
+    assert_eq!(lookup(instance.0, c"mimiEchoTEST"), (MIMI_ERROR_FUNCTION_UNSUPPORTED, false));
+    assert_eq!(lookup(instance.0, c"mimiNothing"), (MIMI_ERROR_FUNCTION_UNSUPPORTED, false));
+    let text = make(&instance, MIMI_NODE_KIND_TEXT, c"x", c"x");
+    let mut echoed = 0;
+    assert_eq!(unsafe { echo::mimiEchoTEST(text, 7, &mut echoed) }, MIMI_ERROR_FUNCTION_UNSUPPORTED);
+    assert!(last_message().contains("[MIMI-EchoTEST-not-enabled]"));
+    drop(instance);
+
+    // An instance that enables them: found by name, and called.
+    let mut info = create_info(&messenger);
+    let both = [c"MIMI_TEST_needs_echo".as_ptr(), c"MIMI_TEST_echo".as_ptr()];
+    (info.enabledExtensionCount, info.enabledExtensionNames) = (2, both.as_ptr());
+    let mut handle = MimiInstance(0);
+    assert_eq!(unsafe { mimiCreateInstance(&info, &mut handle) }, MIMI_SUCCESS, "{:?}", messages());
+    assert_eq!(host::attach(handle, app.ui()), MIMI_SUCCESS);
+    let instance = Instance(handle);
+    let mut found: PFN_mimiVoidFunction = None;
+    assert_eq!(unsafe { mimiGetInstanceProcAddr(instance.0, c"mimiEchoTEST".as_ptr(), &mut found) }, MIMI_SUCCESS);
+    let echo_fn: unsafe extern "C" fn(MimiNode, u32, *mut u32) -> MimiResult =
+        unsafe { std::mem::transmute(found.expect("found")) };
+    let text = make(&instance, MIMI_NODE_KIND_TEXT, c"x", c"x");
+    assert_eq!(unsafe { echo_fn(text, 7, &mut echoed) }, MIMI_SUCCESS);
+    assert_eq!(echoed, 7);
+    assert_eq!(unsafe { echo_fn(MimiNode(u64::MAX), 7, &mut echoed) }, MIMI_ERROR_HANDLE_INVALID);
     heard();
 }
 

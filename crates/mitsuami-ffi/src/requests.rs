@@ -801,6 +801,7 @@ fn write_png(path: &str, width: u32, height: u32, rgba: &[u8]) -> std::result::R
 /// `title` and `message` are NUL-terminated strings.
 ///
 /// @errors VALIDATION_FAILURE RUNTIME_FAILURE
+/// @global
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiShowFatalError(title: *const c_char, message: *const c_char) -> MimiResult {
     api("mimiShowFatalError", &[], || {

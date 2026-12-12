@@ -134,18 +134,22 @@ static NEXT_INSTANCE: AtomicU64 = AtomicU64::new(1);
 /// an instance.
 ///
 /// @thread any
+/// @global
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiGetApiVersion() -> MimiVersion {
     API_VERSION
 }
 
-/// The extensions this library has, by the two-call idiom: none yet.
+/// The extensions this library has, by the two-call idiom: those its
+/// crate lists, each with its version. Any thread may call it, with or
+/// without an instance.
 ///
 /// # Safety
 /// `propertyCountOutput` is valid for a write; `properties` holds
 /// `propertyCapacityInput` structs, their `type` set.
 ///
 /// @thread any
+/// @global
 /// @errors VALIDATION_FAILURE SIZE_INSUFFICIENT RUNTIME_FAILURE
 /// @param properties optional len=propertyCapacityInput
 #[unsafe(no_mangle)]
@@ -155,10 +159,114 @@ pub unsafe extern "C" fn mimiEnumerateInstanceExtensionProperties(
     properties: *mut MimiExtensionProperties,
 ) -> MimiResult {
     api("mimiEnumerateInstanceExtensionProperties", &[], || {
-        let none: [MimiExtensionProperties; 0] = [];
+        let all = extend::all();
         let count = unsafe { out_ref(propertyCountOutput, "propertyCountOutput")? };
-        *count = none.len() as u32;
-        let _ = (propertyCapacityInput, properties);
+        *count = all.len() as u32;
+        if propertyCapacityInput == 0 {
+            return Ok(());
+        }
+        if (propertyCapacityInput as usize) < all.len() {
+            return Err(Error::new(
+                MIMI_ERROR_SIZE_INSUFFICIENT,
+                "capacity",
+                format!("propertyCapacityInput is {propertyCapacityInput}, and {} are needed", all.len()),
+            ));
+        }
+        if properties.is_null() {
+            return Err(Error::of("properties", "null", "properties is NULL with a capacity"));
+        }
+        let out = unsafe { std::slice::from_raw_parts_mut(properties, all.len()) };
+        if let Some(i) = out.iter().position(|slot| slot.r#type != MIMI_TYPE_EXTENSION_PROPERTIES) {
+            return Err(Error::of(
+                "properties",
+                "type",
+                format!("properties[{i}].type is {}, not MIMI_TYPE_EXTENSION_PROPERTIES", out[i].r#type),
+            ));
+        }
+        for (slot, extension) in out.iter_mut().zip(all) {
+            let name = extension.name.as_bytes();
+            let len = name.len().min(MIMI_MAX_EXTENSION_NAME_SIZE - 1);
+            slot.extensionName = [0; MIMI_MAX_EXTENSION_NAME_SIZE];
+            for (to, from) in slot.extensionName.iter_mut().zip(&name[..len]) {
+                *to = *from as c_char;
+            }
+            slot.extensionVersion = extension.version;
+        }
+        Ok(())
+    })
+}
+
+/// Any function, type-erased, as `mimiGetInstanceProcAddr` gives it: cast
+/// it to the function's own `PFN_`.
+pub type PFN_mimiVoidFunction = Option<unsafe extern "C" fn()>;
+
+/// A function by name (`"mimiCreateNode"`, `"mimiCreateChartACME"`), for
+/// bindings that load the library at run time, and for extensions'
+/// functions, which a library may not have: cast it to the function's own
+/// type. With `MIMI_NULL_HANDLE`, only the functions that need no instance
+/// (`mimiCreateInstance`, `mimiGetApiVersion`,
+/// `mimiEnumerateInstanceExtensionProperties`, `mimiResultToString`,
+/// `mimiShowFatalError` and this one); with the instance, every core
+/// function and those of the extensions it enabled. Any other is
+/// `MIMI_ERROR_FUNCTION_UNSUPPORTED`, and `*function` is NULL. Any thread
+/// may call it.
+///
+/// # Safety
+/// `name` is a NUL-terminated string; `function` is valid for a write.
+///
+/// @thread any
+/// @global
+/// @errors VALIDATION_FAILURE HANDLE_INVALID FUNCTION_UNSUPPORTED RUNTIME_FAILURE
+/// @param instance optional
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiGetInstanceProcAddr(
+    instance: MimiInstance,
+    name: *const c_char,
+    function: *mut PFN_mimiVoidFunction,
+) -> MimiResult {
+    api("mimiGetInstanceProcAddr", &[("instance", instance.0)], || {
+        let out = unsafe { out_ref(function, "function")? };
+        *out = None;
+        let name = unsafe { text(name, "name")? };
+        let enabled: Vec<&'static str> = if instance.0 == 0 {
+            Vec::new()
+        } else {
+            let shared = SHARED.lock().map_err(|_| Error::new(MIMI_ERROR_RUNTIME_FAILURE, "internal", "poisoned"))?;
+            match &*shared {
+                Some(s) if s.instance == instance.0 => s.enabled.clone(),
+                _ => {
+                    return Err(Error::new(
+                        MIMI_ERROR_HANDLE_INVALID,
+                        "instance",
+                        format!("instance {} doesn't exist", instance.0),
+                    ));
+                }
+            }
+        };
+        let core = commands::COMMANDS
+            .iter()
+            .find(|(global, f)| f.name == name && (*global || instance.0 != 0))
+            .map(|(_, f)| f.pointer);
+        let extension = || {
+            extend::all()
+                .iter()
+                .filter(|e| enabled.contains(&e.name))
+                .flat_map(|e| e.functions)
+                .find(|f| f.name == name)
+                .map(|f| f.pointer)
+        };
+        let found = core.or_else(extension).ok_or_else(|| {
+            Error::new(
+                MIMI_ERROR_FUNCTION_UNSUPPORTED,
+                "unsupported",
+                if instance.0 == 0 {
+                    format!("{name} isn't a function that needs no instance")
+                } else {
+                    format!("{name} isn't a function of this library or of an extension the instance enabled")
+                },
+            )
+        })?;
+        *out = Some(found);
         Ok(())
     })
 }
@@ -175,6 +283,7 @@ pub unsafe extern "C" fn mimiEnumerateInstanceExtensionProperties(
 ///
 /// @thread any
 /// @errors VALIDATION_FAILURE API_VERSION_UNSUPPORTED EXTENSION_NOT_PRESENT LIMIT_REACHED RUNTIME_FAILURE
+/// @global
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiCreateInstance(
     createInfo: *const MimiInstanceCreateInfo,
@@ -220,16 +329,7 @@ pub unsafe extern "C" fn mimiCreateInstance(
                 format!("the app is for API {major}.{minor}, and this library has {ours}.{our_minor}"),
             ));
         }
-        let names = unsafe { array(info.enabledExtensionNames, info.enabledExtensionCount, "enabledExtensionNames")? };
-        // No extensions yet: any name is one this library doesn't have.
-        if let Some(&name) = names.first() {
-            let name = unsafe { text(name, "an enabled extension's name")? };
-            return Err(Error::new(
-                MIMI_ERROR_EXTENSION_NOT_PRESENT,
-                "enabledExtensionNames-missing",
-                format!("there's no extension {name}"),
-            ));
-        }
+        let enabled = unsafe { enabled_extensions(info)? };
         if info.pfnEventCallback.is_none() {
             return Err(Error::of(
                 "createInfo.pfnEventCallback",
@@ -247,7 +347,7 @@ pub unsafe extern "C" fn mimiCreateInstance(
         }
         keep_settings(info)?;
         let handle = NEXT_INSTANCE.fetch_add(1, Ordering::Relaxed);
-        *shared = Some(Shared { instance: handle, thread: std::thread::current().id(), messenger });
+        *shared = Some(Shared { instance: handle, thread: std::thread::current().id(), messenger, enabled });
         drop(shared);
         STATE.with(|s| {
             *s.borrow_mut() = Some(State {
@@ -272,6 +372,42 @@ pub unsafe extern "C" fn mimiCreateInstance(
         *out = MimiInstance(handle);
         Ok(())
     })
+}
+
+/// The extensions a create info enables, checked: each one the library
+/// has, once, with those it requires.
+///
+/// # Safety
+/// As `mimiCreateInstance`'s `createInfo`.
+unsafe fn enabled_extensions(info: &MimiInstanceCreateInfo) -> Result<Vec<&'static str>> {
+    let names = unsafe { array(info.enabledExtensionNames, info.enabledExtensionCount, "enabledExtensionNames")? };
+    let mut enabled: Vec<&'static extend::Extension> = Vec::new();
+    for (i, &name) in names.iter().enumerate() {
+        let name = unsafe { text(name, &format!("enabledExtensionNames[{i}]"))? };
+        let extension = extend::all().iter().find(|e| e.name == name).ok_or_else(|| {
+            Error::new(
+                MIMI_ERROR_EXTENSION_NOT_PRESENT,
+                "enabledExtensionNames-missing",
+                format!(
+                    "this library has no extension {name}: mimiEnumerateInstanceExtensionProperties lists those it has"
+                ),
+            )
+        })?;
+        if enabled.iter().any(|e| e.name == extension.name) {
+            return Err(Error::of("enabledExtensionNames", "twice", format!("{name} is enabled twice")));
+        }
+        enabled.push(extension);
+    }
+    for extension in &enabled {
+        if let Some(missing) = extension.requires.iter().find(|r| !enabled.iter().any(|e| e.name == **r)) {
+            return Err(Error::of(
+                "enabledExtensionNames",
+                "requires",
+                format!("{} requires {missing}: enable it too", extension.name),
+            ));
+        }
+    }
+    Ok(enabled.into_iter().map(|e| e.name).collect())
 }
 
 /// The messenger chained on a create info, if it's well formed.
@@ -481,6 +617,7 @@ pub extern "C" fn mimiDestroyInstance(instance: MimiInstance) -> MimiResult {
         }
         rows::forget_all();
         drawn::forget_all();
+        events::dispose_all_owned();
         surfaces::forget_all();
         SETTINGS.with(|s| *s.borrow_mut() = None);
         *SHARED.lock().map_err(|_| Error::new(MIMI_ERROR_RUNTIME_FAILURE, "internal", "poisoned"))? = None;

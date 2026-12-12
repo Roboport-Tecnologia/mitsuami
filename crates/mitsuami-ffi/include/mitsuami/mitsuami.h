@@ -2008,6 +2008,12 @@ typedef void (*PFN_mimiDebugMessengerCallback)(MimiDebugMessageSeverityFlags mes
                                                void *userData);
 
 /**
+ * Any function, type-erased, as `mimiGetInstanceProcAddr` gives it: cast
+ * it to the function's own `PFN_`.
+ */
+typedef void (*PFN_mimiVoidFunction)(void);
+
+/**
  * Builds a row's content as the platform shows it: make nodes in `row`
  * (as `parent`), which is the list's own container for it, and set their
  * properties. Other calls that change rows or destroy nodes fail with
@@ -3917,7 +3923,9 @@ MIMI_API MimiResult mimiSetVectorIcon(MimiNode node, const char *pathData, const
 MIMI_API MimiVersion mimiGetApiVersion(void);
 
 /**
- * The extensions this library has, by the two-call idiom: none yet.
+ * The extensions this library has, by the two-call idiom: those its
+ * crate lists, each with its version. Any thread may call it, with or
+ * without an instance.
  *
  * `propertyCountOutput` is valid for a write; `properties` holds
  * `propertyCapacityInput` structs, their `type` set.
@@ -3925,6 +3933,24 @@ MIMI_API MimiVersion mimiGetApiVersion(void);
 MIMI_API MimiResult mimiEnumerateInstanceExtensionProperties(uint32_t propertyCapacityInput,
                                                              uint32_t *propertyCountOutput,
                                                              MimiExtensionProperties *properties);
+
+/**
+ * A function by name (`"mimiCreateNode"`, `"mimiCreateChartACME"`), for
+ * bindings that load the library at run time, and for extensions'
+ * functions, which a library may not have: cast it to the function's own
+ * type. With `MIMI_NULL_HANDLE`, only the functions that need no instance
+ * (`mimiCreateInstance`, `mimiGetApiVersion`,
+ * `mimiEnumerateInstanceExtensionProperties`, `mimiResultToString`,
+ * `mimiShowFatalError` and this one); with the instance, every core
+ * function and those of the extensions it enabled. Any other is
+ * `MIMI_ERROR_FUNCTION_UNSUPPORTED`, and `*function` is NULL. Any thread
+ * may call it.
+ *
+ * `name` is a NUL-terminated string; `function` is valid for a write.
+ */
+MIMI_API MimiResult mimiGetInstanceProcAddr(MimiInstance instance,
+                                            const char *name,
+                                            PFN_mimiVoidFunction *function);
 
 /**
  * Makes the instance: checks the app's API version and the extensions it

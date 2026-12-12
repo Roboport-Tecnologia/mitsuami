@@ -15,7 +15,9 @@ links = "mitsuami"
 
 [lib]
 name = "mitsuami_ffi"
-crate-type = ["cdylib", "rlib"]
+# A library, not a shared one: a shared library is a crate that lists its
+# extensions (`extensions!`), as libmitsuami is.
+crate-type = ["rlib"]
 
 [features]
 # Qt Quick and Kirigami instead of GTK 4 on Linux, as `mitsuami`'s.

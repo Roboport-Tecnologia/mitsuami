@@ -114,6 +114,7 @@
         <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiDrawCallback</name>)(<type>MimiNode</type> <name>node</name>, <type>MimiCanvas</type> <name>canvas</name>, <type>MimiExtent2Df</type> <name>size</name>, <type>void</type>* <name>userData</name>);<comment>Draws a drawn widget, at `size`, onto `canvas` with `mimiCanvas*` calls, the only calls it may make: others fail with `MIMI_ERROR_CALL_ORDER_INVALID`. Called whenever the platform needs a frame: its size or the platform's look changed, or `mimiRedraw` asked. `userData` is the widget's.</comment></type>
         <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiEventCallback</name>)(const <type>MimiEventDataBaseHeader</type>* <name>event</name>, <type>void</type>* <name>userData</name>);<comment>Called with each event, on the instance's thread: see `MimiEventDataBaseHeader`. The event and what it points to live until it returns.</comment></type>
         <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiDebugMessengerCallback</name>)(<type>MimiDebugMessageSeverityFlags</type> <name>messageSeverity</name>, const <type>MimiDebugMessengerCallbackData</type>* <name>callbackData</name>, <type>void</type>* <name>userData</name>);<comment>Called with each message, on whichever thread the call it's about was made: it must make no `mimi*` calls.</comment></type>
+        <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiVoidFunction</name>)();<comment>Any function, type-erased, as `mimiGetInstanceProcAddr` gives it: cast it to the function's own `PFN_`.</comment></type>
         <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiBuildRowCallback</name>)(<type>MimiNode</type> <name>list</name>, <type>MimiNode</type> <name>row</name>, <type>MimiRowKey</type> <name>key</name>, <type>void</type>* <name>userData</name>);<comment>Builds a row's content as the platform shows it: make nodes in `row` (as `parent`), which is the list's own container for it, and set their properties. Other calls that change rows or destroy nodes fail with `MIMI_ERROR_CALL_ORDER_INVALID`. When the platform lets the row go, it and everything in it are destroyed, each node sending `NODE_DESTROYED`. `userData` is the list's.</comment></type>
         <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiBuildCellCallback</name>)(<type>MimiNode</type> <name>table</name>, <type>MimiNode</type> <name>cell</name>, <type>MimiRowKey</type> <name>key</name>, <type>uint32_t</type> <name>column</name>, <type>void</type>* <name>userData</name>);<comment>Builds a cell's content as the platform shows its row, as `PFN_mimiBuildRowCallback` builds a list's row: `cell` is the table's own container for it, and `column` its column's index. `userData` is the table's.</comment></type>
         <type category="struct" name="MimiExtent2Df">
@@ -1904,9 +1905,18 @@
             <param><type>uint32_t</type> <name>propertyCapacityInput</name></param>
             <param><type>uint32_t</type>* <name>propertyCountOutput</name></param>
             <param optional="true" len="propertyCapacityInput"><type>MimiExtensionProperties</type>* <name>properties</name></param>
-            <comment>The extensions this library has, by the two-call idiom: none yet.
+            <comment>The extensions this library has, by the two-call idiom: those its crate lists, each with its version. Any thread may call it, with or without an instance.
 
 `propertyCountOutput` is valid for a write; `properties` holds `propertyCapacityInput` structs, their `type` set.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_FUNCTION_UNSUPPORTED,MIMI_ERROR_RUNTIME_FAILURE" thread="any">
+            <proto><type>MimiResult</type> <name>mimiGetInstanceProcAddr</name></proto>
+            <param optional="true"><type>MimiInstance</type> <name>instance</name></param>
+            <param optional="true" len="null-terminated">const <type>char</type>* <name>name</name></param>
+            <param><type>PFN_mimiVoidFunction</type>* <name>function</name></param>
+            <comment>A function by name (`&quot;mimiCreateNode&quot;`, `&quot;mimiCreateChartACME&quot;`), for bindings that load the library at run time, and for extensions' functions, which a library may not have: cast it to the function's own type. With `MIMI_NULL_HANDLE`, only the functions that need no instance (`mimiCreateInstance`, `mimiGetApiVersion`, `mimiEnumerateInstanceExtensionProperties`, `mimiResultToString`, `mimiShowFatalError` and this one); with the instance, every core function and those of the extensions it enabled. Any other is `MIMI_ERROR_FUNCTION_UNSUPPORTED`, and `*function` is NULL. Any thread may call it.
+
+`name` is a NUL-terminated string; `function` is valid for a write.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_API_VERSION_UNSUPPORTED,MIMI_ERROR_EXTENSION_NOT_PRESENT,MIMI_ERROR_LIMIT_REACHED,MIMI_ERROR_RUNTIME_FAILURE" thread="any">
             <proto><type>MimiResult</type> <name>mimiCreateInstance</name></proto>
@@ -2731,6 +2741,7 @@ An alert or a dialog the platform shows stays up until the user answers it, for 
             <type name="PFN_mimiDrawCallback"/>
             <type name="PFN_mimiEventCallback"/>
             <type name="PFN_mimiDebugMessengerCallback"/>
+            <type name="PFN_mimiVoidFunction"/>
             <type name="PFN_mimiBuildRowCallback"/>
             <type name="PFN_mimiBuildCellCallback"/>
             <type name="MimiDrawnCreateInfo"/>
@@ -2857,6 +2868,7 @@ An alert or a dialog the platform shows stays up until the user answers it, for 
             <command name="mimiSetVectorIcon"/>
             <command name="mimiGetApiVersion"/>
             <command name="mimiEnumerateInstanceExtensionProperties"/>
+            <command name="mimiGetInstanceProcAddr"/>
             <command name="mimiCreateInstance"/>
             <command name="mimiRunInstance"/>
             <command name="mimiRequestExit"/>

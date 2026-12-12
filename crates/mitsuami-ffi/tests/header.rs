@@ -38,6 +38,8 @@ use syn::ext::IdentExt;
 const GUARD: &str = "MITSUAMI_H";
 const HEADER: &str = "include/mitsuami/mitsuami.h";
 const REGISTRY: &str = "registry/mimi.xml";
+/// Every core function by name, for `mimiGetInstanceProcAddr`.
+const COMMANDS: &str = "src/commands.rs";
 const RESERVATIONS: &str = "registry/reservations.toml";
 /// The core's values stay below this; extension `n` owns the thousand from
 /// `EXTENSION_BASE + (n - 1) * 1000`.
@@ -55,7 +57,8 @@ fn main() {
 
     let update = std::env::var("MITSUAMI_UPDATE_SNAPSHOTS").is_ok_and(|v| v == "1" || v == "true");
     let mut stale = false;
-    for (path, text) in [(HEADER, header), (REGISTRY, registry)] {
+    let commands = commands(&api);
+    for (path, text) in [(HEADER, header), (REGISTRY, registry), (COMMANDS, commands)] {
         let path = dir.join(path);
         if std::fs::read_to_string(&path).unwrap_or_default() == text {
             println!("{}: up to date", path.display());
@@ -215,6 +218,8 @@ struct Command {
     successes: Vec<String>,
     errors: Vec<String>,
     any_thread: bool,
+    /// Needs no instance: `mimiGetInstanceProcAddr` gives it without one.
+    global: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -347,6 +352,9 @@ impl Api {
             .flatten()
             .map(|e| e.path())
             .filter(|p| p.extension().is_some_and(|e| e == "rs"))
+            // Rust's alone: the API extensions are written with, and the
+            // command table this writes.
+            .filter(|p| !p.ends_with("extend.rs") && !p.ends_with("commands.rs"))
             .collect();
         files.sort();
         let mut api = Api::default();
@@ -375,6 +383,19 @@ impl Api {
     }
 
     fn item(&mut self, item: syn::Item, consts: &mut Vec<(String, String, String, Doc)>) {
+        // Rust's alone (what extensions use, the tests' hooks).
+        let attrs: &[syn::Attribute] = match &item {
+            syn::Item::Const(i) => &i.attrs,
+            syn::Item::Type(i) => &i.attrs,
+            syn::Item::Struct(i) => &i.attrs,
+            syn::Item::Fn(i) => &i.attrs,
+            syn::Item::Trait(i) => &i.attrs,
+            syn::Item::Mod(i) => &i.attrs,
+            _ => &[],
+        };
+        if has_attr(attrs, "doc(hidden)") {
+            return;
+        }
         match item {
             syn::Item::Const(c) if c.ident == "API_VERSION" => {
                 let syn::Expr::Call(call) = &*c.expr else { panic!("API_VERSION is make_version(…)") };
@@ -619,7 +640,8 @@ fn command(f: &syn::ItemFn) -> Command {
         Some("any") => true,
         Some(other) => panic!("{name}: @thread {other}: only `any`"),
     };
-    Command { name, doc, ret, params, successes, errors, any_thread }
+    let global = doc.tag("global").is_some();
+    Command { name, doc, ret, params, successes, errors, any_thread, global }
 }
 
 fn funcpointer(name: String, doc: Doc, path: &syn::TypePath) -> FuncPointer {
@@ -922,6 +944,24 @@ fn header(api: &Api) -> String {
 }
 
 // The registry.
+
+/// `src/commands.rs`: every core function by name, for
+/// `mimiGetInstanceProcAddr`, and whether it needs an instance.
+fn commands(api: &Api) -> String {
+    let mut out = String::from(
+        "//! Every core function, by name, for `mimiGetInstanceProcAddr`. Generated from the source by\n\
+         //! tests/header.rs: don't edit.\n\nuse super::*;\nuse crate::extend::Function;\n\n\
+         /// Each function, and whether it needs no instance (`@global`).\n\
+         pub(crate) static COMMANDS: &[(bool, Function)] = &[\n",
+    );
+    let mut commands: Vec<&Command> = api.commands.iter().collect();
+    commands.sort_by(|a, b| a.name.cmp(&b.name));
+    for c in commands {
+        let _ = writeln!(out, "    ({}, crate::function!({})),", c.global, c.name);
+    }
+    out.push_str("];\n");
+    out
+}
 
 fn esc(text: &str) -> String {
     text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")

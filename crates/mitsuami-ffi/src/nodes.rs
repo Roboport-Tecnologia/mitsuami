@@ -106,7 +106,15 @@ const KINDS: [(MimiNodeKind, WidgetKind); 37] = [
 
 pub(crate) fn kind_of(kind: WidgetKind) -> MimiNodeKind {
     match kind {
-        WidgetKind::Custom(_) => MIMI_NODE_KIND_DRAWN,
+        WidgetKind::Custom(name) if name == <drawn::FfiDrawn as mitsuami::core::CustomWidget>::NAME => {
+            MIMI_NODE_KIND_DRAWN
+        }
+        // An extension's control: the kind it registered.
+        WidgetKind::Custom(name) => extend::all()
+            .iter()
+            .flat_map(|e| e.kinds)
+            .find(|k| k.widget == name)
+            .map_or(MIMI_NODE_KIND_DRAWN, |k| k.kind),
         kind => KINDS.iter().find(|(_, k)| *k == kind).map_or(0, |(n, _)| *n),
     }
 }

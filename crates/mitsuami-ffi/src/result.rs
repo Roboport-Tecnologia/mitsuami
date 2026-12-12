@@ -82,6 +82,7 @@ pub(crate) fn name_of(value: MimiResult) -> String {
 /// @thread any
 /// @errors VALIDATION_FAILURE
 /// @param buffer array=MIMI_MAX_RESULT_STRING_SIZE
+/// @global
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiResultToString(value: MimiResult, buffer: *mut c_char) -> MimiResult {
     if buffer.is_null() {

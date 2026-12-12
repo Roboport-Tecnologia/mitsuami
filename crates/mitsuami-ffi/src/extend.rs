@@ -1,0 +1,254 @@
+//! The API extensions are written with: what makes a crate of controls,
+//! written in Rust on mitsuami, a C API extension (`DESIGN.md` §10), the
+//! way mitsuami-extras' widgets are `MIMI_ROP_extras`.
+//!
+//! An extension is a crate with an [`Extension`] named `EXTENSION`, and a
+//! library is the set of them its crate lists:
+//!
+//! ```ignore
+//! pub use mitsuami_ffi::*;
+//! mitsuami_ffi::extensions![mitsuami_extras_ffi, acme_charts_ffi];
+//! ```
+//!
+//! Its functions are `#[unsafe(no_mangle)] extern "C"`, suffixed with its
+//! vendor tag (`mimiCreateChartACME`), and run their bodies through
+//! [`extension_api`]: it checks the extension is enabled, turns errors and
+//! panics into a `MimiResult` and a message, and traces the call. Its
+//! values (structure types, events, node kinds, result codes) are in the
+//! thousand its number reserves in `registry/reservations.toml`.
+
+use std::ffi::{c_char, c_void};
+
+use mitsuami::core::{NodeId, Prop, Ui, WidgetKind};
+use mitsuami::reactive::Owner;
+
+pub use crate::{Error, InStructure, Result};
+use crate::{
+    MIMI_ERROR_FUNCTION_UNSUPPORTED, MIMI_ERROR_RUNTIME_FAILURE, MimiInstance, MimiNode, MimiNodeKind, MimiResult,
+    MimiStructureType, SHARED,
+};
+
+/// This API's version: an extension built against another major doesn't
+/// build. It follows the C API's.
+pub const VERSION: (u16, u16) = (1, 0);
+
+/// A function pointer, type-erased: `PFN_mimiVoidFunction` in C, which an
+/// app casts to the function's own type.
+pub type VoidFunction = unsafe extern "C" fn();
+
+/// A function an extension adds, by name, for `mimiGetInstanceProcAddr`.
+/// Made with [`function!`](crate::function).
+pub struct Function {
+    pub name: &'static str,
+    pub pointer: VoidFunction,
+}
+
+/// A node kind an extension adds: the core's `WidgetKind::Custom` name its
+/// controls are made with, and the `MimiNodeKind` `mimiGetNodeKind` gives
+/// for them, from the extension's range.
+pub struct Kind {
+    pub widget: &'static str,
+    pub kind: MimiNodeKind,
+}
+
+/// An extension: what a library lists with
+/// [`extensions!`](crate::extensions).
+pub struct Extension {
+    /// `MIMI_<TAG>_<name>`, as `registry/reservations.toml` reserves it.
+    pub name: &'static str,
+    /// Its own version, which `mimiEnumerateInstanceExtensionProperties`
+    /// gives.
+    pub version: u32,
+    /// Its number, from `registry/reservations.toml`: its values are
+    /// `1000000000 + (number - 1) * 1000` and the 999 after.
+    pub number: u32,
+    /// The extensions that must be enabled with it.
+    pub requires: &'static [&'static str],
+    pub functions: &'static [Function],
+    pub kinds: &'static [Kind],
+}
+
+impl Extension {
+    /// The first value of its range, for its constants:
+    /// `MIMI_TYPE_CHART_CREATE_INFO_ACME = base + 1`.
+    pub const fn base(&self) -> i32 {
+        1_000_000_000 + (self.number as i32 - 1) * 1000
+    }
+}
+
+/// A [`Function`] for `mimiGetInstanceProcAddr`, from a function's name.
+#[macro_export]
+macro_rules! function {
+    ($f:path) => {
+        $crate::extend::Function {
+            name: stringify!($f),
+            pointer: unsafe { std::mem::transmute::<*const (), $crate::extend::VoidFunction>($f as *const ()) },
+        }
+    };
+}
+
+/// The library's extensions: its crate names each crate (or module) whose
+/// `EXTENSION` it holds, once. A binary that links mitsuami-ffi without it
+/// doesn't link: there's no library without its list.
+#[macro_export]
+macro_rules! extensions {
+    ($($krate:ident),* $(,)?) => {
+        #[doc(hidden)]
+        #[unsafe(no_mangle)]
+        pub static __MIMI_EXTENSIONS: &[&$crate::extend::Extension] = &[$(&$krate::EXTENSION),*];
+    };
+}
+
+unsafe extern "Rust" {
+    static __MIMI_EXTENSIONS: &'static [&'static Extension];
+}
+
+/// The library's extensions, as its crate listed them.
+pub(crate) fn all() -> &'static [&'static Extension] {
+    unsafe { __MIMI_EXTENSIONS }
+}
+
+/// Whether the instance enabled `extension`.
+pub fn enabled(extension: &Extension) -> bool {
+    SHARED.lock().ok().and_then(|s| s.as_ref().map(|s| s.enabled.contains(&extension.name))).unwrap_or(false)
+}
+
+/// Runs `f` as a core-style API function `name`, given `handles`: errors
+/// and panics become a result and a message, and the call is traced.
+pub fn api(name: &'static str, handles: &[(&'static str, u64)], f: impl FnOnce() -> Result<()>) -> MimiResult {
+    crate::api(name, handles, f)
+}
+
+/// [`api`] for a function of `extension`: unless the instance enabled it,
+/// `MIMI_ERROR_FUNCTION_UNSUPPORTED`.
+pub fn extension_api(
+    extension: &'static Extension,
+    name: &'static str,
+    handles: &[(&'static str, u64)],
+    f: impl FnOnce() -> Result<()>,
+) -> MimiResult {
+    crate::api(name, handles, || {
+        if !enabled(extension) {
+            return Err(Error::new(
+                MIMI_ERROR_FUNCTION_UNSUPPORTED,
+                "not-enabled",
+                format!("{} isn't enabled: enable it in the instance's create info", extension.name),
+            ));
+        }
+        f()
+    })
+}
+
+/// The `Ui` of `instance`, checked to be the running instance, on its
+/// thread.
+pub fn instance_ui(instance: MimiInstance) -> Result<Ui> {
+    crate::nodes::instance_ui(instance)
+}
+
+/// The node `node` names, with its `Ui`: an error for the null handle and
+/// for nodes that are gone.
+pub fn node(node: MimiNode) -> Result<(Ui, NodeId)> {
+    crate::node(node)
+}
+
+/// The struct at `ptr`, checked: non-null, its `type` right, and nothing
+/// chained on `next` but `allowed` structs, which it returns.
+///
+/// # Safety
+/// `ptr` is null or points to a `T`, whose chain is of valid structs.
+pub unsafe fn input<'a, T: InStructure>(
+    ptr: *const T,
+    what: &str,
+    allowed: &[MimiStructureType],
+) -> Result<(&'a T, Vec<(MimiStructureType, *const c_void)>)> {
+    unsafe { crate::input(ptr, what, allowed) }
+}
+
+/// A string the app passed: UTF-8 and NUL-terminated; NULL is empty.
+///
+/// # Safety
+/// `ptr` is null or points to a NUL-terminated string.
+pub unsafe fn text(ptr: *const c_char, what: &str) -> Result<String> {
+    unsafe { crate::text(ptr, what) }
+}
+
+/// An array the app passed: `count` items at `ptr`, which may be NULL
+/// only when `count` is 0.
+///
+/// # Safety
+/// `ptr` points to `count` items, or `count` is 0.
+pub unsafe fn array<'a, T>(ptr: *const T, count: u32, what: &str) -> Result<&'a [T]> {
+    unsafe { crate::array(ptr, count, what) }
+}
+
+/// An out pointer the app passed, checked before the call does anything.
+///
+/// # Safety
+/// `ptr` is null or valid for a write.
+pub unsafe fn out_ref<'a, T>(ptr: *mut T, what: &str) -> Result<&'a mut T> {
+    unsafe { crate::out_ref(ptr, what) }
+}
+
+/// The two-call idiom for strings.
+///
+/// # Safety
+/// `count` is null or valid for a write; `buffer` is null or holds
+/// `capacity` bytes.
+pub unsafe fn write_string(text: &str, capacity: u32, count: *mut u32, buffer: *mut c_char) -> Result<()> {
+    unsafe { crate::write_string(text, capacity, count, buffer) }
+}
+
+/// A `MimiBool32`: false when 0, true otherwise.
+pub fn boolean(value: crate::MimiBool32) -> bool {
+    crate::boolean(value)
+}
+
+/// Sends an event of `extension`'s to the app's callback, if the instance
+/// enabled it: `event` starts with `type` and `next`, and if it's about a
+/// node, with the node and its `userData` (see `MimiEventDataNodeHeader`).
+pub fn emit<T>(extension: &Extension, event: &T) {
+    if enabled(extension) {
+        crate::events::emit(event);
+    }
+}
+
+/// The app's `userData` for a node, NULL for nodes it didn't make.
+pub fn user_data(id: NodeId) -> *mut c_void {
+    crate::user_data(id)
+}
+
+/// The parent a node being made goes in, checked before it's made:
+/// `None` for `MIMI_NULL_HANDLE`.
+pub fn new_parent(ui: &Ui, parent: MimiNode, kind: WidgetKind) -> Result<Option<NodeId>> {
+    crate::nodes::new_parent(ui, parent, kind)
+}
+
+/// Makes a node the extension built (with mitsuami's builders) one of the
+/// API's: its events carry `userData`, it sends `NODE_DESTROYED` when it
+/// goes, `owner` (what its builders' reactive parts live in) is disposed
+/// with it, and it goes last in `parent` if there's one.
+pub fn adopt(ui: &Ui, id: NodeId, user_data: *mut c_void, owner: Option<Owner>, parent: Option<NodeId>) {
+    crate::events::watch(ui, id, user_data);
+    if let Some(owner) = owner {
+        crate::events::dispose_with(id, owner);
+    }
+    if let Some(parent) = parent {
+        crate::nodes::place(ui, parent, id, None);
+    }
+}
+
+/// Sets a prop on a node, if its kind takes it (the core's table).
+pub fn set_prop(ui: &Ui, id: NodeId, prop: Prop) -> Result<()> {
+    crate::set_prop(ui, id, prop)
+}
+
+/// Tells the debug messenger something allowed that's probably a mistake,
+/// about `node` if any.
+pub fn warn(function: &str, check: &str, node: Option<u64>, text: &str) {
+    crate::warn(function, check, node, text)
+}
+
+/// An error for an internal failure: `MIMI_ERROR_RUNTIME_FAILURE`.
+pub fn internal(message: impl Into<String>) -> Error {
+    Error::new(MIMI_ERROR_RUNTIME_FAILURE, "internal", message)
+}

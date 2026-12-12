@@ -606,6 +606,30 @@ pub(crate) fn flag(on: bool) -> MimiBool32 {
     if on { MIMI_TRUE } else { MIMI_FALSE }
 }
 
+thread_local! {
+    /// Scopes disposed with their nodes: what extensions' controls keep.
+    static OWNED: RefCell<HashMap<u64, Vec<mitsuami::reactive::Owner>>> = RefCell::new(HashMap::new());
+}
+
+/// Disposes `owner` when node `id` goes.
+pub(crate) fn dispose_with(id: NodeId, owner: mitsuami::reactive::Owner) {
+    OWNED.with(|o| o.borrow_mut().entry(id.raw()).or_default().push(owner));
+}
+
+fn dispose_owned(id: u64) {
+    for owner in OWNED.with(|o| o.borrow_mut().remove(&id)).unwrap_or_default() {
+        owner.dispose();
+    }
+}
+
+/// Every scope kept with a node goes: the instance has.
+pub(crate) fn dispose_all_owned() {
+    let all: Vec<_> = OWNED.with(|o| o.borrow_mut().drain().flat_map(|(_, v)| v).collect());
+    for owner in all {
+        owner.dispose();
+    }
+}
+
 /// Starts delivering a node's events, with `user` as its `nodeUserData`,
 /// and its `NODE_DESTROYED` when it goes.
 pub(crate) fn watch(ui: &Ui, id: NodeId, user: *mut c_void) {
@@ -659,6 +683,7 @@ pub(crate) fn deliver_destroyed() {
         windows::forget(id);
         rows::forget(id);
         drawn::forget(id);
+        dispose_owned(id);
         surfaces::forget(id);
         emit(&MimiEventDataNodeDestroyed {
             r#type: MIMI_TYPE_EVENT_DATA_NODE_DESTROYED,

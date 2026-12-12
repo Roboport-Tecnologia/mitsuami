@@ -23,8 +23,10 @@ use std::thread::ThreadId;
 
 use mitsuami::core::{NodeId, Ui, WeakUi};
 
+mod commands;
 mod drawn;
 mod events;
+pub mod extend;
 mod images;
 mod instance;
 mod l10n;
@@ -68,8 +70,10 @@ pub use types::*;
 pub use windows::*;
 
 /// Why a call failed: its result code and, for the messenger, a sentence.
+/// Extensions make them too: [`extend::Error`].
 #[derive(Debug)]
-pub(crate) struct Error {
+#[doc(hidden)]
+pub struct Error {
     pub code: MimiResult,
     /// What was found, the end of the message's id: `kind` in
     /// `MIMI-SetTextProperty-kind`. It never changes meaning; the message's
@@ -126,7 +130,8 @@ pub(crate) fn check_id(what: &str, check: &str) -> String {
     }
 }
 
-pub(crate) type Result<T> = std::result::Result<T, Error>;
+#[doc(hidden)]
+pub type Result<T> = std::result::Result<T, Error>;
 
 /// What any thread may read: which instance there is, the thread it's
 /// used on, and where its messages go.
@@ -134,6 +139,8 @@ pub(crate) struct Shared {
     pub instance: u64,
     pub thread: ThreadId,
     pub messenger: Option<Messenger>,
+    /// The extensions the instance enabled, by name.
+    pub enabled: Vec<&'static str>,
 }
 
 pub(crate) static SHARED: Mutex<Option<Shared>> = Mutex::new(None);
@@ -481,8 +488,10 @@ pub(crate) fn finite(what: &str, values: &[f64]) -> Result<()> {
     }
 }
 
-/// A struct the app passes in, starting with `type` and `next`.
-pub(crate) trait InStructure {
+/// A struct the app passes in, starting with `type` and `next`: what
+/// [`extend::input`] checks. `mimi_structure!` implements it.
+#[doc(hidden)]
+pub trait InStructure {
     const TYPE: MimiStructureType;
     const NAME: &'static str;
     fn header(&self) -> (MimiStructureType, *const c_void);
@@ -490,18 +499,19 @@ pub(crate) trait InStructure {
 
 /// Implements [`InStructure`] for structs whose first fields are `type` and
 /// `next`.
-macro_rules! in_structure {
+#[macro_export]
+macro_rules! mimi_structure {
     ($($ty:ident = $tag:ident),* $(,)?) => {$(
-        impl crate::InStructure for $ty {
-            const TYPE: MimiStructureType = $tag;
+        impl $crate::InStructure for $ty {
+            const TYPE: $crate::MimiStructureType = $tag;
             const NAME: &'static str = stringify!($tag);
-            fn header(&self) -> (MimiStructureType, *const std::ffi::c_void) {
+            fn header(&self) -> ($crate::MimiStructureType, *const std::ffi::c_void) {
                 (self.r#type, self.next as *const std::ffi::c_void)
             }
         }
     )*};
 }
-pub(crate) use in_structure;
+pub(crate) use mimi_structure as in_structure;
 
 /// The struct at `ptr`, checked: non-null, its `type` right, and nothing
 /// chained on `next` but `allowed` structs, which it returns.

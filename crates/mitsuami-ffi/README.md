@@ -265,6 +265,17 @@ text and compositions, the pointer, buttons and scrolls, each its own
 platform ends them. Cursors: `MIMI_ENUM_PROPERTY_CURSOR`,
 `mimiSetCursorImage`, and `mimiSetTextCursor` for the caret.
 
+**Extensions.** A library is the core and the extensions its crate
+lists: `pub use mitsuami_ffi::*; mitsuami_ffi::extensions![...];`
+(libmitsuami's are ours; mitsuami-ffi alone isn't a shared library). An
+app lists them with `mimiEnumerateInstanceExtensionProperties` and
+enables those it needs in its instance's create info, with what each
+requires; a function of one that isn't enabled is
+`MIMI_ERROR_FUNCTION_UNSUPPORTED`. `mimiGetInstanceProcAddr` gives any
+function by name, for bindings that load the library at run time and for
+functions a library may not have. An extension is written with
+`mitsuami_ffi::extend`.
+
 **Sidebars.** `mimiSetSidebarSections`: items (title, icon, subtitle, a
 context menu each) in sections; `MIMI_INDEX_PROPERTY_SELECTED` counts
 items across them, and `MIMI_TYPE_EVENT_DATA_SIDEBAR_ITEM_ACTIVATED` and
