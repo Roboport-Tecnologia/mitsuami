@@ -294,6 +294,8 @@ pub unsafe extern "C" fn mimiCreateNode(
 /// and `content` are valid for writes.
 ///
 /// @errors node
+/// @param scrollView kind=MIMI_NODE_KIND_SCROLL_VIEW
+/// @param content kind=MIMI_NODE_KIND_CONTAINER
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiCreateScrollView(
     instance: MimiInstance,
@@ -338,7 +340,9 @@ pub unsafe extern "C" fn mimiCreateScrollView(
         if let Some(parent) = parent {
             place(&ui, parent, outer, None);
         }
+        kinds::made("mimiCreateScrollView", "scrollView", &ui, outer, MIMI_NODE_KIND_SCROLL_VIEW);
         *scroll_out = outer.into();
+        kinds::made("mimiCreateScrollView", "content", &ui, inner, MIMI_NODE_KIND_CONTAINER);
         *content_out = inner.into();
         Ok(())
     })
@@ -356,6 +360,7 @@ pub unsafe extern "C" fn mimiCreateScrollView(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiSetNodeDebugName(node: MimiNode, name: *const c_char) -> MimiResult {
     api("mimiSetNodeDebugName", &[("node", node.0)], || {
+        kinds::node("mimiSetNodeDebugName", "node", node)?;
         crate::node(node)?;
         let name = unsafe { text(name, "name")? };
         STATE.with(|s| {
@@ -383,6 +388,9 @@ pub extern "C" fn mimiDestroyNode(node: MimiNode) -> MimiResult {
         return MIMI_SUCCESS;
     }
     api("mimiDestroyNode", &[("node", node.0)], || {
+        if node.0 != 0 {
+            kinds::node("mimiDestroyNode", "node", node)?;
+        }
         rows::not_building()?;
         let (ui, id) = crate::node(node)?;
         let parent = ui.parent(id);
@@ -549,6 +557,7 @@ pub unsafe extern "C" fn mimiAppendChildren(
     children: *const MimiNode,
 ) -> MimiResult {
     api("mimiAppendChildren", &[("parent", parent.0)], || {
+        kinds::node("mimiAppendChildren", "parent", parent)?;
         let (ui, parent) = crate::node(parent)?;
         let handles = unsafe { array(children, childCount, "children")? };
         let mut going: Vec<NodeId> = Vec::new();
@@ -576,6 +585,8 @@ pub unsafe extern "C" fn mimiAppendChildren(
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiInsertChild(parent: MimiNode, child: MimiNode, index: u32) -> MimiResult {
     api("mimiInsertChild", &[("parent", parent.0), ("child", child.0)], || {
+        kinds::node("mimiInsertChild", "parent", parent)?;
+        kinds::node("mimiInsertChild", "child", child)?;
         let (ui, parent) = crate::node(parent)?;
         let (_, child) = crate::node(child)?;
         let siblings: Vec<NodeId> = ui.children(parent).into_iter().filter(|c| *c != child).collect();
@@ -594,6 +605,7 @@ pub extern "C" fn mimiInsertChild(parent: MimiNode, child: MimiNode, index: u32)
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiGetParent(node: MimiNode, parent: *mut MimiNode) -> MimiResult {
     api("mimiGetParent", &[("node", node.0)], || {
+        kinds::node("mimiGetParent", "node", node)?;
         let out = unsafe { out_ref(parent, "parent")? };
         let (ui, id) = crate::node(node)?;
         *out = ui.parent(id).map_or(MimiNode::NULL, MimiNode::from);
@@ -617,6 +629,7 @@ pub unsafe extern "C" fn mimiEnumerateChildren(
     children: *mut MimiNode,
 ) -> MimiResult {
     api("mimiEnumerateChildren", &[("node", node.0)], || {
+        kinds::node("mimiEnumerateChildren", "node", node)?;
         let (ui, id) = crate::node(node)?;
         let all: Vec<MimiNode> = ui.children(id).into_iter().map(MimiNode::from).collect();
         unsafe { write_array(&all, childCapacityInput, childCountOutput, children) }
@@ -634,6 +647,7 @@ pub unsafe extern "C" fn mimiEnumerateChildren(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiGetNodeInstance(node: MimiNode, instance: *mut MimiInstance) -> MimiResult {
     api("mimiGetNodeInstance", &[("node", node.0)], || {
+        kinds::node("mimiGetNodeInstance", "node", node)?;
         let out = unsafe { out_ref(instance, "instance")? };
         crate::node(node)?;
         let shared = SHARED.lock().map_err(|_| Error::new(MIMI_ERROR_RUNTIME_FAILURE, "internal", "poisoned"))?;
@@ -651,6 +665,7 @@ pub unsafe extern "C" fn mimiGetNodeInstance(node: MimiNode, instance: *mut Mimi
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiGetNodeKind(node: MimiNode, kind: *mut MimiNodeKind) -> MimiResult {
     api("mimiGetNodeKind", &[("node", node.0)], || {
+        kinds::node("mimiGetNodeKind", "node", node)?;
         let out = unsafe { out_ref(kind, "kind")? };
         let (ui, id) = crate::node(node)?;
         *out = kind_of(ui.kind(id).expect("checked to exist"));

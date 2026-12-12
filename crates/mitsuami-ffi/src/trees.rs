@@ -136,6 +136,7 @@ pub(crate) struct TreeState {
 /// `tree` is valid for a write.
 ///
 /// @errors node
+/// @param tree kind=MIMI_NODE_KIND_TREE
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiCreateTree(
     instance: MimiInstance,
@@ -205,6 +206,7 @@ pub unsafe extern "C" fn mimiCreateTree(
         if let Some(parent) = parent {
             nodes::place(&ui, parent, id, None);
         }
+        kinds::made("mimiCreateTree", "tree", &ui, id, MIMI_NODE_KIND_TREE);
         *out = id.into();
         Ok(())
     })
@@ -312,6 +314,7 @@ fn set_children(tree: MimiNode, parent: Option<u64>, items: Vec<(u64, bool)>) ->
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiSetTreeRoots(tree: MimiNode, itemCount: u32, items: *const MimiTreeItem) -> MimiResult {
     api("mimiSetTreeRoots", &[("tree", tree.0)], || {
+        kinds::node("mimiSetTreeRoots", "tree", tree)?;
         let items = unsafe { self::items(items, itemCount)? };
         set_children(tree, None, items)
     })
@@ -335,6 +338,7 @@ pub unsafe extern "C" fn mimiSetTreeChildren(
     items: *const MimiTreeItem,
 ) -> MimiResult {
     api("mimiSetTreeChildren", &[("tree", tree.0)], || {
+        kinds::node("mimiSetTreeChildren", "tree", tree)?;
         let items = unsafe { self::items(items, itemCount)? };
         set_children(tree, Some(parent), items)
     })
@@ -349,6 +353,7 @@ pub unsafe extern "C" fn mimiSetTreeChildren(
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSetTreeRowLoading(tree: MimiNode, row: MimiRowKey, loading: MimiBool32) -> MimiResult {
     api("mimiSetTreeRowLoading", &[("tree", tree.0)], || {
+        kinds::node("mimiSetTreeRowLoading", "tree", tree)?;
         rows::not_building()?;
         with_tree(tree, |state| {
             state.loading.update(|set| {
@@ -375,6 +380,7 @@ pub extern "C" fn mimiSetTreeRowLoading(tree: MimiNode, row: MimiRowKey, loading
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiSetTreeExpanded(tree: MimiNode, rowCount: u32, rows: *const MimiRowKey) -> MimiResult {
     api("mimiSetTreeExpanded", &[("tree", tree.0)], || {
+        kinds::node("mimiSetTreeExpanded", "tree", tree)?;
         rows::not_building()?;
         let new = unsafe { rows::unique_keys(rows, rowCount, "rows")? };
         with_tree(tree, |state| {

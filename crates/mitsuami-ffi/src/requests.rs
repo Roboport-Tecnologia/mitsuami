@@ -873,6 +873,7 @@ pub unsafe extern "C" fn mimiCaptureWindow(
     request: *mut MimiRequest,
 ) -> MimiResult {
     api("mimiCaptureWindow", &[("window", window.0)], || {
+        kinds::node("mimiCaptureWindow", "window", window)?;
         let (ui, id) = windows::window(window, "window")?;
         let path = unsafe { text(path, "path")? };
         if path.is_empty() {

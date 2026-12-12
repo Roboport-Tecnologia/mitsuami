@@ -22,6 +22,7 @@ pub struct MimiInsets {
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiFocusNode(node: MimiNode) -> MimiResult {
     api("mimiFocusNode", &[("node", node.0)], || {
+        kinds::node("mimiFocusNode", "node", node)?;
         let (ui, id) = crate::node(node)?;
         ui.focus(id);
         Ok(())
@@ -37,6 +38,7 @@ pub extern "C" fn mimiFocusNode(node: MimiNode) -> MimiResult {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiGetFocusedNode(window: MimiNode, focused: *mut MimiNode) -> MimiResult {
     api("mimiGetFocusedNode", &[("window", window.0)], || {
+        kinds::node("mimiGetFocusedNode", "window", window)?;
         let out = unsafe { out_ref(focused, "focused")? };
         let (ui, id) = windows::window(window, "window")?;
         *out = ui.focused(id).map_or(MimiNode::NULL, MimiNode::from);
@@ -55,6 +57,7 @@ pub unsafe extern "C" fn mimiGetFocusedNode(window: MimiNode, focused: *mut Mimi
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSelectText(node: MimiNode, start: u32, end: u32) -> MimiResult {
     api("mimiSelectText", &[("node", node.0)], || {
+        kinds::node("mimiSelectText", "node", node)?;
         let (ui, id) = crate::node(node)?;
         if start > end {
             return Err(Error::of("start", "past-end", format!("start {start} is past end {end}")));
@@ -71,6 +74,7 @@ pub extern "C" fn mimiSelectText(node: MimiNode, start: u32, end: u32) -> MimiRe
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSetTabIndex(node: MimiNode, tabIndex: i32) -> MimiResult {
     api("mimiSetTabIndex", &[("node", node.0)], || {
+        kinds::node("mimiSetTabIndex", "node", node)?;
         let (ui, id) = crate::node(node)?;
         let index = match tabIndex {
             -1 => None,
@@ -89,6 +93,7 @@ pub extern "C" fn mimiSetTabIndex(node: MimiNode, tabIndex: i32) -> MimiResult {
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiScrollIntoView(node: MimiNode) -> MimiResult {
     api("mimiScrollIntoView", &[("node", node.0)], || {
+        kinds::node("mimiScrollIntoView", "node", node)?;
         let (ui, id) = crate::node(node)?;
         ui.scroll_into_view(id);
         Ok(())
@@ -102,6 +107,7 @@ pub extern "C" fn mimiScrollIntoView(node: MimiNode) -> MimiResult {
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiScrollTo(scrollView: MimiNode, offset: MimiOffset2Df) -> MimiResult {
     api("mimiScrollTo", &[("scrollView", scrollView.0)], || {
+        kinds::node("mimiScrollTo", "scrollView", scrollView)?;
         let (ui, id) = crate::node(scrollView)?;
         finite("offset", &[offset.x as f64, offset.y as f64])?;
         if ui.kind(id) != Some(WidgetKind::ScrollView) {
@@ -121,6 +127,7 @@ pub extern "C" fn mimiScrollTo(scrollView: MimiNode, offset: MimiOffset2Df) -> M
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiGetScrollOffset(node: MimiNode, offset: *mut MimiOffset2Df) -> MimiResult {
     api("mimiGetScrollOffset", &[("node", node.0)], || {
+        kinds::node("mimiGetScrollOffset", "node", node)?;
         let out = unsafe { out_ref(offset, "offset")? };
         let (ui, id) = crate::node(node)?;
         let at = ui.scroll_offset(id).ok_or_else(|| {
@@ -142,6 +149,7 @@ pub unsafe extern "C" fn mimiGetScrollOffset(node: MimiNode, offset: *mut MimiOf
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiGetVisibleRect(node: MimiNode, rect: *mut MimiRect2Df) -> MimiResult {
     api("mimiGetVisibleRect", &[("node", node.0)], || {
+        kinds::node("mimiGetVisibleRect", "node", node)?;
         let out = unsafe { out_ref(rect, "rect")? };
         let (ui, id) = crate::node(node)?;
         *out = ui.visible_rect(id).map(MimiRect2Df::from).unwrap_or_default();

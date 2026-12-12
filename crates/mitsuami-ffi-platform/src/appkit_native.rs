@@ -48,6 +48,7 @@ mitsuami_ffi::mimi_structure!(MimiAppKitViewCreateInfoROP = MIMI_TYPE_APP_KIT_VI
 /// widgets and native views, which have none of mitsuami's widgets.
 ///
 /// @errors node FUNCTION_UNSUPPORTED
+/// @param node kinds=all
 /// @param pfnTweak optional
 /// @param userData optional
 #[unsafe(no_mangle)]
@@ -79,6 +80,7 @@ pub extern "C" fn mimiSetAppKitTweakROP(
 /// valid for a write.
 ///
 /// @errors node FUNCTION_UNSUPPORTED
+/// @param view kind=MIMI_NODE_KIND_NATIVE_VIEW
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiCreateAppKitViewROP(
     instance: MimiInstance,

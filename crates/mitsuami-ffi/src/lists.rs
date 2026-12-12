@@ -50,6 +50,7 @@ in_structure!(MimiListCreateInfo = MIMI_TYPE_LIST_CREATE_INFO);
 /// `list` is valid for a write.
 ///
 /// @errors node
+/// @param list kind=MIMI_NODE_KIND_LIST
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiCreateList(
     instance: MimiInstance,
@@ -111,6 +112,7 @@ pub unsafe extern "C" fn mimiCreateList(
         if let Some(parent) = parent {
             nodes::place(&ui, parent, id, None);
         }
+        kinds::made("mimiCreateList", "list", &ui, id, MIMI_NODE_KIND_LIST);
         *out = id.into();
         Ok(())
     })
@@ -127,6 +129,7 @@ pub unsafe extern "C" fn mimiCreateList(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiSetRows(node: MimiNode, rowCount: u32, rows: *const MimiRowKey) -> MimiResult {
     api("mimiSetRows", &[("node", node.0)], || {
+        kinds::node("mimiSetRows", "node", node)?;
         rows::not_building()?;
         let new = unsafe { rows::unique_keys(rows, rowCount, "rows")? };
         rows::with_rows(node, "node", |_, _, state| {

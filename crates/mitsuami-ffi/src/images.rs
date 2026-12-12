@@ -36,6 +36,7 @@ in_structure!(MimiImagePixels = MIMI_TYPE_IMAGE_PIXELS);
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiSetImagePixels(image: MimiNode, pixels: *const MimiImagePixels) -> MimiResult {
     api("mimiSetImagePixels", &[("image", image.0)], || {
+        kinds::node("mimiSetImagePixels", "image", image)?;
         let (ui, id) = crate::node(image)?;
         let image = unsafe { pixels_of(pixels, "pixels")? };
         crate::set_prop(&ui, id, Prop::Image(ImageSource::Pixels(image)))
@@ -62,6 +63,7 @@ pub unsafe extern "C" fn mimiSetVectorIcon(
     viewBox: *const MimiRect2Df,
 ) -> MimiResult {
     api("mimiSetVectorIcon", &[("node", node.0)], || {
+        kinds::node("mimiSetVectorIcon", "node", node)?;
         let (ui, id) = crate::node(node)?;
         let data = unsafe { text(pathData, "pathData")? };
         let icon = if pathData.is_null() {

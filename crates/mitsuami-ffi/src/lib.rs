@@ -31,6 +31,7 @@ pub mod extend;
 pub mod facts;
 mod images;
 mod instance;
+mod kinds;
 mod l10n;
 mod layout;
 mod lists;

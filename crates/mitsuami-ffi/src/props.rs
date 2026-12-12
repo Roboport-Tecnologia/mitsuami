@@ -544,6 +544,7 @@ pub unsafe extern "C" fn mimiSetTextProperty(
     value: *const c_char,
 ) -> MimiResult {
     api("mimiSetTextProperty", &[("node", node.0)], || {
+        kinds::node("mimiSetTextProperty", "node", node)?;
         let (ui, id) = crate::node(node)?;
         let value = unsafe { text(value, "value")? };
         let Some(prop) = text_prop(property, value.clone())? else {
@@ -624,6 +625,7 @@ pub(crate) fn bool_prop(property: MimiBoolProperty, value: bool) -> Result<Optio
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSetBoolProperty(node: MimiNode, property: MimiBoolProperty, value: MimiBool32) -> MimiResult {
     api("mimiSetBoolProperty", &[("node", node.0)], || {
+        kinds::node("mimiSetBoolProperty", "node", node)?;
         let (ui, id) = crate::node(node)?;
         let value = boolean(value);
         let Some(prop) = bool_prop(property, value)? else {
@@ -675,6 +677,7 @@ pub(crate) fn number_prop(property: MimiNumberProperty, value: f64) -> Result<Pr
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSetNumberProperty(node: MimiNode, property: MimiNumberProperty, value: f64) -> MimiResult {
     api("mimiSetNumberProperty", &[("node", node.0)], || {
+        kinds::node("mimiSetNumberProperty", "node", node)?;
         let (ui, id) = crate::node(node)?;
         let prop = number_prop(property, value)?;
         crate::set_prop(&ui, id, prop)?;
@@ -689,6 +692,7 @@ pub extern "C" fn mimiSetNumberProperty(node: MimiNode, property: MimiNumberProp
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSetNumberRange(node: MimiNode, min: f64, max: f64, step: f64) -> MimiResult {
     api("mimiSetNumberRange", &[("node", node.0)], || {
+        kinds::node("mimiSetNumberRange", "node", node)?;
         let (ui, id) = crate::node(node)?;
         finite("the range", &[min, max, step])?;
         if min > max {
@@ -850,6 +854,7 @@ pub(crate) fn enum_target(property: MimiEnumProperty, value: i32) -> Result<Enum
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSetEnumProperty(node: MimiNode, property: MimiEnumProperty, value: i32) -> MimiResult {
     api("mimiSetEnumProperty", &[("node", node.0)], || {
+        kinds::node("mimiSetEnumProperty", "node", node)?;
         let (ui, id) = crate::node(node)?;
         let prop = match enum_target(property, value)? {
             EnumTarget::Prop(prop) => prop,
@@ -910,6 +915,7 @@ pub(crate) fn color_prop(property: MimiColorProperty, value: Color) -> Result<Pr
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSetColorProperty(node: MimiNode, property: MimiColorProperty, value: MimiColor) -> MimiResult {
     api("mimiSetColorProperty", &[("node", node.0)], || {
+        kinds::node("mimiSetColorProperty", "node", node)?;
         let (ui, id) = crate::node(node)?;
         let value = color(value, "value")?;
         let prop = color_prop(property, value)?;
@@ -950,6 +956,7 @@ pub unsafe extern "C" fn mimiSetStringsProperty(
     values: *const *const c_char,
 ) -> MimiResult {
     api("mimiSetStringsProperty", &[("node", node.0)], || {
+        kinds::node("mimiSetStringsProperty", "node", node)?;
         let (ui, id) = crate::node(node)?;
         let values = unsafe { strings(values, valueCount, "values")? };
         let Some(prop) = strings_prop(property, values.clone())? else {
@@ -977,6 +984,7 @@ pub unsafe extern "C" fn mimiSetStringsProperty(
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSetIndexProperty(node: MimiNode, property: MimiIndexProperty, index: i32) -> MimiResult {
     api("mimiSetIndexProperty", &[("node", node.0)], || {
+        kinds::node("mimiSetIndexProperty", "node", node)?;
         let (ui, id) = crate::node(node)?;
         let index = match index {
             -1 => None,
@@ -1032,6 +1040,7 @@ pub unsafe extern "C" fn mimiSetSuggestions(
     details: *const *const c_char,
 ) -> MimiResult {
     api("mimiSetSuggestions", &[("node", node.0)], || {
+        kinds::node("mimiSetSuggestions", "node", node)?;
         let (ui, id) = crate::node(node)?;
         let titles = unsafe { strings(titles, count, "titles")? };
         let details = if details.is_null() {
@@ -1115,6 +1124,7 @@ pub(crate) fn shortcut(s: &MimiShortcut, what: &str) -> Result<Shortcut> {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiSetKeys(node: MimiNode, keyCount: u32, keys: *const MimiShortcut) -> MimiResult {
     api("mimiSetKeys", &[("node", node.0)], || {
+        kinds::node("mimiSetKeys", "node", node)?;
         let (ui, id) = crate::node(node)?;
         let keys = unsafe { array(keys, keyCount, "keys")? }
             .iter()
@@ -1133,6 +1143,7 @@ pub unsafe extern "C" fn mimiSetKeys(node: MimiNode, keyCount: u32, keys: *const
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSetA11yRole(node: MimiNode, role: MimiA11yRole) -> MimiResult {
     api("mimiSetA11yRole", &[("node", node.0)], || {
+        kinds::node("mimiSetA11yRole", "node", node)?;
         let (ui, id) = crate::node(node)?;
         const ROLES: [Role; 34] = [
             Role::None,
@@ -1193,6 +1204,10 @@ pub extern "C" fn mimiSetA11yRole(node: MimiNode, role: MimiA11yRole) -> MimiRes
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSetA11yLabelledBy(node: MimiNode, label: MimiNode) -> MimiResult {
     api("mimiSetA11yLabelledBy", &[("node", node.0), ("label", label.0)], || {
+        kinds::node("mimiSetA11yLabelledBy", "node", node)?;
+        if label.0 != 0 {
+            kinds::node("mimiSetA11yLabelledBy", "label", label)?;
+        }
         let (ui, id) = crate::node(node)?;
         let label = if label.0 == 0 { None } else { Some(crate::node(label)?.1) };
         if label == Some(id) {

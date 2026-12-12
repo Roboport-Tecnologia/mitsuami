@@ -105,6 +105,7 @@ pub(crate) struct TableState {
 /// its chain; `table` is valid for a write.
 ///
 /// @errors node
+/// @param table kind=MIMI_NODE_KIND_TABLE
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiCreateTable(
     instance: MimiInstance,
@@ -209,6 +210,7 @@ pub unsafe extern "C" fn mimiCreateTable(
         if let Some(parent) = parent {
             nodes::place(&ui, parent, id, None);
         }
+        kinds::made("mimiCreateTable", "table", &ui, id, MIMI_NODE_KIND_TABLE);
         *out = id.into();
         Ok(())
     })
@@ -254,6 +256,7 @@ fn with_table<T>(node: MimiNode, f: impl FnOnce(&TableState) -> Result<T>) -> Re
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSetTableSort(table: MimiNode, column: u32, order: MimiSortOrder) -> MimiResult {
     api("mimiSetTableSort", &[("table", table.0)], || {
+        kinds::node("mimiSetTableSort", "table", table)?;
         rows::not_building()?;
         let order = match order {
             MIMI_SORT_ORDER_ASCENDING => SortOrder::Ascending,
@@ -281,6 +284,7 @@ pub extern "C" fn mimiSetTableSort(table: MimiNode, column: u32, order: MimiSort
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiSetTableColumnTitle(table: MimiNode, column: u32, title: *const c_char) -> MimiResult {
     api("mimiSetTableColumnTitle", &[("table", table.0)], || {
+        kinds::node("mimiSetTableColumnTitle", "table", table)?;
         let title = unsafe { text(title, "title")? };
         with_table(table, |state| {
             let signal = state

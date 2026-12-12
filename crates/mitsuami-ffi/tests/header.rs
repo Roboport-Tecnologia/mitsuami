@@ -19,6 +19,9 @@ impl mitsuami_ffi_gen::Facts for Facts {
     fn enum_property_takes(&self, property: i64, value: i64) -> bool {
         mitsuami_ffi::facts::enum_property_takes(property, value)
     }
+    fn command_kinds(&self, command: &str, param: &str) -> Option<Vec<i64>> {
+        mitsuami_ffi::facts::command_kinds(command, param)
+    }
 }
 
 /// The example the README shows compiles against the header, warnings as

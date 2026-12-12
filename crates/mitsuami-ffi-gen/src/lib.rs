@@ -84,6 +84,9 @@ pub trait Facts {
     /// Whether the enum property `property` (a `MimiEnumProperty`) takes
     /// `value`: each one's `@enum` is checked against it.
     fn enum_property_takes(&self, property: i64, value: i64) -> bool;
+    /// The kinds of node a command's node parameter takes, from the table
+    /// the library refuses a call by; `None` for one it has no line for.
+    fn command_kinds(&self, command: &str, param: &str) -> Option<Vec<i64>>;
 }
 
 /// The enums whose values are properties.
@@ -164,6 +167,19 @@ fn fact_attributes(api: &Api, facts: &dyn Facts) -> HashMap<String, String> {
             let _ = write!(attrs, " enabledby=\"{}\"", turned.join(","));
         }
         out.insert(s.name.clone(), attrs);
+    }
+    // Each command's node parameters' kinds, from the library's table.
+    for c in &api.commands {
+        for p in &c.params {
+            if p.ty.base != "MimiNode" || !p.ty.consts.is_empty() || p.made.is_some() {
+                continue;
+            }
+            let of = facts
+                .command_kinds(&c.name, &p.name)
+                .unwrap_or_else(|| panic!("{}'s {} has no line in the library's kinds table", c.name, p.name));
+            assert!(!of.is_empty(), "{}'s {} takes no kind", c.name, p.name);
+            out.insert(format!("{}.{}", c.name, p.name), format!(" kinds=\"{}\"", kinds_attr(&of)));
+        }
     }
     let texts = values("MimiTextProperty");
     for (name, value) in &kinds {
@@ -461,6 +477,11 @@ struct Param {
     /// For a node that only one create call makes: that call and its
     /// output, `mimiCreateTextAreaROP.column`.
     made: Option<String>,
+    /// An extension's node parameter: the kinds it takes, or `all`. The
+    /// core's come from its table, through `Facts`.
+    kinds: Option<String>,
+    /// A node output that's always one kind: that kind.
+    kind: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -474,6 +495,8 @@ struct Command {
     any_thread: bool,
     /// Needs no instance: `mimiGetInstanceProcAddr` gives it without one.
     global: bool,
+    /// Its body, without spaces: what it calls is checked.
+    body: String,
 }
 
 #[derive(Clone, Debug)]
@@ -744,6 +767,7 @@ impl Api {
             values
         };
         let results: Vec<String> = values_of("MimiResult").into_iter().map(|(n, _)| n).collect();
+        let node_kinds = values_of("MimiNodeKind");
         let types = values_of("MimiStructureType");
         assert!(!results.is_empty() && !types.is_empty(), "MimiResult and MimiStructureType are the core's");
         if base.is_none() {
@@ -874,6 +898,48 @@ impl Api {
                         p.name
                     );
                 }
+                // A node parameter says the kinds it takes: the core's from
+                // its table (`Facts`), each asked by the command's body, an
+                // extension's with kinds=; an output that's always one kind
+                // says it with kind=, which the core's body asserts.
+                let core = base.is_none();
+                let node_in = p.ty.base == "MimiNode" && p.ty.consts.is_empty();
+                let node_out = p.ty.base == "MimiNode" && p.ty.consts == [false];
+                let at = format!("{}'s {}", c.name, p.name);
+                if let Some(kinds) = &p.kinds {
+                    assert!(node_in && !core, "{at}: kinds= is for an extension's node parameter");
+                    if kinds != "all" {
+                        for kind in kinds.split(',') {
+                            assert!(node_kinds.iter().any(|(n, _)| n == kind), "{at}: {kind} isn't a MimiNodeKind");
+                        }
+                    }
+                }
+                if node_in && p.made.is_none() {
+                    // A call from any thread can't read the tree: it checks
+                    // what it's given its own way.
+                    if core && c.any_thread {
+                    } else if core {
+                        let asks =
+                            |call: &str| c.body.contains(&format!("kinds::{call}(\"{}\",\"{}\"", c.name, p.name));
+                        assert!(
+                            asks("node") || asks("check"),
+                            "{at}: its body doesn't ask kinds::node or kinds::check"
+                        );
+                    } else {
+                        assert!(p.kinds.is_some(), "{at} says no kinds= (or made=)");
+                    }
+                }
+                if let Some(kind) = &p.kind {
+                    assert!(node_out, "{at}: kind= is for a node output");
+                    assert!(node_kinds.iter().any(|(n, _)| n == kind), "{at}: {kind} isn't a MimiNodeKind");
+                    if core {
+                        let made = format!("kinds::made(\"{}\",\"{}\",", c.name, p.name);
+                        let at_made = c.body.find(&made).unwrap_or_else(|| panic!("{at}: its body doesn't assert it"));
+                        let call = &c.body[at_made..];
+                        let end = call.find(';').unwrap_or(call.len());
+                        assert!(call[..end].contains(kind.as_str()), "{at}: its body asserts another kind than {kind}");
+                    }
+                }
                 // A node one create call makes: a MimiNode, and that call's
                 // MimiNode output, in this API or its base.
                 if let Some(made) = &p.made {
@@ -956,7 +1022,9 @@ fn apply_params(name: &str, doc: &Doc, params: &mut [Param]) {
                 Some(("len", len)) => p.len = Some(len.to_string()),
                 Some(("array", size)) => p.array = Some(size.to_string()),
                 Some(("made", made)) => p.made = Some(made.to_string()),
-                _ => panic!("{name}: @param {param} {word}: optional, len=…, array=… or made=…"),
+                Some(("kinds", kinds)) => p.kinds = Some(kinds.to_string()),
+                Some(("kind", kind)) => p.kind = Some(kind.to_string()),
+                _ => panic!("{name}: @param {param} {word}: optional, len=…, array=…, made=…, kinds=… or kind=…"),
             }
         }
     }
@@ -967,7 +1035,7 @@ fn params_of<'a>(inputs: impl Iterator<Item = (String, &'a syn::Type)>) -> Vec<P
         .map(|(name, ty)| {
             let ty = ctype(ty);
             let optional = is_string(&ty) || name.ends_with("userData") || name.ends_with("UserData");
-            Param { name, ty, optional, len: None, array: None, made: None }
+            Param { name, ty, optional, len: None, array: None, made: None, kinds: None, kind: None }
         })
         .collect()
 }
@@ -1020,7 +1088,11 @@ fn command(f: &syn::ItemFn) -> Command {
         Some(other) => panic!("{name}: @thread {other}: only `any`"),
     };
     let global = doc.tag("global").is_some();
-    Command { name, doc, ret, params, successes, errors, any_thread, global }
+    let body: String = {
+        use quote::ToTokens;
+        f.block.to_token_stream().to_string().chars().filter(|c| !c.is_whitespace()).collect()
+    };
+    Command { name, doc, ret, params, successes, errors, any_thread, global, body }
 }
 
 fn funcpointer(name: String, doc: Doc, path: &syn::TypePath) -> FuncPointer {
@@ -1719,6 +1791,13 @@ fn api_enums_and_commands(api: &Api, x: &mut String) {
             }
             if let Some(made) = &p.made {
                 let _ = write!(attrs, " made=\"{made}\"");
+            }
+            if let Some(kinds) = &p.kinds {
+                let _ = write!(attrs, " kinds=\"{kinds}\"");
+            }
+            attrs.push_str(&extra(&format!("{}.{}", c.name, p.name)));
+            if let Some(kind) = &p.kind {
+                let _ = write!(attrs, " kind=\"{kind}\"");
             }
             let _ = writeln!(x, "            <param{attrs}>{}</param>", xml_decl(&p.ty, &p.name, p.array.as_deref()));
         }

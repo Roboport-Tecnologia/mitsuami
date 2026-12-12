@@ -95,6 +95,7 @@ pub(crate) fn window(handle: MimiNode, what: &str) -> Result<(Ui, NodeId)> {
 /// for a write.
 ///
 /// @errors node
+/// @param window kind=MIMI_NODE_KIND_WINDOW
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiCreateWindow(
     instance: MimiInstance,
@@ -153,6 +154,7 @@ pub unsafe extern "C" fn mimiCreateWindow(
         }
         events::watch(&ui, id, info.userData);
         nodes::in_window(&ui, id);
+        kinds::made("mimiCreateWindow", "window", &ui, id, MIMI_NODE_KIND_WINDOW);
         *out = id.into();
         Ok(())
     })
@@ -165,6 +167,7 @@ pub unsafe extern "C" fn mimiCreateWindow(
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSetWindowSize(window: MimiNode, size: MimiExtent2Df) -> MimiResult {
     api("mimiSetWindowSize", &[("window", window.0)], || {
+        kinds::node("mimiSetWindowSize", "window", window)?;
         let (ui, id) = self::window(window, "window")?;
         finite("size", &[size.width as f64, size.height as f64])?;
         if !(size.width > 0.0 && size.height > 0.0) {
@@ -184,6 +187,7 @@ pub extern "C" fn mimiSetWindowSize(window: MimiNode, size: MimiExtent2Df) -> Mi
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiGetWindowSize(window: MimiNode, size: *mut MimiExtent2Df) -> MimiResult {
     api("mimiGetWindowSize", &[("window", window.0)], || {
+        kinds::node("mimiGetWindowSize", "window", window)?;
         let out = unsafe { out_ref(size, "size")? };
         let (ui, id) = self::window(window, "window")?;
         *out =
@@ -198,6 +202,7 @@ pub unsafe extern "C" fn mimiGetWindowSize(window: MimiNode, size: *mut MimiExte
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSetWindowMinSize(window: MimiNode, minSize: MimiExtent2Df) -> MimiResult {
     api("mimiSetWindowMinSize", &[("window", window.0)], || {
+        kinds::node("mimiSetWindowMinSize", "window", window)?;
         let (ui, id) = self::window(window, "window")?;
         finite("minSize", &[minSize.width as f64, minSize.height as f64])?;
         if !(minSize.width >= 0.0 && minSize.height >= 0.0) {
@@ -217,6 +222,7 @@ pub extern "C" fn mimiSetWindowMinSize(window: MimiNode, minSize: MimiExtent2Df)
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSetWindowFrame(window: MimiNode, frame: MimiRect2Df, hasPosition: MimiBool32) -> MimiResult {
     api("mimiSetWindowFrame", &[("window", window.0)], || {
+        kinds::node("mimiSetWindowFrame", "window", window)?;
         let (ui, id) = self::window(window, "window")?;
         let has_position = boolean(hasPosition);
         let (at, size) = (frame.offset, frame.extent);
@@ -247,6 +253,7 @@ pub unsafe extern "C" fn mimiGetWindowFrame(
     hasPosition: *mut MimiBool32,
 ) -> MimiResult {
     api("mimiGetWindowFrame", &[("window", window.0)], || {
+        kinds::node("mimiGetWindowFrame", "window", window)?;
         let frame_out = unsafe { out_ref(frame, "frame")? };
         let position_out = unsafe { out_ref(hasPosition, "hasPosition")? };
         let (ui, id) = self::window(window, "window")?;
@@ -273,6 +280,7 @@ pub unsafe extern "C" fn mimiGetWindowFrame(
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiPresentWindow(window: MimiNode) -> MimiResult {
     api("mimiPresentWindow", &[("window", window.0)], || {
+        kinds::node("mimiPresentWindow", "window", window)?;
         let (ui, id) = self::window(window, "window")?;
         ui.present(id);
         Ok(())
@@ -285,6 +293,7 @@ pub extern "C" fn mimiPresentWindow(window: MimiNode) -> MimiResult {
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiCenterWindow(window: MimiNode) -> MimiResult {
     api("mimiCenterWindow", &[("window", window.0)], || {
+        kinds::node("mimiCenterWindow", "window", window)?;
         let (ui, id) = self::window(window, "window")?;
         ui.centre_window(id);
         Ok(())
@@ -306,6 +315,9 @@ pub unsafe extern "C" fn mimiGetWorkArea(
     workArea: *mut MimiExtent2Df,
 ) -> MimiResult {
     api("mimiGetWorkArea", &[("instance", instance.0), ("window", window.0)], || {
+        if window.0 != 0 {
+            kinds::node("mimiGetWorkArea", "window", window)?;
+        }
         let out = unsafe { out_ref(workArea, "workArea")? };
         let ui = nodes::instance_ui(instance)?;
         let id = if window.0 == 0 { None } else { Some(self::window(window, "window")?.1) };
@@ -325,6 +337,10 @@ pub unsafe extern "C" fn mimiGetWorkArea(
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSetWindowModal(window: MimiNode, owner: MimiNode, modality: MimiModality) -> MimiResult {
     api("mimiSetWindowModal", &[("window", window.0), ("owner", owner.0)], || {
+        kinds::node("mimiSetWindowModal", "window", window)?;
+        if owner.0 != 0 {
+            kinds::node("mimiSetWindowModal", "owner", owner)?;
+        }
         let (ui, id) = self::window(window, "window")?;
         let owner = if owner.0 == 0 { None } else { Some(self::window(owner, "owner")?.1) };
         if owner == Some(id) {

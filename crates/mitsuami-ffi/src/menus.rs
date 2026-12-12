@@ -233,6 +233,7 @@ pub unsafe extern "C" fn mimiSetMenu(
     items: *const MimiMenuItem,
 ) -> MimiResult {
     api("mimiSetMenu", &[("node", node.0)], || {
+        kinds::node("mimiSetMenu", "node", node)?;
         let (ui, id) = crate::node(node)?;
         let entries = unsafe { entries(items, itemCount)? };
         let prop = match menu {
@@ -314,6 +315,9 @@ pub unsafe extern "C" fn mimiSetMenuBar(
     items: *const MimiMenuItem,
 ) -> MimiResult {
     api("mimiSetMenuBar", &[("instance", instance.0), ("window", window.0)], || {
+        if window.0 != 0 {
+            kinds::node("mimiSetMenuBar", "window", window)?;
+        }
         let ui = nodes::instance_ui(instance)?;
         let owner = if window.0 == 0 { None } else { Some(windows::window(window, "window")?.1) };
         let mut bar = MenuBar::new();
@@ -415,6 +419,7 @@ pub unsafe extern "C" fn mimiGetTrayShown(instance: MimiInstance, shown: *mut Mi
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiSetFileDrop(node: MimiNode, dropInfo: *const MimiFileDropInfo) -> MimiResult {
     api("mimiSetFileDrop", &[("node", node.0)], || {
+        kinds::node("mimiSetFileDrop", "node", node)?;
         let (ui, id) = crate::node(node)?;
         let drop = if dropInfo.is_null() {
             None

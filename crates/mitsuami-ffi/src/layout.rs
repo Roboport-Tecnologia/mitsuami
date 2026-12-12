@@ -446,6 +446,7 @@ pub(crate) unsafe fn read(info: *const MimiLayoutInfo, what: &str) -> Result<Lay
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiSetLayout(node: MimiNode, layoutInfo: *const MimiLayoutInfo) -> MimiResult {
     api("mimiSetLayout", &[("node", node.0)], || {
+        kinds::node("mimiSetLayout", "node", node)?;
         let layout = unsafe { read(layoutInfo, "layoutInfo")? };
         let (ui, id) = crate::node(node)?;
         layout.apply(&ui, id);
@@ -463,6 +464,7 @@ pub unsafe extern "C" fn mimiSetLayout(node: MimiNode, layoutInfo: *const MimiLa
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiGetNodeFrame(node: MimiNode, frame: *mut MimiRect2Df) -> MimiResult {
     api("mimiGetNodeFrame", &[("node", node.0)], || {
+        kinds::node("mimiGetNodeFrame", "node", node)?;
         let out = unsafe { out_ref(frame, "frame")? };
         let (ui, id) = crate::node(node)?;
         *out = ui

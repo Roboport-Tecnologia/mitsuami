@@ -49,6 +49,7 @@ mitsuami_ffi::mimi_structure!(MimiGtkViewCreateInfoROP = MIMI_TYPE_GTK_VIEW_CREA
 /// widgets and native views, which have none of mitsuami's widgets.
 ///
 /// @errors node FUNCTION_UNSUPPORTED
+/// @param node kinds=all
 /// @param pfnTweak optional
 /// @param userData optional
 #[unsafe(no_mangle)]
@@ -81,6 +82,7 @@ pub extern "C" fn mimiSetGtkTweakROP(
 /// valid for a write.
 ///
 /// @errors node FUNCTION_UNSUPPORTED
+/// @param view kind=MIMI_NODE_KIND_NATIVE_VIEW
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiCreateGtkViewROP(
     instance: MimiInstance,

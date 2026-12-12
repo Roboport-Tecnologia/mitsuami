@@ -787,6 +787,7 @@ pub unsafe extern "C" fn mimiSetCursorImage(
     hotspot: MimiOffset2Df,
 ) -> MimiResult {
     api("mimiSetCursorImage", &[("node", node.0)], || {
+        kinds::node("mimiSetCursorImage", "node", node)?;
         let (ui, id) = crate::node(node)?;
         let image = unsafe { images::pixels_of(pixels, "pixels")? };
         finite("hotspot", &[f64::from(hotspot.x), f64::from(hotspot.y)])?;
@@ -807,6 +808,7 @@ pub unsafe extern "C" fn mimiSetCursorImage(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiSetTextCursor(node: MimiNode, rect: *const MimiRect2Df) -> MimiResult {
     api("mimiSetTextCursor", &[("node", node.0)], || {
+        kinds::node("mimiSetTextCursor", "node", node)?;
         let (ui, id) = crate::node(node)?;
         let caret = match unsafe { rect.as_ref() } {
             None => None,

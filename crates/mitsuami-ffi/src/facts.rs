@@ -17,7 +17,7 @@ use mitsuami::core::{
 use super::*;
 
 /// Every kind of node the API makes, and the core's kind for it.
-fn kinds() -> Vec<(MimiNodeKind, WidgetKind)> {
+pub(crate) fn kinds() -> Vec<(MimiNodeKind, WidgetKind)> {
     let mut all = nodes::KINDS.to_vec();
     all.push((MIMI_NODE_KIND_DRAWN, WidgetKind::Custom(<drawn::FfiDrawn as mitsuami::core::CustomWidget>::NAME)));
     all
@@ -195,4 +195,13 @@ pub fn kind(kind: i64) -> Option<(String, Option<i64>)> {
 pub fn enum_property_takes(property: i64, value: i64) -> bool {
     let (Ok(property), Ok(value)) = (i32::try_from(property), i32::try_from(value)) else { return false };
     enum_target(property, value).is_ok()
+}
+
+/// The kinds of node `command`'s node parameter `param` takes, from the
+/// table the library refuses a call by; `None` for one it has no line
+/// for.
+#[doc(hidden)]
+pub fn command_kinds(command: &str, param: &str) -> Option<Vec<i64>> {
+    let takes = kinds::takes(command, param)?;
+    Some(kinds().into_iter().filter(|(_, k)| takes.takes(*k)).map(|(n, _)| i64::from(n)).collect())
 }

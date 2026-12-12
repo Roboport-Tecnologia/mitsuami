@@ -269,6 +269,7 @@ pub(crate) unsafe fn unique_keys(keys: *const MimiRowKey, count: u32, what: &str
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiSetRowSelection(node: MimiNode, rowCount: u32, rows: *const MimiRowKey) -> MimiResult {
     api("mimiSetRowSelection", &[("node", node.0)], || {
+        kinds::node("mimiSetRowSelection", "node", node)?;
         not_building()?;
         let new = unsafe { unique_keys(rows, rowCount, "rows")? };
         with_rows(node, "node", |_, _, state| {
@@ -287,6 +288,7 @@ pub unsafe extern "C" fn mimiSetRowSelection(node: MimiNode, rowCount: u32, rows
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiScrollToRow(node: MimiNode, row: MimiRowKey) -> MimiResult {
     api("mimiScrollToRow", &[("node", node.0)], || {
+        kinds::node("mimiScrollToRow", "node", node)?;
         not_building()?;
         with_rows(node, "node", |_, _, state| {
             state.handle.scroll_to(&row);
@@ -316,6 +318,7 @@ pub unsafe extern "C" fn mimiSetRowFiles(
     paths: *const *const c_char,
 ) -> MimiResult {
     api("mimiSetRowFiles", &[("node", node.0)], || {
+        kinds::node("mimiSetRowFiles", "node", node)?;
         not_building()?;
         let keys = unsafe { unique_keys(rows, rowCount, "rows")? };
         let mut files = HashMap::with_capacity(keys.len());

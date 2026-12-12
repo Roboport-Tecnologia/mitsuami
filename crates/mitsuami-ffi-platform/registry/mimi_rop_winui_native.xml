@@ -18,7 +18,7 @@
     <commands>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED">
             <proto><type>MimiResult</type> <name>mimiSetWinUiTweakROP</name></proto>
-            <param><type>MimiNode</type> <name>node</name></param>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
             <param optional="true"><type>PFN_mimiWinUiTweakCallbackROP</type> <name>pfnTweak</name></param>
             <param optional="true"><type>void</type>* <name>userData</name></param>
             <comment>Runs `pfnTweak` on a node's `WinUiWidget` after its other properties are set, and again whenever they change, so what it sets wins: keep it idempotent. A later call replaces it; NULL takes it away. Not for drawn widgets and native views, which have none of mitsuami's widgets.</comment>
@@ -27,7 +27,7 @@
             <proto><type>MimiResult</type> <name>mimiCreateWinUiViewROP</name></proto>
             <param><type>MimiInstance</type> <name>instance</name></param>
             <param>const <type>MimiWinUiViewCreateInfoROP</type>* <name>createInfo</name></param>
-            <param><type>MimiNode</type>* <name>view</name></param>
+            <param kind="MIMI_NODE_KIND_NATIVE_VIEW"><type>MimiNode</type>* <name>view</name></param>
             <comment>Makes a node that hosts a XAML element of the app's, for what no node covers: `pfnCreate` makes it when the platform makes the node, which then owns it. It's as large as WinUI measures it; a layout changes that.
 
 `createInfo` points to a valid `MimiWinUiViewCreateInfoROP`; `view` is valid for a write.</comment>

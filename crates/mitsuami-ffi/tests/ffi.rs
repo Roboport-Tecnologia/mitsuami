@@ -767,7 +767,7 @@ async fn nodes_go_only_where_the_tree_holds_them(app: TestApp) {
 
     // Only containers hold nodes.
     assert_eq!(append(text, &[other]), MIMI_ERROR_VALIDATION_FAILURE);
-    assert!(last_message().contains("holds no nodes"));
+    assert!(last_message().contains("mimiAppendChildren takes a Container"));
 
     // Made in place: last in its parent, as appended. Where it can't go,
     // nothing is made.
@@ -1085,7 +1085,7 @@ async fn a_window_stays_until_the_app_lets_it_go(app: TestApp) {
     assert_eq!(mimiSetWindowSize(kept, MimiExtent2Df { width: 0.0, height: 10.0 }), MIMI_ERROR_VALIDATION_FAILURE);
     let text = make(&instance, MIMI_NODE_KIND_TEXT, c"x", c"x");
     assert_eq!(mimiPresentWindow(text), MIMI_ERROR_VALIDATION_FAILURE);
-    assert!(last_message().contains("not a window"));
+    assert!(last_message().contains("not a Window"));
     assert_eq!(mimiSetWindowModal(kept, kept, MIMI_MODALITY_OWNER), MIMI_ERROR_VALIDATION_FAILURE);
 
     let _ = let_go;
@@ -1343,8 +1343,9 @@ async fn messages_name_what_was_found_and_which_node(app: TestApp) {
     assert_eq!(
         last_message(),
         format!(
-            "mimiAppendChildren: a Text holds no nodes (node {} in node {}) [MIMI-AppendChildren-parent-kind] (node {} \"save label\")",
-            column.0, save.0, save.0
+            "mimiAppendChildren: parent is a Text: mimiAppendChildren takes a Container, Group, Split, Tabs, Popover, \
+             ToolbarItem, Window or ScrollView [MIMI-AppendChildren-parent-kind] (node {} \"save label\")",
+            save.0
         )
     );
     // A node knows its instance.

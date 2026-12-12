@@ -1840,20 +1840,20 @@
             <proto><type>MimiResult</type> <name>mimiCreateDrawn</name></proto>
             <param><type>MimiInstance</type> <name>instance</name></param>
             <param>const <type>MimiDrawnCreateInfo</type>* <name>createInfo</name></param>
-            <param><type>MimiNode</type>* <name>drawn</name></param>
+            <param kind="MIMI_NODE_KIND_DRAWN"><type>MimiNode</type>* <name>drawn</name></param>
             <comment>Makes a drawn widget: a control the app draws, measured at `size`, redrawn as the platform needs (`pfnDraw`), and told what the pointer (`DRAWN_POINTER`) and assistive technology (`DRAWN_ACTION`) do.
 
 `createInfo` points to a valid `MimiDrawnCreateInfo` and its chain; `drawn` is valid for a write.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetDrawnSize</name></proto>
-            <param><type>MimiNode</type> <name>node</name></param>
+            <param kinds="MIMI_NODE_KIND_DRAWN"><type>MimiNode</type> <name>node</name></param>
             <param><type>MimiExtent2Df</type> <name>size</name></param>
             <comment>Changes a drawn widget's natural size, as its content changed.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiRedraw</name></proto>
-            <param><type>MimiNode</type> <name>node</name></param>
+            <param kinds="MIMI_NODE_KIND_DRAWN"><type>MimiNode</type> <name>node</name></param>
             <comment>Has a drawn widget drawn again, as what it shows changed: its `pfnDraw` is called before the next frame.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
@@ -1906,7 +1906,7 @@
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetImagePixels</name></proto>
-            <param><type>MimiNode</type> <name>image</name></param>
+            <param kinds="MIMI_NODE_KIND_IMAGE"><type>MimiNode</type> <name>image</name></param>
             <param>const <type>MimiImagePixels</type>* <name>pixels</name></param>
             <comment>Shows pixels from memory in an image; they're copied, so `pixels` and its data may go when this returns. A file is `MIMI_TEXT_PROPERTY_IMAGE_FILE`.
 
@@ -1914,7 +1914,7 @@
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetVectorIcon</name></proto>
-            <param><type>MimiNode</type> <name>node</name></param>
+            <param kinds="MIMI_NODE_KIND_BUTTON,MIMI_NODE_KIND_TOGGLE_BUTTON,MIMI_NODE_KIND_MENU_BUTTON,MIMI_NODE_KIND_SPLIT_BUTTON,MIMI_NODE_KIND_ICON"><type>MimiNode</type> <name>node</name></param>
             <param optional="true" len="null-terminated">const <type>char</type>* <name>pathData</name></param>
             <param optional="true">const <type>MimiRect2Df</type>* <name>viewBox</name></param>
             <comment>Gives an icon, or a button, an icon drawn from SVG path data (`&quot;M4 4h16v16H4z&quot;`), in the text's colour as the platform's own icons are. `viewBox` is the grid the path is drawn on, as an SVG file's (24 by 24 for most icon sets); NULL fits the path's own bounds. NULL `pathData` takes the icon away.
@@ -2015,7 +2015,7 @@
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetLayout</name></proto>
-            <param><type>MimiNode</type> <name>node</name></param>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
             <param>const <type>MimiLayoutInfo</type>* <name>layoutInfo</name></param>
             <comment>Changes the parts of a node's layout `layoutInfo.mask` names, and leaves the rest.
 
@@ -2023,7 +2023,7 @@
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiGetNodeFrame</name></proto>
-            <param><type>MimiNode</type> <name>node</name></param>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
             <param><type>MimiRect2Df</type>* <name>frame</name></param>
             <comment>Where a node was laid out, in points from its window's content's top left, as of the last layout (the end of the last turn).
 
@@ -2033,14 +2033,14 @@
             <proto><type>MimiResult</type> <name>mimiCreateList</name></proto>
             <param><type>MimiInstance</type> <name>instance</name></param>
             <param>const <type>MimiListCreateInfo</type>* <name>createInfo</name></param>
-            <param><type>MimiNode</type>* <name>list</name></param>
+            <param kind="MIMI_NODE_KIND_LIST"><type>MimiNode</type>* <name>list</name></param>
             <comment>Makes a list: the platform's own list control, which scrolls, recycles and draws its rows, and has the app build each (with `pfnBuildRow`) only as it shows it. Its rows are `mimiSetRows`' keys; it selects one row at a time unless `MIMI_ENUM_PROPERTY_SELECTION_MODE` says otherwise.
 
 `createInfo` points to a valid `MimiListCreateInfo` and its chain; `list` is valid for a write.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetRows</name></proto>
-            <param><type>MimiNode</type> <name>node</name></param>
+            <param kinds="MIMI_NODE_KIND_LIST,MIMI_NODE_KIND_TABLE"><type>MimiNode</type> <name>node</name></param>
             <param><type>uint32_t</type> <name>rowCount</name></param>
             <param len="rowCount">const <type>MimiRowKey</type>* <name>rows</name></param>
             <comment>A list's or table's rows, by key, in order: the platform builds those it shows. Keys are unique; a row whose key stays keeps its nodes.
@@ -2049,7 +2049,7 @@
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetMenu</name></proto>
-            <param><type>MimiNode</type> <name>node</name></param>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
             <param><type>MimiMenuTarget</type> <name>menu</name></param>
             <param><type>uint32_t</type> <name>itemCount</name></param>
             <param len="itemCount">const <type>MimiMenuItem</type>* <name>items</name></param>
@@ -2060,7 +2060,7 @@
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetMenuBar</name></proto>
             <param><type>MimiInstance</type> <name>instance</name></param>
-            <param optional="true"><type>MimiNode</type> <name>window</name></param>
+            <param optional="true" kinds="MIMI_NODE_KIND_WINDOW"><type>MimiNode</type> <name>window</name></param>
             <param><type>uint32_t</type> <name>itemCount</name></param>
             <param len="itemCount">const <type>MimiMenuItem</type>* <name>items</name></param>
             <comment>Sets the app's menu bar (`window` `MIMI_NULL_HANDLE`) or a window's own menus: its menus are the top-level submenus of `items`. The platform shows the app's as its menu bar (macOS's, with the roles' items in the app menu) or as it shows an app's menus, and a window's with them, in that window. Choosing an item, by a click or its shortcut, sends `MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN`. Set it again to change it.
@@ -2090,7 +2090,7 @@
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetFileDrop</name></proto>
-            <param><type>MimiNode</type> <name>node</name></param>
+            <param kinds="MIMI_NODE_KIND_CONTAINER,MIMI_NODE_KIND_GROUP"><type>MimiNode</type> <name>node</name></param>
             <param optional="true">const <type>MimiFileDropInfo</type>* <name>dropInfo</name></param>
             <comment>Lets a container take files and folders dropped on it from the platform's file manager, as `dropInfo` says; NULL: none. It then sends `MIMI_TYPE_EVENT_DATA_FILE_DROP_HOVER_CHANGED` and `…_FILES_DROPPED`.
 
@@ -2109,15 +2109,15 @@
             <proto><type>MimiResult</type> <name>mimiCreateScrollView</name></proto>
             <param><type>MimiInstance</type> <name>instance</name></param>
             <param>const <type>MimiScrollViewCreateInfo</type>* <name>createInfo</name></param>
-            <param><type>MimiNode</type>* <name>scrollView</name></param>
-            <param><type>MimiNode</type>* <name>content</name></param>
+            <param kind="MIMI_NODE_KIND_SCROLL_VIEW"><type>MimiNode</type>* <name>scrollView</name></param>
+            <param kind="MIMI_NODE_KIND_CONTAINER"><type>MimiNode</type>* <name>content</name></param>
             <comment>Makes a scroll view along `axes`, last in `createInfo-&gt;parent` or in no tree yet, and the container it scrolls: append to `*content`. The content keeps its natural length along the scrolling axes and stretches across the other; it's a column unless it scrolls only sideways.
 
 `createInfo` points to a valid `MimiScrollViewCreateInfo`; `scrollView` and `content` are valid for writes.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetNodeDebugName</name></proto>
-            <param><type>MimiNode</type> <name>node</name></param>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
             <param optional="true" len="null-terminated">const <type>char</type>* <name>name</name></param>
             <comment>Names a node for the debug messenger's messages only: a message about it carries the name in `nodeName`, and stderr's say it. NULL or empty takes the name away. It goes with the node.
 
@@ -2125,12 +2125,12 @@
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiDestroyNode</name></proto>
-            <param optional="true"><type>MimiNode</type> <name>node</name></param>
+            <param optional="true" kinds="all"><type>MimiNode</type> <name>node</name></param>
             <comment>Destroys a node and everything in it. Each sends `MIMI_TYPE_EVENT_DATA_NODE_DESTROYED` once the call returns. `MIMI_NULL_HANDLE` does nothing.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiAppendChildren</name></proto>
-            <param><type>MimiNode</type> <name>parent</name></param>
+            <param kinds="MIMI_NODE_KIND_CONTAINER,MIMI_NODE_KIND_GROUP,MIMI_NODE_KIND_SPLIT,MIMI_NODE_KIND_TABS,MIMI_NODE_KIND_POPOVER,MIMI_NODE_KIND_TOOLBAR_ITEM,MIMI_NODE_KIND_WINDOW,MIMI_NODE_KIND_SCROLL_VIEW"><type>MimiNode</type> <name>parent</name></param>
             <param><type>uint32_t</type> <name>childCount</name></param>
             <param len="childCount">const <type>MimiNode</type>* <name>children</name></param>
             <comment>Puts `children` last in `parent`, in order, each among the nodes of its sort: a window's content first, then its toolbar items and its sidebar; a container's content, then its popovers. A child already in a tree moves. If any can't go there, none moves.
@@ -2139,14 +2139,14 @@
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiInsertChild</name></proto>
-            <param><type>MimiNode</type> <name>parent</name></param>
-            <param><type>MimiNode</type> <name>child</name></param>
+            <param kinds="MIMI_NODE_KIND_CONTAINER,MIMI_NODE_KIND_GROUP,MIMI_NODE_KIND_SPLIT,MIMI_NODE_KIND_TABS,MIMI_NODE_KIND_POPOVER,MIMI_NODE_KIND_TOOLBAR_ITEM,MIMI_NODE_KIND_WINDOW,MIMI_NODE_KIND_SCROLL_VIEW"><type>MimiNode</type> <name>parent</name></param>
+            <param kinds="MIMI_NODE_KIND_CONTAINER,MIMI_NODE_KIND_TEXT,MIMI_NODE_KIND_BUTTON,MIMI_NODE_KIND_TOGGLE_BUTTON,MIMI_NODE_KIND_MENU_BUTTON,MIMI_NODE_KIND_SPLIT_BUTTON,MIMI_NODE_KIND_TEXT_INPUT,MIMI_NODE_KIND_PASSWORD_INPUT,MIMI_NODE_KIND_SEARCH_INPUT,MIMI_NODE_KIND_TEXT_AREA,MIMI_NODE_KIND_CHECKBOX,MIMI_NODE_KIND_SWITCH,MIMI_NODE_KIND_SELECT,MIMI_NODE_KIND_RADIO_GROUP,MIMI_NODE_KIND_SLIDER,MIMI_NODE_KIND_NUMBER_INPUT,MIMI_NODE_KIND_COLOR_WELL,MIMI_NODE_KIND_PROGRESS,MIMI_NODE_KIND_SPINNER,MIMI_NODE_KIND_SEPARATOR,MIMI_NODE_KIND_IMAGE,MIMI_NODE_KIND_ICON,MIMI_NODE_KIND_FILE_ICON,MIMI_NODE_KIND_GROUP,MIMI_NODE_KIND_SPLIT,MIMI_NODE_KIND_TABS,MIMI_NODE_KIND_DOCUMENT_TABS,MIMI_NODE_KIND_POPOVER,MIMI_NODE_KIND_TOOLBAR_ITEM,MIMI_NODE_KIND_SIDEBAR,MIMI_NODE_KIND_GPU_SURFACE,MIMI_NODE_KIND_SCROLL_VIEW,MIMI_NODE_KIND_LIST,MIMI_NODE_KIND_TABLE,MIMI_NODE_KIND_TREE,MIMI_NODE_KIND_NATIVE_VIEW,MIMI_NODE_KIND_DRAWN"><type>MimiNode</type> <name>child</name></param>
             <param><type>uint32_t</type> <name>index</name></param>
             <comment>Puts `child` in `parent` at `index`, clamped to where nodes of its sort go (see `mimiAppendChildren`), moving it from where it was.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiGetParent</name></proto>
-            <param><type>MimiNode</type> <name>node</name></param>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
             <param><type>MimiNode</type>* <name>parent</name></param>
             <comment>A node's parent: `MIMI_NULL_HANDLE` for a window, or a node in no tree.
 
@@ -2154,7 +2154,7 @@
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_SIZE_INSUFFICIENT">
             <proto><type>MimiResult</type> <name>mimiEnumerateChildren</name></proto>
-            <param><type>MimiNode</type> <name>node</name></param>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
             <param><type>uint32_t</type> <name>childCapacityInput</name></param>
             <param><type>uint32_t</type>* <name>childCountOutput</name></param>
             <param optional="true" len="childCapacityInput"><type>MimiNode</type>* <name>children</name></param>
@@ -2164,7 +2164,7 @@
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiGetNodeInstance</name></proto>
-            <param><type>MimiNode</type> <name>node</name></param>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
             <param><type>MimiInstance</type>* <name>instance</name></param>
             <comment>The instance a node belongs to, so code handed only a node (a helper that makes a child in a parent, a control made of others) needs no instance passed beside it.
 
@@ -2172,7 +2172,7 @@
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiGetNodeKind</name></proto>
-            <param><type>MimiNode</type> <name>node</name></param>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
             <param><type>MimiNodeKind</type>* <name>kind</name></param>
             <comment>What a node is.
 
@@ -2180,7 +2180,7 @@
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetTextProperty</name></proto>
-            <param><type>MimiNode</type> <name>node</name></param>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
             <param><type>MimiTextProperty</type> <name>property</name></param>
             <param optional="true" len="null-terminated">const <type>char</type>* <name>value</name></param>
             <comment>Sets one of a node's texts.
@@ -2189,21 +2189,21 @@
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetBoolProperty</name></proto>
-            <param><type>MimiNode</type> <name>node</name></param>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
             <param><type>MimiBoolProperty</type> <name>property</name></param>
             <param><type>MimiBool32</type> <name>value</name></param>
             <comment>Sets one of a node's flags.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetNumberProperty</name></proto>
-            <param><type>MimiNode</type> <name>node</name></param>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
             <param><type>MimiNumberProperty</type> <name>property</name></param>
             <param><type>double</type> <name>value</name></param>
             <comment>Sets one of a node's numbers.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetNumberRange</name></proto>
-            <param><type>MimiNode</type> <name>node</name></param>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
             <param><type>double</type> <name>min</name></param>
             <param><type>double</type> <name>max</name></param>
             <param><type>double</type> <name>step</name></param>
@@ -2211,21 +2211,21 @@
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetEnumProperty</name></proto>
-            <param><type>MimiNode</type> <name>node</name></param>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
             <param><type>MimiEnumProperty</type> <name>property</name></param>
             <param><type>int32_t</type> <name>value</name></param>
             <comment>Sets one of a node's choices: `value` is of the enum `property` names.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetColorProperty</name></proto>
-            <param><type>MimiNode</type> <name>node</name></param>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
             <param><type>MimiColorProperty</type> <name>property</name></param>
             <param><type>MimiColor</type> <name>value</name></param>
             <comment>Sets one of a node's colours.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetStringsProperty</name></proto>
-            <param><type>MimiNode</type> <name>node</name></param>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
             <param><type>MimiStringsProperty</type> <name>property</name></param>
             <param><type>uint32_t</type> <name>valueCount</name></param>
             <param len="valueCount">const <type>char</type>* const* <name>values</name></param>
@@ -2235,14 +2235,14 @@
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetIndexProperty</name></proto>
-            <param><type>MimiNode</type> <name>node</name></param>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
             <param><type>MimiIndexProperty</type> <name>property</name></param>
             <param><type>int32_t</type> <name>index</name></param>
             <comment>Sets one of a node's indexes; -1 is none.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetSuggestions</name></proto>
-            <param><type>MimiNode</type> <name>node</name></param>
+            <param kinds="MIMI_NODE_KIND_SEARCH_INPUT"><type>MimiNode</type> <name>node</name></param>
             <param><type>uint32_t</type> <name>count</name></param>
             <param len="count">const <type>char</type>* const* <name>titles</name></param>
             <param optional="true" len="count">const <type>char</type>* const* <name>details</name></param>
@@ -2252,7 +2252,7 @@
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetKeys</name></proto>
-            <param><type>MimiNode</type> <name>node</name></param>
+            <param kinds="MIMI_NODE_KIND_CONTAINER,MIMI_NODE_KIND_TEXT_INPUT,MIMI_NODE_KIND_SEARCH_INPUT,MIMI_NODE_KIND_GROUP,MIMI_NODE_KIND_LIST,MIMI_NODE_KIND_TABLE,MIMI_NODE_KIND_TREE"><type>MimiNode</type> <name>node</name></param>
             <param><type>uint32_t</type> <name>keyCount</name></param>
             <param len="keyCount">const <type>MimiShortcut</type>* <name>keys</name></param>
             <comment>The keys a container takes while it, or a control in it, has keyboard focus and the focused control doesn't use them: each sends `MIMI_TYPE_EVENT_DATA_KEY_PRESSED` with its index here. On a text field or search field, the keys it takes before its own editing (the arrows, Return, Escape). None: it takes none.
@@ -2261,24 +2261,24 @@
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetA11yRole</name></proto>
-            <param><type>MimiNode</type> <name>node</name></param>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
             <param><type>MimiA11yRole</type> <name>role</name></param>
             <comment>Makes the node read out as `role` to assistive technology, in place of what its widget is; `MIMI_A11Y_ROLE_DEFAULT` goes back to the widget's.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetA11yLabelledBy</name></proto>
-            <param><type>MimiNode</type> <name>node</name></param>
-            <param optional="true"><type>MimiNode</type> <name>label</name></param>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
+            <param optional="true" kinds="all"><type>MimiNode</type> <name>label</name></param>
             <comment>Names the node by another's text, as a label beside a field does: what assistive technology reads as its name. `MIMI_NULL_HANDLE` takes it away.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiFocusNode</name></proto>
-            <param><type>MimiNode</type> <name>node</name></param>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
             <comment>Gives a control keyboard focus, as a click or Tab would: a form's field left empty, say. Done at the end of the turn.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiGetFocusedNode</name></proto>
-            <param><type>MimiNode</type> <name>window</name></param>
+            <param kinds="MIMI_NODE_KIND_WINDOW"><type>MimiNode</type> <name>window</name></param>
             <param><type>MimiNode</type>* <name>focused</name></param>
             <comment>The control with keyboard focus in a window, or `MIMI_NULL_HANDLE`.
 
@@ -2286,31 +2286,31 @@
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSelectText</name></proto>
-            <param><type>MimiNode</type> <name>node</name></param>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
             <param><type>uint32_t</type> <name>start</name></param>
             <param><type>uint32_t</type> <name>end</name></param>
             <comment>Focuses a text field or text area and selects its text from `start` to `end`, counted in characters as people see them (grapheme clusters); past its end is cut to it, so `UINT32_MAX` selects to the end. Other controls are only focused. What's typed then replaces the selection. Done at the end of the turn, so a field just made takes it once it shows.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetTabIndex</name></proto>
-            <param><type>MimiNode</type> <name>node</name></param>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
             <param><type>int32_t</type> <name>tabIndex</name></param>
             <comment>Moves a control ahead in the Tab order: controls with a tab index come first, lowest first, then the rest in tree order. -1 takes it out again.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiScrollIntoView</name></proto>
-            <param><type>MimiNode</type> <name>node</name></param>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
             <comment>Scrolls every scroll view, list and table around the node just enough to show it.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiScrollTo</name></proto>
-            <param><type>MimiNode</type> <name>scrollView</name></param>
+            <param kinds="MIMI_NODE_KIND_SCROLL_VIEW"><type>MimiNode</type> <name>scrollView</name></param>
             <param><type>MimiOffset2Df</type> <name>offset</name></param>
             <comment>Scrolls a scroll view to this offset of its content, in points, clamped to its content as laid out: past the end is the end.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiGetScrollOffset</name></proto>
-            <param><type>MimiNode</type> <name>node</name></param>
+            <param kinds="MIMI_NODE_KIND_SCROLL_VIEW,MIMI_NODE_KIND_LIST,MIMI_NODE_KIND_TABLE"><type>MimiNode</type> <name>node</name></param>
             <param><type>MimiOffset2Df</type>* <name>offset</name></param>
             <comment>A scroll view's, list's or table's scroll offset, in points.
 
@@ -2318,7 +2318,7 @@
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiGetVisibleRect</name></proto>
-            <param><type>MimiNode</type> <name>node</name></param>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
             <param><type>MimiRect2Df</type>* <name>rect</name></param>
             <comment>The part of a node that shows, in its window's coordinates: its frame clipped by every scroll view around it and by the window. An empty rectangle if none of it shows.
 
@@ -2420,7 +2420,7 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE" answer="MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED">
             <proto><type>MimiResult</type> <name>mimiCaptureWindow</name></proto>
-            <param><type>MimiNode</type> <name>window</name></param>
+            <param kinds="MIMI_NODE_KIND_WINDOW"><type>MimiNode</type> <name>window</name></param>
             <param optional="true" len="null-terminated">const <type>char</type>* <name>path</name></param>
             <param optional="true"><type>void</type>* <name>userData</name></param>
             <param optional="true"><type>MimiRequest</type>* <name>request</name></param>
@@ -2446,7 +2446,7 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetRowSelection</name></proto>
-            <param><type>MimiNode</type> <name>node</name></param>
+            <param kinds="MIMI_NODE_KIND_LIST,MIMI_NODE_KIND_TABLE,MIMI_NODE_KIND_TREE"><type>MimiNode</type> <name>node</name></param>
             <param><type>uint32_t</type> <name>rowCount</name></param>
             <param len="rowCount">const <type>MimiRowKey</type>* <name>rows</name></param>
             <comment>Selects the rows with these keys in a list, table or tree; none: no row is selected. Keys it doesn't have are kept, and selected once it has them. Not reported back as `ROW_SELECTION_CHANGED`.
@@ -2455,13 +2455,13 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiScrollToRow</name></proto>
-            <param><type>MimiNode</type> <name>node</name></param>
+            <param kinds="MIMI_NODE_KIND_LIST,MIMI_NODE_KIND_TABLE,MIMI_NODE_KIND_TREE"><type>MimiNode</type> <name>node</name></param>
             <param><type>MimiRowKey</type> <name>row</name></param>
             <comment>Scrolls a list, table or tree just enough to show the row with this key, shown yet or not; a key it doesn't have yet is scrolled to once it has. A tree's row inside a closed one isn't shown: open its parents.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetRowFiles</name></proto>
-            <param><type>MimiNode</type> <name>node</name></param>
+            <param kinds="MIMI_NODE_KIND_LIST,MIMI_NODE_KIND_TABLE,MIMI_NODE_KIND_TREE"><type>MimiNode</type> <name>node</name></param>
             <param><type>uint32_t</type> <name>rowCount</name></param>
             <param len="rowCount">const <type>MimiRowKey</type>* <name>rows</name></param>
             <param len="rowCount">const <type>char</type>* const* <name>paths</name></param>
@@ -2471,7 +2471,7 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetSidebarSections</name></proto>
-            <param><type>MimiNode</type> <name>sidebar</name></param>
+            <param kinds="MIMI_NODE_KIND_SIDEBAR"><type>MimiNode</type> <name>sidebar</name></param>
             <param><type>uint32_t</type> <name>sectionCount</name></param>
             <param len="sectionCount">const <type>MimiSidebarSection</type>* <name>sections</name></param>
             <comment>Sets a sidebar's items, in sections, in order; set them again when they change. `MIMI_INDEX_PROPERTY_SELECTED` counts items across sections, and stays as it was unless the new items don't reach it (then none is chosen), so set it too if the chosen item moved.
@@ -2480,7 +2480,7 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE" thread="any">
             <proto><type>MimiResult</type> <name>mimiAcquireSurface</name></proto>
-            <param><type>MimiNode</type> <name>node</name></param>
+            <param kinds="MIMI_NODE_KIND_GPU_SURFACE"><type>MimiNode</type> <name>node</name></param>
             <param><type>MimiSurface</type>* <name>surface</name></param>
             <comment>Acquires a GPU surface's native surface, once it's ready (`SURFACE_READY`), for the app's render thread: it keeps the native surface alive until `mimiReleaseSurface`, after the node is gone too. Any thread may call it.
 
@@ -2501,7 +2501,7 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetCursorImage</name></proto>
-            <param><type>MimiNode</type> <name>node</name></param>
+            <param kinds="MIMI_NODE_KIND_GPU_SURFACE"><type>MimiNode</type> <name>node</name></param>
             <param>const <type>MimiImagePixels</type>* <name>pixels</name></param>
             <param><type>MimiOffset2Df</type> <name>hotspot</name></param>
             <comment>Shows an image of the app's as the cursor over a GPU surface, at its scale; `hotspot` is the point that points, in points from its top left. One of the platform's own is `MIMI_ENUM_PROPERTY_CURSOR`'s.
@@ -2510,7 +2510,7 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetTextCursor</name></proto>
-            <param><type>MimiNode</type> <name>node</name></param>
+            <param kinds="MIMI_NODE_KIND_GPU_SURFACE"><type>MimiNode</type> <name>node</name></param>
             <param optional="true">const <type>MimiRect2Df</type>* <name>rect</name></param>
             <comment>Where a GPU surface that takes text has its caret, in points from its top left, so the platform opens an input method's candidates by it; NULL: nowhere.
 
@@ -2520,21 +2520,21 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <proto><type>MimiResult</type> <name>mimiCreateTable</name></proto>
             <param><type>MimiInstance</type> <name>instance</name></param>
             <param>const <type>MimiTableCreateInfo</type>* <name>createInfo</name></param>
-            <param><type>MimiNode</type>* <name>table</name></param>
+            <param kind="MIMI_NODE_KIND_TABLE"><type>MimiNode</type>* <name>table</name></param>
             <comment>Makes a table: the platform's own table control, with a header over its columns, which has the app build a row's cells (with `pfnBuildCell`) only as it shows the row. Its rows are `mimiSetRows`' keys; it selects one row at a time unless `MIMI_ENUM_PROPERTY_SELECTION_MODE` says otherwise. It starts unsorted.
 
 `createInfo` points to a valid `MimiTableCreateInfo`, its columns and its chain; `table` is valid for a write.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetTableSort</name></proto>
-            <param><type>MimiNode</type> <name>table</name></param>
+            <param kinds="MIMI_NODE_KIND_TABLE"><type>MimiNode</type> <name>table</name></param>
             <param><type>uint32_t</type> <name>column</name></param>
             <param><type>MimiSortOrder</type> <name>order</name></param>
             <comment>Shows a table sorted by one of its sortable columns, which way, without sorting anything: the rows are the app's to order (`mimiSetRows`). Not reported back as `TABLE_SORT_CHANGED`.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetTableColumnTitle</name></proto>
-            <param><type>MimiNode</type> <name>table</name></param>
+            <param kinds="MIMI_NODE_KIND_TABLE"><type>MimiNode</type> <name>table</name></param>
             <param><type>uint32_t</type> <name>column</name></param>
             <param optional="true" len="null-terminated">const <type>char</type>* <name>title</name></param>
             <comment>Changes a column's title: a new language, say.
@@ -2565,14 +2565,14 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <proto><type>MimiResult</type> <name>mimiCreateTree</name></proto>
             <param><type>MimiInstance</type> <name>instance</name></param>
             <param>const <type>MimiTreeCreateInfo</type>* <name>createInfo</name></param>
-            <param><type>MimiNode</type>* <name>tree</name></param>
+            <param kind="MIMI_NODE_KIND_TREE"><type>MimiNode</type>* <name>tree</name></param>
             <comment>Makes a tree: the platform's own tree control, which draws disclosures, indents the levels, and has the app build each row (with `pfnBuildRow`) only as it shows it. Its rows are `mimiSetTreeRoots`' and `mimiSetTreeChildren`'s; every row starts closed.
 
 `createInfo` points to a valid `MimiTreeCreateInfo` and its chain; `tree` is valid for a write.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetTreeRoots</name></proto>
-            <param><type>MimiNode</type> <name>tree</name></param>
+            <param kinds="MIMI_NODE_KIND_TREE"><type>MimiNode</type> <name>tree</name></param>
             <param><type>uint32_t</type> <name>itemCount</name></param>
             <param len="itemCount">const <type>MimiTreeItem</type>* <name>items</name></param>
             <comment>Sets a tree's top rows, in order. A key that was under another row moves to the top; rows no longer in the tree go, with what was under them.
@@ -2581,7 +2581,7 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetTreeChildren</name></proto>
-            <param><type>MimiNode</type> <name>tree</name></param>
+            <param kinds="MIMI_NODE_KIND_TREE"><type>MimiNode</type> <name>tree</name></param>
             <param><type>MimiRowKey</type> <name>parent</name></param>
             <param><type>uint32_t</type> <name>itemCount</name></param>
             <param len="itemCount">const <type>MimiTreeItem</type>* <name>items</name></param>
@@ -2591,14 +2591,14 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetTreeRowLoading</name></proto>
-            <param><type>MimiNode</type> <name>tree</name></param>
+            <param kinds="MIMI_NODE_KIND_TREE"><type>MimiNode</type> <name>tree</name></param>
             <param><type>MimiRowKey</type> <name>row</name></param>
             <param><type>MimiBool32</type> <name>loading</name></param>
             <comment>Says a row's children are being read (a folder on a network share): once it has for half a second, the platform's spinner shows where the row's disclosure is, so a folder read quicker opens without one flashing. Set it back when `mimiSetTreeChildren` has them.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetTreeExpanded</name></proto>
-            <param><type>MimiNode</type> <name>tree</name></param>
+            <param kinds="MIMI_NODE_KIND_TREE"><type>MimiNode</type> <name>tree</name></param>
             <param><type>uint32_t</type> <name>rowCount</name></param>
             <param len="rowCount">const <type>MimiRowKey</type>* <name>rows</name></param>
             <comment>Opens these rows, closing the others. A key stays while its row is in a closed one, so opening that shows it open again. Not reported back as `TREE_ROW_EXPANDED_CHANGED`.
@@ -2609,20 +2609,20 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <proto><type>MimiResult</type> <name>mimiCreateWindow</name></proto>
             <param><type>MimiInstance</type> <name>instance</name></param>
             <param>const <type>MimiWindowCreateInfo</type>* <name>createInfo</name></param>
-            <param><type>MimiNode</type>* <name>window</name></param>
+            <param kind="MIMI_NODE_KIND_WINDOW"><type>MimiNode</type>* <name>window</name></param>
             <comment>Makes a window, empty: append its content to it. It shows at the end of the turn, and the run ends when the last window is destroyed.
 
 `createInfo` points to a valid `MimiWindowCreateInfo`; `window` is valid for a write.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetWindowSize</name></proto>
-            <param><type>MimiNode</type> <name>window</name></param>
+            <param kinds="MIMI_NODE_KIND_WINDOW"><type>MimiNode</type> <name>window</name></param>
             <param><type>MimiExtent2Df</type> <name>size</name></param>
             <comment>Resizes a window's content, in points. One that follows its content's height takes only the width.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiGetWindowSize</name></proto>
-            <param><type>MimiNode</type> <name>window</name></param>
+            <param kinds="MIMI_NODE_KIND_WINDOW"><type>MimiNode</type> <name>window</name></param>
             <param><type>MimiExtent2Df</type>* <name>size</name></param>
             <comment>A window's content size, in points.
 
@@ -2630,20 +2630,20 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetWindowMinSize</name></proto>
-            <param><type>MimiNode</type> <name>window</name></param>
+            <param kinds="MIMI_NODE_KIND_WINDOW"><type>MimiNode</type> <name>window</name></param>
             <param><type>MimiExtent2Df</type> <name>minSize</name></param>
             <comment>The least size the user can resize a window's content to, in points.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetWindowFrame</name></proto>
-            <param><type>MimiNode</type> <name>window</name></param>
+            <param kinds="MIMI_NODE_KIND_WINDOW"><type>MimiNode</type> <name>window</name></param>
             <param><type>MimiRect2Df</type> <name>frame</name></param>
             <param><type>MimiBool32</type> <name>hasPosition</name></param>
             <comment>Puts a window where a frame from `mimiGetWindowFrame` (or `MIMI_TYPE_EVENT_DATA_WINDOW_FRAME_CHANGED`) says, as an app restores its windows: the position is the platform's own, to hand back, not to compute with. Without `hasPosition`, only the size.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiGetWindowFrame</name></proto>
-            <param><type>MimiNode</type> <name>window</name></param>
+            <param kinds="MIMI_NODE_KIND_WINDOW"><type>MimiNode</type> <name>window</name></param>
             <param><type>MimiRect2Df</type>* <name>frame</name></param>
             <param><type>MimiBool32</type>* <name>hasPosition</name></param>
             <comment>A window's restored frame: its content size, and where the platform says it is (`*hasPosition` false where it can't tell: Wayland, GTK).
@@ -2652,18 +2652,18 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiPresentWindow</name></proto>
-            <param><type>MimiNode</type> <name>window</name></param>
+            <param kinds="MIMI_NODE_KIND_WINDOW"><type>MimiNode</type> <name>window</name></param>
             <comment>Brings a window forward and makes it the active one.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiCenterWindow</name></proto>
-            <param><type>MimiNode</type> <name>window</name></param>
+            <param kinds="MIMI_NODE_KIND_WINDOW"><type>MimiNode</type> <name>window</name></param>
             <comment>Centres a window on its screen.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FEATURE_UNSUPPORTED">
             <proto><type>MimiResult</type> <name>mimiGetWorkArea</name></proto>
             <param><type>MimiInstance</type> <name>instance</name></param>
-            <param optional="true"><type>MimiNode</type> <name>window</name></param>
+            <param optional="true" kinds="MIMI_NODE_KIND_WINDOW"><type>MimiNode</type> <name>window</name></param>
             <param><type>MimiExtent2Df</type>* <name>workArea</name></param>
             <comment>The size of the work area (the screen less the platform's bars and docks) of the screen `window` is on, or the main one for `MIMI_NULL_HANDLE`.
 
@@ -2671,8 +2671,8 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetWindowModal</name></proto>
-            <param><type>MimiNode</type> <name>window</name></param>
-            <param optional="true"><type>MimiNode</type> <name>owner</name></param>
+            <param kinds="MIMI_NODE_KIND_WINDOW"><type>MimiNode</type> <name>window</name></param>
+            <param optional="true" kinds="MIMI_NODE_KIND_WINDOW"><type>MimiNode</type> <name>owner</name></param>
             <param><type>MimiModality</type> <name>modality</name></param>
             <comment>Makes a window modal, before it shows: blocking `owner` (a sheet on macOS) or, with `MIMI_MODALITY_APPLICATION` or no owner, the whole app.</comment>
         </command>

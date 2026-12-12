@@ -56,6 +56,7 @@ pub unsafe extern "C" fn mimiSetSidebarSections(
     sections: *const MimiSidebarSection,
 ) -> MimiResult {
     api("mimiSetSidebarSections", &[("sidebar", sidebar.0)], || {
+        kinds::node("mimiSetSidebarSections", "sidebar", sidebar)?;
         let (ui, id) = crate::node(sidebar)?;
         if ui.kind(id) != Some(WidgetKind::Sidebar) {
             return Err(Error::of("sidebar", "kind", format!("node {} isn't a sidebar", sidebar.0)));

@@ -272,6 +272,7 @@ fn size_of(size: MimiExtent2Df, what: &str) -> Result<Size> {
 /// `drawn` is valid for a write.
 ///
 /// @errors node
+/// @param drawn kind=MIMI_NODE_KIND_DRAWN
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiCreateDrawn(
     instance: MimiInstance,
@@ -322,6 +323,7 @@ pub unsafe extern "C" fn mimiCreateDrawn(
         if let Some(parent) = parent {
             nodes::place(&ui, parent, id, None);
         }
+        kinds::made("mimiCreateDrawn", "drawn", &ui, id, MIMI_NODE_KIND_DRAWN);
         *out = id.into();
         Ok(())
     })
@@ -376,6 +378,7 @@ fn props_of(node: MimiNode) -> Result<Signal<DrawnProps>> {
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSetDrawnSize(node: MimiNode, size: MimiExtent2Df) -> MimiResult {
     api("mimiSetDrawnSize", &[("node", node.0)], || {
+        kinds::node("mimiSetDrawnSize", "node", node)?;
         let size = size_of(size, "size")?;
         props_of(node)?.update(|p| p.size = size);
         Ok(())
@@ -389,6 +392,7 @@ pub extern "C" fn mimiSetDrawnSize(node: MimiNode, size: MimiExtent2Df) -> MimiR
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiRedraw(node: MimiNode) -> MimiResult {
     api("mimiRedraw", &[("node", node.0)], || {
+        kinds::node("mimiRedraw", "node", node)?;
         props_of(node)?.update(|p| p.generation += 1);
         Ok(())
     })

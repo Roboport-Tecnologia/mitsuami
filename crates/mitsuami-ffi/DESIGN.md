@@ -622,6 +622,12 @@ only the doc comments did, in prose:
 - what a kind's `text` in `MimiNodeCreateInfo` is (a button's is
   `MIMI_TEXT_PROPERTY_LABEL`), or that it has none;
 - the call that makes a kind, where it isn't `mimiCreateNode`;
+- which kinds of node each command's node parameter takes (`kinds=` on
+  the parameter, `all` for any): the core's from `kinds::COMMANDS`, the
+  table the library refuses a call by, whose check the generator finds
+  in each command's body; an extension's from `@param <name> kinds=…`.
+  A node output that's always one kind says it (`kind=`, from `@param
+  <name> kind=…`), which the core asserts as it makes it;
 - which bit of a struct's mask applies each of its members
   (`MimiLayoutInfo`'s `inset` is `MIMI_LAYOUT_POSITION_BIT`'s), from an
   `@mask` on each, which the generator checks covers every member and
