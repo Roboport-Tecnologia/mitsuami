@@ -42,6 +42,7 @@
         <type category="bitmask" bitvalues="MimiShortcutModifierFlagBits">typedef <type>MimiFlags64</type> <name>MimiShortcutModifierFlags</name>;<comment>The modifiers a shortcut holds down: a new modifier is a new bit.</comment></type>
         <type category="bitmask" bitvalues="MimiOpenFileDialogFlagBits">typedef <type>MimiFlags64</type> <name>MimiOpenFileDialogFlags</name>;<comment>How an open dialog asks.</comment></type>
         <type category="bitmask" bitvalues="MimiRowMoveFlagBits">typedef <type>MimiFlags64</type> <name>MimiRowMoveFlags</name>;<comment>Where a list's or tree's rows can be dragged to, within it.</comment></type>
+        <type category="bitmask" bitvalues="MimiTableColumnFlagBits">typedef <type>MimiFlags64</type> <name>MimiTableColumnFlags</name>;<comment>What a table's column does.</comment></type>
         <type category="bitmask" bitvalues="MimiTimerCreateFlagBits">typedef <type>MimiFlags64</type> <name>MimiTimerCreateFlags</name>;<comment>How a timer runs.</comment></type>
         <type category="bitmask" bitvalues="MimiWindowCreateFlagBits">typedef <type>MimiFlags64</type> <name>MimiWindowCreateFlags</name>;<comment>How a window is made.</comment></type>
         <type category="handle"><type>MIMI_DEFINE_HANDLE</type>(<name>MimiInstance</name>)<comment>The instance: the app. `MIMI_DEFINE_HANDLE` in the header, so each handle type is its own pointer type on 64-bit targets; under it is an id, never an address.</comment></type>
@@ -94,12 +95,14 @@
         <type name="MimiLaunchTarget" category="enum"/>
         <type name="MimiResult" category="enum"/>
         <type name="MimiRowDrop" category="enum"/>
+        <type name="MimiSortOrder" category="enum"/>
         <type name="MimiStructureType" category="enum"/>
         <type name="MimiWindowSizing" category="enum"/>
         <type name="MimiModality" category="enum"/>
         <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiEventCallback</name>)(const <type>MimiEventDataBaseHeader</type>* <name>event</name>, <type>void</type>* <name>userData</name>);<comment>Called with each event, on the instance's thread: see `MimiEventDataBaseHeader`. The event and what it points to live until it returns.</comment></type>
         <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiDebugMessengerCallback</name>)(<type>MimiDebugMessageSeverityFlags</type> <name>messageSeverity</name>, const <type>MimiDebugMessengerCallbackData</type>* <name>callbackData</name>, <type>void</type>* <name>userData</name>);<comment>Called with each message, on whichever thread the call it's about was made: it must make no `mimi*` calls.</comment></type>
         <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiBuildRowCallback</name>)(<type>MimiNode</type> <name>list</name>, <type>MimiNode</type> <name>row</name>, <type>MimiRowKey</type> <name>key</name>, <type>void</type>* <name>userData</name>);<comment>Builds a row's content as the platform shows it: make nodes in `row` (as `parent`), which is the list's own container for it, and set their properties. Other calls that change rows or destroy nodes fail with `MIMI_ERROR_CALL_ORDER_INVALID`. When the platform lets the row go, it and everything in it are destroyed, each node sending `NODE_DESTROYED`. `userData` is the list's.</comment></type>
+        <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiBuildCellCallback</name>)(<type>MimiNode</type> <name>table</name>, <type>MimiNode</type> <name>cell</name>, <type>MimiRowKey</type> <name>key</name>, <type>uint32_t</type> <name>column</name>, <type>void</type>* <name>userData</name>);<comment>Builds a cell's content as the platform shows its row, as `PFN_mimiBuildRowCallback` builds a list's row: `cell` is the table's own container for it, and `column` its column's index. `userData` is the table's.</comment></type>
         <type category="struct" name="MimiEventDataBaseHeader" returnedonly="true">
             <comment>What every event starts with: switch on `type`, then cast to the event's own struct (`MIMI_TYPE_EVENT_DATA_CLICKED`: `MimiEventDataClicked`).</comment>
             <member><type>MimiStructureType</type> <name>type</name></member>
@@ -778,6 +781,33 @@
             <member><type>uint32_t</type> <name>itemCount</name></member>
             <member len="itemCount">const <type>MimiSidebarItem</type>* <name>items</name></member>
         </type>
+        <type category="struct" name="MimiTableColumn">
+            <comment>One of a table's columns.</comment>
+            <member values="MIMI_TYPE_TABLE_COLUMN"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member optional="true" len="null-terminated">const <type>char</type>* <name>title</name><comment>Its header's title; `mimiSetTableColumnTitle` changes it.</comment></member>
+            <member><type>float</type> <name>width</name><comment>How wide it starts, in points; 0: as wide as the platform makes a column. The user can resize it, as the platform lets them.</comment></member>
+            <member><type>MimiTableColumnFlags</type> <name>flags</name></member>
+        </type>
+        <type category="struct" name="MimiTableCreateInfo">
+            <comment>What `mimiCreateTable` makes. Chain a `MimiLayoutInfo` on `next` to lay it out from the start.</comment>
+            <member values="MIMI_TYPE_TABLE_CREATE_INFO"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member optional="true"><type>MimiNode</type> <name>parent</name></member>
+            <member optional="true"><type>void</type>* <name>userData</name><comment>Given back in its events and to `pfnBuildCell`.</comment></member>
+            <member><type>uint32_t</type> <name>columnCount</name><comment>Its columns, in order: one or more.</comment></member>
+            <member len="columnCount">const <type>MimiTableColumn</type>* <name>columns</name></member>
+            <member><type>PFN_mimiBuildCellCallback</type> <name>pfnBuildCell</name><comment>Required.</comment></member>
+        </type>
+        <type category="struct" name="MimiEventDataTableSortChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+            <comment>The user sorted a table by one of its sortable columns, or the other way round: the app sorts its rows (`mimiSetRows`) to match. Not sent for the app's own `mimiSetTableSort`.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_TABLE_SORT_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member><type>uint32_t</type> <name>column</name></member>
+            <member><type>MimiSortOrder</type> <name>order</name></member>
+        </type>
         <type category="struct" name="MimiTimerCreateInfo">
             <comment>What `mimiCreateTimer` makes.</comment>
             <member values="MIMI_TYPE_TIMER_CREATE_INFO"><type>MimiStructureType</type> <name>type</name></member>
@@ -1218,6 +1248,10 @@
         <enum value="1" name="MIMI_ROW_DROP_BEFORE_ROW" comment="Between rows, before `targetRow`."/>
         <enum value="2" name="MIMI_ROW_DROP_AT_END" comment="After the last row; `targetRow` is 0."/>
     </enums>
+    <enums name="MimiSortOrder" type="enum" comment="Which way a table is sorted.">
+        <enum value="0" name="MIMI_SORT_ORDER_ASCENDING" comment=""/>
+        <enum value="1" name="MIMI_SORT_ORDER_DESCENDING" comment=""/>
+    </enums>
     <enums name="MimiStructureType" type="enum" comment="What a struct is: every struct the app and the library exchange starts with its type and a `next` pointer for structs chained on it.">
         <enum value="0" name="MIMI_TYPE_UNKNOWN" comment=""/>
         <enum value="1" name="MIMI_TYPE_INSTANCE_CREATE_INFO" comment=""/>
@@ -1242,6 +1276,8 @@
         <enum value="33" name="MIMI_TYPE_SIDEBAR_ITEM" comment=""/>
         <enum value="34" name="MIMI_TYPE_IMAGE_PIXELS" comment=""/>
         <enum value="35" name="MIMI_TYPE_LIST_CREATE_INFO" comment=""/>
+        <enum value="36" name="MIMI_TYPE_TABLE_COLUMN" comment=""/>
+        <enum value="37" name="MIMI_TYPE_TABLE_CREATE_INFO" comment=""/>
         <enum value="30" name="MIMI_TYPE_ALERT_BUTTON" comment=""/>
         <enum value="31" name="MIMI_TYPE_FILE_FILTER" comment=""/>
         <enum value="100" name="MIMI_TYPE_EVENT_DATA_INSTANCE_READY" comment=""/>
@@ -1280,6 +1316,7 @@
         <enum value="133" name="MIMI_TYPE_EVENT_DATA_ROW_SELECTION_CHANGED" comment=""/>
         <enum value="134" name="MIMI_TYPE_EVENT_DATA_ROW_ACTIVATED" comment=""/>
         <enum value="135" name="MIMI_TYPE_EVENT_DATA_ROWS_MOVED" comment=""/>
+        <enum value="136" name="MIMI_TYPE_EVENT_DATA_TABLE_SORT_CHANGED" comment=""/>
         <enum value="200" name="MIMI_TYPE_EVENT_DATA_ALERT_ANSWERED" comment=""/>
         <enum value="201" name="MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED" comment=""/>
         <enum value="202" name="MIMI_TYPE_EVENT_DATA_CLIPBOARD_TEXT_RECEIVED" comment=""/>
@@ -1352,6 +1389,11 @@
     <enums name="MimiRowMoveFlagBits" type="bitmask">
         <enum value="0x1" name="MIMI_ROW_MOVE_ONTO_ROWS_BIT" comment="Onto another row (into a folder, say)."/>
         <enum value="0x2" name="MIMI_ROW_MOVE_BETWEEN_ROWS_BIT" comment="Between rows (to reorder them)."/>
+    </enums>
+    <enums name="MimiTableColumnFlagBits" type="bitmask">
+        <enum value="0x1" name="MIMI_TABLE_COLUMN_EXPAND_BIT" comment="It takes the room the table has past its columns' widths, shared with the other columns that do: a file's name, say."/>
+        <enum value="0x2" name="MIMI_TABLE_COLUMN_FILLS_ROW_BIT" comment="Its cells fill their row, without the platform's padding: as wide as the column and as high as the row (a commit graph whose lines join from row to row)."/>
+        <enum value="0x4" name="MIMI_TABLE_COLUMN_SORTABLE_BIT" comment="Pressing its header sorts the table by it: `MIMI_TYPE_EVENT_DATA_TABLE_SORT_CHANGED`."/>
     </enums>
     <enums name="MimiTimerCreateFlagBits" type="bitmask">
         <enum value="0x1" name="MIMI_TIMER_CREATE_REPEAT_BIT" comment="It fires every interval until destroyed, not once."/>
@@ -1928,6 +1970,31 @@ An alert or a dialog the platform shows stays up until the user answers it, for 
 `sections` points to `sectionCount` sections, each to its items, and each item to its menu.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiCreateTable</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param>const <type>MimiTableCreateInfo</type>* <name>createInfo</name></param>
+            <param><type>MimiNode</type>* <name>table</name></param>
+            <comment>Makes a table: the platform's own table control, with a header over its columns, which has the app build a row's cells (with `pfnBuildCell`) only as it shows the row. Its rows are `mimiSetRows`' keys; it selects one row at a time unless `MIMI_ENUM_PROPERTY_SELECTION_MODE` says otherwise. It starts unsorted.
+
+`createInfo` points to a valid `MimiTableCreateInfo`, its columns and its chain; `table` is valid for a write.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiSetTableSort</name></proto>
+            <param><type>MimiNode</type> <name>table</name></param>
+            <param><type>uint32_t</type> <name>column</name></param>
+            <param><type>MimiSortOrder</type> <name>order</name></param>
+            <comment>Shows a table sorted by one of its sortable columns, which way, without sorting anything: the rows are the app's to order (`mimiSetRows`). Not reported back as `TABLE_SORT_CHANGED`.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiSetTableColumnTitle</name></proto>
+            <param><type>MimiNode</type> <name>table</name></param>
+            <param><type>uint32_t</type> <name>column</name></param>
+            <param optional="true" len="null-terminated">const <type>char</type>* <name>title</name></param>
+            <comment>Changes a column's title: a new language, say.
+
+`title` is a NUL-terminated string.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiCreateTimer</name></proto>
             <param><type>MimiInstance</type> <name>instance</name></param>
             <param>const <type>MimiTimerCreateInfo</type>* <name>createInfo</name></param>
@@ -2042,6 +2109,7 @@ An alert or a dialog the platform shows stays up until the user answers it, for 
             <type name="MimiShortcutModifierFlags"/>
             <type name="MimiOpenFileDialogFlags"/>
             <type name="MimiRowMoveFlags"/>
+            <type name="MimiTableColumnFlags"/>
             <type name="MimiTimerCreateFlags"/>
             <type name="MimiWindowCreateFlags"/>
             <type name="MimiInstance"/>
@@ -2094,12 +2162,14 @@ An alert or a dialog the platform shows stays up until the user answers it, for 
             <type name="MimiLaunchTarget"/>
             <type name="MimiResult"/>
             <type name="MimiRowDrop"/>
+            <type name="MimiSortOrder"/>
             <type name="MimiStructureType"/>
             <type name="MimiWindowSizing"/>
             <type name="MimiModality"/>
             <type name="PFN_mimiEventCallback"/>
             <type name="PFN_mimiDebugMessengerCallback"/>
             <type name="PFN_mimiBuildRowCallback"/>
+            <type name="PFN_mimiBuildCellCallback"/>
             <type name="MimiEventDataBaseHeader"/>
             <type name="MimiEventDataInstanceReady"/>
             <type name="MimiEventDataNodeHeader"/>
@@ -2178,6 +2248,9 @@ An alert or a dialog the platform shows stays up until the user answers it, for 
             <type name="MimiEventDataRowsMoved"/>
             <type name="MimiSidebarItem"/>
             <type name="MimiSidebarSection"/>
+            <type name="MimiTableColumn"/>
+            <type name="MimiTableCreateInfo"/>
+            <type name="MimiEventDataTableSortChanged"/>
             <type name="MimiTimerCreateInfo"/>
             <type name="MimiBaseInStructure"/>
             <type name="MimiExtent2Df"/>
@@ -2259,6 +2332,9 @@ An alert or a dialog the platform shows stays up until the user answers it, for 
             <command name="mimiScrollToRow"/>
             <command name="mimiSetRowFiles"/>
             <command name="mimiSetSidebarSections"/>
+            <command name="mimiCreateTable"/>
+            <command name="mimiSetTableSort"/>
+            <command name="mimiSetTableColumnTitle"/>
             <command name="mimiCreateTimer"/>
             <command name="mimiDestroyTimer"/>
             <command name="mimiPostEvent"/>

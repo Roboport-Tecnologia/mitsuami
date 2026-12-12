@@ -234,7 +234,9 @@ platform builds only the rows it shows: `pfnBuildRow` in the create info
 gets the row's own container to fill (as `parent`), and a row the
 platform lets go is destroyed, its nodes sending `NODE_DESTROYED`. During
 it, calls that destroy nodes or change rows fail. `mimiCreateList` and
-`mimiSetRows`; for any of the three, `mimiSetRowSelection`,
+`mimiSetRows`; `mimiCreateTable`, with typed columns and `pfnBuildCell`
+for each cell, `mimiSetTableSort`, `mimiSetTableColumnTitle` and the
+`TABLE_SORT_CHANGED` event; for any of the three, `mimiSetRowSelection`,
 `mimiScrollToRow` and `mimiSetRowFiles`, and the events
 `ROW_SELECTION_CHANGED`, `ROW_ACTIVATED` and `ROWS_MOVED` (where the
 create info's `moveFlags` let rows be dragged).

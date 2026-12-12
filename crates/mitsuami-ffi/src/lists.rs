@@ -96,7 +96,7 @@ pub unsafe extern "C" fn mimiCreateList(
             }
             rows::report_selection(me.clone(), selected, set.clone());
             let id = built.build(&ui);
-            (rows::Rows { selected, set, handle, files, keys: Some(keys) }, id)
+            (rows::Rows { selected, set, handle, files, keys: Some(keys), table: None }, id)
         });
         me.set(id.raw());
         if let Some(layout) = layout {

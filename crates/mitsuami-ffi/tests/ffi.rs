@@ -158,6 +158,10 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
                 let rows = std::slice::from_raw_parts(e.rows, e.rowCount as usize);
                 format!("moved {} {rows:?} drop {} {}", tag(e.nodeUserData), e.drop, e.targetRow)
             }
+            MIMI_TYPE_EVENT_DATA_TABLE_SORT_CHANGED => {
+                let e = cast!(MimiEventDataTableSortChanged);
+                format!("sorted {} by {} order {}", tag(e.nodeUserData), e.column, e.order)
+            }
             MIMI_TYPE_EVENT_DATA_WINDOW_CLOSE_REQUESTED => {
                 format!("close {}", tag(cast!(MimiEventDataWindowCloseRequested).nodeUserData))
             }
@@ -1447,6 +1451,95 @@ async fn a_list_builds_the_rows_it_shows_and_reports_what_the_user_does(app: Tes
     assert_eq!(mimiDestroyNode(list), MIMI_SUCCESS);
     app.settle().await;
     assert!(heard().contains(&"destroyed list".to_string()));
+}
+
+/// Builds a cell: a text, "<key>:<column>", in it.
+unsafe extern "C" fn build_cell(table: MimiNode, cell: MimiNode, key: MimiRowKey, column: u32, _user: *mut c_void) {
+    let mut instance = MimiInstance(0);
+    assert_eq!(unsafe { mimiGetNodeInstance(table, &mut instance) }, MIMI_SUCCESS);
+    let text = CString::new(format!("{key}:{column}")).unwrap();
+    let info = MimiNodeCreateInfo {
+        r#type: MIMI_TYPE_NODE_CREATE_INFO,
+        next: std::ptr::null(),
+        kind: MIMI_NODE_KIND_TEXT,
+        parent: cell,
+        userData: std::ptr::null_mut(),
+        text: text.as_ptr(),
+    };
+    let mut made = MimiNode::NULL;
+    assert_eq!(unsafe { mimiCreateNode(instance, &info, &mut made) }, MIMI_SUCCESS);
+}
+
+fn table_column(title: &'static CStr, width: f32, flags: MimiTableColumnFlags) -> MimiTableColumn {
+    MimiTableColumn { r#type: MIMI_TYPE_TABLE_COLUMN, next: std::ptr::null(), title: title.as_ptr(), width, flags }
+}
+
+#[mitsuami_test::test]
+async fn a_table_builds_cells_under_its_columns_and_reports_sorts(app: TestApp) {
+    let instance = Instance::attach(app.ui());
+    let columns = [
+        table_column(c"Name", 0.0, MIMI_TABLE_COLUMN_EXPAND_BIT | MIMI_TABLE_COLUMN_SORTABLE_BIT),
+        table_column(c"Size", 80.0, MIMI_TABLE_COLUMN_SORTABLE_BIT),
+        table_column(c"Kind", 0.0, 0),
+    ];
+    let mut sized = layout(MIMI_LAYOUT_HEIGHT_BIT);
+    sized.height = points(200.0);
+    let mut info = MimiTableCreateInfo {
+        r#type: MIMI_TYPE_TABLE_CREATE_INFO,
+        next: (&sized as *const MimiLayoutInfo).cast(),
+        parent: MimiNode::NULL,
+        userData: c"table".as_ptr() as *mut c_void,
+        columnCount: 3,
+        columns: columns.as_ptr(),
+        pfnBuildCell: Some(build_cell),
+    };
+    let mut table = MimiNode::NULL;
+    assert_eq!(unsafe { mimiCreateTable(instance.0, &info, &mut table) }, MIMI_SUCCESS);
+    app.mount(move || Adopt(table));
+    let keys = [7u64, 8];
+    assert_eq!(unsafe { mimiSetRows(table, 2, keys.as_ptr()) }, MIMI_SUCCESS);
+    app.settle().await;
+
+    let tree = app.a11y_tree();
+    let shown = tree.walk().into_iter().find(|n| n.role == Role::Table).expect("a table").clone();
+    let headers: Vec<_> =
+        shown.children.iter().filter(|n| n.role == Role::ColumnHeader).filter_map(|n| n.name.clone()).collect();
+    assert_eq!(headers, ["Name", "Size", "Kind"]);
+    for cell in ["7:0", "7:1", "7:2", "8:0", "8:2"] {
+        app.expect(by_text(cell)).to_exist().await;
+    }
+    heard();
+
+    // Pressing a sortable header sorts; the app's own sort isn't reported.
+    app.get_by_role(Role::ColumnHeader, "Size").click().await;
+    assert_eq!(heard(), ["sorted table by 1 order 0"]);
+    app.get_by_role(Role::ColumnHeader, "Size").click().await;
+    assert_eq!(heard(), ["sorted table by 1 order 1"]);
+    assert_eq!(mimiSetTableSort(table, 0, MIMI_SORT_ORDER_ASCENDING), MIMI_SUCCESS);
+    app.settle().await;
+    assert!(heard().is_empty());
+    // Only a sortable column sorts.
+    assert_eq!(mimiSetTableSort(table, 2, MIMI_SORT_ORDER_ASCENDING), MIMI_ERROR_VALIDATION_FAILURE);
+    assert!(last_message().contains("[MIMI-SetTableSort-column-sortable]"));
+
+    // Titles change in place.
+    assert_eq!(unsafe { mimiSetTableColumnTitle(table, 2, c"Type".as_ptr()) }, MIMI_SUCCESS);
+    app.settle().await;
+    app.expect(by_role(Role::ColumnHeader, "Type")).to_exist().await;
+    assert_eq!(unsafe { mimiSetTableColumnTitle(table, 3, c"x".as_ptr()) }, MIMI_ERROR_VALIDATION_FAILURE);
+
+    // A table has columns, each typed; a list isn't a table.
+    info.columnCount = 0;
+    let mut none = MimiNode::NULL;
+    assert_eq!(unsafe { mimiCreateTable(instance.0, &info, &mut none) }, MIMI_ERROR_VALIDATION_FAILURE);
+    let untyped = [MimiTableColumn { r#type: 0, ..columns[0] }];
+    (info.columnCount, info.columns) = (1, untyped.as_ptr());
+    assert_eq!(unsafe { mimiCreateTable(instance.0, &info, &mut none) }, MIMI_ERROR_VALIDATION_FAILURE);
+    assert!(last_message().contains("[MIMI-CreateTable-createInfo-columns-type]"));
+    let mut list = MimiNode::NULL;
+    assert_eq!(unsafe { mimiCreateList(instance.0, &list_info(0), &mut list) }, MIMI_SUCCESS);
+    assert_eq!(mimiSetTableSort(list, 0, MIMI_SORT_ORDER_ASCENDING), MIMI_ERROR_VALIDATION_FAILURE);
+    assert!(last_message().contains("[MIMI-SetTableSort-table-kind]"));
 }
 
 #[mitsuami_test::test]

@@ -1228,6 +1228,15 @@ typedef enum MimiRowDrop {
 } MimiRowDrop;
 
 /**
+ * Which way a table is sorted.
+ */
+typedef enum MimiSortOrder {
+    MIMI_SORT_ORDER_ASCENDING = 0,
+    MIMI_SORT_ORDER_DESCENDING = 1,
+    MIMI_SORT_ORDER_MAX_ENUM = 0x7FFFFFFF
+} MimiSortOrder;
+
+/**
  * What a struct is: every struct the app and the library exchange starts
  * with its type and a `next` pointer for structs chained on it.
  */
@@ -1255,6 +1264,8 @@ typedef enum MimiStructureType {
     MIMI_TYPE_SIDEBAR_ITEM = 33,
     MIMI_TYPE_IMAGE_PIXELS = 34,
     MIMI_TYPE_LIST_CREATE_INFO = 35,
+    MIMI_TYPE_TABLE_COLUMN = 36,
+    MIMI_TYPE_TABLE_CREATE_INFO = 37,
     MIMI_TYPE_ALERT_BUTTON = 30,
     MIMI_TYPE_FILE_FILTER = 31,
     MIMI_TYPE_EVENT_DATA_INSTANCE_READY = 100,
@@ -1293,6 +1304,7 @@ typedef enum MimiStructureType {
     MIMI_TYPE_EVENT_DATA_ROW_SELECTION_CHANGED = 133,
     MIMI_TYPE_EVENT_DATA_ROW_ACTIVATED = 134,
     MIMI_TYPE_EVENT_DATA_ROWS_MOVED = 135,
+    MIMI_TYPE_EVENT_DATA_TABLE_SORT_CHANGED = 136,
     MIMI_TYPE_EVENT_DATA_ALERT_ANSWERED = 200,
     MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED = 201,
     MIMI_TYPE_EVENT_DATA_CLIPBOARD_TEXT_RECEIVED = 202,
@@ -1468,6 +1480,27 @@ typedef MimiFlags64 MimiRowMoveFlags;
 #define MIMI_ROW_MOVE_BETWEEN_ROWS_BIT ((MimiRowMoveFlags)0x2)
 
 /**
+ * What a table's column does.
+ */
+typedef MimiFlags64 MimiTableColumnFlags;
+/**
+ * It takes the room the table has past its columns' widths, shared with
+ * the other columns that do: a file's name, say.
+ */
+#define MIMI_TABLE_COLUMN_EXPAND_BIT ((MimiTableColumnFlags)0x1)
+/**
+ * Its cells fill their row, without the platform's padding: as wide as
+ * the column and as high as the row (a commit graph whose lines join from
+ * row to row).
+ */
+#define MIMI_TABLE_COLUMN_FILLS_ROW_BIT ((MimiTableColumnFlags)0x2)
+/**
+ * Pressing its header sorts the table by it:
+ * `MIMI_TYPE_EVENT_DATA_TABLE_SORT_CHANGED`.
+ */
+#define MIMI_TABLE_COLUMN_SORTABLE_BIT ((MimiTableColumnFlags)0x4)
+
+/**
  * How a timer runs.
  */
 typedef MimiFlags64 MimiTimerCreateFlags;
@@ -1564,6 +1597,9 @@ typedef struct MimiEventDataRowActivated MimiEventDataRowActivated;
 typedef struct MimiEventDataRowsMoved MimiEventDataRowsMoved;
 typedef struct MimiSidebarItem MimiSidebarItem;
 typedef struct MimiSidebarSection MimiSidebarSection;
+typedef struct MimiTableColumn MimiTableColumn;
+typedef struct MimiTableCreateInfo MimiTableCreateInfo;
+typedef struct MimiEventDataTableSortChanged MimiEventDataTableSortChanged;
 typedef struct MimiTimerCreateInfo MimiTimerCreateInfo;
 typedef struct MimiBaseInStructure MimiBaseInStructure;
 typedef struct MimiExtent2Df MimiExtent2Df;
@@ -1595,6 +1631,18 @@ typedef void (*PFN_mimiDebugMessengerCallback)(MimiDebugMessageSeverityFlags mes
  * `userData` is the list's.
  */
 typedef void (*PFN_mimiBuildRowCallback)(MimiNode list, MimiNode row, MimiRowKey key, void *userData);
+
+/**
+ * Builds a cell's content as the platform shows its row, as
+ * `PFN_mimiBuildRowCallback` builds a list's row: `cell` is the table's
+ * own container for it, and `column` its column's index. `userData` is
+ * the table's.
+ */
+typedef void (*PFN_mimiBuildCellCallback)(MimiNode table,
+                                          MimiNode cell,
+                                          MimiRowKey key,
+                                          uint32_t column,
+                                          void *userData);
 
 /**
  * What every event starts with: switch on `type`, then cast to the event's
@@ -2898,6 +2946,64 @@ struct MimiSidebarSection {
 };
 
 /**
+ * One of a table's columns.
+ */
+struct MimiTableColumn {
+    MimiStructureType type;
+    const void *next;
+    /**
+     * Its header's title; `mimiSetTableColumnTitle` changes it.
+     */
+    const char *title;
+    /**
+     * How wide it starts, in points; 0: as wide as the platform makes a
+     * column. The user can resize it, as the platform lets them.
+     */
+    float width;
+    MimiTableColumnFlags flags;
+};
+
+/**
+ * What `mimiCreateTable` makes. Chain a `MimiLayoutInfo` on `next` to lay
+ * it out from the start.
+ */
+struct MimiTableCreateInfo {
+    MimiStructureType type;
+    const void *next;
+    MimiNode parent;
+    /**
+     * Given back in its events and to `pfnBuildCell`.
+     */
+    void *userData;
+    /**
+     * Its columns, in order: one or more.
+     */
+    uint32_t columnCount;
+    const MimiTableColumn *columns;
+    /**
+     * Required.
+     */
+    PFN_mimiBuildCellCallback pfnBuildCell;
+};
+
+/**
+ * The user sorted a table by one of its sortable columns, or the other
+ * way round: the app sorts its rows (`mimiSetRows`) to match. Not sent for
+ * the app's own `mimiSetTableSort`.
+ */
+struct MimiEventDataTableSortChanged {
+    MimiStructureType type;
+    const void *next;
+    MimiNode node;
+    /**
+     * The `userData` the node was made with.
+     */
+    void *nodeUserData;
+    uint32_t column;
+    MimiSortOrder order;
+};
+
+/**
  * What `mimiCreateTimer` makes.
  */
 struct MimiTimerCreateInfo {
@@ -3591,6 +3697,34 @@ MIMI_API MimiResult mimiSetRowFiles(MimiNode node,
 MIMI_API MimiResult mimiSetSidebarSections(MimiNode sidebar,
                                            uint32_t sectionCount,
                                            const MimiSidebarSection *sections);
+
+/**
+ * Makes a table: the platform's own table control, with a header over its
+ * columns, which has the app build a row's cells (with `pfnBuildCell`)
+ * only as it shows the row. Its rows are `mimiSetRows`' keys; it selects
+ * one row at a time unless `MIMI_ENUM_PROPERTY_SELECTION_MODE` says
+ * otherwise. It starts unsorted.
+ *
+ * `createInfo` points to a valid `MimiTableCreateInfo`, its columns and
+ * its chain; `table` is valid for a write.
+ */
+MIMI_API MimiResult mimiCreateTable(MimiInstance instance,
+                                    const MimiTableCreateInfo *createInfo,
+                                    MimiNode *table);
+
+/**
+ * Shows a table sorted by one of its sortable columns, which way, without
+ * sorting anything: the rows are the app's to order (`mimiSetRows`). Not
+ * reported back as `TABLE_SORT_CHANGED`.
+ */
+MIMI_API MimiResult mimiSetTableSort(MimiNode table, uint32_t column, MimiSortOrder order);
+
+/**
+ * Changes a column's title: a new language, say.
+ *
+ * `title` is a NUL-terminated string.
+ */
+MIMI_API MimiResult mimiSetTableColumnTitle(MimiNode table, uint32_t column, const char *title);
 
 /**
  * Makes a timer, running from now: it sends
