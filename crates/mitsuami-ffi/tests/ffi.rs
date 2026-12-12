@@ -1256,7 +1256,19 @@ fn sidebar_section(title: Option<&'static CStr>, items: &[MimiSidebarItem]) -> M
 #[mitsuami_test::test]
 async fn a_sidebar_shows_its_sections_and_reports_choices(app: TestApp) {
     let instance = Instance::attach(app.ui());
-    let window = window(&instance, c"Settings");
+    // Wide enough that no platform folds the sidebar away (Kirigami does
+    // in narrow windows).
+    let info = MimiWindowCreateInfo {
+        r#type: MIMI_TYPE_WINDOW_CREATE_INFO,
+        next: std::ptr::null(),
+        flags: 0,
+        userData: c"Settings".as_ptr() as *mut c_void,
+        title: c"Settings".as_ptr(),
+        size: MimiExtent2Df { width: 900.0, height: 500.0 },
+        sizing: MIMI_WINDOW_SIZING_FIXED,
+    };
+    let mut window = MimiNode::NULL;
+    assert_eq!(unsafe { mimiCreateWindow(instance.0, &info, &mut window) }, MIMI_SUCCESS);
     let content = make(&instance, MIMI_NODE_KIND_CONTAINER, c"", c"content");
     let sidebar = make(&instance, MIMI_NODE_KIND_SIDEBAR, c"", c"sidebar");
     assert_eq!(append(window, &[content, sidebar]), MIMI_SUCCESS);
