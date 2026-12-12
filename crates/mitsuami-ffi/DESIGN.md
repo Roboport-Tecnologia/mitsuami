@@ -355,6 +355,13 @@ property names (`MIMI_ENUM_PROPERTY_BUTTON_ROLE` takes a `MimiButtonRole`),
 passed as an `int32_t`. There are no getters: what the user changes comes
 as events, and what the app set it knows.
 
+A property set on a kind of node that never takes it (a checkbox's
+`CHECKED` on a text) is `MIMI_ERROR_VALIDATION_FAILURE`, as any wrong
+argument is: mitsuami's Rust builders don't compile it, and C has only
+this. It's not the same as a property a kind takes and one platform has
+no use for, which is passed through, as everywhere in mitsuami, with §5's
+warning. Which kinds take which is the core's to say (§13).
+
 That `int32_t` is the one place the compiler can't check, so
 `mitsuami/mitsuami_helpers.h`, generated from the registry (§12a), has a
 `static inline` setter per enum property that takes its enum:
@@ -572,10 +579,14 @@ only the doc comments did, in prose:
   `MIMI_TEXT_PROPERTY_LABEL`), or that it has none;
 - the call that makes a kind, where it isn't `mimiCreateNode`.
 
-These aren't written a second time: the generator reads the tables the
-library validates a call with, so the registry can't say a property goes
-on a kind the library refuses. An extension's fragment says the same of
-its own kinds, and which of the core's properties and events they take.
+These aren't written a second time: the generator reads them from the
+core's own table (§13), the one the library refuses a call by (§9), so
+the registry can't say a property goes on a kind the library refuses. An
+event's kinds are those that send it by themselves; where a property
+makes any node send it (`MIMI_BOOL_PROPERTY_CLICKABLE` and `CLICKED`),
+the registry names the property. An extension's fragment says the same
+of its own kinds, and which of the core's properties and events they
+take.
 
 The generator moves out of `tests/header.rs` into a crate of its own, so
 an extension (§10) generates its header and registry fragment as the core
@@ -704,6 +715,13 @@ shown by the same example, the counter, which the tests build three ways.
   phase 5).
 - One-shot services can be cancelled by the app: what they show is taken
   down, and they answer `Cancelled`.
+- Which kinds take which props, and send which events, as data
+  (`Prop::applies_to(kind)`, beside `affects_measure`): until now only
+  the typed builders in `mitsuami-widgets` knew, so nothing checked a
+  prop that came another way. A new widget fills it in with its props.
+  The headless backend refuses a prop on a kind that doesn't take it, as
+  it does any command the protocol doesn't allow, so the tests of every
+  widget check the table against what the builders set.
 - `NodeId::raw` and anything else public that changes makes this
   mitsuami's 3.0.
 
@@ -750,7 +768,10 @@ removed. Nothing is released, so nothing is deprecated first.
    is the proof: extras-ffi moves to it using nothing a third party
    couldn't. Then the platform extensions.
    With the generator a crate, the wrappers (§12b): `mimiGetNodeInstance`,
-   the registry's facts about kinds (§12a), `mitsuami_helpers.h` and
+   the core's table of kinds, props and events (§13) and the check it
+   gives every property setter (§9; today only five properties check
+   their kind, and the rest are taken by any node and ignored), the
+   registry's facts about kinds (§12a), `mitsuami_helpers.h` and
    `mitsuami.hpp`, and the counter built in each. `mitsuami_app.h` comes
    after the C showcase has moved.
 5. **Embedded mode.** `MIMI_INSTANCE_CREATE_EMBEDDED_BIT`: first under a
