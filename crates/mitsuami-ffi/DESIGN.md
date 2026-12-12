@@ -811,10 +811,14 @@ three ways: on the ABI, with the helpers, and in C++.
 ## 14. Phases
 
 Each ends with its tests passing headless and natively on GTK and
-Kirigami, and a commit. The `mitsuami_*` functions stay beside the new
-ones, in the same header, until phase 4 covers everything they do; then
-mitsuami-extras and the C showcase move to the new API and the old one is
-removed. Nothing is released, so nothing is deprecated first.
+Kirigami, and a commit. Windows is tested too (2026-12-12, Windows 11):
+the core's tests (`tests/ffi.rs`, `tests/embedded.rs`) and the platform
+extensions' pass natively on WinUI, and the header and `counter.c`
+compile with MSVC, warnings as errors, in its default C, C11 and C17 and
+as C++17 (`tests/header.rs`). The `mitsuami_*` functions stay beside
+the new ones, in the same header, until phase 4 covers everything they
+do; then mitsuami-extras and the C showcase move to the new API and the
+old one is removed. Nothing is released, so nothing is deprecated first.
 
 1. **Foundations** (done, 2026-12-12). Naming, handles, `MimiResult`, the
    messenger, structs with `type`/`next`, versions, the instance in run
@@ -857,7 +861,9 @@ removed. Nothing is released, so nothing is deprecated first.
    couldn't. Then the platform extensions. (Done, 2026-12-12: the
    platforms' are mitsuami-ffi-platform's modules, one extension each,
    with surfaces' handles in plain pointers and ids so their headers
-   need no platform headers; AppKit's and WinUI's only type-check.)
+   need no platform headers. AppKit's only type-check; on WinUI the
+   tests list and enable them and acquire a surface, but call none of
+   their functions yet.)
    With the generator a crate, what the wrappers (§12b) need of the
    ABI: `mimiGetNodeInstance`, the core's tables of which kinds take
    which props and send which events (§13), the check they give every
@@ -868,4 +874,5 @@ removed. Nothing is released, so nothing is deprecated first.
 5. **Embedded mode.** `MIMI_INSTANCE_CREATE_EMBEDDED_BIT`: first under a
    host that runs the platform's loop, then `mimiPumpEvents`, backend by
    backend. (Done, 2026-12-12, for GTK, Qt and AppKit, AppKit's only
-   type-checked; WinUI says it can't, §6.)
+   type-checked; WinUI says it can't, §6, which `tests/embedded.rs`
+   checks natively there.)
