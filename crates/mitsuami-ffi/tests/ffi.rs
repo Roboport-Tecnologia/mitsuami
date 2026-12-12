@@ -3511,3 +3511,53 @@ async fn a_grab_outside_a_window_focuses_nothing(app: TestApp) {
     // The test kit checks the core and the backend agree on the focus.
     app.settle().await;
 }
+
+extern "C" fn language_heard(_user: *mut c_void, _language: *const u8, _len: usize) {}
+
+/// Translations from text the app gives: broken Fluent, odd language tags,
+/// missing messages and arguments of every kind fail or fall back, and
+/// never take the app down.
+#[mitsuami_test::test]
+async fn odd_translations_fail_or_fall_back(app: TestApp) {
+    attach(app.ui());
+    assert_ne!(mitsuami_on_language_changed(language_heard, std::ptr::null_mut()), 0);
+    let sources = [
+        "hello = Hello, { $name }!\nfiles = { $count ->\n [one] one file\n *[other] { $count } files\n}\n",
+        "broken = { $name\n",
+        "= no id\n",
+        "",
+        "today = Today is { DATETIME($date) }.\nnum = { NUMBER($n, minimumFractionDigits: 99) }\n",
+        "loop = { loop }\nself-ref = { -term }\n-term = { -term }\n",
+    ];
+    let tags = ["en", "pt-BR", "", "not a tag", "x-private", "ar", "zz-ZZZZ-1"];
+    let mut rng = Lcg(7);
+    for _ in 0..300 {
+        let n = rng.below(3) as usize;
+        let given: Vec<(&str, &str)> =
+            (0..n).map(|_| (tags[rng.below(7) as usize], sources[rng.below(6) as usize])).collect();
+        let locales: Vec<MitsuamiLocale> =
+            given.iter().map(|(t, s)| MitsuamiLocale { language: str(t), source: str(s) }).collect();
+        unsafe { mitsuami_set_locales(locales.as_ptr(), locales.len(), str(tags[rng.below(7) as usize])) };
+        unsafe { mitsuami_set_language(str(tags[rng.below(7) as usize])) };
+        let ids = ["hello", "files", "today", "num", "loop", "self-ref", "missing", "", "hello.attr"];
+        let names = ["name", "count", "date", "n", ""];
+        let args: Vec<MitsuamiArg> = (0..rng.below(4))
+            .map(|_| MitsuamiArg {
+                name: str(names[rng.below(5) as usize]),
+                kind: rng.below(4),
+                text: str("Ada"),
+                number: [1.0, 0.0, -3.5, f64::NAN, 1e300][rng.below(5) as usize],
+            })
+            .collect();
+        let mut out = std::ptr::null();
+        let id = ids[rng.below(9) as usize];
+        unsafe { mitsuami_tr(str(id), args.as_ptr(), args.len(), &mut out) };
+        if rng.below(20) == 0 {
+            app.settle().await;
+            // Missing messages are expected here.
+            app.take_l10n_errors();
+        }
+    }
+    app.settle().await;
+    app.take_l10n_errors();
+}
