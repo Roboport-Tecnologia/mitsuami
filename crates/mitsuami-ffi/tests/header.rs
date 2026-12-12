@@ -18,6 +18,25 @@ impl mitsuami_ffi_gen::Facts for Facts {
     }
 }
 
+/// The examples the README shows compile against the header as C99 and
+/// C11, warnings as errors, where a C compiler is installed.
+fn examples_compile() {
+    let dir = env!("CARGO_MANIFEST_DIR");
+    for example in ["examples/counter.c"] {
+        for std in ["-std=c99", "-std=c11"] {
+            let status = std::process::Command::new("cc")
+                .current_dir(dir)
+                .args(["-Iinclude", "-fsyntax-only", "-Wall", "-Wextra", "-pedantic", "-Werror", std, example])
+                .status();
+            match status {
+                Ok(status) => assert!(status.success(), "{example} doesn't compile with cc {std}"),
+                Err(_) => return println!("cc isn't installed: the examples aren't compiled"),
+            }
+        }
+    }
+}
+
 fn main() {
     mitsuami_ffi_gen::generate(&mitsuami_ffi_gen::Library::core(env!("CARGO_MANIFEST_DIR")).facts(Facts));
+    examples_compile();
 }
