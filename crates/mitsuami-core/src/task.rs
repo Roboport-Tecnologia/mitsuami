@@ -165,6 +165,11 @@ pub(crate) struct Executor {
     /// Deadline → wakers of the futures sleeping until then.
     timers: RefCell<BTreeMap<(Duration, u64), Waker>>,
     next_timer: Cell<u64>,
+    /// The task being polled, out of `tasks` meanwhile, and whether it was
+    /// cancelled during the poll (from inside itself, or from code it
+    /// called): then it isn't put back.
+    polling: Cell<Option<u64>>,
+    cancelled_while_polled: Cell<bool>,
 }
 
 impl Default for Executor {
@@ -181,6 +186,8 @@ impl Default for Executor {
             clock: RefCell::new(Rc::new(SystemClock::default())),
             timers: RefCell::default(),
             next_timer: Cell::new(0),
+            polling: Cell::new(None),
+            cancelled_while_polled: Cell::new(false),
         }
     }
 }
@@ -198,6 +205,9 @@ impl Executor {
     }
 
     pub(crate) fn cancel(&self, id: u64) {
+        if self.polling.get() == Some(id) {
+            self.cancelled_while_polled.set(true);
+        }
         // Dropped outside the borrow: a future's drop may touch the executor.
         let task = self.tasks.borrow_mut().remove(&id);
         drop(task);
@@ -265,12 +275,16 @@ impl Executor {
             ran = true;
             let waker = Waker::from(Arc::new(TaskWaker { id, queue: self.queue.clone() }));
             let mut cx = Context::from_waker(&waker);
+            let outer = self.polling.replace(Some(id));
+            let cancelled_outer = self.cancelled_while_polled.replace(false);
             let pending = match task.owner {
                 Some(owner) if owner.is_alive() => owner.with(|| task.future.as_mut().poll(&mut cx)),
                 _ => task.future.as_mut().poll(&mut cx),
             }
             .is_pending();
-            if pending {
+            let cancelled = self.cancelled_while_polled.replace(cancelled_outer);
+            self.polling.set(outer);
+            if pending && !cancelled {
                 self.tasks.borrow_mut().insert(id, task);
             }
         }

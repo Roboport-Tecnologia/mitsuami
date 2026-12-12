@@ -112,6 +112,30 @@ async fn task_handles_cancel(app: TestApp) {
     assert_eq!(app.ui().pending_tasks(), 0);
 }
 
+/// A task cancelled while it runs (from inside itself, as a timer's
+/// callback cancels its own timer) isn't polled again.
+#[mitsuami_test::test]
+async fn a_task_can_cancel_itself(app: TestApp) {
+    let runs = signal(0);
+    let slot: std::rc::Rc<std::cell::RefCell<Option<mitsuami::core::task::TaskHandle>>> = Default::default();
+    let own = slot.clone();
+    let handle = app.ui().spawn_local(async move {
+        loop {
+            sleep(SECOND).await;
+            runs.update(|n| *n += 1);
+            if let Some(me) = own.borrow().as_ref() {
+                me.cancel();
+            }
+        }
+    });
+    *slot.borrow_mut() = Some(handle);
+    for _ in 0..3 {
+        app.advance(SECOND).await;
+    }
+    assert_eq!(runs.get_untracked(), 1);
+    assert_eq!(app.ui().pending_tasks(), 0);
+}
+
 #[mitsuami_test::test]
 async fn tasks_run_in_their_component_scope(app: TestApp) {
     #[derive(Clone)]

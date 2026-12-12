@@ -3561,3 +3561,79 @@ async fn odd_translations_fail_or_fall_back(app: TestApp) {
     app.settle().await;
     app.take_l10n_errors();
 }
+
+thread_local! {
+    static REENTRY: Cell<(u32, u64, u32)> = const { Cell::new((0, 0, 0)) };
+}
+
+/// Destroys the node clicked, and its parent, from its own handler.
+extern "C" fn destroy_on_click(user: *mut c_void, node: u32, event: *const MitsuamiEvent) {
+    if unsafe { &*event }.kind == MitsuamiEventKind::Click as u32 {
+        let parent = user as usize as u32;
+        let ok = mitsuami_destroy(node) && mitsuami_destroy(parent);
+        HEARD.with(|h| h.borrow_mut().push(format!("destroyed from its click {ok}")));
+    }
+}
+
+/// Cancels itself, and counts its runs.
+extern "C" fn cancel_self(_user: *mut c_void) {
+    REENTRY.with(|r| {
+        let (runs, timer, n) = r.get();
+        let ok = mitsuami_cancel_timer(timer);
+        HEARD.with(|h| h.borrow_mut().push(format!("cancelled from itself {ok}")));
+        r.set((runs + 1, timer, n));
+    });
+}
+
+/// Makes the node it watches wider each time, until it's done.
+extern "C" fn grow_observed(_user: *mut c_void, node: u32, width: f32, _height: f32) {
+    REENTRY.with(|r| {
+        let (runs, timer, n) = r.get();
+        r.set((runs, timer, n + 1));
+    });
+    if width < 400.0 && !mitsuami_set_size(node, px(width + 50.0), px(20.0)) {
+        HEARD.with(|h| h.borrow_mut().push("resize from the observer failed".into()));
+    }
+}
+
+/// What a C app does from inside its callbacks, changing what called
+/// them: a button destroys itself and its parent from its click, a timer
+/// cancels itself, a size observer resizes what it watches.
+#[mitsuami_test::test]
+async fn callbacks_can_change_what_called_them(app: TestApp) {
+    attach(app.ui());
+    let root = create(MitsuamiKind::Container);
+    let row = create(MitsuamiKind::Container);
+    let button = create(MitsuamiKind::Button);
+    set_text(button, MitsuamiTextProp::Label, "Remove me");
+    assert!(mitsuami_append_child(row, button));
+    assert!(mitsuami_append_child(root, row));
+    assert!(mitsuami_on_event(button, destroy_on_click, row as usize as *mut c_void));
+    let watched = create(MitsuamiKind::Container);
+    assert!(mitsuami_set_size(watched, px(100.0), px(20.0)));
+    assert!(mitsuami_append_child(root, watched));
+    app.mount(move || Adopt(root));
+    app.settle().await;
+
+    heard();
+    app.get_by_role(Role::Button, "Remove me").click().await;
+    app.settle().await;
+    assert_eq!(heard(), ["destroyed from its click true"]);
+    assert!(!mitsuami_exists(button) && !mitsuami_exists(row));
+
+    let timer = mitsuami_set_timer(1, true, cancel_self, std::ptr::null_mut());
+    REENTRY.with(|r| r.set((0, timer, 0)));
+    for _ in 0..5 {
+        app.advance(std::time::Duration::from_millis(1)).await;
+    }
+    assert_eq!(heard(), ["cancelled from itself true"]);
+    assert_eq!(REENTRY.with(|r| r.get().0), 1, "the timer ran once, then cancelled itself");
+
+    let observer = mitsuami_observe_size(watched, grow_observed, std::ptr::null_mut());
+    assert_ne!(observer, 0);
+    for _ in 0..10 {
+        app.settle().await;
+    }
+    assert!(frame_of(watched)[2] >= 400.0, "{:?}", frame_of(watched));
+    assert!(mitsuami_unobserve(observer));
+}
