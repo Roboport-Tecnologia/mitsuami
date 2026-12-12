@@ -19,8 +19,9 @@ use std::rc::{Rc, Weak};
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use mitsuami_core::services::{
-    Alert, Launch, MenuBarData, MenuCheck, MenuData, MenuEntry, MenuItemData, MenuOnOpen, MenuRole, Notification,
-    OpenFile, Reply, SaveFile, ServiceError, Services, Shortcut, TrayData, existing_folder, menu_item_by_id,
+    Alert, DialogId, Launch, MenuBarData, MenuCheck, MenuData, MenuEntry, MenuItemData, MenuOnOpen, MenuRole,
+    Notification, OpenFile, Reply, SaveFile, ServiceError, Services, Shortcut, TrayData, existing_folder,
+    menu_item_by_id,
 };
 use mitsuami_core::{ActionError, Key, NodeId};
 
@@ -775,12 +776,11 @@ pub struct GtkServices {
     tray: mitsuami_linux::tray::Tray,
 }
 
-/// Alerts and file dialogs waiting for an answer, by the window they're on,
-/// with what cancels them when it goes.
+/// Alerts and file dialogs waiting for an answer, with the window they're
+/// on and what cancels them, when it goes or the app dismisses them.
 #[derive(Default)]
 struct OpenDialogs {
-    next: u64,
-    open: Vec<(u64, NodeId, gio::Cancellable)>,
+    open: Vec<(DialogId, Option<NodeId>, gio::Cancellable)>,
 }
 
 impl GtkServices {
@@ -796,27 +796,24 @@ impl GtkServices {
         GtkServices { backend, dialogs: Rc::default(), tray }
     }
 
-    /// The window a dialog goes on, and the cancellable that closes it with
-    /// that window. `done` forgets the dialog once it has answered.
-    fn open_dialog(&self, parent: Option<NodeId>) -> (Option<gtk::Window>, gio::Cancellable, Box<dyn Fn()>) {
+    /// The window a dialog goes on, and the cancellable that closes it,
+    /// with that window or when dismissed. `done` forgets the dialog once
+    /// it has answered.
+    fn open_dialog(
+        &self,
+        dialog: DialogId,
+        parent: Option<NodeId>,
+    ) -> (Option<gtk::Window>, gio::Cancellable, Box<dyn Fn()>) {
         let cancellable = gio::Cancellable::new();
-        let Some((node, window)) = dialog_parent(&self.backend, parent) else {
-            return (None, cancellable, Box::new(|| {}));
-        };
-        let ticket = {
-            let mut dialogs = self.dialogs.borrow_mut();
-            dialogs.next += 1;
-            let ticket = dialogs.next;
-            dialogs.open.push((ticket, node, cancellable.clone()));
-            ticket
-        };
+        let (node, window) = dialog_parent(&self.backend, parent).unzip();
+        self.dialogs.borrow_mut().open.push((dialog, node, cancellable.clone()));
         let dialogs = Rc::downgrade(&self.dialogs);
         let done = move || {
             if let Some(dialogs) = dialogs.upgrade() {
-                dialogs.borrow_mut().open.retain(|(t, ..)| *t != ticket);
+                dialogs.borrow_mut().open.retain(|(d, ..)| *d != dialog);
             }
         };
-        (Some(window), cancellable, Box::new(done))
+        (window, cancellable, Box::new(done))
     }
 }
 
@@ -866,7 +863,7 @@ impl Services for GtkServices {
         }
     }
 
-    fn alert(&mut self, parent: Option<NodeId>, alert: &Alert, reply: Reply<usize>) {
+    fn alert(&mut self, id: DialogId, parent: Option<NodeId>, alert: &Alert, reply: Reply<usize>) {
         let buttons = alert.effective_buttons();
         let dialog = gtk::AlertDialog::builder().message(&alert.title).modal(true).default_button(0).build();
         if let Some(message) = &alert.message {
@@ -878,7 +875,7 @@ impl Services for GtkServices {
         // convention is the least committal one (Cancel).
         let cancel = buttons.len() - 1;
         dialog.set_cancel_button(cancel as i32);
-        let (window, cancellable, done) = self.open_dialog(parent);
+        let (window, cancellable, done) = self.open_dialog(id, parent);
         // Cancelled (its window went): an error, so the cancel button.
         dialog.choose(window.as_ref(), Some(&cancellable), move |result| {
             done();
@@ -886,7 +883,13 @@ impl Services for GtkServices {
         });
     }
 
-    fn open_file(&mut self, parent: Option<NodeId>, request: &OpenFile, reply: Reply<Option<Vec<PathBuf>>>) {
+    fn open_file(
+        &mut self,
+        id: DialogId,
+        parent: Option<NodeId>,
+        request: &OpenFile,
+        reply: Reply<Option<Vec<PathBuf>>>,
+    ) {
         let dialog = gtk::FileDialog::new();
         if let Some(title) = &request.title {
             dialog.set_title(title);
@@ -897,7 +900,7 @@ impl Services for GtkServices {
         if let Some(folder) = existing_folder(&request.start_folder) {
             dialog.set_initial_folder(Some(&gio::File::for_path(folder)));
         }
-        let (window, cancellable, done) = self.open_dialog(parent);
+        let (window, cancellable, done) = self.open_dialog(id, parent);
         let reply = Rc::new(once(Box::new(move |paths| {
             done();
             reply(paths)
@@ -922,7 +925,7 @@ impl Services for GtkServices {
         }
     }
 
-    fn save_file(&mut self, parent: Option<NodeId>, request: &SaveFile, reply: Reply<Option<PathBuf>>) {
+    fn save_file(&mut self, id: DialogId, parent: Option<NodeId>, request: &SaveFile, reply: Reply<Option<PathBuf>>) {
         let dialog = gtk::FileDialog::new();
         if let Some(title) = &request.title {
             dialog.set_title(title);
@@ -936,7 +939,7 @@ impl Services for GtkServices {
         if let Some(folder) = existing_folder(&request.start_folder) {
             dialog.set_initial_folder(Some(&gio::File::for_path(folder)));
         }
-        let (window, cancellable, done) = self.open_dialog(parent);
+        let (window, cancellable, done) = self.open_dialog(id, parent);
         dialog.save(window.as_ref(), Some(&cancellable), move |result| {
             done();
             reply(result.ok().and_then(|f| path(&f)))
@@ -989,7 +992,7 @@ impl Services for GtkServices {
     fn window_destroyed(&mut self, window: NodeId) {
         let gone: Vec<gio::Cancellable> = {
             let dialogs = self.dialogs.borrow();
-            dialogs.open.iter().filter(|(_, w, _)| *w == window).map(|(.., c)| c.clone()).collect()
+            dialogs.open.iter().filter(|(_, w, _)| *w == Some(window)).map(|(.., c)| c.clone()).collect()
         };
         if gone.is_empty() {
             return;
@@ -1007,6 +1010,14 @@ impl Services for GtkServices {
             }
         }
         gone.iter().for_each(|c| c.cancel());
+    }
+
+    /// Cancelled, it closes and answers as its cancel would.
+    fn dismiss(&mut self, dialog: DialogId) {
+        let cancellable = self.dialogs.borrow().open.iter().find(|(d, ..)| *d == dialog).map(|(.., c)| c.clone());
+        if let Some(cancellable) = cancellable {
+            cancellable.cancel();
+        }
     }
 
     fn set_menu(&mut self, window: Option<NodeId>, menu: &MenuBarData, activate: Rc<dyn Fn(u32)>) {

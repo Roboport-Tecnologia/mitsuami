@@ -18,8 +18,9 @@ use std::rc::Rc;
 
 use mitsuami_core::l10n::tr;
 use mitsuami_core::services::{
-    Alert, AlertStyle, FileFilter, Launch, MenuBarData, MenuCheck, MenuData, MenuEntry, MenuItemData, MenuOnOpen,
-    MenuRole, Notification, OpenFile, Reply, SaveFile, ServiceError, Services, Shortcut, TrayData, existing_folder,
+    Alert, AlertStyle, DialogId, FileFilter, Launch, MenuBarData, MenuCheck, MenuData, MenuEntry, MenuItemData,
+    MenuOnOpen, MenuRole, Notification, OpenFile, Reply, SaveFile, ServiceError, Services, Shortcut, TrayData,
+    existing_folder,
 };
 use mitsuami_core::{Key, NodeId};
 
@@ -685,12 +686,12 @@ fn name_filters(filters: &[FileFilter]) -> Vec<String> {
 }
 
 impl KirigamiServices {
-    fn open_dialog(&self, dialog: QmlObject, parent: Option<NodeId>, cancel: Rc<dyn Fn()>) {
+    fn open_dialog(&self, id: DialogId, dialog: QmlObject, parent: Option<NodeId>, cancel: Rc<dyn Fn()>) {
         let window = dialog_parent(&self.backend, parent).map(|(id, root)| {
             dialog.set_object("parentWindow", Some(root.window));
             id
         });
-        self.backend.remember_dialog(OpenDialog { dialog, window, cancel });
+        self.backend.remember_dialog(OpenDialog { id, dialog, window, cancel });
         dialog.invoke("open");
     }
 }
@@ -706,7 +707,7 @@ impl Services for KirigamiServices {
         reply(Ok(()));
     }
 
-    fn alert(&mut self, parent: Option<NodeId>, alert: &Alert, reply: Reply<usize>) {
+    fn alert(&mut self, id: DialogId, parent: Option<NodeId>, alert: &Alert, reply: Reply<usize>) {
         let Some((window, root)) = dialog_parent(&self.backend, parent) else {
             // No window to show it in: the least committal answer.
             return reply(alert.effective_buttons().len() - 1);
@@ -760,18 +761,30 @@ impl Services for KirigamiServices {
         let rejected = answer.clone();
         dialog.connect("rejected()", move || rejected(cancel));
         let cancel = reject_with(dialog, answer, cancel);
-        self.backend.remember_dialog(OpenDialog { dialog, window: Some(window), cancel });
+        self.backend.remember_dialog(OpenDialog { id, dialog, window: Some(window), cancel });
         // Opened in a window that hasn't been laid out and drawn yet (an
         // alert as the app starts), Kirigami's dialog loops over its
         // position: it waits for the window's first frame.
         if root.has_rendered() {
             dialog.invoke("open");
         } else {
-            root.window.connect_once("frameSwapped()", move || _ = dialog.invoke("open"));
+            // Unless it was dismissed, and deleted, before.
+            let backend = self.backend.weak();
+            root.window.connect_once("frameSwapped()", move || {
+                if KirigamiHandle::from_weak(&backend).is_some_and(|b| b.is_dialog_open(dialog)) {
+                    dialog.invoke("open");
+                }
+            });
         }
     }
 
-    fn open_file(&mut self, parent: Option<NodeId>, request: &OpenFile, reply: Reply<Option<Vec<PathBuf>>>) {
+    fn open_file(
+        &mut self,
+        id: DialogId,
+        parent: Option<NodeId>,
+        request: &OpenFile,
+        reply: Reply<Option<Vec<PathBuf>>>,
+    ) {
         let dialog = if request.directories {
             // Qt Quick's folder dialog picks one folder.
             QmlObject::load("import QtQuick.Dialogs\nFolderDialog { }")
@@ -794,10 +807,10 @@ impl Services for KirigamiServices {
         dialog.connect("accepted()", move || accepted(Some(dialog.paths(property)).filter(|p| !p.is_empty())));
         let rejected = answer.clone();
         dialog.connect("rejected()", move || rejected(None));
-        self.open_dialog(dialog, parent, reject_with(dialog, answer, None));
+        self.open_dialog(id, dialog, parent, reject_with(dialog, answer, None));
     }
 
-    fn save_file(&mut self, parent: Option<NodeId>, request: &SaveFile, reply: Reply<Option<PathBuf>>) {
+    fn save_file(&mut self, id: DialogId, parent: Option<NodeId>, request: &SaveFile, reply: Reply<Option<PathBuf>>) {
         let dialog = QmlObject::load("import QtQuick.Dialogs\nFileDialog { fileMode: FileDialog.SaveFile }");
         if let Some(title) = &request.title {
             dialog.set_str("title", title);
@@ -819,7 +832,7 @@ impl Services for KirigamiServices {
         dialog.connect("accepted()", move || accepted(dialog.paths("selectedFile").into_iter().next()));
         let rejected = answer.clone();
         dialog.connect("rejected()", move || rejected(None));
-        self.open_dialog(dialog, parent, reject_with(dialog, answer, None));
+        self.open_dialog(id, dialog, parent, reject_with(dialog, answer, None));
     }
 
     /// Qt's trash (`QFile::moveToTrash`) is the freedesktop.org one KIO
@@ -866,6 +879,14 @@ impl Services for KirigamiServices {
         gone.iter().for_each(|cancel| cancel());
     }
 
+    /// Rejected as Escape would.
+    fn dismiss(&mut self, dialog: DialogId) {
+        let cancel = DIALOGS.with(|d| d.borrow().iter().find(|o| o.id == dialog).map(|o| o.cancel.clone()));
+        if let Some(cancel) = cancel {
+            cancel();
+        }
+    }
+
     fn set_menu(&mut self, window: Option<NodeId>, menu: &MenuBarData, activate: Rc<dyn Fn(u32)>) {
         let backend = self.backend.weak();
         let quit: Rc<dyn Fn()> = Rc::new(move || {
@@ -905,8 +926,9 @@ impl Services for KirigamiServices {
 }
 
 /// A dialog the services opened and that hasn't answered yet: the window
-/// it's on, and what cancels it when that window goes.
+/// it's on, and what cancels it when that window goes or it's dismissed.
 struct OpenDialog {
+    id: DialogId,
     dialog: QmlObject,
     window: Option<NodeId>,
     cancel: Rc<dyn Fn()>,
@@ -923,6 +945,10 @@ impl KirigamiHandle {
 
     fn forget_dialog(&self, dialog: QmlObject) {
         DIALOGS.with(|d| d.borrow_mut().retain(|o| o.dialog != dialog));
+    }
+
+    fn is_dialog_open(&self, dialog: QmlObject) -> bool {
+        DIALOGS.with(|d| d.borrow().iter().any(|o| o.dialog == dialog))
     }
 
     /// Alerts and file dialogs that are open, oldest first: an escape hatch

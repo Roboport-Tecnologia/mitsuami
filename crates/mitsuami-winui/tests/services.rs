@@ -321,6 +321,26 @@ mod checks {
         pump_until(&f.ui, "the file dialog to close", || file_dialog().is_none());
     }
 
+    /// Dropping what awaits a dialog takes it down, and only it.
+    pub fn dialogs_no_one_awaits_close(f: &Fixture) {
+        let window = window(f, "dialog host");
+        let alert = f.ui.alert(Some(window), Alert::new("Proceed?").button("Yes").button("No"));
+        let open = f.ui.open_file(Some(window), OpenFile::new());
+        let xaml_root = root(f, window).cast::<w::IUIElement>().unwrap().XamlRoot().unwrap();
+        let alert_up =
+            || w::VisualTreeHelper::GetOpenPopupsForXamlRoot(&xaml_root).is_ok_and(|p| p.Size().unwrap_or(0) > 0);
+        pump_until(&f.ui, "the alert", alert_up);
+        pump_until(&f.ui, "the file dialog", || file_dialog().is_some());
+
+        drop(alert);
+        pump_until(&f.ui, "the alert to close", || !alert_up());
+        assert!(file_dialog().is_some(), "the file dialog stays");
+        drop(open);
+        pump_until(&f.ui, "the file dialog to close", || file_dialog().is_none());
+        f.ui.destroy(window);
+        f.ui.tick();
+    }
+
     /// Withdrawing ids nothing has shows nothing and answers nothing; it
     /// registers the test with Windows (where the platform has app
     /// notifications) and asks to remove tags none has, one long enough
@@ -338,7 +358,7 @@ fn main() {
     use std::panic::{AssertUnwindSafe, catch_unwind};
 
     type Check = (&'static str, fn(&checks::Fixture));
-    let checks: [Check; 8] = [
+    let checks: [Check; 9] = [
         ("clipboard_round_trips", checks::clipboard_round_trips),
         ("menus_are_installed_and_activate", checks::menus_are_installed_and_activate),
         ("window_menus_nest_and_check", checks::window_menus_nest_and_check),
@@ -346,6 +366,7 @@ fn main() {
         ("alerts_are_answered_through_their_dialog", checks::alerts_are_answered_through_their_dialog),
         ("open_pickers_report_cancellation", checks::open_pickers_report_cancellation),
         ("dialogs_close_with_their_window", checks::dialogs_close_with_their_window),
+        ("dialogs_no_one_awaits_close", checks::dialogs_no_one_awaits_close),
         ("withdrawing_unknown_notifications_does_nothing", checks::withdrawing_unknown_notifications_does_nothing),
     ];
     let filter: Vec<String> = std::env::args().skip(1).filter(|a| !a.starts_with('-')).collect();

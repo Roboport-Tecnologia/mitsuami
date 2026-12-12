@@ -392,6 +392,30 @@ mod checks {
         pump_until(f, "the dialogs to close", || dialogs() == 0);
     }
 
+    /// Dropping what awaits a dialog takes it down, and only it.
+    pub fn dialogs_no_one_awaits_close(f: &Fixture) {
+        let window = f.ui.create_window("dialog host", Size::new(600.0, 400.0));
+        f.ui.tick();
+        let alert = f.ui.alert(Some(window), Alert::new("Proceed?").button("Yes").button("No"));
+        let open = f.ui.open_file(Some(window), OpenFile::new());
+        let dialogs = || {
+            let ours = f.handle_windows();
+            gtk::Window::list_toplevels()
+                .into_iter()
+                .filter_map(|w| w.downcast::<gtk::Window>().ok())
+                .filter(|w| w.is_visible() && !ours.contains(w))
+                .count()
+        };
+        pump_until(f, "both dialogs", || dialogs() == 2);
+
+        drop(alert);
+        pump_until(f, "the alert to close", || dialogs() == 1);
+        drop(open);
+        pump_until(f, "the file dialog to close", || dialogs() == 0);
+        f.ui.destroy(window);
+        f.ui.tick();
+    }
+
     #[allow(deprecated)] // GtkFileChooser: what GtkFileDialog shows without a portal
     pub fn file_dialogs_start_in_their_folder_and_offer_every_file(f: &Fixture) {
         let window = f.ui.create_window("dialog host", Size::new(600.0, 400.0));
@@ -467,7 +491,7 @@ fn main() {
     use std::panic::{AssertUnwindSafe, catch_unwind};
 
     type Check = (&'static str, fn(&checks::Fixture));
-    let checks: [Check; 12] = [
+    let checks: [Check; 13] = [
         ("clipboard_round_trips", checks::clipboard_round_trips),
         ("menus_are_installed_and_activate", checks::menus_are_installed_and_activate),
         ("items_check_nest_and_take_roles", checks::items_check_nest_and_take_roles),
@@ -477,6 +501,7 @@ fn main() {
         ("fatal_errors_show_until_dismissed", checks::fatal_errors_show_until_dismissed),
         ("file_dialogs_report_cancellation", checks::file_dialogs_report_cancellation),
         ("dialogs_close_with_their_window", checks::dialogs_close_with_their_window),
+        ("dialogs_no_one_awaits_close", checks::dialogs_no_one_awaits_close),
         (
             "file_dialogs_start_in_their_folder_and_offer_every_file",
             checks::file_dialogs_start_in_their_folder_and_offer_every_file,

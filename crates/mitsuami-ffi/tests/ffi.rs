@@ -2202,8 +2202,8 @@ async fn requests_left_pending_are_cancelled_when_the_instance_ends(app: TestApp
     assert_eq!(host::detach(instance.0), MIMI_SUCCESS);
     // Answered once, cancelled; then what was posted; the nodes last.
     assert_eq!(heard(), ["alert unanswered outcome 1 button 0", "posted last post", "destroyed lone"]);
-    // The platform answering later changes nothing.
-    app.services().take_alert().expect("it was shown").respond(0);
+    // The alert went with the instance.
+    assert!(app.services().take_alert().is_none(), "taken down");
     app.settle().await;
     assert!(heard().is_empty());
     assert_eq!(mimiPostEvent(instance.0, std::ptr::null_mut()), MIMI_ERROR_CALL_ORDER_INVALID);
@@ -2247,10 +2247,36 @@ async fn a_request_cancelled_answers_once_cancelled(app: TestApp) {
         assert_eq!(mimiCancelRequest(gone), MIMI_ERROR_HANDLE_INVALID);
     }
     assert!(last_message().contains("doesn't exist"));
-    // The platform answering later changes nothing.
-    app.services().take_alert().expect("it was shown").respond(0);
+    // Cancelled, the alert was taken down.
+    assert!(app.services().take_alert().is_none(), "taken down");
     app.settle().await;
     assert!(heard().is_empty());
+
+    // So is a file dialog, and one cancelled leaves the others up.
+    let dialog = |tag: &'static CStr| MimiOpenFileDialogInfo {
+        r#type: MIMI_TYPE_OPEN_FILE_DIALOG_INFO,
+        next: std::ptr::null(),
+        window: MimiNode::NULL,
+        userData: tag.as_ptr() as *mut c_void,
+        flags: 0,
+        title: std::ptr::null(),
+        startFolder: std::ptr::null(),
+        filterCount: 0,
+        filters: std::ptr::null(),
+    };
+    let (mut first, mut second) = (MimiRequest(0), MimiRequest(0));
+    assert_eq!(unsafe { mimiShowOpenFileDialog(instance.0, &dialog(c"first"), &mut first) }, MIMI_SUCCESS);
+    assert_eq!(unsafe { mimiShowOpenFileDialog(instance.0, &dialog(c"second"), &mut second) }, MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(app.services().pending_requests(), 2);
+    assert_eq!(mimiCancelRequest(first), MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(app.services().pending_requests(), 1);
+    assert_eq!(heard(), ["files first outcome 1 []"]);
+    let open = app.services().take_open_file().expect("the second is up");
+    open.respond(Some(vec!["/tmp/chosen".into()]));
+    app.settle().await;
+    assert_eq!(heard(), [r#"files second outcome 0 ["/tmp/chosen"]"#]);
 }
 
 #[mitsuami_test::test]

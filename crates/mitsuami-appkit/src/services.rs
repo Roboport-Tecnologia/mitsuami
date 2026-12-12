@@ -10,8 +10,8 @@ use std::rc::{Rc, Weak};
 use block2::RcBlock;
 use dispatch2::{DispatchQoS, DispatchQueue, GlobalQueueIdentifier};
 use mitsuami_core::services::{
-    Alert, AlertStyle, FileFilter, Launch, MenuBarData, MenuCheck, MenuData, MenuEntry, MenuItemData, MenuRole,
-    Notification, OpenFile, Reply, SaveFile, ServiceError, Services, Shortcut, TrayData, existing_folder,
+    Alert, AlertStyle, DialogId, FileFilter, Launch, MenuBarData, MenuCheck, MenuData, MenuEntry, MenuItemData,
+    MenuRole, Notification, OpenFile, Reply, SaveFile, ServiceError, Services, Shortcut, TrayData, existing_folder,
     menu_item_by_id,
 };
 use mitsuami_core::{Key, NodeId};
@@ -139,20 +139,21 @@ pub struct AppKitServices {
     tray: crate::tray::Tray,
 }
 
-/// Alerts and panels shown as sheets, until they answer: the window each is
-/// on, and the response that cancels it.
+/// Alerts and panels the services put up, until they answer; and those
+/// waiting for their window to be shown, with what answers them as
+/// cancelled if they're dismissed first.
 #[derive(Default)]
 struct Sheets {
-    next: u64,
+    waiting: Vec<(DialogId, Rc<dyn Fn()>)>,
     open: Vec<Sheet>,
 }
 
+/// A dialog that's up: the window it's on, and what ends it as its cancel
+/// would.
 struct Sheet {
-    ticket: u64,
-    window: NodeId,
-    parent: Retained<NSWindow>,
-    sheet: Retained<NSWindow>,
-    cancel: NSModalResponse,
+    dialog: DialogId,
+    window: Option<NodeId>,
+    end: Rc<dyn Fn()>,
 }
 
 impl Drop for AppKitServices {
@@ -315,6 +316,37 @@ impl AppKitServices {
     fn dialogs(&self) -> Dialogs {
         Dialogs { mtm: self.mtm, backend: self.backend.clone(), sheets: self.sheets.clone() }
     }
+
+    /// Puts an open or save panel up, as a sheet on the window it belongs
+    /// to or on its own, and answers with its response.
+    fn present_panel(
+        &self,
+        id: DialogId,
+        parent: Option<NodeId>,
+        panel: Retained<NSSavePanel>,
+        answer: Rc<dyn Fn(NSModalResponse)>,
+    ) {
+        let cancelled = {
+            let answer = answer.clone();
+            move || answer(NSModalResponseCancel)
+        };
+        self.dialogs().present(id, parent, cancelled, move |dialogs, window| {
+            let forget = match &window {
+                Some(window) => {
+                    Box::new(dialogs.track_sheet(id, window, &panel, NSModalResponseCancel)) as Box<dyn Fn()>
+                }
+                None => Box::new(dialogs.track_panel(id, &panel)),
+            };
+            let done = RcBlock::new(move |response| {
+                forget();
+                answer(response)
+            });
+            match window {
+                Some(window) => panel.beginSheetModalForWindow_completionHandler(&window, &done),
+                None => panel.beginWithCompletionHandler(&done),
+            }
+        });
+    }
 }
 
 /// Puts dialogs up: on the window they belong to, as sheets.
@@ -326,22 +358,38 @@ struct Dialogs {
 }
 
 impl Dialogs {
-    /// Remembers a sheet on `parent` until it answers, so it ends with its
-    /// window; returns what forgets it.
-    fn track_sheet(&self, parent: &NSWindow, sheet: &NSWindow, cancel: NSModalResponse) -> impl Fn() + 'static {
-        let ticket = self.backend.window_node(parent).map(|window| {
-            let mut sheets = self.sheets.borrow_mut();
-            sheets.next += 1;
-            let ticket = sheets.next;
-            sheets.open.push(Sheet { ticket, window, parent: parent.retain(), sheet: sheet.retain(), cancel });
-            ticket
-        });
+    /// Remembers a dialog that's up until it answers, so it ends, with
+    /// `end`, when its window goes or it's dismissed; returns what forgets
+    /// it.
+    fn track(&self, dialog: DialogId, window: Option<NodeId>, end: impl Fn() + 'static) -> impl Fn() + 'static {
+        self.sheets.borrow_mut().open.push(Sheet { dialog, window, end: Rc::new(end) });
         let sheets = Rc::downgrade(&self.sheets);
         move || {
-            if let (Some(ticket), Some(sheets)) = (ticket, sheets.upgrade()) {
-                sheets.borrow_mut().open.retain(|s| s.ticket != ticket);
+            if let Some(sheets) = sheets.upgrade() {
+                sheets.borrow_mut().open.retain(|s| s.dialog != dialog);
             }
         }
+    }
+
+    /// [`track`](Dialogs::track) for a sheet on `parent`, which `cancel`
+    /// ends as Escape would.
+    fn track_sheet(
+        &self,
+        dialog: DialogId,
+        parent: &NSWindow,
+        sheet: &NSWindow,
+        cancel: NSModalResponse,
+    ) -> impl Fn() + 'static {
+        let window = self.backend.window_node(parent);
+        let (parent, sheet) = (parent.retain(), sheet.retain());
+        self.track(dialog, window, move || parent.endSheet_returnCode(&sheet, cancel))
+    }
+
+    /// [`track`](Dialogs::track) for a panel on no window, which its
+    /// `cancel:` ends.
+    fn track_panel(&self, dialog: DialogId, panel: &NSSavePanel) -> impl Fn() + 'static {
+        let panel = panel.retain();
+        self.track(dialog, None, move || unsafe { panel.cancel(None) })
     }
 
     /// The window a dialog belongs to: the requested one, or the active one.
@@ -351,10 +399,28 @@ impl Dialogs {
     }
 
     /// Runs `show` with the window the dialog belongs to, once that window
-    /// is on screen.
-    fn present(self, parent: Option<NodeId>, show: impl FnOnce(&Dialogs, Option<Retained<NSWindow>>) + 'static) {
+    /// is on screen; dismissed before then, it runs `cancelled` instead,
+    /// right away.
+    fn present(
+        self,
+        dialog: DialogId,
+        parent: Option<NodeId>,
+        cancelled: impl Fn() + 'static,
+        show: impl FnOnce(&Dialogs, Option<Retained<NSWindow>>) + 'static,
+    ) {
+        self.sheets.borrow_mut().waiting.push((dialog, Rc::new(cancelled)));
         let backend = self.backend.clone();
-        backend.when_shown(parent, move || show(&self, self.parent(parent)));
+        backend.when_shown(parent, move || {
+            let still = {
+                let mut sheets = self.sheets.borrow_mut();
+                let before = sheets.waiting.len();
+                sheets.waiting.retain(|(d, _)| *d != dialog);
+                sheets.waiting.len() < before
+            };
+            if still {
+                show(&self, self.parent(parent));
+            }
+        });
     }
 }
 
@@ -370,7 +436,7 @@ impl Services for AppKitServices {
         reply(if written { Ok(()) } else { Err(ServiceError::Failed("the pasteboard refused the text".into())) });
     }
 
-    fn alert(&mut self, parent: Option<NodeId>, alert: &Alert, reply: Reply<usize>) {
+    fn alert(&mut self, id: DialogId, parent: Option<NodeId>, alert: &Alert, reply: Reply<usize>) {
         let ns_alert = NSAlert::new(self.mtm);
         ns_alert.setMessageText(&ns(&alert.title));
         if let Some(message) = &alert.message {
@@ -388,25 +454,55 @@ impl Services for AppKitServices {
             button.setHasDestructiveAction(alert.destructive == Some(i));
         }
         let reply = once(reply);
-        let answer = move |response: NSModalResponse| reply((response - NSAlertFirstButtonReturn).max(0) as usize);
-        self.dialogs().present(parent, move |dialogs, window| match window {
+        let answer =
+            Rc::new(move |response: NSModalResponse| reply((response - NSAlertFirstButtonReturn).max(0) as usize));
+        // The last button is the cancel one, as Escape chooses.
+        let cancel = NSAlertFirstButtonReturn + buttons.len() as NSModalResponse - 1;
+        let cancelled = {
+            let answer = answer.clone();
+            move || answer(cancel)
+        };
+        let mtm = self.mtm;
+        self.dialogs().present(id, parent, cancelled, move |dialogs, window| match window {
             // A sheet on the window it belongs to.
             Some(window) => {
-                // The last button is the cancel one, as Escape chooses.
-                let cancel = NSAlertFirstButtonReturn + buttons.len() as NSModalResponse - 1;
-                let forget = dialogs.track_sheet(&window, &ns_alert.window(), cancel);
+                let forget = dialogs.track_sheet(id, &window, &ns_alert.window(), cancel);
                 let done = RcBlock::new(move |response| {
                     forget();
                     answer(response)
                 });
                 ns_alert.beginSheetModalForWindow_completionHandler(&window, Some(&done));
             }
-            // No window: an app-modal alert, run once the caller has returned.
-            None => later(move || answer(ns_alert.runModal())),
+            // No window: an app-modal alert, run once the caller has
+            // returned. Dismissed, it stops, or doesn't start.
+            None => {
+                let skip = Rc::new(Cell::new(false));
+                let forget = {
+                    let (skip, ours) = (skip.clone(), ns_alert.window());
+                    dialogs.track(id, None, move || {
+                        let app = NSApplication::sharedApplication(mtm);
+                        match app.modalWindow() {
+                            Some(modal) if std::ptr::eq(&*modal, &*ours) => app.stopModalWithCode(cancel),
+                            _ => skip.set(true),
+                        }
+                    })
+                };
+                later(move || {
+                    let response = if skip.get() { cancel } else { ns_alert.runModal() };
+                    forget();
+                    answer(response)
+                })
+            }
         });
     }
 
-    fn open_file(&mut self, parent: Option<NodeId>, request: &OpenFile, reply: Reply<Option<Vec<PathBuf>>>) {
+    fn open_file(
+        &mut self,
+        id: DialogId,
+        parent: Option<NodeId>,
+        request: &OpenFile,
+        reply: Reply<Option<Vec<PathBuf>>>,
+    ) {
         let panel: Option<Retained<NSOpenPanel>> = unsafe { msg_send![NSOpenPanel::class(), openPanel] };
         let Some(panel) = panel else {
             no_panel("open");
@@ -428,23 +524,13 @@ impl Services for AppKitServices {
         start_in(&panel, &request.start_folder);
         let reply = once(reply);
         let chosen = panel.clone();
-        let answer = move |response: NSModalResponse| {
+        let answer = Rc::new(move |response: NSModalResponse| {
             reply((response == NSModalResponseOK).then(|| chosen.URLs().iter().filter_map(|u| path(&u)).collect()));
-        };
-        self.dialogs().present(parent, move |dialogs, window| match window {
-            Some(window) => {
-                let forget = dialogs.track_sheet(&window, &panel, NSModalResponseCancel);
-                let done = RcBlock::new(move |response| {
-                    forget();
-                    answer(response)
-                });
-                panel.beginSheetModalForWindow_completionHandler(&window, &done)
-            }
-            None => panel.beginWithCompletionHandler(&RcBlock::new(answer)),
         });
+        self.present_panel(id, parent, panel.into_super(), answer);
     }
 
-    fn save_file(&mut self, parent: Option<NodeId>, request: &SaveFile, reply: Reply<Option<PathBuf>>) {
+    fn save_file(&mut self, id: DialogId, parent: Option<NodeId>, request: &SaveFile, reply: Reply<Option<PathBuf>>) {
         let panel: Option<Retained<NSSavePanel>> = unsafe { msg_send![NSSavePanel::class(), savePanel] };
         let Some(panel) = panel else {
             no_panel("save");
@@ -462,20 +548,10 @@ impl Services for AppKitServices {
         start_in(&panel, &request.start_folder);
         let reply = once(reply);
         let chosen = panel.clone();
-        let answer = move |response: NSModalResponse| {
+        let answer = Rc::new(move |response: NSModalResponse| {
             reply(if response == NSModalResponseOK { chosen.URL().and_then(|u| path(&u)) } else { None });
-        };
-        self.dialogs().present(parent, move |dialogs, window| match window {
-            Some(window) => {
-                let forget = dialogs.track_sheet(&window, &panel, NSModalResponseCancel);
-                let done = RcBlock::new(move |response| {
-                    forget();
-                    answer(response)
-                });
-                panel.beginSheetModalForWindow_completionHandler(&window, &done)
-            }
-            None => panel.beginWithCompletionHandler(&RcBlock::new(answer)),
         });
+        self.present_panel(id, parent, panel, answer);
     }
 
     /// `NSFileManager` trashes synchronously, so on a queue of its own, as
@@ -524,13 +600,26 @@ impl Services for AppKitServices {
     /// Each sheet on the window ends with its cancel response, as Escape
     /// would end it, while the window is still there to end it on.
     fn window_destroyed(&mut self, window: NodeId) {
-        let gone: Vec<(Retained<NSWindow>, Retained<NSWindow>, NSModalResponse)> = {
+        let gone: Vec<Rc<dyn Fn()>> = {
             let sheets = self.sheets.borrow();
-            let on = sheets.open.iter().filter(|s| s.window == window);
-            on.map(|s| (s.parent.clone(), s.sheet.clone(), s.cancel)).collect()
+            sheets.open.iter().filter(|s| s.window == Some(window)).map(|s| s.end.clone()).collect()
         };
-        for (parent, sheet, cancel) in gone {
-            parent.endSheet_returnCode(&sheet, cancel);
+        gone.iter().for_each(|end| end());
+    }
+
+    /// Ended as Escape would; one still waiting for its window answers
+    /// cancelled now and is never shown.
+    fn dismiss(&mut self, dialog: DialogId) {
+        let end = {
+            let mut sheets = self.sheets.borrow_mut();
+            let waiting = sheets.waiting.iter().position(|(d, _)| *d == dialog);
+            match waiting {
+                Some(i) => Some(sheets.waiting.remove(i).1),
+                None => sheets.open.iter().find(|s| s.dialog == dialog).map(|s| s.end.clone()),
+            }
+        };
+        if let Some(end) = end {
+            end();
         }
     }
 

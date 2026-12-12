@@ -4585,8 +4585,8 @@ MIMI_API MimiResult mimiShowAlert(MimiInstance instance,
  * answers later goes nowhere. Cancelling it again before that answer does
  * nothing; after it, the handle is gone (`MIMI_ERROR_HANDLE_INVALID`).
  *
- * An alert or a dialog the platform shows stays up until the user answers
- * it, for now: taking it down needs each platform's backend to.
+ * An alert or a dialog it shows is taken down; the clipboard and the
+ * others are no longer waited for.
  */
 MIMI_API MimiResult mimiCancelRequest(MimiRequest request);
 

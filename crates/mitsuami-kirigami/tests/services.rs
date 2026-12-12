@@ -270,6 +270,24 @@ mod checks {
         assert!(f.handle.open_dialogs().is_empty());
     }
 
+    /// Dropping what awaits a dialog rejects it, and only it.
+    pub fn dialogs_no_one_awaits_close(f: &Fixture) {
+        let window = f.ui.create_window("dialog host", Size::new(600.0, 400.0));
+        f.ui.tick();
+        let alert = f.ui.alert(Some(window), Alert::new("Proceed?").button("Yes").button("No"));
+        let open = f.ui.open_file(Some(window), OpenFile::new());
+        pump_until(f, "both dialogs", || f.handle.open_dialogs().len() == 2);
+        let (shown_alert, shown_open) = (f.handle.open_dialogs()[0], f.handle.open_dialogs()[1]);
+        pump_until(f, "the alert to open", || shown_alert.bool("opened"));
+
+        drop(alert);
+        pump_until(f, "the alert to close", || f.handle.open_dialogs() == [shown_open]);
+        drop(open);
+        pump_until(f, "the file dialog to close", || f.handle.open_dialogs().is_empty());
+        f.ui.destroy(window);
+        f.ui.tick();
+    }
+
     pub fn file_dialogs_start_in_their_folder_and_offer_every_file(f: &Fixture) {
         let window = f.ui.create_window("dialog host", Size::new(600.0, 400.0));
         f.ui.tick();
@@ -335,7 +353,7 @@ fn main() {
     use std::panic::{AssertUnwindSafe, catch_unwind};
 
     type Check = (&'static str, fn(&checks::Fixture));
-    let checks: [Check; 13] = [
+    let checks: [Check; 14] = [
         ("clipboard_round_trips", checks::clipboard_round_trips),
         ("menus_are_installed_and_activate", checks::menus_are_installed_and_activate),
         ("submenus_check_marks_and_radio_groups", checks::submenus_check_marks_and_radio_groups),
@@ -346,6 +364,7 @@ fn main() {
         ("fatal_errors_show_until_dismissed", checks::fatal_errors_show_until_dismissed),
         ("file_dialogs_report_cancellation", checks::file_dialogs_report_cancellation),
         ("dialogs_close_with_their_window", checks::dialogs_close_with_their_window),
+        ("dialogs_no_one_awaits_close", checks::dialogs_no_one_awaits_close),
         (
             "file_dialogs_start_in_their_folder_and_offer_every_file",
             checks::file_dialogs_start_in_their_folder_and_offer_every_file,

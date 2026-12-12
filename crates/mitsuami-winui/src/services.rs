@@ -8,8 +8,8 @@ use std::rc::Rc;
 
 use mitsuami_core::NodeId;
 use mitsuami_core::services::{
-    Alert, FileFilter, Launch, MenuBarData, Notification, OpenFile, Reply, SaveFile, ServiceError, Services, TrayData,
-    existing_folder,
+    Alert, DialogId, FileFilter, Launch, MenuBarData, Notification, OpenFile, Reply, SaveFile, ServiceError, Services,
+    TrayData, existing_folder,
 };
 use windows_core::{HSTRING, Interface};
 
@@ -20,6 +20,7 @@ use crate::later;
 type R<T> = windows_core::Result<T>;
 
 struct QueuedAlert {
+    dialog: DialogId,
     parent: Option<NodeId>,
     alert: Alert,
     reply: Reply<usize>,
@@ -29,30 +30,34 @@ struct QueuedAlert {
 #[derive(Default)]
 struct AlertQueue {
     showing: bool,
-    /// The one showing: the window it's on, and whether that window went,
-    /// which makes its answer the cancel one.
+    /// The one showing: the window it's on, and whether that window went
+    /// or it was dismissed, which makes its answer the cancel one.
     shown: Option<ShownAlert>,
     waiting: VecDeque<QueuedAlert>,
 }
 
 struct ShownAlert {
-    window: NodeId,
+    dialog: DialogId,
+    window: Option<NodeId>,
     /// The XAML window: its surfaces hide while the dialog is up, and come
     /// back when this goes.
-    hwnd: w::HWND,
+    hwnd: Option<w::HWND>,
     operation: windows_future::IAsyncOperation<w::ContentDialogResult>,
     cancelled: bool,
 }
 
 impl Drop for ShownAlert {
     fn drop(&mut self) {
-        crate::surface::set_covered(self.hwnd, false);
+        if let Some(hwnd) = self.hwnd {
+            crate::surface::set_covered(hwnd, false);
+        }
     }
 }
 
 /// A picker waiting for its answer: the window it was made for, its reply's
 /// ticket, and what cancels it.
 struct OpenPicker {
+    dialog: DialogId,
     window: NodeId,
     ticket: u64,
     cancel: Box<dyn Fn()>,
@@ -80,9 +85,36 @@ impl WinUiServices {
     }
 
     /// Keeps a picker until its window goes, forgetting those that answered.
-    fn track_picker(&mut self, window: NodeId, ticket: u64, cancel: Box<dyn Fn()>) {
+    fn track_picker(&mut self, dialog: DialogId, window: NodeId, ticket: u64, cancel: Box<dyn Fn()>) {
         self.pickers.retain(|p| later::is_parked(p.ticket));
-        self.pickers.push(OpenPicker { window, ticket, cancel });
+        self.pickers.push(OpenPicker { dialog, window, ticket, cancel });
+    }
+
+    /// Closes the alerts and pickers `which` picks, by dialog and window,
+    /// as their cancel would: those waiting answer at once, the one
+    /// showing when XAML says it's gone.
+    fn close(&mut self, which: impl Fn(DialogId, Option<NodeId>) -> bool) {
+        let (waiting, shown) = {
+            let mut queue = self.alerts.borrow_mut();
+            let (waiting, kept): (VecDeque<_>, _) =
+                std::mem::take(&mut queue.waiting).into_iter().partition(|a| which(a.dialog, a.parent));
+            queue.waiting = kept;
+            let shown = queue.shown.as_mut().filter(|s| which(s.dialog, s.window)).map(|shown| {
+                shown.cancelled = true;
+                shown.operation.clone()
+            });
+            (waiting, shown)
+        };
+        for QueuedAlert { alert, reply, .. } in waiting {
+            reply(alert.effective_buttons().len() - 1);
+        }
+        if let Some(operation) = shown {
+            _ = operation.Cancel();
+        }
+        let (gone, kept): (Vec<_>, _) =
+            std::mem::take(&mut self.pickers).into_iter().partition(|p| which(p.dialog, Some(p.window)));
+        self.pickers = kept;
+        gone.iter().for_each(|picker| (picker.cancel)());
     }
 }
 
@@ -189,12 +221,18 @@ impl Services for WinUiServices {
         reply(written.map_err(failed));
     }
 
-    fn alert(&mut self, parent: Option<NodeId>, alert: &Alert, reply: Reply<usize>) {
-        self.alerts.borrow_mut().waiting.push_back(QueuedAlert { parent, alert: alert.clone(), reply });
+    fn alert(&mut self, id: DialogId, parent: Option<NodeId>, alert: &Alert, reply: Reply<usize>) {
+        self.alerts.borrow_mut().waiting.push_back(QueuedAlert { dialog: id, parent, alert: alert.clone(), reply });
         show_next_alert(self.backend.clone(), self.alerts.clone());
     }
 
-    fn open_file(&mut self, parent: Option<NodeId>, request: &OpenFile, reply: Reply<Option<Vec<PathBuf>>>) {
+    fn open_file(
+        &mut self,
+        id: DialogId,
+        parent: Option<NodeId>,
+        request: &OpenFile,
+        reply: Reply<Option<Vec<PathBuf>>>,
+    ) {
         let Some((window, node, hwnd)) = self.backend.window_parts(parent, |p| (p.id, p.node, p.hwnd)) else {
             return reply(None);
         };
@@ -255,7 +293,7 @@ impl Services for WinUiServices {
             }
         })();
         match started {
-            Ok(cancel) => self.track_picker(node, ticket, cancel),
+            Ok(cancel) => self.track_picker(id, node, ticket, cancel),
             Err(_) => {
                 if let Some(reply) = later::take::<Reply<Option<Vec<PathBuf>>>>(ticket) {
                     reply(None);
@@ -264,7 +302,7 @@ impl Services for WinUiServices {
         }
     }
 
-    fn save_file(&mut self, parent: Option<NodeId>, request: &SaveFile, reply: Reply<Option<PathBuf>>) {
+    fn save_file(&mut self, id: DialogId, parent: Option<NodeId>, request: &SaveFile, reply: Reply<Option<PathBuf>>) {
         let Some((window, node, hwnd)) = self.backend.window_parts(parent, |p| (p.id, p.node, p.hwnd)) else {
             return reply(None);
         };
@@ -297,7 +335,7 @@ impl Services for WinUiServices {
             Ok(cancel_picker::<_, PathBuf>(&operation, ticket, hwnd))
         })();
         match started {
-            Ok(cancel) => self.track_picker(node, ticket, cancel),
+            Ok(cancel) => self.track_picker(id, node, ticket, cancel),
             Err(_) => {
                 if let Some(reply) = later::take::<Reply<Option<PathBuf>>>(ticket) {
                     reply(None);
@@ -368,26 +406,13 @@ impl Services for WinUiServices {
     /// alerts waiting for the window answer that at once. Its pickers
     /// answer no paths right away, and their operations are cancelled.
     fn window_destroyed(&mut self, window: NodeId) {
-        let (waiting, shown) = {
-            let mut queue = self.alerts.borrow_mut();
-            let (waiting, kept): (VecDeque<_>, _) =
-                std::mem::take(&mut queue.waiting).into_iter().partition(|a| a.parent == Some(window));
-            queue.waiting = kept;
-            let shown = queue.shown.as_mut().filter(|s| s.window == window).map(|shown| {
-                shown.cancelled = true;
-                shown.operation.clone()
-            });
-            (waiting, shown)
-        };
-        for QueuedAlert { alert, reply, .. } in waiting {
-            reply(alert.effective_buttons().len() - 1);
-        }
-        if let Some(operation) = shown {
-            _ = operation.Cancel();
-        }
-        let (gone, kept): (Vec<_>, _) = std::mem::take(&mut self.pickers).into_iter().partition(|p| p.window == window);
-        self.pickers = kept;
-        gone.iter().for_each(|picker| (picker.cancel)());
+        self.close(|_, w| w == Some(window));
+    }
+
+    /// As its window's going would close it; one waiting its turn answers
+    /// at once and is never shown.
+    fn dismiss(&mut self, dialog: DialogId) {
+        self.close(|d, _| d == dialog);
     }
 
     fn set_menu(&mut self, window: Option<NodeId>, menu: &MenuBarData, activate: Rc<dyn Fn(u32)>) {
@@ -505,7 +530,7 @@ fn show_next_alert(backend: WinUiHandle, queue: Rc<RefCell<AlertQueue>>) {
         queue.showing = true;
         next
     };
-    let QueuedAlert { parent, alert, reply } = next;
+    let QueuedAlert { dialog, parent, alert, reply } = next;
     let buttons = alert.effective_buttons();
     let window = backend.window_parts(parent, |p| (p.node, p.hwnd));
     let shown: R<_> = (|| {
@@ -536,13 +561,14 @@ fn show_next_alert(backend: WinUiHandle, queue: Rc<RefCell<AlertQueue>>) {
     };
     match shown {
         Ok(operation) => {
-            if let Some((window, hwnd)) = window {
+            if let Some((_, hwnd)) = window {
                 // XAML draws nothing over a surface's child window, and the
                 // dialog is in the window's XAML.
                 crate::surface::set_covered(hwnd, true);
-                let operation = operation.clone();
-                queue.borrow_mut().shown = Some(ShownAlert { window, hwnd, operation, cancelled: false });
             }
+            let (window, hwnd) = window.unzip();
+            let shown = ShownAlert { dialog, window, hwnd, operation: operation.clone(), cancelled: false };
+            queue.borrow_mut().shown = Some(shown);
             let ticket = later::park((reply, backend, queue));
             let watched = operation.when(move |result| {
                 type Parked = (Reply<usize>, WinUiHandle, Rc<RefCell<AlertQueue>>);

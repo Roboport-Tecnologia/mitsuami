@@ -156,6 +156,28 @@ async fn dialogs_close_with_their_window(app: TestApp) {
     assert_eq!(answers.get_untracked(), ["alert 1", "file None"]);
 }
 
+/// An app that stops waiting for a dialog (drops its future, as a task
+/// cancelled does) takes it down; the others stay up.
+#[mitsuami_test::test]
+async fn a_dialog_no_one_awaits_is_taken_down(app: TestApp) {
+    let ui = app.ui();
+    let alert = ui.alert(None, Alert::new("Reset the machine?").button("Reset").button("Cancel"));
+    let open = ui.open_file(None, OpenFile::new());
+    let save = ui.save_file(None, SaveFile::new());
+    assert_eq!(app.services().pending_requests(), 3);
+
+    drop(open);
+    assert_eq!(app.services().pending_requests(), 2);
+    assert!(app.services().take_open_file().is_none(), "taken down");
+    drop(alert);
+    assert!(app.services().take_alert().is_none(), "taken down");
+
+    // One answered is the user's: dropping it then changes nothing.
+    app.services().take_save_file().expect("still up").respond(Some("/tmp/machine".into()));
+    assert_eq!(save.await, Some("/tmp/machine".into()));
+    assert_eq!(app.services().pending_requests(), 0);
+}
+
 #[mitsuami_test::test]
 async fn menus_run_their_handlers_and_follow_reactive_state(app: TestApp) {
     app.mount(editor);

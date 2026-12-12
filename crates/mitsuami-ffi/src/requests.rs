@@ -9,6 +9,7 @@ use std::future::Future;
 
 use mitsuami::core::WidgetKind;
 use mitsuami::core::services::{Alert, AlertStyle, FileFilter, Launch, Notification, OpenFile, SaveFile, ServiceError};
+use mitsuami::core::task::TaskHandle;
 
 use super::*;
 
@@ -199,6 +200,9 @@ pub(crate) struct Pending {
     answer: Answer,
     /// The app cancelled it: its answer, cancelled, is on its way.
     cancelled: bool,
+    /// What waits for the platform's answer: cancelled, it drops what it
+    /// awaits, which takes down an alert or a dialog.
+    task: Option<TaskHandle>,
 }
 
 /// Records a request, returning its id, which is its handle's.
@@ -207,9 +211,20 @@ fn begin(user: *mut c_void, answer: Answer) -> u64 {
     STATE.with(|s| {
         let mut s = s.borrow_mut();
         let s = s.as_mut().expect("on the instance's thread");
-        s.requests.insert(id, Pending { user: user as usize, answer, cancelled: false });
+        s.requests.insert(id, Pending { user: user as usize, answer, cancelled: false, task: None });
     });
     id
+}
+
+/// Runs what waits for request `id`'s answer, which `mimiCancelRequest`
+/// stops.
+fn wait(ui: &Ui, id: u64, waiting: impl Future<Output = ()> + 'static) {
+    let task = ui.spawn_local(waiting);
+    STATE.with(|s| {
+        if let Some(pending) = s.borrow_mut().as_mut().and_then(|s| s.requests.get_mut(&id)) {
+            pending.task = Some(task);
+        }
+    });
 }
 
 /// Takes a request off the books, giving its user data, unless it's been
@@ -226,12 +241,16 @@ fn finish(id: u64) -> Option<*mut c_void> {
     })
 }
 
-/// Answers every request still pending, cancelled: the instance is ending.
+/// Answers every request still pending, cancelled, and takes down what
+/// they show: the instance is ending.
 pub(crate) fn cancel_all() {
     let mut pending: Vec<(u64, Pending)> =
         STATE.with(|s| s.borrow_mut().as_mut().map(|s| s.requests.drain().collect()).unwrap_or_default());
     pending.sort_by_key(|(id, _)| *id);
     for (id, p) in pending {
+        if let Some(task) = p.task {
+            task.cancel();
+        }
         answer(p.answer, id, p.user as *mut c_void, MIMI_REQUEST_OUTCOME_CANCELLED, "");
     }
 }
@@ -330,7 +349,7 @@ fn report(
     done: impl Future<Output = std::result::Result<(), ServiceError>> + 'static,
 ) -> u64 {
     let id = begin(user, Answer::Finished(request));
-    ui.spawn_local(async move {
+    wait(ui, id, async move {
         let (outcome, message) = match done.await {
             Ok(()) => (MIMI_REQUEST_OUTCOME_COMPLETED, String::new()),
             Err(ServiceError::Cancelled) => (MIMI_REQUEST_OUTCOME_CANCELLED, String::new()),
@@ -402,7 +421,7 @@ pub unsafe extern "C" fn mimiShowAlert(
         let reply = ui.alert(window, alert);
         let id = begin(info.userData, Answer::Alert);
         give(unsafe { request.as_mut() }, id);
-        ui.spawn_local(async move {
+        wait(&ui, id, async move {
             let index = reply.await;
             if let Some(user) = finish(id) {
                 events::emit(&MimiEventDataAlertAnswered {
@@ -424,8 +443,8 @@ pub unsafe extern "C" fn mimiShowAlert(
 /// answers later goes nowhere. Cancelling it again before that answer does
 /// nothing; after it, the handle is gone (`MIMI_ERROR_HANDLE_INVALID`).
 ///
-/// An alert or a dialog the platform shows stays up until the user answers
-/// it, for now: taking it down needs each platform's backend to.
+/// An alert or a dialog it shows is taken down; the clipboard and the
+/// others are no longer waited for.
 ///
 /// @errors HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID RUNTIME_FAILURE
 #[unsafe(no_mangle)]
@@ -439,7 +458,7 @@ pub extern "C" fn mimiCancelRequest(request: MimiRequest) -> MimiResult {
                 None
             } else {
                 pending.cancelled = true;
-                Some(pending.answer)
+                Some((pending.answer, pending.task.take()))
             })
         });
         let Some(answer) = answer else {
@@ -449,7 +468,11 @@ pub extern "C" fn mimiCancelRequest(request: MimiRequest) -> MimiResult {
                 format!("request {} doesn't exist: it was answered", request.0),
             ));
         };
-        let Some(answer) = answer else { return Ok(()) };
+        let Some((answer, task)) = answer else { return Ok(()) };
+        // Dropped, what it awaits takes down the alert or dialog it shows.
+        if let Some(task) = task {
+            task.cancel();
+        }
         // After this call, as every answer comes, unless the instance's end
         // answers it first.
         ui.spawn_local(async move {
@@ -526,7 +549,7 @@ pub unsafe extern "C" fn mimiShowOpenFileDialog(
         let reply = ui.open_file(window, asked);
         let id = begin(info.userData, Answer::FileDialog);
         give(unsafe { request.as_mut() }, id);
-        ui.spawn_local(async move { answer_paths(id, reply.await) });
+        wait(&ui, id, async move { answer_paths(id, reply.await) });
         Ok(())
     })
 }
@@ -567,7 +590,7 @@ pub unsafe extern "C" fn mimiShowSaveFileDialog(
         let reply = ui.save_file(window, asked);
         let id = begin(info.userData, Answer::FileDialog);
         give(unsafe { request.as_mut() }, id);
-        ui.spawn_local(async move { answer_paths(id, reply.await.map(|p| vec![p])) });
+        wait(&ui, id, async move { answer_paths(id, reply.await.map(|p| vec![p])) });
         Ok(())
     })
 }
@@ -614,7 +637,7 @@ pub unsafe extern "C" fn mimiRequestClipboardText(
         let reply = ui.clipboard_text();
         let id = begin(userData, Answer::Clipboard);
         give(unsafe { request.as_mut() }, id);
-        ui.spawn_local(async move {
+        wait(&ui, id, async move {
             let text = reply.await;
             let Some(user) = finish(id) else { return };
             let text = text.map(|t| c_string(&t));

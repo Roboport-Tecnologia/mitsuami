@@ -2,12 +2,16 @@
 //! launching, notifications, later launches, menus, the tray icon and
 //! quitting.
 
-use std::rc::Rc;
+use std::cell::RefCell;
+use std::future::Future;
+use std::pin::Pin;
+use std::rc::{Rc, Weak};
+use std::task::{Context, Poll};
 
 use crate::command::UiEvent;
 use crate::services::{
-    Alert, Launch, MenuBar, MenuBarData, MenuRole, Notification, OpenFile, Reopen, SaveFile, ServiceError, Services,
-    TrayData, TrayIcon, reply_future,
+    Alert, DialogId, Launch, MenuBar, MenuBarData, MenuRole, Notification, OpenFile, Reopen, SaveFile, ServiceError,
+    Services, TrayData, TrayIcon, reply_future,
 };
 use crate::widget::NodeId;
 
@@ -37,31 +41,42 @@ impl Ui {
     }
 
     /// Shows an alert; resolves to the index of the chosen button.
-    pub fn alert(&self, parent: Option<NodeId>, alert: Alert) -> impl std::future::Future<Output = usize> + use<> {
+    /// Dropped before then, it takes the alert down.
+    pub fn alert(&self, parent: Option<NodeId>, alert: Alert) -> impl Future<Output = usize> + use<> {
         let (reply, answer) = reply_future();
-        self.services.borrow_mut().alert(parent, &alert, reply);
-        answer
+        let dialog = DialogId::next();
+        self.services.borrow_mut().alert(dialog, parent, &alert, reply);
+        self.dismissing(dialog, answer)
     }
 
-    /// Resolves to the chosen paths, or `None` if cancelled.
+    /// Resolves to the chosen paths, or `None` if cancelled. Dropped
+    /// before then, it takes the dialog down.
     pub fn open_file(
         &self,
         parent: Option<NodeId>,
         request: OpenFile,
-    ) -> impl std::future::Future<Output = Option<Vec<std::path::PathBuf>>> + use<> {
+    ) -> impl Future<Output = Option<Vec<std::path::PathBuf>>> + use<> {
         let (reply, answer) = reply_future();
-        self.services.borrow_mut().open_file(parent, &request, reply);
-        answer
+        let dialog = DialogId::next();
+        self.services.borrow_mut().open_file(dialog, parent, &request, reply);
+        self.dismissing(dialog, answer)
     }
 
+    /// Resolves to the path chosen, or `None` if cancelled. Dropped before
+    /// then, it takes the dialog down.
     pub fn save_file(
         &self,
         parent: Option<NodeId>,
         request: SaveFile,
-    ) -> impl std::future::Future<Output = Option<std::path::PathBuf>> + use<> {
+    ) -> impl Future<Output = Option<std::path::PathBuf>> + use<> {
         let (reply, answer) = reply_future();
-        self.services.borrow_mut().save_file(parent, &request, reply);
-        answer
+        let dialog = DialogId::next();
+        self.services.borrow_mut().save_file(dialog, parent, &request, reply);
+        self.dismissing(dialog, answer)
+    }
+
+    fn dismissing<F: Future + Unpin>(&self, dialog: DialogId, answer: F) -> Dismissing<F> {
+        Dismissing { answer, dialog, services: Rc::downgrade(&self.services), answered: false }
     }
 
     /// Moves files and folders to the trash; see [`Services::trash`].
@@ -427,5 +442,36 @@ impl Ui {
                 ui.changed();
             }
         })
+    }
+}
+
+/// A dialog's answer, which takes the dialog down if it's dropped first.
+struct Dismissing<F> {
+    answer: F,
+    dialog: DialogId,
+    services: Weak<RefCell<Box<dyn Services>>>,
+    answered: bool,
+}
+
+impl<F: Future + Unpin> Future for Dismissing<F> {
+    type Output = F::Output;
+
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<F::Output> {
+        let answer = Pin::new(&mut self.answer).poll(cx);
+        if answer.is_ready() {
+            self.answered = true;
+        }
+        answer
+    }
+}
+
+impl<F> Drop for Dismissing<F> {
+    fn drop(&mut self) {
+        if self.answered {
+            return;
+        }
+        if let Some(services) = self.services.upgrade() {
+            services.borrow_mut().dismiss(self.dialog);
+        }
     }
 }

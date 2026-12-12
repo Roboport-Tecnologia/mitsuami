@@ -8,14 +8,16 @@ use std::rc::Rc;
 
 use mitsuami_core::NodeId;
 use mitsuami_core::services::{
-    Alert, Launch, MenuBarData, MenuItemData, Notification, OpenFile, Reply, SaveFile, ServiceError, Services,
-    TrayData, find_menu_item,
+    Alert, DialogId, Launch, MenuBarData, MenuItemData, Notification, OpenFile, Reply, SaveFile, ServiceError,
+    Services, TrayData, find_menu_item,
 };
 
 /// A request waiting for the test to answer it.
 pub struct Pending<Request, Answer> {
     pub request: Request,
     pub parent: Option<NodeId>,
+    /// An alert's or a file dialog's, which `dismiss` names.
+    dialog: Option<DialogId>,
     reply: Reply<Answer>,
 }
 
@@ -35,12 +37,13 @@ pub type PendingTrash = Pending<Vec<PathBuf>, Result<(), ServiceError>>;
 /// A file, folder or URL to open in another app.
 pub type PendingLaunch = Pending<Launch, Result<(), ServiceError>>;
 
-/// Takes out the requests asked for on `window`, keeping the others' order.
-fn take_on<Request, Answer>(
+/// Takes out the requests `which` picks by parent and dialog, keeping the
+/// others' order.
+fn take<Request, Answer>(
     requests: &mut VecDeque<Pending<Request, Answer>>,
-    window: NodeId,
+    which: &impl Fn(Option<NodeId>, Option<DialogId>) -> bool,
 ) -> VecDeque<Pending<Request, Answer>> {
-    let (taken, kept) = std::mem::take(requests).into_iter().partition(|p| p.parent == Some(window));
+    let (taken, kept) = std::mem::take(requests).into_iter().partition(|p| which(p.parent, p.dialog));
     *requests = kept;
     taken
 }
@@ -83,6 +86,21 @@ pub struct FakeServicesHandle {
 }
 
 impl FakeServices {
+    /// The alerts and file dialogs `which` picks answer as their cancel
+    /// would: the alert's last button, no paths.
+    fn close(&self, which: impl Fn(Option<NodeId>, Option<DialogId>) -> bool) {
+        let (alerts, opens, saves) = {
+            let mut state = self.state.borrow_mut();
+            (take(&mut state.alerts, &which), take(&mut state.opens, &which), take(&mut state.saves, &which))
+        };
+        for alert in alerts {
+            let cancel = alert.request.effective_buttons().len() - 1;
+            alert.respond(cancel);
+        }
+        opens.into_iter().for_each(|open| open.respond(None));
+        saves.into_iter().for_each(|save| save.respond(None));
+    }
+
     pub fn new() -> (FakeServices, FakeServicesHandle) {
         let services = FakeServices::default();
         let handle = FakeServicesHandle { state: services.state.clone() };
@@ -241,24 +259,43 @@ impl Services for FakeServices {
         reply(Ok(()));
     }
 
-    fn alert(&mut self, parent: Option<NodeId>, alert: &Alert, reply: Reply<usize>) {
-        self.state.borrow_mut().alerts.push_back(Pending { request: alert.clone(), parent, reply });
+    fn alert(&mut self, dialog: DialogId, parent: Option<NodeId>, alert: &Alert, reply: Reply<usize>) {
+        let pending = Pending { request: alert.clone(), parent, dialog: Some(dialog), reply };
+        self.state.borrow_mut().alerts.push_back(pending);
     }
 
-    fn open_file(&mut self, parent: Option<NodeId>, request: &OpenFile, reply: Reply<Option<Vec<PathBuf>>>) {
-        self.state.borrow_mut().opens.push_back(Pending { request: request.clone(), parent, reply });
+    fn open_file(
+        &mut self,
+        dialog: DialogId,
+        parent: Option<NodeId>,
+        request: &OpenFile,
+        reply: Reply<Option<Vec<PathBuf>>>,
+    ) {
+        let pending = Pending { request: request.clone(), parent, dialog: Some(dialog), reply };
+        self.state.borrow_mut().opens.push_back(pending);
     }
 
-    fn save_file(&mut self, parent: Option<NodeId>, request: &SaveFile, reply: Reply<Option<PathBuf>>) {
-        self.state.borrow_mut().saves.push_back(Pending { request: request.clone(), parent, reply });
+    fn save_file(
+        &mut self,
+        dialog: DialogId,
+        parent: Option<NodeId>,
+        request: &SaveFile,
+        reply: Reply<Option<PathBuf>>,
+    ) {
+        let pending = Pending { request: request.clone(), parent, dialog: Some(dialog), reply };
+        self.state.borrow_mut().saves.push_back(pending);
+    }
+
+    fn dismiss(&mut self, dialog: DialogId) {
+        self.close(|_, d| d == Some(dialog));
     }
 
     fn trash(&mut self, parent: Option<NodeId>, paths: &[PathBuf], reply: Reply<Result<(), ServiceError>>) {
-        self.state.borrow_mut().trashes.push_back(Pending { request: paths.to_vec(), parent, reply });
+        self.state.borrow_mut().trashes.push_back(Pending { request: paths.to_vec(), parent, dialog: None, reply });
     }
 
     fn launch(&mut self, parent: Option<NodeId>, target: &Launch, reply: Reply<Result<(), ServiceError>>) {
-        self.state.borrow_mut().launches.push_back(Pending { request: target.clone(), parent, reply });
+        self.state.borrow_mut().launches.push_back(Pending { request: target.clone(), parent, dialog: None, reply });
     }
 
     fn notify(
@@ -292,16 +329,7 @@ impl Services for FakeServices {
     /// cancel would. Those without a parent stay: the fake doesn't know
     /// which window is focused.
     fn window_destroyed(&mut self, window: NodeId) {
-        let (alerts, opens, saves) = {
-            let mut state = self.state.borrow_mut();
-            (take_on(&mut state.alerts, window), take_on(&mut state.opens, window), take_on(&mut state.saves, window))
-        };
-        for alert in alerts {
-            let cancel = alert.request.effective_buttons().len() - 1;
-            alert.respond(cancel);
-        }
-        opens.into_iter().for_each(|open| open.respond(None));
-        saves.into_iter().for_each(|save| save.respond(None));
+        self.close(|parent, _| parent == Some(window));
     }
 
     fn set_menu(&mut self, window: Option<NodeId>, menu: &MenuBarData, activate: Rc<dyn Fn(u32)>) {

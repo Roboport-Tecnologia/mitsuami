@@ -718,7 +718,10 @@ shown by the same example, the counter, which the tests build three ways.
   backends that can be pumped from outside (`Ui::pump`, per backend;
   phase 5).
 - One-shot services can be cancelled by the app: what they show is taken
-  down, and they answer `Cancelled`.
+  down, and they answer `Cancelled`. In Rust, dropping an alert's or a
+  file dialog's future does it: each has a `DialogId`, and
+  `Services::dismiss` takes it down as its window's going would (done,
+  phase 4).
 - Which kinds take which props, and send which events, as data
   (`Prop::applies_to(kind)`, beside `affects_measure`): until now only
   the typed builders in `mitsuami-widgets` knew, so nothing checked a
@@ -749,10 +752,10 @@ removed. Nothing is released, so nothing is deprecated first.
    with one `MENU_ITEM_CHOSEN` event and menus built as they open; file
    drops; size reports.
    Then, before phase 3 builds on them, what a review of phases 1 and 2
-   changed in this design (done, 2026-12-12, but for two parts that need
-   the backends: `mimiCancelRequest` taking down what an alert or a dialog
-   shows, and the warning for a property its platform ignores, as no
-   backend says yet which it ignores):
+   changed in this design (done, 2026-12-12, but for the warning for a
+   property its platform ignores, as no backend says yet which it
+   ignores; `mimiCancelRequest` takes down what an alert or a dialog
+   shows since phase 4, through `Services::dismiss`, §13):
    - `type` and `next` in `MimiMenuItem`, `MimiAlertButton` and
      `MimiFileFilter`; `MimiShortcut`'s modifiers as flags (§4).
    - Any non-zero `MimiBool32` is true (§4).

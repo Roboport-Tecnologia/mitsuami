@@ -432,6 +432,28 @@ mod checks {
         assert_eq!(*answers.borrow(), (Some(1), Some(None)));
     }
 
+    /// Dropping what awaits a sheet ends it, and only it.
+    pub fn sheets_no_one_awaits_end(f: &Fixture) {
+        let first = f.ui.create_window("alert host", Size::new(400.0, 300.0));
+        let second = f.ui.create_window("panel host", Size::new(600.0, 400.0));
+        f.ui.tick();
+        let alert = f.ui.alert(Some(first), Alert::new("Proceed?").button("Yes").button("No"));
+        let open = f.ui.open_file(Some(second), OpenFile::new());
+        pump(&f.ui);
+        let (first_ns, second_ns) = (f.handle.ns_window(first).unwrap(), f.handle.ns_window(second).unwrap());
+        sheet_of(&first_ns);
+        sheet_of(&second_ns);
+
+        drop(alert);
+        pump_until(&f.ui, || first_ns.attachedSheet().is_none());
+        assert!(second_ns.attachedSheet().is_some(), "the panel stays");
+        drop(open);
+        pump_until(&f.ui, || second_ns.attachedSheet().is_none());
+        f.ui.destroy(first);
+        f.ui.destroy(second);
+        f.ui.tick();
+    }
+
     /// Trashes a file of its own into the user's trash, then deletes it
     /// from there: this terminal may not list `~/.Trash`, but the name is
     /// unique, so the trashed file keeps it.
@@ -479,7 +501,7 @@ fn main() {
     use std::panic::{AssertUnwindSafe, catch_unwind};
 
     type Check = (&'static str, fn(&checks::Fixture));
-    let checks: [Check; 11] = [
+    let checks: [Check; 12] = [
         ("clipboard_round_trips", checks::clipboard_round_trips),
         ("menus_are_installed_and_activate", checks::menus_are_installed_and_activate),
         ("submenus_check_marks_and_roles", checks::submenus_check_marks_and_roles),
@@ -488,6 +510,7 @@ fn main() {
         ("open_panels_report_cancellation", checks::open_panels_report_cancellation),
         ("folder_panels_can_make_folders", checks::folder_panels_can_make_folders),
         ("sheets_end_with_their_window", checks::sheets_end_with_their_window),
+        ("sheets_no_one_awaits_end", checks::sheets_no_one_awaits_end),
         ("sheets_wait_for_their_window", checks::sheets_wait_for_their_window),
         ("trash_moves_files_to_the_users_trash", checks::trash_moves_files_to_the_users_trash),
         ("notifications_need_a_bundle", checks::notifications_need_a_bundle),

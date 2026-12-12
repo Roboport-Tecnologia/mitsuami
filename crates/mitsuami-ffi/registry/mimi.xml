@@ -2315,7 +2315,7 @@
             <param><type>MimiRequest</type> <name>request</name></param>
             <comment>Cancels a request that's still waiting: its answer comes after this call, as `MIMI_REQUEST_OUTCOME_CANCELLED`, and whatever the platform answers later goes nowhere. Cancelling it again before that answer does nothing; after it, the handle is gone (`MIMI_ERROR_HANDLE_INVALID`).
 
-An alert or a dialog the platform shows stays up until the user answers it, for now: taking it down needs each platform's backend to.</comment>
+An alert or a dialog it shows is taken down; the clipboard and the others are no longer waited for.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiShowOpenFileDialog</name></proto>

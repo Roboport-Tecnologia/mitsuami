@@ -45,6 +45,19 @@ use crate::widget::NodeId;
 /// Delivers the user's answer. Called once, possibly long after the request.
 pub type Reply<T> = Box<dyn FnOnce(T)>;
 
+/// An alert or a file dialog, as the `Ui` asked for it: what
+/// [`Services::dismiss`] takes down. Each is its own, in the process.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct DialogId(pub u64);
+
+impl DialogId {
+    /// One no dialog has had.
+    pub fn next() -> DialogId {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        DialogId(NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+    }
+}
+
 /// Why a service request failed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -78,10 +91,29 @@ pub trait Services {
 
     /// Shows an alert, attached to `parent` if given (a sheet on macOS) or
     /// to the active window. Must not block: reply when the user answers.
-    fn alert(&mut self, parent: Option<NodeId>, alert: &Alert, reply: Reply<usize>);
+    /// `dialog` is what [`dismiss`](Services::dismiss) names it by.
+    fn alert(&mut self, dialog: DialogId, parent: Option<NodeId>, alert: &Alert, reply: Reply<usize>);
     /// Replies with the chosen paths, or `None` if cancelled.
-    fn open_file(&mut self, parent: Option<NodeId>, request: &OpenFile, reply: Reply<Option<Vec<PathBuf>>>);
-    fn save_file(&mut self, parent: Option<NodeId>, request: &SaveFile, reply: Reply<Option<PathBuf>>);
+    fn open_file(
+        &mut self,
+        dialog: DialogId,
+        parent: Option<NodeId>,
+        request: &OpenFile,
+        reply: Reply<Option<Vec<PathBuf>>>,
+    );
+    fn save_file(
+        &mut self,
+        dialog: DialogId,
+        parent: Option<NodeId>,
+        request: &SaveFile,
+        reply: Reply<Option<PathBuf>>,
+    );
+    /// The app stopped waiting for an alert or a file dialog (it dropped
+    /// the future): take it down, and reply as its cancel would, the
+    /// alert's last button or no paths, if it hasn't answered. A dialog
+    /// waiting to be shown (WinUI shows one alert at a time) is never
+    /// shown. Nothing happens for one that has answered.
+    fn dismiss(&mut self, dialog: DialogId);
     /// A window is about to be destroyed: close the alerts and file
     /// dialogs open on it (asked for with it as `parent`, or shown on it as
     /// the focused window) and reply as their cancel would, the alert's last
