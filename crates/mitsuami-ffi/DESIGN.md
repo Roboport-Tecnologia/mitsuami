@@ -709,7 +709,7 @@ namespace `mimi`; C++17, with C++20 where it's there.
 mimi::App app{{.id = "com.example.counter", .name = "Counter"}};
 app.onReady([&] {
     auto window = app.window({.title = "Counter", .size = {320, 0}});
-    auto column = window.add<mimi::Container>(mimi::Layout{}.gap(mimi::Spacing::Md));
+    auto column = window.add<mimi::Container>(mimi::Layout{}.gap(mimi::Spacing::eMd));
     auto label = column.add<mimi::Text>("Not clicked yet");
     column.add<mimi::Button>("Click me").onClicked([&clicks, label] {
         label.setText("Clicked " + std::to_string(++clicks) + " times");
@@ -724,7 +724,11 @@ return app.run();
   timers have owning types.
 - A class per kind with that kind's properties and events only, so the
   wrong property on a node doesn't compile.
-- `enum class` for enums, typed bit masks for flags, and structs that
+- `enum class` for enums, each value after an `e` (`mimi::Spacing::eMd`,
+  as Vulkan-Hpp has them), so a platform's macros can't meet them
+  (Xlib's `Success`, `None`, `Bool`, which the preprocessor rewrites
+  whatever the namespace, and an app on `MIMI_ROP_xlib_surface` includes
+  Xlib); typed bit masks for flags, and structs that
   fill their own `type`, so designated initialisers (C++20) need no more
   than the fields; in C++17 they're set by chained setters.
 - `mimi::Layout` is a builder whose setters each name their field in the
