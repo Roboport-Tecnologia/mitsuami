@@ -2969,5 +2969,10 @@ An alert or a dialog the platform shows stays up until the user answers it, for 
         <extension name="MIMI_ROP_appkit_native" number="3" comment="values 1000002000 to 1000002999"/>
         <extension name="MIMI_ROP_winui_native" number="4" comment="values 1000003000 to 1000003999"/>
         <extension name="MIMI_ROP_qt_native" number="5" comment="values 1000004000 to 1000004999"/>
+        <extension name="MIMI_ROP_wayland_surface" number="6" comment="values 1000005000 to 1000005999"/>
+        <extension name="MIMI_ROP_xlib_surface" number="7" comment="values 1000006000 to 1000006999"/>
+        <extension name="MIMI_ROP_xcb_surface" number="8" comment="values 1000007000 to 1000007999"/>
+        <extension name="MIMI_ROP_appkit_surface" number="9" comment="values 1000008000 to 1000008999"/>
+        <extension name="MIMI_ROP_win32_surface" number="10" comment="values 1000009000 to 1000009999"/>
     </extensions>
 </registry>

@@ -825,6 +825,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "mitsuami-ffi-platform"
+version = "3.0.0-alpha.1"
+dependencies = [
+ "mitsuami",
+ "mitsuami-ffi",
+ "mitsuami-ffi-gen",
+ "mitsuami-test",
+]
+
+[[package]]
 name = "mitsuami-gtk"
 version = "3.0.0-alpha.1"
 dependencies = [

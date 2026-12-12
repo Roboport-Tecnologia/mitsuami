@@ -1,0 +1,35 @@
+[package]
+name = "mitsuami-ffi-platform"
+description = "mitsuami's C API extensions for each platform: native views, tweaks and GPU surfaces' handles"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish = false
+# Its headers and registry fragments, for crates that package it
+# (`DEP_MITSUAMI_PLATFORM_INCLUDE`, `DEP_MITSUAMI_PLATFORM_REGISTRY`).
+links = "mitsuami-platform"
+
+[features]
+# Qt Quick and Kirigami instead of GTK 4 on Linux: MIMI_ROP_qt_native in
+# place of MIMI_ROP_gtk_native.
+kde = ["mitsuami/kde", "mitsuami-ffi/kde"]
+
+[dependencies]
+mitsuami.workspace = true
+mitsuami-ffi.workspace = true
+
+[dev-dependencies]
+mitsuami-test.workspace = true
+mitsuami-ffi-gen.workspace = true
+
+[[test]]
+name = "ffi"
+harness = false
+
+[[test]]
+name = "header"
+harness = false

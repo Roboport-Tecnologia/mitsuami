@@ -277,7 +277,13 @@ requires; a function of one that isn't enabled is
 `MIMI_ERROR_FUNCTION_UNSUPPORTED`. `mimiGetInstanceProcAddr` gives any
 function by name, for bindings that load the library at run time and for
 functions a library may not have. An extension is written with
-`mitsuami_ffi::extend`.
+`mitsuami_ffi::extend`. Ours, each with its own header: extras' widgets
+(`MIMI_ROP_extras`, in mitsuami-extras), and the platforms'
+(mitsuami-ffi-platform's `EXTENSIONS`): native views and tweaks
+(`MIMI_ROP_gtk_native`, `_qt_native` with `mimiLoadQmlROP`,
+`_appkit_native`, `_winui_native`) and a GPU surface's handles
+(`MIMI_ROP_wayland_surface`, `_xlib_surface`, `_xcb_surface`,
+`_appkit_surface`, `_win32_surface`).
 
 **Sidebars.** `mimiSetSidebarSections`: items (title, icon, subtitle, a
 context menu each) in sections; `MIMI_INDEX_PROPERTY_SELECTED` counts

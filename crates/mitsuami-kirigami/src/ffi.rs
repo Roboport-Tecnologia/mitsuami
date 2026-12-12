@@ -879,18 +879,23 @@ impl QmlObject {
         QmlObject::create(qml, Some(parent))
     }
 
+    /// Like [`QmlObject::load`], for QML that comes from outside (another
+    /// language's app): QML that doesn't compile or create is Qt's error.
+    pub fn try_load(qml: &str) -> Result<QmlObject, String> {
+        QmlObject::try_create(qml, None)
+    }
+
     fn create(qml: &str, parent: Option<QmlObject>) -> QmlObject {
+        QmlObject::try_create(qml, parent)
+            .unwrap_or_else(|error| panic!("mitsuami-kirigami: QML error: {error}\n{qml}"))
+    }
+
+    fn try_create(qml: &str, parent: Option<QmlObject>) -> Result<QmlObject, String> {
         let text = format!("{IMPORTS}{qml}");
         let parent = parent.and_then(QmlObject::live).unwrap_or(std::ptr::null_mut());
         let mut error = std::ptr::null_mut();
         let object = unsafe { mq_load_in(c(&text).as_ptr(), parent, &mut error) };
-        match QmlObject::from_raw(object) {
-            Some(object) => object,
-            None => {
-                let error = if error.is_null() { String::new() } else { owned(error) };
-                panic!("mitsuami-kirigami: QML error: {error}\n{qml}")
-            }
-        }
+        QmlObject::from_raw(object).ok_or_else(|| if error.is_null() { String::new() } else { owned(error) })
     }
 
     pub(crate) fn drawn(key: u64) -> QmlObject {

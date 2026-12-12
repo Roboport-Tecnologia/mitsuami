@@ -770,7 +770,10 @@ removed. Nothing is released, so nothing is deprecated first.
 4. **Extensions.** `mitsuami_ffi::extend` as a public API, `extensions!`,
    `mimiGetInstanceProcAddr`, the generator as a crate. `MIMI_ROP_extras`
    is the proof: extras-ffi moves to it using nothing a third party
-   couldn't. Then the platform extensions.
+   couldn't. Then the platform extensions. (Done, 2026-12-12: the
+   platforms' are mitsuami-ffi-platform's modules, one extension each,
+   with surfaces' handles in plain pointers and ids so their headers
+   need no platform headers; AppKit's and WinUI's only type-check.)
    With the generator a crate, the wrappers (§12b) (`mimiGetNodeInstance`
    is there already, from phase 2's review, as are the core's tables of
    which kinds take which props and send which events, §13, and the

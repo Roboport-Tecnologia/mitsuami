@@ -88,24 +88,37 @@ macro_rules! function {
 }
 
 /// The library's extensions: its crate names each crate (or module) whose
-/// `EXTENSION` it holds, once. A binary that links mitsuami-ffi without it
-/// doesn't link: there's no library without its list.
+/// `EXTENSION` it holds, and after a `;`, lists of them, as a crate of
+/// several gives (`mitsuami_ffi_platform::EXTENSIONS`, its platform's). A
+/// binary that links mitsuami-ffi without it doesn't link: there's no
+/// library without its list.
+///
+/// ```ignore
+/// mitsuami_ffi::extensions![mitsuami_extras_ffi; mitsuami_ffi_platform::EXTENSIONS];
+/// ```
 #[macro_export]
 macro_rules! extensions {
-    ($($krate:ident),* $(,)?) => {
+    ($($krate:ident),* $(,)? $(; $($list:path),+ $(,)?)?) => {
         #[doc(hidden)]
         #[unsafe(no_mangle)]
-        pub static __MIMI_EXTENSIONS: &[&$crate::extend::Extension] = &[$(&$krate::EXTENSION),*];
+        pub static __MIMI_EXTENSIONS: &[&[&$crate::extend::Extension]] =
+            &[&[$(&$krate::EXTENSION),*] $($(, $list)+)?];
     };
 }
 
 unsafe extern "Rust" {
-    static __MIMI_EXTENSIONS: &'static [&'static Extension];
+    static __MIMI_EXTENSIONS: &'static [&'static [&'static Extension]];
 }
 
 /// The library's extensions, as its crate listed them.
-pub(crate) fn all() -> &'static [&'static Extension] {
-    unsafe { __MIMI_EXTENSIONS }
+pub(crate) fn all() -> Vec<&'static Extension> {
+    unsafe { __MIMI_EXTENSIONS }.iter().flat_map(|list| list.iter().copied()).collect()
+}
+
+/// The native surface an acquired `MimiSurface` holds, from any thread: for
+/// the platforms' surface extensions.
+pub fn surface(surface: crate::MimiSurface) -> Result<mitsuami::core::SurfaceHandle> {
+    crate::surfaces::acquired(surface)
 }
 
 /// Whether the instance enabled `extension`.

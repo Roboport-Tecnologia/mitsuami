@@ -55,6 +55,28 @@ pub struct Library {
     /// what the extension's refers to and extends, and its header is what
     /// the extension's includes. `None`: this is the core.
     pub core: Option<PathBuf>,
+    /// For a crate of several extensions, the file in `src` that is this
+    /// one (`"wayland_surface.rs"`): each has its own `EXTENSION`, and is
+    /// generated on its own. `None`: the whole of `src`.
+    pub file: Option<PathBuf>,
+}
+
+impl Library {
+    /// The core, mitsuami-ffi, in `dir`.
+    pub fn core(dir: impl Into<PathBuf>) -> Library {
+        Library { dir: dir.into(), core: None, file: None }
+    }
+
+    /// The extension in `dir`, generated against the core in `core`.
+    pub fn extension(dir: impl Into<PathBuf>, core: impl Into<PathBuf>) -> Library {
+        Library { dir: dir.into(), core: Some(core.into()), file: None }
+    }
+
+    /// Of a crate of several extensions, the one in `file` of `src`.
+    pub fn file(mut self, file: impl Into<PathBuf>) -> Library {
+        self.file = Some(file.into());
+        self
+    }
 }
 
 /// Generates a library's header and registry, checks them against
@@ -65,7 +87,7 @@ pub fn generate(library: &Library) {
     let dir = &library.dir;
     let files = match &library.core {
         None => {
-            let api = Api::read(&dir.join("src"), None);
+            let api = Api::read(&dir.join("src"), None, None);
             let reservations = Reservations::read(&dir.join(RESERVATIONS));
             let header = header(&api);
             oracle(dir, &api);
@@ -81,13 +103,15 @@ pub fn generate(library: &Library) {
             ]
         }
         Some(core_dir) => {
-            let core = Api::read(&core_dir.join("src"), None);
-            let api = Api::read(&dir.join("src"), Some(&core));
+            let core = Api::read(&core_dir.join("src"), None, None);
+            let api = Api::read(&dir.join("src"), Some(&core), library.file.as_deref());
             let info = api.extension.clone().expect("an extension's source has its `pub static EXTENSION`");
             check_range(&api, &info);
             let stem = info.stem();
             let header = extension_header(&api, &info);
-            oracle(dir, &api);
+            if library.file.is_none() {
+                oracle(dir, &api);
+            }
             let core_header = std::fs::read_to_string(core_dir.join("include/mitsuami/mitsuami.h"))
                 .expect("the core's header, next to its source");
             let file = format!("{stem}.h");
@@ -450,7 +474,7 @@ fn value_of(expr: &syn::Expr) -> String {
 impl Api {
     /// The API in `src`; for an extension, `base` is the core's, whose
     /// enums its values may extend and whose names its checks know.
-    fn read(src: &Path, base: Option<&Api>) -> Api {
+    fn read(src: &Path, base: Option<&Api>, only: Option<&Path>) -> Api {
         let mut files: Vec<PathBuf> = std::fs::read_dir(src)
             .unwrap()
             .flatten()
@@ -459,7 +483,9 @@ impl Api {
             // Rust's alone: the API extensions are written with, and the
             // command table this writes.
             .filter(|p| !p.ends_with("extend.rs") && !p.ends_with("commands.rs"))
+            .filter(|p| only.is_none_or(|only| p.ends_with(only)))
             .collect();
+        assert!(!files.is_empty(), "no source in {}", src.display());
         files.sort();
         let mut api = Api::default();
         let mut consts: Vec<(String, String, String, Doc)> = Vec::new();
@@ -805,7 +831,13 @@ fn screaming(name: &str) -> String {
     let mut out = String::new();
     let chars: Vec<char> = name.chars().collect();
     for (i, c) in chars.iter().enumerate() {
-        if c.is_uppercase() && i > 0 && !chars[i - 1].is_ascii_digit() && !chars[i - 1].is_uppercase() {
+        // A word starts at a capital after a small letter, or after a digit
+        // when it goes on in small letters (`Win32Surface`: `WIN32_SURFACE`).
+        let word = i > 0
+            && c.is_uppercase()
+            && (chars[i - 1].is_lowercase()
+                || (chars[i - 1].is_ascii_digit() && chars.get(i + 1).is_some_and(|n| n.is_lowercase())));
+        if word {
             out.push('_');
         }
         out.push(c.to_ascii_uppercase());

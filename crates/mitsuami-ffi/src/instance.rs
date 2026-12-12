@@ -384,7 +384,7 @@ unsafe fn enabled_extensions(info: &MimiInstanceCreateInfo) -> Result<Vec<&'stat
     let mut enabled: Vec<&'static extend::Extension> = Vec::new();
     for (i, &name) in names.iter().enumerate() {
         let name = unsafe { text(name, &format!("enabledExtensionNames[{i}]"))? };
-        let extension = extend::all().iter().find(|e| e.name == name).ok_or_else(|| {
+        let extension = extend::all().into_iter().find(|e| e.name == name).ok_or_else(|| {
             Error::new(
                 MIMI_ERROR_EXTENSION_NOT_PRESENT,
                 "enabledExtensionNames-missing",
