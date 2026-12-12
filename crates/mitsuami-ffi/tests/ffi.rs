@@ -3822,3 +3822,31 @@ async fn a_change_handler_can_set_its_own_field(app: TestApp) {
     let heard = heard();
     assert!(heard.len() <= 3, "the handler wasn't told of its own changes: {heard:?}");
 }
+
+/// A dialog's window closed before it was answered: the answer still comes
+/// to the callback (a C app frees what it gave), and nothing breaks.
+#[mitsuami_test::test]
+async fn dialogs_answer_after_their_window_is_gone(app: TestApp) {
+    attach(app.ui());
+    heard();
+    let title = "Doomed";
+    let window = unsafe { mitsuami_create_window(title.as_ptr(), title.len(), 300.0, 200.0) };
+    let buttons = strs(&["OK"]);
+    assert!(unsafe {
+        mitsuami_alert(window, str("Sure?"), str(""), buttons.as_ptr(), 1, 0, -1, alert_answer, std::ptr::null_mut())
+    });
+    assert!(unsafe {
+        mitsuami_open_file(window, str("Open"), false, false, str(""), open_answer, std::ptr::null_mut())
+    });
+    app.settle().await;
+    assert!(mitsuami_destroy(window));
+    app.settle().await;
+    if let Some(alert) = app.services().take_alert() {
+        alert.respond(0);
+    }
+    if let Some(open) = app.services().take_open_file() {
+        open.respond(None);
+    }
+    app.settle().await;
+    assert_eq!(heard(), ["button 0", "paths "]);
+}
