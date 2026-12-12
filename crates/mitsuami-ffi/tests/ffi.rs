@@ -3128,9 +3128,10 @@ async fn random_calls(app: &TestApp, seed: u64, steps: u32) {
     app.mount(move || Adopt(root));
     let mut nodes = vec![root];
     let mut lists: Vec<u32> = Vec::new();
+    let mut trees: Vec<u32> = Vec::new();
     for step in 0..steps {
         let pick = |rng: &mut Lcg, nodes: &Vec<u32>| nodes[rng.below(nodes.len() as u32) as usize];
-        match rng.below(20) {
+        match rng.below(22) {
             0 | 1 => {
                 // Kinds that need no callbacks; a few ids past the end too.
                 let kind = rng.below(34);
@@ -3160,7 +3161,9 @@ async fn random_calls(app: &TestApp, seed: u64, steps: u32) {
                 }
             }
             6 => {
-                mitsuami_set_bool(pick(&mut rng, &nodes), rng.below(36), rng.below(2) == 1);
+                let (id, prop, on) = (pick(&mut rng, &nodes), rng.below(36), rng.below(2) == 1);
+                let ok = mitsuami_set_bool(id, prop, on);
+                log(format!("bool {id} {prop} {on} -> {ok}"));
             }
             7 => {
                 let value = [0.0, 1.0, -1.0, 2.5, 100.0, f64::NAN, 1e9][rng.below(7) as usize];
@@ -3201,7 +3204,9 @@ async fn random_calls(app: &TestApp, seed: u64, steps: u32) {
             }
             11 => {
                 mitsuami_set_grow(pick(&mut rng, &nodes), rng.below(3) as f32);
-                mitsuami_set_hidden(pick(&mut rng, &nodes), rng.below(4) == 0);
+                let (id, hide) = (pick(&mut rng, &nodes), rng.below(4) == 0);
+                mitsuami_set_hidden(id, hide);
+                log(format!("hidden {id} {hide}"));
             }
             12 => {
                 let track = |rng: &mut Lcg| {
@@ -3256,6 +3261,38 @@ async fn random_calls(app: &TestApp, seed: u64, steps: u32) {
                     nodes.push(list);
                     lists.push(list);
                 }
+            }
+            20 => {
+                let tree = mitsuami_create_tree(MitsuamiTreeCallbacks {
+                    build_row,
+                    release_row,
+                    selection_changed,
+                    activated,
+                    expanded_changed,
+                    user: std::ptr::null_mut(),
+                    still: 1,
+                    moves: rng.below(4),
+                    moved,
+                });
+                if tree != 0 {
+                    nodes.push(tree);
+                    trees.push(tree);
+                }
+            }
+            21 if !trees.is_empty() => {
+                let tree = trees[rng.below(trees.len() as u32) as usize];
+                // Parents that loop, are missing or are the node itself.
+                let pool = ["a", "b", "c", "d", ""];
+                let pairs: Vec<(&str, &str, bool)> = (0..rng.below(7))
+                    .map(|_| (pool[rng.below(4) as usize], pool[rng.below(5) as usize], rng.below(2) == 0))
+                    .collect();
+                let given: Vec<MitsuamiTreeNode> = pairs.iter().map(|(k, p, o)| tree_node(k, p, *o)).collect();
+                let keys = strs(&pairs.iter().map(|(k, _, _)| *k).collect::<Vec<_>>());
+                match rng.below(3) {
+                    0 => unsafe { mitsuami_tree_set_nodes(tree, given.as_ptr(), given.len()) },
+                    1 => unsafe { mitsuami_tree_set_expanded(tree, keys.as_ptr(), keys.len()) },
+                    _ => unsafe { mitsuami_tree_set_loading(tree, keys.as_ptr(), keys.len()) },
+                };
             }
             19 if !lists.is_empty() => {
                 let list = lists[rng.below(lists.len() as u32) as usize];
@@ -3455,5 +3492,22 @@ async fn a_sidebars_selection_is_one_of_its_items(app: TestApp) {
     let one = [MitsuamiSidebarSection { title: no_str(), items: general.as_ptr(), count: 1 }];
     assert!(unsafe { mitsuami_sidebar_set_sections(sidebar, one.as_ptr(), 1) });
     assert!(app.ui().props(NodeId::from_raw(sidebar)).contains(&Prop::SelectedIndex(None)));
+    app.settle().await;
+}
+
+/// A GPU surface that takes a keyboard grab before it's in a window has
+/// nothing to focus then: shown later, the core and the backend agree.
+#[mitsuami_test::test]
+async fn a_grab_outside_a_window_focuses_nothing(app: TestApp) {
+    attach(app.ui());
+    let column = create(MitsuamiKind::Container);
+    let surface = create(MitsuamiKind::GpuSurface);
+    assert!(mitsuami_append_child(column, surface));
+    assert!(mitsuami_set_size(surface, px(100.0), px(100.0)));
+    assert!(mitsuami_set_bool(surface, MitsuamiBoolProp::TakesInput as u32, true));
+    assert!(mitsuami_set_bool(surface, MitsuamiBoolProp::KeyboardGrab as u32, true));
+    app.settle().await;
+    app.mount(move || Adopt(column));
+    // The test kit checks the core and the backend agree on the focus.
     app.settle().await;
 }

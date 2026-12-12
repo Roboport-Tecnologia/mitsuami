@@ -83,7 +83,8 @@ impl HeadlessBackend {
                         let surface = SurfaceHandle::new(HeadlessSurface);
                         state.nodes.get_mut(id).unwrap().surface = Some(surface.clone());
                         state.emit(*id, UiEvent::SurfaceReady(surface));
-                        if find_prop!(props, KeyboardGrab) == Some(true) {
+                        // A grab focuses its surface, once it's in a window.
+                        if find_prop!(props, KeyboardGrab) == Some(true) && state.window_of(*id).is_some() {
                             state.focus(*id);
                         }
                     }
@@ -108,8 +109,9 @@ impl HeadlessBackend {
                     } else {
                         state.set_prop(*id, prop.clone());
                     }
-                    // A grab focuses its surface.
-                    if *prop == Prop::KeyboardGrab(true) {
+                    // A grab focuses its surface, if it's in a window: a
+                    // platform can't focus a control no window shows.
+                    if *prop == Prop::KeyboardGrab(true) && state.window_of(*id).is_some() {
                         state.focus(*id);
                     }
                     match prop {
