@@ -1951,7 +1951,11 @@ fn oracle(dir: &Path, api: &Api) {
 /// program includes `include` and runs `main_body`.
 fn compile(headers: &[(&str, &str)], include: &str, main_body: &str) {
     let dir = std::env::temp_dir().join(format!("mitsuami-header-{}-{include}", std::process::id()));
-    std::fs::create_dir_all(dir.join("mitsuami")).unwrap();
+    // Made new, never one that was there: another user's directory, or a
+    // link, at the name would get the files.
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir(&dir).unwrap();
+    std::fs::create_dir(dir.join("mitsuami")).unwrap();
     for (name, text) in headers {
         std::fs::write(dir.join("mitsuami").join(name), text).unwrap();
     }
