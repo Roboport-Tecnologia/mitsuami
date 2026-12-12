@@ -2874,3 +2874,78 @@ async fn composed_controls_read_out_as_one(app: TestApp) {
     assert!(!mitsuami_set_a11y_role(rating, 99));
     assert_eq!(last_error(), "unknown role 99");
 }
+
+fn frame_of(id: u32) -> [f32; 4] {
+    let mut frame = [0f32; 4];
+    assert!(unsafe { mitsuami_frame(id, frame.as_mut_ptr()) });
+    frame
+}
+
+/// Children go in at a place, margins keep room around a node, and a row
+/// spreads its children as `justify` says.
+#[mitsuami_test::test]
+async fn children_are_placed_margined_and_spread(app: TestApp) {
+    attach(app.ui());
+    let row = create(MitsuamiKind::Container);
+    assert!(mitsuami_set_direction(row, true));
+    assert!(mitsuami_set_size(row, px(300.0), auto()));
+    let callbacks = MitsuamiDrawnCallbacks { draw: draw_nothing, user: std::ptr::null_mut() };
+    let block = |name: &str| unsafe { mitsuami_create_drawn(str(name), callbacks, 40.0, 20.0) };
+    let (a, b, c) = (block("a"), block("b"), block("c"));
+    assert!(mitsuami_append_child(row, a));
+    assert!(mitsuami_append_child(row, c));
+    // In between, and past the end is last.
+    assert!(mitsuami_insert_child(row, b, 1));
+    let last = block("last");
+    assert!(mitsuami_insert_child(row, last, 99));
+    let mut children = [0u32; 4];
+    assert_eq!(unsafe { mitsuami_children(row, children.as_mut_ptr(), 4) }, 4);
+    assert_eq!(children, [a, b, c, last]);
+    assert!(mitsuami_destroy(last));
+    app.mount(move || Adopt(row));
+    app.settle().await;
+    assert_eq!(frame_of(b)[0], 40.0);
+
+    // A margin moves the node and what follows it.
+    assert!(mitsuami_set_margin(b, px(0.0), px(10.0), px(0.0), px(5.0)));
+    app.settle().await;
+    assert_eq!(frame_of(b)[0], 45.0);
+    assert_eq!(frame_of(c)[0], 95.0);
+
+    // Spread evenly: the space left (300 - 120 - 15 of margin) goes between.
+    assert!(mitsuami_set_margin(b, px(0.0), px(0.0), px(0.0), px(0.0)));
+    assert!(mitsuami_set_justify(row, 5));
+    app.settle().await;
+    assert_eq!(frame_of(a)[0], 0.0);
+    assert_eq!(frame_of(c)[0], 260.0);
+    assert!(!mitsuami_set_justify(row, 99));
+
+    // A drawn widget takes a new size.
+    assert!(mitsuami_drawn_set_size(a, 60.0, 30.0));
+    app.settle().await;
+    assert_eq!(frame_of(a)[2..], [60.0, 30.0]);
+}
+
+/// The odds and ends: the library's version, where WinUI puts menus, the
+/// tray before there is one, and an icon made to show the app's own.
+#[mitsuami_test::test]
+async fn version_menu_place_tray_and_vector_icons(app: TestApp) {
+    attach(app.ui());
+    let version = unsafe { std::ffi::CStr::from_ptr(mitsuami_version()) };
+    assert_eq!(version.to_str().unwrap(), env!("CARGO_PKG_VERSION"));
+    for place in 0..4 {
+        assert!(mitsuami_set_menu_bar_place(place));
+    }
+    assert!(!mitsuami_set_menu_bar_place(9));
+    assert_eq!(last_error(), "unknown menu bar place 9");
+    assert!(!mitsuami_tray_shown());
+
+    let plus = "M10 0H14V10H24V14H14V24H10V14H0V10H10Z";
+    let icon = unsafe { mitsuami_create_vector_icon(str(plus), 0.0, 0.0, 0.0, 0.0) };
+    assert_ne!(icon, 0);
+    app.mount(move || Adopt(icon));
+    app.settle().await;
+    let props = app.ui().props(NodeId::from_raw(icon));
+    assert!(props.contains(&Prop::VectorIcon(Some(VectorIcon::new(plus).unwrap()))), "{props:?}");
+    assert_eq!(unsafe { mitsuami_create_vector_icon(str("not a path"), 0.0, 0.0, 0.0, 0.0) }, 0);
+}
