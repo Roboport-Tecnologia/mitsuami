@@ -224,6 +224,11 @@ percentages, font sizes, natural sizes or grid fractions
 `mimiSelectText`, `mimiSetTabIndex`, `mimiScrollTo`, `mimiScrollIntoView`,
 `mimiGetScrollOffset`, `mimiGetVisibleRect`, `mimiGetTextAreaInsets`.
 
+**Sidebars.** `mimiSetSidebarSections`: items (title, icon, subtitle, a
+context menu each) in sections; `MIMI_INDEX_PROPERTY_SELECTED` counts
+items across them, and `MIMI_TYPE_EVENT_DATA_SIDEBAR_ITEM_ACTIVATED` and
+`…_SIDEBAR_SHOWN_CHANGED` report what the user does.
+
 **Requests**, answered later by exactly one event each, carrying the
 request's handle and `userData`. Each call's last argument, which may be
 NULL, gets the `MimiRequest` handle, which ends with that answer.

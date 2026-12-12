@@ -136,6 +136,14 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
                 let files: Vec<String> = (0..e.fileCount as usize).map(|i| c_text(*e.files.add(i))).collect();
                 format!("reopened {args:?} {files:?}")
             }
+            MIMI_TYPE_EVENT_DATA_SIDEBAR_ITEM_ACTIVATED => {
+                let e = cast!(MimiEventDataSidebarItemActivated);
+                format!("activated {} {}", tag(e.nodeUserData), e.index)
+            }
+            MIMI_TYPE_EVENT_DATA_SIDEBAR_SHOWN_CHANGED => {
+                let e = cast!(MimiEventDataSidebarShownChanged);
+                format!("sidebar shown {} {}", tag(e.nodeUserData), e.shown)
+            }
             MIMI_TYPE_EVENT_DATA_WINDOW_CLOSE_REQUESTED => {
                 format!("close {}", tag(cast!(MimiEventDataWindowCloseRequested).nodeUserData))
             }
@@ -1165,6 +1173,65 @@ fn name_to_type(name: &str) -> String {
         prev_lower = c.is_lowercase() || c.is_ascii_digit();
     }
     out
+}
+
+fn sidebar_item(title: &'static CStr, menu: &[MimiMenuItem]) -> MimiSidebarItem {
+    MimiSidebarItem {
+        r#type: MIMI_TYPE_SIDEBAR_ITEM,
+        next: std::ptr::null(),
+        title: title.as_ptr(),
+        icon: std::ptr::null(),
+        subtitle: std::ptr::null(),
+        menuItemCount: menu.len() as u32,
+        menuItems: menu.as_ptr(),
+    }
+}
+
+fn sidebar_section(title: Option<&'static CStr>, items: &[MimiSidebarItem]) -> MimiSidebarSection {
+    MimiSidebarSection {
+        r#type: MIMI_TYPE_SIDEBAR_SECTION,
+        next: std::ptr::null(),
+        title: title.map_or(std::ptr::null(), CStr::as_ptr),
+        itemCount: items.len() as u32,
+        items: items.as_ptr(),
+    }
+}
+
+#[mitsuami_test::test]
+async fn a_sidebar_shows_its_sections_and_reports_choices(app: TestApp) {
+    let instance = Instance::attach(app.ui());
+    let window = window(&instance, c"Settings");
+    let content = make(&instance, MIMI_NODE_KIND_CONTAINER, c"", c"content");
+    let sidebar = make(&instance, MIMI_NODE_KIND_SIDEBAR, c"", c"sidebar");
+    assert_eq!(append(window, &[content, sidebar]), MIMI_SUCCESS);
+    let forget = [menu_item(MIMI_MENU_ITEM_KIND_ITEM, 9, c"Forget")];
+    let devices = [sidebar_item(c"Wi-Fi", &forget), sidebar_item(c"Bluetooth", &[])];
+    let general = [MimiSidebarItem { subtitle: c"Everything else".as_ptr(), ..sidebar_item(c"General", &[]) }];
+    let sections = [sidebar_section(Some(c"Devices"), &devices), sidebar_section(None, &general)];
+    assert_eq!(unsafe { mimiSetSidebarSections(sidebar, 2, sections.as_ptr()) }, MIMI_SUCCESS);
+    app.settle().await;
+    heard();
+
+    // Choices count items across sections.
+    app.get_by_role(Role::ListItem, "General").select().await;
+    app.get_by_role(Role::ListItem, "Bluetooth").double_click().await;
+    app.get_by_role(Role::ListItem, "Wi-Fi").choose_menu_item(&["Forget"]).await;
+    let heard = heard();
+    assert!(heard.contains(&"chose sidebar 2".to_string()), "{heard:?}");
+    assert!(heard.contains(&"activated sidebar 1".to_string()), "{heard:?}");
+    assert!(heard.contains(&"menu sidebar 1 item 9".to_string()), "{heard:?}");
+
+    // Fewer items than the one chosen: none is chosen.
+    assert_eq!(mimiSetIndexProperty(sidebar, MIMI_INDEX_PROPERTY_SELECTED, 2), MIMI_SUCCESS);
+    assert_eq!(unsafe { mimiSetSidebarSections(sidebar, 1, sections.as_ptr()) }, MIMI_SUCCESS);
+    assert!(app.ui().props(sidebar.id()).contains(&Prop::SelectedIndex(None)));
+    // Only sidebars have sections, and every item is typed.
+    assert_eq!(unsafe { mimiSetSidebarSections(content, 1, sections.as_ptr()) }, MIMI_ERROR_VALIDATION_FAILURE);
+    assert!(last_message().contains("[MIMI-SetSidebarSections-sidebar-kind]"));
+    let untyped = [MimiSidebarItem { r#type: 0, ..devices[1] }];
+    let bad = [sidebar_section(None, &untyped)];
+    assert_eq!(unsafe { mimiSetSidebarSections(sidebar, 1, bad.as_ptr()) }, MIMI_ERROR_VALIDATION_FAILURE);
+    assert!(last_message().contains("[MIMI-SetSidebarSections-sections-items-type]"));
 }
 
 #[mitsuami_test::test]

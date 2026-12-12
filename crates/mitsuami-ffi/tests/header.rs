@@ -500,6 +500,20 @@ impl Api {
                 }
             }
         }
+        // Node events are numbered 101 to 199, and only they: the library
+        // finds an event's node by its number.
+        let type_values = &self.enums.iter().find(|e| e.0 == "MimiStructureType").expect("MimiStructureType").2;
+        for s in &self.structs {
+            let (Some(value), Some(parent)) = (&s.type_value, event_parent(s)) else { continue };
+            let n: i64 = type_values.iter().find(|v| &v.name == value).expect("a type value").value.parse().unwrap();
+            let about_a_node = parent == "MimiEventDataNodeHeader";
+            assert_eq!(
+                (101..=199).contains(&n),
+                about_a_node,
+                "{} is {n}: node events, and only they, are 101 to 199",
+                s.name
+            );
+        }
         for c in &self.commands {
             if c.ret.as_ref().is_some_and(|r| r.base == "MimiResult") {
                 assert!(!c.errors.is_empty(), "{} returns a MimiResult and says no @errors", c.name);

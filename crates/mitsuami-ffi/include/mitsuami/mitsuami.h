@@ -1219,6 +1219,8 @@ typedef enum MimiStructureType {
     MIMI_TYPE_TRAY_INFO = 27,
     MIMI_TYPE_FILE_DROP_INFO = 28,
     MIMI_TYPE_MENU_ITEM = 29,
+    MIMI_TYPE_SIDEBAR_SECTION = 32,
+    MIMI_TYPE_SIDEBAR_ITEM = 33,
     MIMI_TYPE_ALERT_BUTTON = 30,
     MIMI_TYPE_FILE_FILTER = 31,
     MIMI_TYPE_EVENT_DATA_INSTANCE_READY = 100,
@@ -1252,15 +1254,17 @@ typedef enum MimiStructureType {
     MIMI_TYPE_EVENT_DATA_MENU_OPENING = 128,
     MIMI_TYPE_EVENT_DATA_FILES_DROPPED = 129,
     MIMI_TYPE_EVENT_DATA_FILE_DROP_HOVER_CHANGED = 130,
-    MIMI_TYPE_EVENT_DATA_ALERT_ANSWERED = 140,
-    MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED = 141,
-    MIMI_TYPE_EVENT_DATA_CLIPBOARD_TEXT_RECEIVED = 142,
-    MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED = 143,
-    MIMI_TYPE_EVENT_DATA_TIMER_FIRED = 144,
-    MIMI_TYPE_EVENT_DATA_POSTED = 145,
-    MIMI_TYPE_EVENT_DATA_LANGUAGE_CHANGED = 146,
-    MIMI_TYPE_EVENT_DATA_NOTIFICATION_ACTIVATED = 147,
-    MIMI_TYPE_EVENT_DATA_REOPENED = 148,
+    MIMI_TYPE_EVENT_DATA_SIDEBAR_SHOWN_CHANGED = 131,
+    MIMI_TYPE_EVENT_DATA_SIDEBAR_ITEM_ACTIVATED = 132,
+    MIMI_TYPE_EVENT_DATA_ALERT_ANSWERED = 200,
+    MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED = 201,
+    MIMI_TYPE_EVENT_DATA_CLIPBOARD_TEXT_RECEIVED = 202,
+    MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED = 203,
+    MIMI_TYPE_EVENT_DATA_TIMER_FIRED = 204,
+    MIMI_TYPE_EVENT_DATA_POSTED = 205,
+    MIMI_TYPE_EVENT_DATA_LANGUAGE_CHANGED = 206,
+    MIMI_TYPE_EVENT_DATA_NOTIFICATION_ACTIVATED = 207,
+    MIMI_TYPE_EVENT_DATA_REOPENED = 208,
     MIMI_STRUCTURE_TYPE_MAX_ENUM = 0x7FFFFFFF
 } MimiStructureType;
 
@@ -1465,6 +1469,8 @@ typedef struct MimiEventDataMenuItemChosen MimiEventDataMenuItemChosen;
 typedef struct MimiEventDataMenuOpening MimiEventDataMenuOpening;
 typedef struct MimiEventDataFilesDropped MimiEventDataFilesDropped;
 typedef struct MimiEventDataFileDropHoverChanged MimiEventDataFileDropHoverChanged;
+typedef struct MimiEventDataSidebarShownChanged MimiEventDataSidebarShownChanged;
+typedef struct MimiEventDataSidebarItemActivated MimiEventDataSidebarItemActivated;
 typedef struct MimiEventDataAlertAnswered MimiEventDataAlertAnswered;
 typedef struct MimiEventDataFileDialogAnswered MimiEventDataFileDialogAnswered;
 typedef struct MimiEventDataClipboardTextReceived MimiEventDataClipboardTextReceived;
@@ -1501,6 +1507,8 @@ typedef struct MimiSaveFileDialogInfo MimiSaveFileDialogInfo;
 typedef struct MimiLaunchInfo MimiLaunchInfo;
 typedef struct MimiTrashInfo MimiTrashInfo;
 typedef struct MimiNotificationInfo MimiNotificationInfo;
+typedef struct MimiSidebarItem MimiSidebarItem;
+typedef struct MimiSidebarSection MimiSidebarSection;
 typedef struct MimiTimerCreateInfo MimiTimerCreateInfo;
 typedef struct MimiBaseInStructure MimiBaseInStructure;
 typedef struct MimiExtent2Df MimiExtent2Df;
@@ -2036,6 +2044,38 @@ struct MimiEventDataFileDropHoverChanged {
      */
     void *nodeUserData;
     MimiBool32 hovering;
+};
+
+/**
+ * The user showed or hid a window's sidebar (where the platform lets them,
+ * a toggle or a drag); not sent for the app's own
+ * `MIMI_BOOL_PROPERTY_SIDEBAR_SHOWN`.
+ */
+struct MimiEventDataSidebarShownChanged {
+    MimiStructureType type;
+    const void *next;
+    MimiNode node;
+    /**
+     * The `userData` the node was made with.
+     */
+    void *nodeUserData;
+    MimiBool32 shown;
+};
+
+/**
+ * The user activated a sidebar's item (a double-click, or Return) where
+ * the platform's sidebars have it: `index` counts its items across its
+ * sections. Choosing one is `MIMI_TYPE_EVENT_DATA_SELECTION_CHANGED`.
+ */
+struct MimiEventDataSidebarItemActivated {
+    MimiStructureType type;
+    const void *next;
+    MimiNode node;
+    /**
+     * The `userData` the node was made with.
+     */
+    void *nodeUserData;
+    uint32_t index;
 };
 
 /**
@@ -2655,6 +2695,44 @@ struct MimiNotificationInfo {
 };
 
 /**
+ * One item of a sidebar.
+ */
+struct MimiSidebarItem {
+    MimiStructureType type;
+    const void *next;
+    const char *title;
+    /**
+     * Its icon in the platform's own set (an SF Symbol, a symbolic theme
+     * icon, a Segoe Fluent Icons glyph); NULL or empty: none.
+     */
+    const char *icon;
+    /**
+     * A second line under the title, in the platform's secondary style;
+     * NULL or empty: none.
+     */
+    const char *subtitle;
+    /**
+     * Its context menu (none: no menu), shown the platform's way on the
+     * item. Choosing an item sends `MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN`
+     * from the sidebar, so ids are unique across its items.
+     */
+    uint32_t menuItemCount;
+    const MimiMenuItem *menuItems;
+};
+
+/**
+ * A group of a sidebar's items, under a heading unless its title is NULL
+ * or empty.
+ */
+struct MimiSidebarSection {
+    MimiStructureType type;
+    const void *next;
+    const char *title;
+    uint32_t itemCount;
+    const MimiSidebarItem *items;
+};
+
+/**
  * What `mimiCreateTimer` makes.
  */
 struct MimiTimerCreateInfo {
@@ -3260,6 +3338,19 @@ MIMI_API MimiResult mimiShowFatalError(const char *title, const char *message);
  * `buffer` is null or holds `MIMI_MAX_RESULT_STRING_SIZE` bytes.
  */
 MIMI_API MimiResult mimiResultToString(MimiResult value, char buffer[MIMI_MAX_RESULT_STRING_SIZE]);
+
+/**
+ * Sets a sidebar's items, in sections, in order; set them again when they
+ * change. `MIMI_INDEX_PROPERTY_SELECTED` counts items across sections,
+ * and stays as it was unless the new items don't reach it (then none is
+ * chosen), so set it too if the chosen item moved.
+ *
+ * `sections` points to `sectionCount` sections, each to its items, and
+ * each item to its menu.
+ */
+MIMI_API MimiResult mimiSetSidebarSections(MimiNode sidebar,
+                                           uint32_t sectionCount,
+                                           const MimiSidebarSection *sections);
 
 /**
  * Makes a timer, running from now: it sends

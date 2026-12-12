@@ -375,6 +375,22 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member><type>MimiBool32</type> <name>hovering</name></member>
         </type>
+        <type category="struct" name="MimiEventDataSidebarShownChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+            <comment>The user showed or hid a window's sidebar (where the platform lets them, a toggle or a drag); not sent for the app's own `MIMI_BOOL_PROPERTY_SIDEBAR_SHOWN`.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_SIDEBAR_SHOWN_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member><type>MimiBool32</type> <name>shown</name></member>
+        </type>
+        <type category="struct" name="MimiEventDataSidebarItemActivated" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+            <comment>The user activated a sidebar's item (a double-click, or Return) where the platform's sidebars have it: `index` counts its items across its sections. Choosing one is `MIMI_TYPE_EVENT_DATA_SELECTION_CHANGED`.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_SIDEBAR_ITEM_ACTIVATED"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member><type>uint32_t</type> <name>index</name></member>
+        </type>
         <type category="struct" name="MimiEventDataAlertAnswered" returnedonly="true" parentstruct="MimiEventDataBaseHeader">
             <comment>An alert was answered: `buttonIndex` is the button chosen. With `MIMI_REQUEST_OUTCOME_CANCELLED` (cancelled by the app, or the instance ended first), it's 0.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_ALERT_ANSWERED"><type>MimiStructureType</type> <name>type</name></member>
@@ -692,6 +708,24 @@
             <member optional="true" len="null-terminated">const <type>char</type>* <name>id</name><comment>What it's known by: showing another with the same id replaces it, `mimiWithdrawNotification` takes it away, and a click on it sends `MIMI_TYPE_EVENT_DATA_NOTIFICATION_ACTIVATED` with it.</comment></member>
             <member optional="true" len="null-terminated">const <type>char</type>* <name>title</name></member>
             <member optional="true" len="null-terminated">const <type>char</type>* <name>body</name></member>
+        </type>
+        <type category="struct" name="MimiSidebarItem">
+            <comment>One item of a sidebar.</comment>
+            <member values="MIMI_TYPE_SIDEBAR_ITEM"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member optional="true" len="null-terminated">const <type>char</type>* <name>title</name></member>
+            <member optional="true" len="null-terminated">const <type>char</type>* <name>icon</name><comment>Its icon in the platform's own set (an SF Symbol, a symbolic theme icon, a Segoe Fluent Icons glyph); NULL or empty: none.</comment></member>
+            <member optional="true" len="null-terminated">const <type>char</type>* <name>subtitle</name><comment>A second line under the title, in the platform's secondary style; NULL or empty: none.</comment></member>
+            <member><type>uint32_t</type> <name>menuItemCount</name><comment>Its context menu (none: no menu), shown the platform's way on the item. Choosing an item sends `MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN` from the sidebar, so ids are unique across its items.</comment></member>
+            <member len="menuItemCount">const <type>MimiMenuItem</type>* <name>menuItems</name></member>
+        </type>
+        <type category="struct" name="MimiSidebarSection">
+            <comment>A group of a sidebar's items, under a heading unless its title is NULL or empty.</comment>
+            <member values="MIMI_TYPE_SIDEBAR_SECTION"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member optional="true" len="null-terminated">const <type>char</type>* <name>title</name></member>
+            <member><type>uint32_t</type> <name>itemCount</name></member>
+            <member len="itemCount">const <type>MimiSidebarItem</type>* <name>items</name></member>
         </type>
         <type category="struct" name="MimiTimerCreateInfo">
             <comment>What `mimiCreateTimer` makes.</comment>
@@ -1147,6 +1181,8 @@
         <enum value="27" name="MIMI_TYPE_TRAY_INFO" comment=""/>
         <enum value="28" name="MIMI_TYPE_FILE_DROP_INFO" comment=""/>
         <enum value="29" name="MIMI_TYPE_MENU_ITEM" comment=""/>
+        <enum value="32" name="MIMI_TYPE_SIDEBAR_SECTION" comment=""/>
+        <enum value="33" name="MIMI_TYPE_SIDEBAR_ITEM" comment=""/>
         <enum value="30" name="MIMI_TYPE_ALERT_BUTTON" comment=""/>
         <enum value="31" name="MIMI_TYPE_FILE_FILTER" comment=""/>
         <enum value="100" name="MIMI_TYPE_EVENT_DATA_INSTANCE_READY" comment=""/>
@@ -1180,15 +1216,17 @@
         <enum value="128" name="MIMI_TYPE_EVENT_DATA_MENU_OPENING" comment=""/>
         <enum value="129" name="MIMI_TYPE_EVENT_DATA_FILES_DROPPED" comment=""/>
         <enum value="130" name="MIMI_TYPE_EVENT_DATA_FILE_DROP_HOVER_CHANGED" comment=""/>
-        <enum value="140" name="MIMI_TYPE_EVENT_DATA_ALERT_ANSWERED" comment=""/>
-        <enum value="141" name="MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED" comment=""/>
-        <enum value="142" name="MIMI_TYPE_EVENT_DATA_CLIPBOARD_TEXT_RECEIVED" comment=""/>
-        <enum value="143" name="MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED" comment=""/>
-        <enum value="144" name="MIMI_TYPE_EVENT_DATA_TIMER_FIRED" comment=""/>
-        <enum value="145" name="MIMI_TYPE_EVENT_DATA_POSTED" comment=""/>
-        <enum value="146" name="MIMI_TYPE_EVENT_DATA_LANGUAGE_CHANGED" comment=""/>
-        <enum value="147" name="MIMI_TYPE_EVENT_DATA_NOTIFICATION_ACTIVATED" comment=""/>
-        <enum value="148" name="MIMI_TYPE_EVENT_DATA_REOPENED" comment=""/>
+        <enum value="131" name="MIMI_TYPE_EVENT_DATA_SIDEBAR_SHOWN_CHANGED" comment=""/>
+        <enum value="132" name="MIMI_TYPE_EVENT_DATA_SIDEBAR_ITEM_ACTIVATED" comment=""/>
+        <enum value="200" name="MIMI_TYPE_EVENT_DATA_ALERT_ANSWERED" comment=""/>
+        <enum value="201" name="MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED" comment=""/>
+        <enum value="202" name="MIMI_TYPE_EVENT_DATA_CLIPBOARD_TEXT_RECEIVED" comment=""/>
+        <enum value="203" name="MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED" comment=""/>
+        <enum value="204" name="MIMI_TYPE_EVENT_DATA_TIMER_FIRED" comment=""/>
+        <enum value="205" name="MIMI_TYPE_EVENT_DATA_POSTED" comment=""/>
+        <enum value="206" name="MIMI_TYPE_EVENT_DATA_LANGUAGE_CHANGED" comment=""/>
+        <enum value="207" name="MIMI_TYPE_EVENT_DATA_NOTIFICATION_ACTIVATED" comment=""/>
+        <enum value="208" name="MIMI_TYPE_EVENT_DATA_REOPENED" comment=""/>
     </enums>
     <enums name="MimiWindowSizing" type="enum" comment="How a window's size follows its content.">
         <enum value="0" name="MIMI_WINDOW_SIZING_FIXED" comment="`size` is its content's size; the user may resize it."/>
@@ -1755,6 +1793,15 @@ An alert or a dialog the platform shows stays up until the user answers it, for 
 `buffer` is null or holds `MIMI_MAX_RESULT_STRING_SIZE` bytes.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiSetSidebarSections</name></proto>
+            <param><type>MimiNode</type> <name>sidebar</name></param>
+            <param><type>uint32_t</type> <name>sectionCount</name></param>
+            <param len="sectionCount">const <type>MimiSidebarSection</type>* <name>sections</name></param>
+            <comment>Sets a sidebar's items, in sections, in order; set them again when they change. `MIMI_INDEX_PROPERTY_SELECTED` counts items across sections, and stays as it was unless the new items don't reach it (then none is chosen), so set it too if the chosen item moved.
+
+`sections` points to `sectionCount` sections, each to its items, and each item to its menu.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiCreateTimer</name></proto>
             <param><type>MimiInstance</type> <name>instance</name></param>
             <param>const <type>MimiTimerCreateInfo</type>* <name>createInfo</name></param>
@@ -1956,6 +2003,8 @@ An alert or a dialog the platform shows stays up until the user answers it, for 
             <type name="MimiEventDataMenuOpening"/>
             <type name="MimiEventDataFilesDropped"/>
             <type name="MimiEventDataFileDropHoverChanged"/>
+            <type name="MimiEventDataSidebarShownChanged"/>
+            <type name="MimiEventDataSidebarItemActivated"/>
             <type name="MimiEventDataAlertAnswered"/>
             <type name="MimiEventDataFileDialogAnswered"/>
             <type name="MimiEventDataClipboardTextReceived"/>
@@ -1992,6 +2041,8 @@ An alert or a dialog the platform shows stays up until the user answers it, for 
             <type name="MimiLaunchInfo"/>
             <type name="MimiTrashInfo"/>
             <type name="MimiNotificationInfo"/>
+            <type name="MimiSidebarItem"/>
+            <type name="MimiSidebarSection"/>
             <type name="MimiTimerCreateInfo"/>
             <type name="MimiBaseInStructure"/>
             <type name="MimiExtent2Df"/>
@@ -2065,6 +2116,7 @@ An alert or a dialog the platform shows stays up until the user answers it, for 
             <command name="mimiCaptureWindow"/>
             <command name="mimiShowFatalError"/>
             <command name="mimiResultToString"/>
+            <command name="mimiSetSidebarSections"/>
             <command name="mimiCreateTimer"/>
             <command name="mimiDestroyTimer"/>
             <command name="mimiPostEvent"/>

@@ -40,9 +40,10 @@ pub struct MimiEventDataNodeHeader {
     pub nodeUserData: *mut c_void,
 }
 
-/// The node events: each starts as `MimiEventDataNodeHeader` does.
-const NODE_EVENTS: std::ops::RangeInclusive<MimiStructureType> =
-    MIMI_TYPE_EVENT_DATA_NODE_DESTROYED..=MIMI_TYPE_EVENT_DATA_FILE_DROP_HOVER_CHANGED;
+/// The node events' numbers: each starts as `MimiEventDataNodeHeader`
+/// does. The instance's are 100, and the others' from 200; the registry
+/// test checks every event against its range.
+pub(crate) const NODE_EVENTS: std::ops::RangeInclusive<MimiStructureType> = 101..=199;
 
 /// The node an event is about, with its `userData`, as `header`: for any
 /// event, so an app or binding needn't know which events name a node.
@@ -428,6 +429,32 @@ pub struct MimiEventDataFileDropHoverChanged {
     /// The `userData` the node was made with.
     pub nodeUserData: *mut c_void,
     pub hovering: MimiBool32,
+}
+
+/// The user showed or hid a window's sidebar (where the platform lets them,
+/// a toggle or a drag); not sent for the app's own
+/// `MIMI_BOOL_PROPERTY_SIDEBAR_SHOWN`.
+#[repr(C)]
+pub struct MimiEventDataSidebarShownChanged {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub node: MimiNode,
+    /// The `userData` the node was made with.
+    pub nodeUserData: *mut c_void,
+    pub shown: MimiBool32,
+}
+
+/// The user activated a sidebar's item (a double-click, or Return) where
+/// the platform's sidebars have it: `index` counts its items across its
+/// sections. Choosing one is `MIMI_TYPE_EVENT_DATA_SELECTION_CHANGED`.
+#[repr(C)]
+pub struct MimiEventDataSidebarItemActivated {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub node: MimiNode,
+    /// The `userData` the node was made with.
+    pub nodeUserData: *mut c_void,
+    pub index: u32,
 }
 
 /// An alert was answered: `buttonIndex` is the button chosen. With
@@ -932,6 +959,16 @@ fn deliver(id: NodeId, event: &UiEvent) {
                 paths: pointers.as_ptr()
             )
         }
+        UiEvent::SidebarShownChanged(shown) => send!(
+            MimiEventDataSidebarShownChanged,
+            MIMI_TYPE_EVENT_DATA_SIDEBAR_SHOWN_CHANGED,
+            shown: flag(*shown)
+        ),
+        UiEvent::SidebarItemActivated(index) => send!(
+            MimiEventDataSidebarItemActivated,
+            MIMI_TYPE_EVENT_DATA_SIDEBAR_ITEM_ACTIVATED,
+            index: u32::try_from(*index).unwrap_or(u32::MAX)
+        ),
         UiEvent::DropHover(over) => send!(
             MimiEventDataFileDropHoverChanged,
             MIMI_TYPE_EVENT_DATA_FILE_DROP_HOVER_CHANGED,
