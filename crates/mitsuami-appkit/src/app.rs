@@ -347,11 +347,14 @@ impl Hook {
                     return;
                 }
                 let Some(ui) = weak.upgrade() else { return };
+                let busy = ui.has_work();
                 ui.tick();
                 handle.show_pending_windows();
                 let next = ui.time_to_next_timer().map_or(NEVER, |d| CFAbsoluteTimeGetCurrent() + d.as_secs_f64());
                 timer.set_next_fire_date(next);
-                if PUMPING.with(Cell::get) {
+                // Something came: the pump's wait ends with it. An idle tick
+                // (the loop about to sleep) leaves it waiting.
+                if busy && PUMPING.with(Cell::get) {
                     end_pump_wait(main_thread());
                 }
                 if ui.should_end() {

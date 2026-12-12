@@ -145,6 +145,22 @@ impl Ui {
     /// commit itself produced new events (e.g. a window resize) or new sizes
     /// views watch, until idle. Backends call this from their run loop,
     /// before it goes to sleep.
+    /// Whether a [`tick`](Ui::tick) now would do anything: events or
+    /// menu choices waiting, tasks ready, a timer due, or a change to
+    /// commit. A loop turned from outside asks, to tell whether something
+    /// came.
+    pub fn has_work(&self) -> bool {
+        let queued = {
+            let inner = self.inner.borrow();
+            !inner.events.is_empty()
+                || !inner.menu_queue.is_empty()
+                || !inner.notification_queue.is_empty()
+                || !inner.reopen_queue.is_empty()
+                || inner.commit_scheduled
+        };
+        queued || self.executor.has_ready() || self.time_to_next_timer().is_some_and(|d| d.is_zero())
+    }
+
     pub fn tick(&self) {
         const MAX_TURNS: usize = 64;
         // Views that change with their size can change it again. Past this,
