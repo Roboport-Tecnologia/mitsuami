@@ -3850,3 +3850,49 @@ async fn dialogs_answer_after_their_window_is_gone(app: TestApp) {
     app.settle().await;
     assert_eq!(heard(), ["button 0", "paths "]);
 }
+
+/// A render thread reads a GPU surface's size while the UI thread destroys
+/// the surface's node: the handle answers until it's released, then says
+/// it's unknown; nothing in between breaks.
+#[mitsuami_test::test]
+async fn a_surface_handle_outlives_its_node_until_released(app: TestApp) {
+    attach(app.ui());
+    let gpu = create(MitsuamiKind::GpuSurface);
+    assert!(mitsuami_set_size(gpu, px(120.0), px(80.0)));
+    assert!(mitsuami_on_event(gpu, surface_events, std::ptr::null_mut()));
+    app.mount(move || Adopt(gpu));
+    app.settle().await;
+    let (handle, _, _) = SURFACE.with(|s| s.get());
+    assert_ne!(handle, 0);
+
+    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let reader = {
+        let stop = stop.clone();
+        std::thread::spawn(move || {
+            let (mut answered, mut unknown) = (0u32, 0u32);
+            while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                let mut size = [0f32; 3];
+                if unsafe { mitsuami_surface_size(handle, size.as_mut_ptr()) } {
+                    answered += 1;
+                } else {
+                    unknown += 1;
+                }
+            }
+            (answered, unknown)
+        })
+    };
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    assert!(mitsuami_destroy(gpu));
+    app.settle().await;
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    // Still known after its node went, until released.
+    let mut size = [0f32; 3];
+    assert!(unsafe { mitsuami_surface_size(handle, size.as_mut_ptr()) });
+    assert!(mitsuami_surface_release(handle));
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    let (answered, unknown) = reader.join().unwrap();
+    assert!(answered > 0 && unknown > 0, "{answered} answered, {unknown} unknown");
+    assert!(!unsafe { mitsuami_surface_size(handle, size.as_mut_ptr()) });
+    assert!(!mitsuami_surface_release(handle));
+}
