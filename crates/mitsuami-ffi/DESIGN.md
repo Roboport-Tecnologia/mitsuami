@@ -82,8 +82,10 @@ MIMI_DEFINE_HANDLE(MimiNode)
 On 64-bit targets each handle is its own pointer type, so passing a timer
 where a node goes is a compile error, `if (!node)` works, and a debugger
 shows the value. Under the pointer is an id, never a real address: the
-core's ids become 64-bit and are never reused, so a stale handle is never
-another object. A call with a destroyed handle returns
+core's ids become 64-bit and are never reused, in the process and not
+only in one instance (node ids too, which the core counts across its
+`Ui`s), so a stale handle is never another object, even the next
+instance's. A call with a destroyed handle returns
 `MIMI_ERROR_HANDLE_INVALID`; it's never undefined behaviour.
 
 ## 4. Structs
@@ -783,7 +785,7 @@ three ways: on the ABI, with the helpers, and in C++.
 
 ## 13. What changes in the core (mitsuami 3.0)
 
-- `NodeId` is 64-bit, its counter checked (it can't wrap in practice:
+- `NodeId` is 64-bit, counted across the process's `Ui`s (it can't wrap in practice:
   2⁶⁴ nodes).
 - An event's strings, and the events of nodes destroyed with a parent,
   reach the ABI (`NODE_DESTROYED` for each node of a subtree).

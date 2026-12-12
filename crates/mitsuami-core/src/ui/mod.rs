@@ -137,7 +137,6 @@ struct Inner {
     metrics: PlatformMetrics,
     nodes: BTreeMap<NodeId, Node>,
     taffy: TaffyTree<NodeId>,
-    next_id: u64,
     pending: Vec<Command>,
     /// The nodes whose `Create` is in `pending`, so props set on the others
     /// don't look for theirs.
@@ -306,7 +305,6 @@ impl Ui {
                     taffy.disable_rounding();
                     taffy
                 },
-                next_id: 1,
                 pending: Vec::new(),
                 created: Default::default(),
                 pending_focus: Vec::new(),

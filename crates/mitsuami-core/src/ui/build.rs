@@ -15,8 +15,7 @@ impl Ui {
     pub fn create(&self, kind: WidgetKind, props: Vec<Prop>) -> NodeId {
         let id = {
             let mut inner = self.inner.borrow_mut();
-            let id = NodeId(inner.next_id);
-            inner.next_id = inner.next_id.checked_add(1).expect("node ids ran out");
+            let id = NodeId::next();
             let taffy = if kind.is_native() {
                 let t = if kind.is_container() {
                     inner.taffy.new_leaf(taffy::Style::default())

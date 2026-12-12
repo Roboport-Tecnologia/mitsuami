@@ -10,15 +10,23 @@ use crate::draw::{Color, DisplayList};
 use crate::geometry::{Point, Rect, Size};
 use crate::services::{MenuEntry, Shortcut};
 
-/// Stable identity of a node for the lifetime of a [`Ui`](crate::Ui): never
-/// reused, so a stale id never names another node. 64 bits, so the count
-/// can't run out (virtual lists make and drop rows as they scroll).
+/// Stable identity of a node: never reused, in its [`Ui`](crate::Ui) or any
+/// other in the process, so a stale id never names another node. 64 bits,
+/// so the count can't run out (virtual lists make and drop rows as they
+/// scroll).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct NodeId(pub(crate) u64);
 
 impl NodeId {
     pub fn raw(self) -> u64 {
         self.0
+    }
+
+    /// A new id, unique in the process: not only in its `Ui`, so a node of
+    /// a `Ui` that's gone never shares one with a node of the next.
+    pub(crate) fn next() -> NodeId {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        NodeId(NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
     }
 
     /// For backends and tools that need to rebuild ids, e.g. when replaying a
