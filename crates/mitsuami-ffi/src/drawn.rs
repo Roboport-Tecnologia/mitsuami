@@ -8,7 +8,8 @@ use super::*;
 pub struct MitsuamiDrawnCallbacks {
     /// Draws the widget, `width` by `height` points, into the canvas with
     /// the `mitsuami_canvas_*` functions, and calls nothing else: the `Ui`
-    /// is laying out. It's called again on a new size, new metrics (dark
+    /// is laying out, and any other call fails (change the tree after it
+    /// returns). It's called again on a new size, new metrics (dark
     /// mode needn't: semantic colours follow it) and after
     /// `mitsuami_drawn_redraw`.
     pub draw: extern "C" fn(*mut c_void, u32, *mut MitsuamiCanvas, f32, f32),
@@ -105,7 +106,9 @@ impl Drawn for FfiDrawn {
         let cb = &props.callbacks;
         // The canvas only lives through the call; the caller can't keep it.
         let canvas = canvas as *mut Canvas as *mut MitsuamiCanvas;
+        let outer = DRAWING.with(|d| d.replace(true));
         (cb.callbacks.draw)(cb.callbacks.user, cb.node.get(), canvas, size.width, size.height);
+        DRAWING.with(|d| d.set(outer));
     }
 }
 
@@ -245,7 +248,7 @@ pub unsafe extern "C" fn mitsuami_canvas_rect(
     stroke: f32,
     color: MitsuamiColor,
 ) -> bool {
-    guard(|| {
+    canvas_guard(|| {
         let rect = Rect::new(x, y, width, height);
         let shape = if radius > 0.0 { Shape::RoundedRect(rect, radius) } else { Shape::Rect(rect) };
         paint(unsafe { canvas(canvas_)? }, shape, stroke, color)
@@ -268,7 +271,7 @@ pub unsafe extern "C" fn mitsuami_canvas_ellipse(
     stroke: f32,
     color: MitsuamiColor,
 ) -> bool {
-    guard(|| paint(unsafe { canvas(canvas_)? }, Shape::Ellipse(Rect::new(x, y, width, height)), stroke, color))
+    canvas_guard(|| paint(unsafe { canvas(canvas_)? }, Shape::Ellipse(Rect::new(x, y, width, height)), stroke, color))
         .is_some()
 }
 
@@ -293,7 +296,7 @@ pub unsafe extern "C" fn mitsuami_canvas_path(
     stroke: f32,
     color: MitsuamiColor,
 ) -> bool {
-    guard(|| {
+    canvas_guard(|| {
         let data = unsafe { string(data.ptr, data.len)? };
         let icon = match view_width > 0.0 {
             true => VectorIcon::with_view_box(&data, Rect::new(view_x, view_y, view_width, view_height))?,

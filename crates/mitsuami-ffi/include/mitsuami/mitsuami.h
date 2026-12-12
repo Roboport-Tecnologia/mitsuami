@@ -1027,7 +1027,8 @@ typedef struct MitsuamiDrawnCallbacks {
   /**
    * Draws the widget, `width` by `height` points, into the canvas with
    * the `mitsuami_canvas_*` functions, and calls nothing else: the `Ui`
-   * is laying out. It's called again on a new size, new metrics (dark
+   * is laying out, and any other call fails (change the tree after it
+   * returns). It's called again on a new size, new metrics (dark
    * mode needn't: semantic colours follow it) and after
    * `mitsuami_drawn_redraw`.
    */

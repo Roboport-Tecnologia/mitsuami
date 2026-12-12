@@ -3695,3 +3695,55 @@ async fn list_callbacks_can_change_their_list(app: TestApp) {
     assert_eq!(heard(), ["destroyed from its selection true", "released", "released", "released"]);
     assert!(!mitsuami_exists(other));
 }
+
+thread_local! {
+    static DRAWS: Cell<u32> = const { Cell::new(0) };
+}
+
+/// Draws, and while it draws resizes itself and retitles another node.
+extern "C" fn draw_and_change(user: *mut c_void, node: u32, canvas: *mut MitsuamiCanvas, width: f32, height: f32) {
+    let n = DRAWS.with(|d| d.replace(d.get() + 1)) + 1;
+    let black = MitsuamiColor { semantic: 0, r: 0, g: 0, b: 0, a: 255 };
+    unsafe { mitsuami_canvas_rect(canvas, 0.0, 0.0, width, height, 0.0, 0.0, black) };
+    if n < 4 {
+        let ok = mitsuami_drawn_set_size(node, 40.0 + n as f32 * 10.0, 20.0);
+        let label = user as usize as u32;
+        let text = format!("drawn {n}");
+        let ok = ok && unsafe { mitsuami_set_text(label, MitsuamiTextProp::Text as u32, text.as_ptr(), text.len()) };
+        HEARD.with(|h| {
+            h.borrow_mut().push(format!("changed from draw {ok} {}", if ok { String::new() } else { last_error() }))
+        });
+    }
+}
+
+/// A drawn widget's draw callback can't change the tree while the platform
+/// draws: those calls fail and say why, and the widget goes on drawing.
+/// (Reaching the core from there broke its reactive runtime: the widget
+/// never drew again.)
+#[mitsuami_test::test]
+async fn a_draw_callback_cant_change_the_tree(app: TestApp) {
+    attach(app.ui());
+    heard();
+    DRAWS.with(|d| d.set(0));
+    let label = create(MitsuamiKind::Text);
+    set_text(label, MitsuamiTextProp::Text, "not drawn");
+    let callbacks = MitsuamiDrawnCallbacks { draw: draw_and_change, user: label as usize as *mut c_void };
+    let drawn = unsafe { mitsuami_create_drawn(str("Changing"), callbacks, 40.0, 20.0) };
+    let column = create(MitsuamiKind::Container);
+    assert!(mitsuami_append_child(column, drawn));
+    assert!(mitsuami_append_child(column, label));
+    app.mount(move || Adopt(column));
+    for _ in 0..6 {
+        app.settle().await;
+        assert!(mitsuami_drawn_redraw(drawn));
+    }
+    app.settle().await;
+    assert_eq!(DRAWS.with(|d| d.get()), 7, "a draw, then one per redraw");
+    let refused = heard();
+    assert_eq!(refused.len(), 3);
+    assert!(
+        refused.iter().all(|r| r.starts_with("changed from draw false called from a draw callback")),
+        "{refused:?}"
+    );
+    assert_eq!(frame_of(drawn)[3], 20.0);
+}

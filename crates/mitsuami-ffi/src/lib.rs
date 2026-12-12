@@ -40,6 +40,9 @@ use mitsuami::core::{
 use mitsuami::reactive::{Owner, Signal, on_cleanup, signal, watch};
 
 thread_local! {
+    /// Whether a drawn widget's draw callback is running.
+    pub(crate) static DRAWING: Cell<bool> = const { Cell::new(false) };
+
     /// Weak: the app or host owns its `Ui`, which mustn't outlive the
     /// platform (see [`free_with_node`]).
     static UI: RefCell<Option<WeakUi>> = const { RefCell::new(None) };
@@ -91,6 +94,22 @@ fn free_with_node(ui: &Ui, id: NodeId, owner: Owner) {
 
 /// Runs `f`, turning an error or a panic into `None` and the last error.
 fn guard<T>(f: impl FnOnce() -> Result<T, String>) -> Option<T> {
+    // A drawn widget's draw callback runs while the core lays out and the
+    // platform draws: a call that reached the core from there would panic
+    // inside its reactive runtime, which doesn't come back from that.
+    if DRAWING.with(Cell::get) {
+        LAST_ERROR.with(|e| {
+            *e.borrow_mut() =
+                b"called from a draw callback, which calls only mitsuami_canvas_* functions: change the tree after it returns"
+                    .to_vec()
+        });
+        return None;
+    }
+    canvas_guard(f)
+}
+
+/// [`guard`] for the canvas functions, which a draw callback calls.
+fn canvas_guard<T>(f: impl FnOnce() -> Result<T, String>) -> Option<T> {
     let error = match catch_unwind(AssertUnwindSafe(f)) {
         Ok(Ok(value)) => return Some(value),
         Ok(Err(error)) => error,
