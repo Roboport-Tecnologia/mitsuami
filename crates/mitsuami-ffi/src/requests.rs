@@ -299,8 +299,8 @@ fn answer(kind: Answer, id: u64, user: *mut c_void, outcome: MimiRequestOutcome,
                 next,
                 request,
                 userData: user,
-                requestType: kind,
                 outcome,
+                requestType: kind,
                 message: message.as_ptr(),
             })
         }
@@ -372,6 +372,7 @@ fn report(
 /// valid for a write.
 ///
 /// @errors node
+/// @answer MIMI_TYPE_EVENT_DATA_ALERT_ANSWERED
 /// @param request optional
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiShowAlert(
@@ -515,6 +516,7 @@ fn answer_paths(id: u64, paths: Option<Vec<std::path::PathBuf>>) {
 /// for a write.
 ///
 /// @errors node
+/// @answer MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED
 /// @param request optional
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiShowOpenFileDialog(
@@ -562,6 +564,7 @@ pub unsafe extern "C" fn mimiShowOpenFileDialog(
 /// for a write.
 ///
 /// @errors node
+/// @answer MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED
 /// @param request optional
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiShowSaveFileDialog(
@@ -624,6 +627,7 @@ pub unsafe extern "C" fn mimiSetClipboardText(instance: MimiInstance, text: *con
 /// `request` is null or valid for a write.
 ///
 /// @errors node
+/// @answer MIMI_TYPE_EVENT_DATA_CLIPBOARD_TEXT_RECEIVED
 /// @param userData optional
 /// @param request optional
 #[unsafe(no_mangle)]
@@ -662,6 +666,7 @@ pub unsafe extern "C" fn mimiRequestClipboardText(
 /// for a write.
 ///
 /// @errors node
+/// @answer MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED
 /// @param request optional
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiLaunch(
@@ -702,6 +707,7 @@ pub unsafe extern "C" fn mimiLaunch(
 /// for a write.
 ///
 /// @errors node
+/// @answer MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED
 /// @param request optional
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiMoveToTrash(
@@ -732,6 +738,7 @@ pub unsafe extern "C" fn mimiMoveToTrash(
 /// for a write.
 ///
 /// @errors node
+/// @answer MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED
 /// @param request optional
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiShowNotification(
@@ -781,6 +788,7 @@ pub unsafe extern "C" fn mimiWithdrawNotification(instance: MimiInstance, id: *c
 /// write.
 ///
 /// @errors node
+/// @answer MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED
 /// @param userData optional
 /// @param request optional
 #[unsafe(no_mangle)]

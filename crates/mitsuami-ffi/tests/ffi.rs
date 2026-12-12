@@ -1055,7 +1055,7 @@ fn registry_codes() -> std::collections::HashMap<String, Vec<String>> {
 
 /// Every event struct in `registry/mimi.xml`: its `type` value, and
 /// whether its parent is `MimiEventDataNodeHeader`.
-fn registry_events() -> Vec<(String, MimiStructureType, bool)> {
+fn registry_events() -> Vec<(String, MimiStructureType, String)> {
     let xml = include_str!("../registry/mimi.xml");
     let value_of = |name: &str| -> MimiStructureType {
         let at = xml.find(&format!("name=\"{name}\" comment")).expect(name);
@@ -1070,7 +1070,7 @@ fn registry_events() -> Vec<(String, MimiStructureType, bool)> {
             let parent = head.split("parentstruct=\"").nth(1)?.split('"').next().unwrap();
             let name = head.split('"').next().unwrap().to_string();
             let value = s.split("values=\"").nth(1)?.split('"').next().unwrap();
-            Some((name, value_of(value), parent == "MimiEventDataNodeHeader"))
+            Some((name, value_of(value), parent.to_string()))
         })
         .collect()
 }
@@ -1123,9 +1123,10 @@ fn alert_button(title: &'static CStr, destructive: MimiBool32) -> MimiAlertButto
 #[mitsuami_test::test]
 async fn every_node_event_gives_its_node(_app: TestApp) {
     let events = registry_events();
-    assert!(events.iter().filter(|e| e.2).count() >= 30, "{events:?}");
+    assert!(events.iter().filter(|e| e.2 == "MimiEventDataNodeHeader").count() >= 30, "{events:?}");
     let user = c"mine".as_ptr() as *mut c_void;
-    for (name, ty, about_a_node) in events {
+    for (name, ty, parent) in events {
+        let about_a_node = parent == "MimiEventDataNodeHeader";
         // Each event starts as the header the registry gives it.
         let event =
             MimiEventDataNodeHeader { r#type: ty, next: std::ptr::null(), node: MimiNode(42), nodeUserData: user };
@@ -1164,6 +1165,47 @@ async fn every_node_event_gives_its_node(_app: TestApp) {
     }
     let mut header = std::mem::MaybeUninit::<MimiEventDataNodeHeader>::uninit();
     assert_eq!(unsafe { mimiGetEventNode(std::ptr::null(), header.as_mut_ptr()) }, MIMI_ERROR_VALIDATION_FAILURE);
+}
+
+#[mitsuami_test::test]
+async fn every_answer_gives_its_request(_app: TestApp) {
+    let events = registry_events();
+    assert!(events.iter().filter(|e| e.2 == "MimiEventDataRequestHeader").count() >= 4, "{events:?}");
+    let user = c"mine".as_ptr() as *mut c_void;
+    let check = |name: &str, ty: MimiStructureType, answers: bool| {
+        let event = MimiEventDataRequestHeader {
+            r#type: ty,
+            next: std::ptr::null(),
+            request: MimiRequest(42),
+            userData: user,
+            outcome: MIMI_REQUEST_OUTCOME_FAILED,
+        };
+        let mut header = MimiEventDataRequestHeader {
+            r#type: 0,
+            next: std::ptr::null(),
+            request: MimiRequest(7),
+            userData: std::ptr::null_mut(),
+            outcome: 9,
+        };
+        let base = &event as *const MimiEventDataRequestHeader as *const MimiEventDataBaseHeader;
+        assert_eq!(unsafe { mimiGetEventRequest(base, &mut header) }, MIMI_SUCCESS, "{name}");
+        assert_eq!(header.r#type, ty, "{name}");
+        if answers {
+            assert_eq!((header.request, header.userData, header.outcome), (MimiRequest(42), user, 3), "{name}");
+        } else {
+            assert_eq!((header.request, header.userData), (MimiRequest(0), std::ptr::null_mut()), "{name}");
+        }
+    };
+    for (name, ty, parent) in events {
+        check(&name, ty, parent == "MimiEventDataRequestHeader");
+    }
+    // An extension's answers are 200 to 299 in its thousand, as the core's.
+    let extension = 1_000_000_000 + 2 * 1000;
+    for (offset, answers) in [(199, false), (200, true), (250, true), (299, true), (300, false)] {
+        check("extension", extension + offset, answers);
+    }
+    let mut header = std::mem::MaybeUninit::<MimiEventDataRequestHeader>::uninit();
+    assert_eq!(unsafe { mimiGetEventRequest(std::ptr::null(), header.as_mut_ptr()) }, MIMI_ERROR_VALIDATION_FAILURE);
 }
 
 #[mitsuami_test::test]

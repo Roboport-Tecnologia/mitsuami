@@ -320,6 +320,17 @@ alert, a dialog) or stops waiting for it (the clipboard), and the answer
 still comes, as `CANCELLED`. After its answer a request's handle is
 `MIMI_ERROR_HANDLE_INVALID`, like any handle that's gone.
 
+Every answer starts as `MimiEventDataRequestHeader` does (`request`,
+`userData`, `outcome`), and `mimiGetEventRequest(event, &header)` gives
+it, or `MIMI_NULL_HANDLE` in an event that answers none, as
+`mimiGetEventNode` gives a node: what keeps a handler per request (a
+binding's awaitable) finds it without a case per answer. Answers are
+numbered 200 to 299 in their range, the core's or an extension's, and
+only they (the instance's other events are 300 on), and each call that
+asks names its answer in the registry (`answer=`, from an `@answer` the
+generator checks). An extension makes requests too, through
+`mitsuami_ffi::extend::request`, answered by its own events (§10).
+
 **Timers** are objects: `mimiCreateTimer` (interval, repeating or not,
 userData), `MIMI_TYPE_EVENT_DATA_TIMER_FIRED`, `mimiDestroyTimer`.
 **Posting from other threads**: `mimiPostEvent(instance, userData)` queues
@@ -484,7 +495,8 @@ kinds and the values it adds to the core's enums mustn't meet another's.
 As in Vulkan, each extension has a number `n`, from 1, and its values are
 `1000000000 + (n - 1) * 1000 + offset` (negated for error codes), a
 thousand each; the core's own values stay below. Its node events take
-offsets 101 to 199, as the core's do (§7).
+offsets 101 to 199, and its requests' answers 200 to 299, as the core's
+do (§7).
 
 Tags and numbers are reserved in `registry/reservations.toml`, the one
 file of the registry written by hand (`mimi.xml` is generated, so it

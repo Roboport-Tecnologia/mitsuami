@@ -165,12 +165,12 @@ pub const MIMI_TYPE_EVENT_DATA_ALERT_ANSWERED: MimiStructureType = 200;
 pub const MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED: MimiStructureType = 201;
 pub const MIMI_TYPE_EVENT_DATA_CLIPBOARD_TEXT_RECEIVED: MimiStructureType = 202;
 pub const MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED: MimiStructureType = 203;
-pub const MIMI_TYPE_EVENT_DATA_TIMER_FIRED: MimiStructureType = 204;
-pub const MIMI_TYPE_EVENT_DATA_POSTED: MimiStructureType = 205;
-pub const MIMI_TYPE_EVENT_DATA_LANGUAGE_CHANGED: MimiStructureType = 206;
-pub const MIMI_TYPE_EVENT_DATA_NOTIFICATION_ACTIVATED: MimiStructureType = 207;
-pub const MIMI_TYPE_EVENT_DATA_REOPENED: MimiStructureType = 208;
-pub const MIMI_TYPE_EVENT_DATA_INSTANCE_ENDED: MimiStructureType = 209;
+pub const MIMI_TYPE_EVENT_DATA_TIMER_FIRED: MimiStructureType = 300;
+pub const MIMI_TYPE_EVENT_DATA_POSTED: MimiStructureType = 301;
+pub const MIMI_TYPE_EVENT_DATA_LANGUAGE_CHANGED: MimiStructureType = 302;
+pub const MIMI_TYPE_EVENT_DATA_NOTIFICATION_ACTIVATED: MimiStructureType = 303;
+pub const MIMI_TYPE_EVENT_DATA_REOPENED: MimiStructureType = 304;
+pub const MIMI_TYPE_EVENT_DATA_INSTANCE_ENDED: MimiStructureType = 305;
 
 /// What every struct the app passes in starts with: for walking `next`
 /// chains.

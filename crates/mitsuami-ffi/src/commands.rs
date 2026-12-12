@@ -31,6 +31,7 @@ pub(crate) static COMMANDS: &[(bool, Function)] = &[
     (false, crate::function!(mimiFocusNode)),
     (true, crate::function!(mimiGetApiVersion)),
     (false, crate::function!(mimiGetEventNode)),
+    (false, crate::function!(mimiGetEventRequest)),
     (false, crate::function!(mimiGetFocusedNode)),
     (true, crate::function!(mimiGetInstanceProcAddr)),
     (false, crate::function!(mimiGetLanguage)),

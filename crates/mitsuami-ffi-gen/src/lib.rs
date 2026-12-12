@@ -26,7 +26,8 @@
 //! What C types can't say comes from `@` lines in doc comments, which the
 //! header leaves out: a command's `@errors` (required for every command
 //! that returns a `MimiResult`; `node` stands for the five every call on a
-//! node can return) and `@successes`, `@thread any`, `@param <name>
+//! node can return) and `@successes`, `@thread any`, a request's
+//! `@answer <structure type of the event that answers it>`, `@param <name>
 //! optional|len=<param>|array=<constant>|made=<command>.<output>`; a
 //! member's `@optional`, `@len <member>` and `@mask <bit>`; an enum
 //! property's `@enum <enum>`; a struct's `@extends <struct>` and
@@ -763,8 +764,13 @@ impl Api {
                     s.type_value = Some(expected);
                 } else {
                     assert!(
-                        ["MimiBaseInStructure", "MimiEventDataBaseHeader", "MimiEventDataNodeHeader"]
-                            .contains(&s.name.as_str()),
+                        [
+                            "MimiBaseInStructure",
+                            "MimiEventDataBaseHeader",
+                            "MimiEventDataNodeHeader",
+                            "MimiEventDataRequestHeader"
+                        ]
+                        .contains(&s.name.as_str()),
                         "{} starts with type, and there's no {expected}",
                         s.name
                     );
@@ -808,19 +814,48 @@ impl Api {
             }
         }
         // Node events are numbered 101 to 199 in their range, the core's or
-        // an extension's thousand, and only they: the library finds an
-        // event's node by its number.
+        // an extension's thousand, and requests' answers 200 to 299, and
+        // only they: the library finds an event's node, or its request, by
+        // its number.
         for s in &self.structs {
             let (Some(value), Some(parent)) = (&s.type_value, event_parent(s)) else { continue };
             let n = types.iter().find(|(name, _)| name == value).expect("a type value").1;
             let offset = if n >= EXTENSION_BASE { (n - EXTENSION_BASE) % 1000 } else { n };
-            let about_a_node = parent == "MimiEventDataNodeHeader";
             assert_eq!(
                 (101..=199).contains(&offset),
-                about_a_node,
+                parent == "MimiEventDataNodeHeader",
                 "{} is {n}: node events, and only they, are 101 to 199 in their range",
                 s.name
             );
+            assert_eq!(
+                (200..=299).contains(&offset),
+                parent == "MimiEventDataRequestHeader",
+                "{} is {n}: requests' answers, and only they, are 200 to 299 in their range",
+                s.name
+            );
+        }
+        // A command that makes a request names the event that answers it.
+        for c in &self.commands {
+            let asks = c.params.iter().any(|p| p.ty.base == "MimiRequest" && p.ty.consts == [false]);
+            match (c.doc.tag("answer"), asks) {
+                (Some(answer), true) => {
+                    let event = self
+                        .structs
+                        .iter()
+                        .chain(base.into_iter().flat_map(|b| &b.structs))
+                        .find(|s| s.type_value.as_deref() == Some(answer))
+                        .unwrap_or_else(|| panic!("{}'s @answer {answer} is no struct's type", c.name));
+                    assert_eq!(
+                        event_parent(event),
+                        Some("MimiEventDataRequestHeader"),
+                        "{}'s @answer {answer} isn't a request's answer",
+                        c.name
+                    );
+                }
+                (None, true) => panic!("{} makes a request and says no @answer", c.name),
+                (Some(_), false) => panic!("{} has an @answer and makes no request", c.name),
+                (None, false) => {}
+            }
         }
         for c in &self.commands {
             if c.ret.as_ref().is_some_and(|r| r.base == "MimiResult") {
@@ -1414,8 +1449,12 @@ fn event_parent(s: &Struct) -> Option<&'static str> {
     }
     let names: Vec<(&str, &str)> = s.members.iter().map(|m| (m.name.as_str(), m.ty.base.as_str())).collect();
     let about_a_node = names.get(2..4) == Some(&[("node", "MimiNode"), ("nodeUserData", "void")][..]);
+    let answers = names.get(2..5)
+        == Some(&[("request", "MimiRequest"), ("userData", "void"), ("outcome", "MimiRequestOutcome")][..]);
     Some(if about_a_node && s.name != "MimiEventDataNodeHeader" {
         "MimiEventDataNodeHeader"
+    } else if answers && s.name != "MimiEventDataRequestHeader" {
+        "MimiEventDataRequestHeader"
     } else {
         "MimiEventDataBaseHeader"
     })
@@ -1435,7 +1474,8 @@ fn registry(api: &Api, reservations: &Reservations) -> String {
          the text property its create info's text sets in text. An enum property says the enum its \
          values are in enum, and a member of a struct with a mask the bit of it that applies the \
          member in mask. A command's node parameter that only one create call makes says that call \
-         and its output in made (mimiCreateTextAreaROP.column).</comment>"
+         and its output in made (mimiCreateTextAreaROP.column), and a command that makes a \
+         request the structure type of the event that answers it in answer.</comment>"
     );
     x.push_str("    <tags>\n");
     for (tag, author, contact) in &reservations.tags {
@@ -1659,6 +1699,9 @@ fn api_enums_and_commands(api: &Api, x: &mut String) {
         }
         if c.any_thread {
             attrs.push_str(" thread=\"any\"");
+        }
+        if let Some(answer) = c.doc.tag("answer") {
+            let _ = write!(attrs, " answer=\"{answer}\"");
         }
         let _ = writeln!(x, "        <command{attrs}>");
         let ret = c.ret.as_ref().map_or("<type>void</type>".to_string(), xml_type);

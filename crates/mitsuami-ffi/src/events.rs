@@ -54,8 +54,9 @@ pub struct MimiEventDataNodeHeader {
 /// Whether an event is about a node, and so starts as
 /// `MimiEventDataNodeHeader` does: by its number, in the core's range or
 /// an extension's thousand, node events are 101 to 199 and only they (the
-/// instance's are 100, the others' from 200). The generator checks every
-/// event, the core's and each extension's, against it.
+/// instance's are 100, requests' answers 200 to 299, the others' from
+/// 300). The generator checks every event, the core's and each
+/// extension's, against it.
 pub(crate) fn is_node_event(ty: MimiStructureType) -> bool {
     const EXTENSIONS: MimiStructureType = 1_000_000_000;
     let offset = if ty >= EXTENSIONS { (ty - EXTENSIONS) % 1000 } else { ty };
@@ -89,6 +90,77 @@ pub unsafe extern "C" fn mimiGetEventNode(
             (MimiNode::NULL, std::ptr::null_mut())
         };
         *out = MimiEventDataNodeHeader { r#type: event.r#type, next: std::ptr::null(), node, nodeUserData };
+        Ok(())
+    })
+}
+
+/// How every answer to a request starts: after `type` and `next`, the
+/// request, the `userData` it was made with, and how it ended.
+/// `mimiGetEventRequest` gives it for any event, so an app or binding that
+/// keeps what waits for each request finds it without a case per answer,
+/// an extension's answers too.
+///
+/// @returnedonly
+#[repr(C)]
+pub struct MimiEventDataRequestHeader {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    /// The request answered; `MIMI_NULL_HANDLE` in an event that answers
+    /// none.
+    pub request: MimiRequest,
+    /// The `userData` the request was made with.
+    pub userData: *mut c_void,
+    pub outcome: MimiRequestOutcome,
+}
+
+/// Whether an event answers a request, and so starts as
+/// `MimiEventDataRequestHeader` does: by its number, in the core's range or
+/// an extension's thousand, answers are 200 to 299 and only they. The
+/// generator checks every event against it.
+pub(crate) fn is_request_answer(ty: MimiStructureType) -> bool {
+    const EXTENSIONS: MimiStructureType = 1_000_000_000;
+    let offset = if ty >= EXTENSIONS { (ty - EXTENSIONS) % 1000 } else { ty };
+    (200..=299).contains(&offset)
+}
+
+/// The request an event answers, with its `userData` and outcome, as
+/// `header`: for any event, so an app or binding needn't know which events
+/// answer requests. `header->request` is `MIMI_NULL_HANDLE` for an event
+/// that answers none. `header->type` is the event's. Any thread may call
+/// it.
+///
+/// # Safety
+/// `event` points to an event the callback was given, while the callback
+/// runs; `header` is valid for a write.
+///
+/// @thread any
+/// @errors VALIDATION_FAILURE RUNTIME_FAILURE
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiGetEventRequest(
+    event: *const MimiEventDataBaseHeader,
+    header: *mut MimiEventDataRequestHeader,
+) -> MimiResult {
+    api("mimiGetEventRequest", &[], || {
+        let out = unsafe { out_ref(header, "header")? };
+        let event = unsafe { event.as_ref() }.ok_or_else(|| Error::of("event", "null", "event is NULL"))?;
+        *out = if is_request_answer(event.r#type) {
+            let start = unsafe { &*(event as *const MimiEventDataBaseHeader as *const MimiEventDataRequestHeader) };
+            MimiEventDataRequestHeader {
+                r#type: event.r#type,
+                next: std::ptr::null(),
+                request: start.request,
+                userData: start.userData,
+                outcome: start.outcome,
+            }
+        } else {
+            MimiEventDataRequestHeader {
+                r#type: event.r#type,
+                next: std::ptr::null(),
+                request: MimiRequest(0),
+                userData: std::ptr::null_mut(),
+                outcome: MIMI_REQUEST_OUTCOME_COMPLETED,
+            }
+        };
         Ok(())
     })
 }
@@ -532,8 +604,8 @@ pub struct MimiEventDataRequestFinished {
     /// The `userData` the request was made with.
     pub userData: *mut c_void,
     /// Which kind of request it was.
-    pub requestType: MimiRequestType,
     pub outcome: MimiRequestOutcome,
+    pub requestType: MimiRequestType,
     pub message: *const c_char,
 }
 

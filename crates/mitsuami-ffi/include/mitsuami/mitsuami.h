@@ -1624,12 +1624,12 @@ typedef enum MimiStructureType {
     MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED = 201,
     MIMI_TYPE_EVENT_DATA_CLIPBOARD_TEXT_RECEIVED = 202,
     MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED = 203,
-    MIMI_TYPE_EVENT_DATA_TIMER_FIRED = 204,
-    MIMI_TYPE_EVENT_DATA_POSTED = 205,
-    MIMI_TYPE_EVENT_DATA_LANGUAGE_CHANGED = 206,
-    MIMI_TYPE_EVENT_DATA_NOTIFICATION_ACTIVATED = 207,
-    MIMI_TYPE_EVENT_DATA_REOPENED = 208,
-    MIMI_TYPE_EVENT_DATA_INSTANCE_ENDED = 209,
+    MIMI_TYPE_EVENT_DATA_TIMER_FIRED = 300,
+    MIMI_TYPE_EVENT_DATA_POSTED = 301,
+    MIMI_TYPE_EVENT_DATA_LANGUAGE_CHANGED = 302,
+    MIMI_TYPE_EVENT_DATA_NOTIFICATION_ACTIVATED = 303,
+    MIMI_TYPE_EVENT_DATA_REOPENED = 304,
+    MIMI_TYPE_EVENT_DATA_INSTANCE_ENDED = 305,
     MIMI_STRUCTURE_TYPE_MAX_ENUM = 0x7FFFFFFF
 } MimiStructureType;
 
@@ -1891,6 +1891,7 @@ typedef struct MimiEventDataBaseHeader MimiEventDataBaseHeader;
 typedef struct MimiEventDataInstanceReady MimiEventDataInstanceReady;
 typedef struct MimiEventDataInstanceEnded MimiEventDataInstanceEnded;
 typedef struct MimiEventDataNodeHeader MimiEventDataNodeHeader;
+typedef struct MimiEventDataRequestHeader MimiEventDataRequestHeader;
 typedef struct MimiEventDataNodeDestroyed MimiEventDataNodeDestroyed;
 typedef struct MimiEventDataClicked MimiEventDataClicked;
 typedef struct MimiEventDataDoubleClicked MimiEventDataDoubleClicked;
@@ -2178,6 +2179,28 @@ struct MimiEventDataNodeHeader {
      * The `userData` the node was made with.
      */
     void *nodeUserData;
+};
+
+/**
+ * How every answer to a request starts: after `type` and `next`, the
+ * request, the `userData` it was made with, and how it ended.
+ * `mimiGetEventRequest` gives it for any event, so an app or binding that
+ * keeps what waits for each request finds it without a case per answer,
+ * an extension's answers too.
+ */
+struct MimiEventDataRequestHeader {
+    MimiStructureType type;
+    const void *next;
+    /**
+     * The request answered; `MIMI_NULL_HANDLE` in an event that answers
+     * none.
+     */
+    MimiRequest request;
+    /**
+     * The `userData` the request was made with.
+     */
+    void *userData;
+    MimiRequestOutcome outcome;
 };
 
 /**
@@ -2751,8 +2774,8 @@ struct MimiEventDataRequestFinished {
     /**
      * Which kind of request it was.
      */
-    MimiRequestType requestType;
     MimiRequestOutcome outcome;
+    MimiRequestType requestType;
     const char *message;
 };
 
@@ -3868,6 +3891,8 @@ typedef MimiResult (*PFN_mimiCanvasDrawPath)(MimiCanvas canvas,
                                              float strokeWidth);
 typedef MimiResult (*PFN_mimiGetEventNode)(const MimiEventDataBaseHeader *event,
                                            MimiEventDataNodeHeader *header);
+typedef MimiResult (*PFN_mimiGetEventRequest)(const MimiEventDataBaseHeader *event,
+                                              MimiEventDataRequestHeader *header);
 typedef MimiResult (*PFN_mimiSetImagePixels)(MimiNode image, const MimiImagePixels *pixels);
 typedef MimiResult (*PFN_mimiSetVectorIcon)(MimiNode node, const char *pathData, const MimiRect2Df *viewBox);
 typedef MimiVersion (*PFN_mimiGetApiVersion)(void);
@@ -4110,6 +4135,19 @@ MIMI_API MimiResult mimiCanvasDrawPath(MimiCanvas canvas,
  * runs; `header` is valid for a write.
  */
 MIMI_API MimiResult mimiGetEventNode(const MimiEventDataBaseHeader *event, MimiEventDataNodeHeader *header);
+
+/**
+ * The request an event answers, with its `userData` and outcome, as
+ * `header`: for any event, so an app or binding needn't know which events
+ * answer requests. `header->request` is `MIMI_NULL_HANDLE` for an event
+ * that answers none. `header->type` is the event's. Any thread may call
+ * it.
+ *
+ * `event` points to an event the callback was given, while the callback
+ * runs; `header` is valid for a write.
+ */
+MIMI_API MimiResult mimiGetEventRequest(const MimiEventDataBaseHeader *event,
+                                        MimiEventDataRequestHeader *header);
 
 /**
  * Shows pixels from memory in an image; they're copied, so `pixels` and
