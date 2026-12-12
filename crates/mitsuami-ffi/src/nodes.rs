@@ -127,7 +127,7 @@ pub struct MimiNodeCreateInfo {
     /// Given back in its events.
     pub userData: *mut c_void,
     /// Its text, for kinds that have one: a text's text; a button's, a
-    /// checkbox's, a switch's or a toolbar item's label; a text field's
+    /// checkbox's or a switch's label; a text field's
     /// value; a group's title; an icon's name in the platform's set; a file
     /// icon's file. NULL for other kinds.
     pub text: *const c_char,
@@ -221,8 +221,7 @@ pub unsafe extern "C" fn mimiCreateNode(
             | WidgetKind::MenuButton
             | WidgetKind::SplitButton
             | WidgetKind::Checkbox
-            | WidgetKind::Switch
-            | WidgetKind::ToolbarItem => Some(Prop::Label(text)),
+            | WidgetKind::Switch => Some(Prop::Label(text)),
             WidgetKind::TextInput | WidgetKind::PasswordInput | WidgetKind::SearchInput | WidgetKind::TextArea => {
                 Some(Prop::Value(text))
             }

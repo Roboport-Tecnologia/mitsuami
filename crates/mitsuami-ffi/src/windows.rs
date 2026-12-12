@@ -203,7 +203,7 @@ pub extern "C" fn mimiSetWindowMinSize(window: MimiNode, minSize: MimiExtent2Df)
         if !(minSize.width >= 0.0 && minSize.height >= 0.0) {
             return Err(Error::of("minSize", "range", format!("minSize is {}×{}", minSize.width, minSize.height)));
         }
-        ui.set_prop(id, Prop::MinSize(Size::new(minSize.width, minSize.height)));
+        crate::set_prop(&ui, id, Prop::MinSize(Size::new(minSize.width, minSize.height)))?;
         Ok(())
     })
 }
@@ -228,7 +228,7 @@ pub extern "C" fn mimiSetWindowFrame(window: MimiNode, frame: MimiRect2Df, hasPo
             position: has_position.then(|| Point::new(at.x, at.y)),
             size: Size::new(size.width, size.height),
         };
-        ui.set_prop(id, Prop::Frame(frame));
+        crate::set_prop(&ui, id, Prop::Frame(frame))?;
         Ok(())
     })
 }
@@ -337,7 +337,7 @@ pub extern "C" fn mimiSetWindowModal(window: MimiNode, owner: MimiNode, modality
                 return Err(Error::of("modality", "enum", format!("modality is {other}, which isn't a MimiModality")));
             }
         };
-        ui.set_prop(id, Prop::Modal { owner, modality });
+        crate::set_prop(&ui, id, Prop::Modal { owner, modality })?;
         Ok(())
     })
 }

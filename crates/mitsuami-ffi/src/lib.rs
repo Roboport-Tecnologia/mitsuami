@@ -398,6 +398,27 @@ pub(crate) fn node(handle: MimiNode) -> Result<(Ui, NodeId)> {
     Ok((ui, id))
 }
 
+/// Sets a prop on a node, if its kind takes it: a property set on a kind
+/// that never takes it (a checkbox's `CHECKED` on a text) is a validation
+/// failure, as mitsuami's Rust builders don't compile it. Which kinds take
+/// which is the core's table, `Prop::applies_to`.
+pub(crate) fn set_prop(ui: &Ui, id: NodeId, prop: mitsuami::core::Prop) -> Result<()> {
+    check_prop(ui, id, &prop)?;
+    ui.set_prop(id, prop);
+    Ok(())
+}
+
+/// An error unless `id`'s kind takes `prop`.
+pub(crate) fn check_prop(ui: &Ui, id: NodeId, prop: &mitsuami::core::Prop) -> Result<()> {
+    let kind = ui.kind(id).expect("checked to exist");
+    if prop.applies_to(kind) {
+        return Ok(());
+    }
+    let debug = format!("{prop:?}");
+    let name = debug.split(['(', ' ', '{']).next().unwrap_or_default();
+    Err(Error::of("property", "kind", format!("node {} is a {kind:?}, which doesn't take {name}", id.raw())))
+}
+
 /// A string the app passed: UTF-8 and NUL-terminated; null is empty.
 ///
 /// # Safety

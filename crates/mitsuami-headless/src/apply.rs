@@ -42,6 +42,9 @@ impl HeadlessBackend {
                     if *kind == WidgetKind::Native && find_prop!(props, Native).is_none() {
                         violation(command, "native views are created with their Prop::Native");
                     }
+                    if let Some(prop) = props.iter().find(|p| !p.applies_to(*kind)) {
+                        violation(command, &format!("a {kind:?} doesn't take {prop:?}"));
+                    }
                     state.nodes.insert(
                         *id,
                         HeadlessNode {
@@ -90,7 +93,10 @@ impl HeadlessBackend {
                     }
                 }
                 Command::SetProp { id, prop } => {
-                    state.node(*id, command);
+                    let kind = state.node(*id, command).kind;
+                    if !prop.applies_to(kind) {
+                        violation(command, &format!("a {kind:?} doesn't take {prop:?}"));
+                    }
                     // New text puts the caret at its end.
                     if let Prop::Value(text) = prop
                         && state.focused == Some(*id)

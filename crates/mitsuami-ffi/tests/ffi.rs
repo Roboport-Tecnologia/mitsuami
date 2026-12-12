@@ -699,9 +699,19 @@ async fn properties_reach_the_node_and_bad_values_are_refused(app: TestApp) {
     assert_eq!(mimiSetBoolProperty(text, MIMI_BOOL_PROPERTY_ITALIC, 0x40), MIMI_SUCCESS);
     assert!(props(text).contains(&Prop::Italic(true)));
     assert_eq!(mimiSetBoolProperty(text, 0, MIMI_TRUE), MIMI_ERROR_VALIDATION_FAILURE);
-    // A window's state is a window's.
+    // A property goes only on the kinds the core says take it: a window's
+    // state is a window's, and a text has nothing to check.
     assert_eq!(mimiSetBoolProperty(text, MIMI_BOOL_PROPERTY_FULL_SCREEN, MIMI_TRUE), MIMI_ERROR_VALIDATION_FAILURE);
-    assert!(last_message().contains("only a window"));
+    assert!(last_message().contains("is a Text, which doesn't take FullScreen [MIMI-SetBoolProperty-property-kind]"));
+    assert_eq!(mimiSetBoolProperty(text, MIMI_BOOL_PROPERTY_CHECKED, MIMI_TRUE), MIMI_ERROR_VALIDATION_FAILURE);
+    assert!(last_message().contains("doesn't take Checked"));
+    assert!(!props(text).iter().any(|p| matches!(p, Prop::Checked(_))));
+    let split = make(&instance, MIMI_NODE_KIND_SPLIT_BUTTON, c"Save", c"split");
+    assert_eq!(
+        mimiSetBoolProperty(split, MIMI_BOOL_PROPERTY_BUILDS_BUTTON_MENU, MIMI_TRUE),
+        MIMI_ERROR_VALIDATION_FAILURE
+    );
+    assert!(last_message().contains("doesn't take MenuOnOpen"));
 
     // Enums: zero is the default, and out of range is an error.
     assert_eq!(mimiSetEnumProperty(text, MIMI_ENUM_PROPERTY_TEXT_STYLE, MIMI_TEXT_STYLE_CAPTION), MIMI_SUCCESS);
@@ -1824,7 +1834,8 @@ async fn random_calls(app: &TestApp, instance: &Instance, seed: u64, steps: u32)
     // Translating messages no locale has is one of the odd calls.
     app.take_l10n_errors();
     // Odd enough to fail often, and right often enough to build a tree.
-    assert!(succeeded > steps / 4 && succeeded < steps * 9 / 10, "{succeeded} of {steps} succeeded");
+    // (Most random properties go on kinds that don't take them.)
+    assert!(succeeded > steps / 5 && succeeded < steps * 9 / 10, "{succeeded} of {steps} succeeded");
     assert!(nodes.len() > steps as usize / 20, "{} nodes made", nodes.len());
     eprintln!("seed {seed}: {succeeded} of {steps} calls succeeded, {} nodes", nodes.len() - 4);
 }

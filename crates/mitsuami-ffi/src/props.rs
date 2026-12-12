@@ -127,7 +127,8 @@ pub const MIMI_BOOL_PROPERTY_REPORTS_SIZE: MimiBoolProperty = 30;
 /// sets with `mimiSetMenu` then is the one shown (it depends on what's
 /// selected or under the pointer then).
 pub const MIMI_BOOL_PROPERTY_BUILDS_CONTEXT_MENU: MimiBoolProperty = 31;
-/// As `BUILDS_CONTEXT_MENU`, for a menu button's or split button's menu.
+/// As `BUILDS_CONTEXT_MENU`, for a menu button's menu (a split button's is
+/// set, not built: AppKit's and WinUI's build theirs before showing).
 pub const MIMI_BOOL_PROPERTY_BUILDS_BUTTON_MENU: MimiBoolProperty = 32;
 
 /// A node's number that `mimiSetNumberProperty` sets.
@@ -432,18 +433,6 @@ pub const MIMI_A11Y_ROLE_TAB_GROUP: MimiA11yRole = 32;
 pub const MIMI_A11Y_ROLE_TAB: MimiA11yRole = 33;
 pub const MIMI_A11Y_ROLE_TAB_LIST: MimiA11yRole = 34;
 
-/// An error unless the node is a `kind`: for properties only it takes.
-fn only(ui: &Ui, id: NodeId, kind: WidgetKind, name: &str) -> Result<()> {
-    match ui.kind(id) {
-        Some(k) if k == kind => Ok(()),
-        k => Err(Error::of(
-            "property",
-            "kind",
-            format!("node {} is a {k:?}, and only a {name} takes that property", id.raw()),
-        )),
-    }
-}
-
 fn unknown(what: &str, value: i32, enum_name: &str) -> Error {
     Error::of(what, "enum", format!("{what} is {value}, which isn't a {enum_name}"))
 }
@@ -491,7 +480,7 @@ pub unsafe extern "C" fn mimiSetTextProperty(
             }
             other => return Err(unknown("property", other, "MimiTextProperty")),
         };
-        ui.set_prop(id, prop);
+        crate::set_prop(&ui, id, prop)?;
         Ok(())
     })
 }
@@ -530,18 +519,9 @@ pub extern "C" fn mimiSetBoolProperty(node: MimiNode, property: MimiBoolProperty
             MIMI_BOOL_PROPERTY_SCROLL_BARS => Prop::ScrollBars(value),
             MIMI_BOOL_PROPERTY_DOUBLE_CLICKABLE => Prop::DoubleClick(value),
             MIMI_BOOL_PROPERTY_THUMBNAIL => Prop::Thumbnail(value),
-            MIMI_BOOL_PROPERTY_FULL_SCREEN => {
-                only(&ui, id, WidgetKind::Window, "window")?;
-                Prop::FullScreen(value)
-            }
-            MIMI_BOOL_PROPERTY_MAXIMIZED => {
-                only(&ui, id, WidgetKind::Window, "window")?;
-                Prop::Maximized(value)
-            }
-            MIMI_BOOL_PROPERTY_RESIZABLE => {
-                only(&ui, id, WidgetKind::Window, "window")?;
-                Prop::Resizable(value)
-            }
+            MIMI_BOOL_PROPERTY_FULL_SCREEN => Prop::FullScreen(value),
+            MIMI_BOOL_PROPERTY_MAXIMIZED => Prop::Maximized(value),
+            MIMI_BOOL_PROPERTY_RESIZABLE => Prop::Resizable(value),
             MIMI_BOOL_PROPERTY_A11Y_HIDDEN => {
                 ui.update_a11y(id, |a11y| a11y.hidden = value);
                 return Ok(());
@@ -558,7 +538,7 @@ pub extern "C" fn mimiSetBoolProperty(node: MimiNode, property: MimiBoolProperty
             }
             other => return Err(unknown("property", other, "MimiBoolProperty")),
         };
-        ui.set_prop(id, prop);
+        crate::set_prop(&ui, id, prop)?;
         Ok(())
     })
 }
@@ -589,7 +569,7 @@ pub extern "C" fn mimiSetNumberProperty(node: MimiNode, property: MimiNumberProp
             }
             other => return Err(unknown("property", other, "MimiNumberProperty")),
         };
-        ui.set_prop(id, prop);
+        crate::set_prop(&ui, id, prop)?;
         Ok(())
     })
 }
@@ -609,8 +589,10 @@ pub extern "C" fn mimiSetNumberRange(node: MimiNode, min: f64, max: f64, step: f
         if step < 0.0 {
             return Err(Error::of("step", "range", format!("step is {step}")));
         }
-        ui.set_prop(id, Prop::Range { min, max });
-        ui.set_prop(id, Prop::Step((step > 0.0).then_some(step)));
+        // Both or neither.
+        check_prop(&ui, id, &Prop::Step(None))?;
+        crate::set_prop(&ui, id, Prop::Range { min, max })?;
+        crate::set_prop(&ui, id, Prop::Step((step > 0.0).then_some(step)))?;
         Ok(())
     })
 }
@@ -727,16 +709,13 @@ pub extern "C" fn mimiSetEnumProperty(node: MimiNode, property: MimiEnumProperty
                 MIMI_IMAGE_FIT_CONTAIN => ImageFit::Contain,
                 MIMI_IMAGE_FIT_STRETCH => ImageFit::Stretch,
             )),
-            MIMI_ENUM_PROPERTY_PLACEMENT => {
-                only(&ui, id, WidgetKind::Window, "window")?;
-                Prop::Placement(pick!("MimiPlacement";
-                    MIMI_PLACEMENT_SYSTEM => mitsuami::core::Placement::System,
-                    MIMI_PLACEMENT_CENTERED => mitsuami::core::Placement::Centred,
-                ))
-            }
+            MIMI_ENUM_PROPERTY_PLACEMENT => Prop::Placement(pick!("MimiPlacement";
+                MIMI_PLACEMENT_SYSTEM => mitsuami::core::Placement::System,
+                MIMI_PLACEMENT_CENTERED => mitsuami::core::Placement::Centred,
+            )),
             other => return Err(unknown("property", other, "MimiEnumProperty")),
         };
-        ui.set_prop(id, prop);
+        crate::set_prop(&ui, id, prop)?;
         Ok(())
     })
 }
@@ -781,7 +760,7 @@ pub extern "C" fn mimiSetColorProperty(node: MimiNode, property: MimiColorProper
             },
             other => return Err(unknown("property", other, "MimiColorProperty")),
         };
-        ui.set_prop(id, prop);
+        crate::set_prop(&ui, id, prop)?;
         Ok(())
     })
 }
@@ -823,7 +802,7 @@ pub unsafe extern "C" fn mimiSetStringsProperty(
             MIMI_STRINGS_PROPERTY_TAB_ICONS => Prop::TabIcons(values),
             other => return Err(unknown("property", other, "MimiStringsProperty")),
         };
-        ui.set_prop(id, prop);
+        crate::set_prop(&ui, id, prop)?;
         Ok(())
     })
 }
@@ -851,7 +830,7 @@ pub extern "C" fn mimiSetIndexProperty(node: MimiNode, property: MimiIndexProper
             ));
         }
         match property {
-            MIMI_INDEX_PROPERTY_SELECTED => ui.set_prop(id, Prop::SelectedIndex(index)),
+            MIMI_INDEX_PROPERTY_SELECTED => crate::set_prop(&ui, id, Prop::SelectedIndex(index))?,
             other => return Err(unknown("property", other, "MimiIndexProperty")),
         }
         sync_tabs(&ui, id);
@@ -901,7 +880,7 @@ pub unsafe extern "C" fn mimiSetSuggestions(
             .zip(details)
             .map(|(title, detail)| mitsuami::core::Suggestion { title, detail: (!detail.is_empty()).then_some(detail) })
             .collect();
-        ui.set_prop(id, Prop::Suggestions(list));
+        crate::set_prop(&ui, id, Prop::Suggestions(list))?;
         Ok(())
     })
 }
@@ -978,7 +957,7 @@ pub unsafe extern "C" fn mimiSetKeys(node: MimiNode, keyCount: u32, keys: *const
             .enumerate()
             .map(|(i, k)| shortcut(k, &format!("keys[{i}]")))
             .collect::<Result<Vec<_>>>()?;
-        ui.set_prop(id, Prop::Keys(keys));
+        crate::set_prop(&ui, id, Prop::Keys(keys))?;
         Ok(())
     })
 }

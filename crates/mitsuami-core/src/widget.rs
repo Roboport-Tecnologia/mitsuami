@@ -1508,6 +1508,131 @@ impl Prop {
         std::mem::discriminant(self)
     }
 
+    /// Whether a widget of `kind` takes this prop: the protocol's table,
+    /// which `docs/BACKENDS.md` §3.2 writes out. The builders set props
+    /// only where they apply, the headless backend refuses any other, and
+    /// the C API checks the props an app sets by it. A prop a kind takes
+    /// and a platform has no use for is still taken, and ignored there.
+    ///
+    /// A new prop must say where it goes: the match has no catch-all.
+    pub fn applies_to(&self, kind: WidgetKind) -> bool {
+        use WidgetKind as K;
+        let buttons = matches!(kind, K::Button | K::ToggleButton | K::MenuButton | K::SplitButton);
+        let fields = matches!(kind, K::TextInput | K::PasswordInput | K::SearchInput | K::TextArea);
+        let lists = matches!(kind, K::List | K::Table | K::Tree);
+        let boxes = matches!(kind, K::Container | K::Group);
+        match self {
+            Prop::Title(_) => matches!(kind, K::Window | K::Group),
+            Prop::FullScreen(_)
+            | Prop::MinSize(_)
+            | Prop::HeightFollowsContent(_)
+            | Prop::Maximized(_)
+            | Prop::Resizable(_)
+            | Prop::Frame(_)
+            | Prop::Placement(_)
+            | Prop::Modal { .. } => kind == K::Window,
+            Prop::Text(_)
+            | Prop::Selectable(_)
+            | Prop::MaxLines(_)
+            | Prop::Truncation(_)
+            | Prop::FontWeight(_)
+            | Prop::Italic(_)
+            | Prop::TextAlign(_) => kind == K::Text,
+            Prop::TextColor(_) => matches!(kind, K::Text | K::Icon | K::Button | K::ToggleButton),
+            Prop::TextStyle(_) => kind == K::Text || fields,
+            Prop::Label(_) => {
+                buttons
+                    || matches!(
+                        kind,
+                        K::Checkbox
+                            | K::Switch
+                            | K::Select
+                            | K::RadioGroup
+                            | K::Slider
+                            | K::NumberInput
+                            | K::ColorWell
+                            | K::Progress
+                            | K::Spinner
+                            | K::Image
+                            | K::Icon
+                            | K::FileIcon
+                            | K::GpuSurface
+                    )
+            }
+            Prop::ButtonRole(_) => kind == K::Button,
+            Prop::ButtonStyle(_) | Prop::IconOnly(_) => buttons,
+            Prop::Icon(_) | Prop::VectorIcon(_) => buttons || kind == K::Icon,
+            Prop::IconSize(_) => matches!(kind, K::Icon | K::FileIcon),
+            Prop::File(_) | Prop::FileLookup(_) | Prop::Thumbnail(_) => kind == K::FileIcon,
+            Prop::Menu(_) => matches!(kind, K::MenuButton | K::SplitButton),
+            Prop::MenuOnOpen(_) => kind == K::MenuButton,
+            Prop::Value(_) | Prop::Placeholder(_) => fields,
+            Prop::Error(_) => matches!(kind, K::TextInput | K::PasswordInput | K::TextArea),
+            Prop::Suggestions(_) | Prop::SearchOnReturn(_) => kind == K::SearchInput,
+            Prop::ReadOnly(_) => matches!(kind, K::TextInput | K::TextArea),
+            Prop::InputPurpose(_) => kind == K::TextInput,
+            Prop::Lines(_) | Prop::LineWrap(_) | Prop::FollowsEnd(_) => kind == K::TextArea,
+            Prop::Checked(_) => matches!(kind, K::Checkbox | K::Switch | K::ToggleButton),
+            Prop::Mixed(_) => kind == K::Checkbox,
+            Prop::Options(_) => matches!(kind, K::Select | K::RadioGroup),
+            Prop::SelectedIndex(_) => {
+                matches!(kind, K::Select | K::RadioGroup | K::Sidebar | K::Tabs | K::DocumentTabs)
+            }
+            Prop::ColorValue(_) => kind == K::ColorWell,
+            Prop::Range { .. } | Prop::Step(_) => matches!(kind, K::Slider | K::NumberInput),
+            Prop::Number(_) => matches!(kind, K::Slider | K::NumberInput | K::Split),
+            Prop::PaneMinimums(_) | Prop::PanesShown(_) => kind == K::Split,
+            Prop::WrapAround(_) => kind == K::NumberInput,
+            Prop::Orientation(_) => matches!(kind, K::Slider | K::Separator | K::Split),
+            Prop::Progress(_) => kind == K::Progress,
+            Prop::Running(_) => kind == K::Spinner,
+            Prop::Image(_) | Prop::ImageFit(_) => kind == K::Image,
+            Prop::ScrollAxes(_) | Prop::ScrollBars(_) => kind == K::ScrollView,
+            Prop::Rows(_) => matches!(kind, K::List | K::Table),
+            Prop::TreeRows(_) | Prop::TreeLoading(_) => kind == K::Tree,
+            Prop::EstimatedRowHeight(_)
+            | Prop::SelectionMode(_)
+            | Prop::Selected(_)
+            | Prop::RowFiles(_)
+            | Prop::ListStyle(_) => lists,
+            Prop::RowMoves(_) => matches!(kind, K::List | K::Tree),
+            Prop::Columns(_) | Prop::Sort(_) => kind == K::Table,
+            Prop::Row(_) | Prop::Cell(_) | Prop::Header(_) | Prop::ClickThrough(_) | Prop::SidebarPane(_) => {
+                kind == K::Container
+            }
+            Prop::HeaderEdge(_) => kind == K::Container,
+            Prop::FileDrop(_) | Prop::DoubleClick(_) | Prop::Click(_) | Prop::Hover(_) => boxes,
+            Prop::Keys(_) => boxes || lists || matches!(kind, K::TextInput | K::SearchInput),
+            Prop::Sections(_) | Prop::SidebarShown(_) => kind == K::Sidebar,
+            Prop::PopoverShown(_) => kind == K::Popover,
+            Prop::TabTitles(_) => matches!(kind, K::Tabs | K::DocumentTabs),
+            Prop::TabIcons(_) | Prop::TabsStyle(_) => kind == K::Tabs,
+            Prop::TabsClosable(_) | Prop::TabsReorderable(_) | Prop::NewTabButton(_) | Prop::DocumentTabsStyle(_) => {
+                kind == K::DocumentTabs
+            }
+            Prop::LayoutDirection(_) | Prop::Tooltip(_) | Prop::ContextMenu(_) | Prop::ContextMenuOnOpen(_) => true,
+            Prop::Enabled(_) => {
+                buttons
+                    || fields
+                    || matches!(
+                        kind,
+                        K::Checkbox | K::Switch | K::Select | K::RadioGroup | K::Slider | K::NumberInput | K::ColorWell
+                    )
+            }
+            Prop::Tweak(_) => !matches!(kind, K::Custom(_) | K::Native | K::Fragment),
+            Prop::Custom(_) | Prop::Drawing(_) => matches!(kind, K::Custom(_)),
+            Prop::Native(_) => kind == K::Native,
+            Prop::TakesInput(_)
+            | Prop::PointerLock(_)
+            | Prop::KeyboardGrab(_)
+            | Prop::Cursor(_)
+            | Prop::TextInput(_)
+            | Prop::InputMethod(_)
+            | Prop::TextCursor(_)
+            | Prop::Transparent(_) => kind == K::GpuSurface,
+        }
+    }
+
     /// Whether changing this prop can change the intrinsic size of a widget
     /// of this kind.
     pub fn affects_measure(&self, kind: WidgetKind) -> bool {

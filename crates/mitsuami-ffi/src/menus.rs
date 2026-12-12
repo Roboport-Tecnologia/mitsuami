@@ -255,7 +255,7 @@ pub unsafe extern "C" fn mimiSetMenu(
             }
             other => return Err(Error::of("menu", "enum", format!("menu is {other}, which isn't a MimiMenuTarget"))),
         };
-        ui.set_prop(id, prop);
+        crate::set_prop(&ui, id, prop)?;
         Ok(())
     })
 }
@@ -264,11 +264,8 @@ pub unsafe extern "C" fn mimiSetMenu(
 /// `MIMI_BOOL_PROPERTY_BUILDS_CONTEXT_MENU` and `…_BUTTON_MENU` say: the
 /// platform opening it sends `MENU_OPENING`, and the app sets it then.
 pub(crate) fn builds(ui: &Ui, id: NodeId, target: MimiMenuTarget, on: bool) -> Result<()> {
-    if target == MIMI_MENU_TARGET_BUTTON_MENU
-        && !matches!(ui.kind(id), Some(WidgetKind::MenuButton | WidgetKind::SplitButton))
-    {
-        return Err(Error::invalid("button-menu-kind", "only menu buttons and split buttons have a button menu"));
-    }
+    // Which kinds build their menus as they open is the core's table: a
+    // split button's menu is set, not built.
     let weak = ui.downgrade();
     let on_open = on.then(|| {
         MenuOnOpen::new(move || {
@@ -292,7 +289,7 @@ pub(crate) fn builds(ui: &Ui, id: NodeId, target: MimiMenuTarget, on: bool) -> R
     } else {
         Prop::MenuOnOpen(on_open)
     };
-    ui.set_prop(id, prop);
+    crate::set_prop(ui, id, prop)?;
     Ok(())
 }
 
@@ -443,7 +440,7 @@ pub unsafe extern "C" fn mimiSetFileDrop(node: MimiNode, dropInfo: *const MimiFi
                 (false, _) => Some(FileDrop { extensions: Some(extensions), folders }),
             }
         };
-        ui.set_prop(id, Prop::FileDrop(drop));
+        crate::set_prop(&ui, id, Prop::FileDrop(drop))?;
         Ok(())
     })
 }

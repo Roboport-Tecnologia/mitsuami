@@ -54,7 +54,7 @@ bends to each platform's native controls, never the other way around:
 ## Adding a widget
 
 Touch every layer: `WidgetKind` and its props in the core (`Prop`,
-`affects_measure`, roles, a11y name and value, focus order, `absorb` for its
+`applies_to`, which the headless backend enforces, `affects_measure`, roles, a11y name and value, focus order, `absorb` for its
 `Changed` event); the widget in `mitsuami-widgets` (plus a `__tag()` for
 `view!`) and the prelude export in `mitsuami`; headless (measure, perform);
 `mitsuami-test` (`format.rs` props and wireframe colour, locator actions);

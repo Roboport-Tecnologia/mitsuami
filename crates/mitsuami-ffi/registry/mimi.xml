@@ -597,7 +597,7 @@
             <member><type>MimiNodeKind</type> <name>kind</name></member>
             <member optional="true"><type>MimiNode</type> <name>parent</name><comment>The node it's appended to as it's made, as `mimiAppendChildren` would; `MIMI_NULL_HANDLE`: in no tree yet.</comment></member>
             <member optional="true"><type>void</type>* <name>userData</name><comment>Given back in its events.</comment></member>
-            <member optional="true" len="null-terminated">const <type>char</type>* <name>text</name><comment>Its text, for kinds that have one: a text's text; a button's, a checkbox's, a switch's or a toolbar item's label; a text field's value; a group's title; an icon's name in the platform's set; a file icon's file. NULL for other kinds.</comment></member>
+            <member optional="true" len="null-terminated">const <type>char</type>* <name>text</name><comment>Its text, for kinds that have one: a text's text; a button's, a checkbox's or a switch's label; a text field's value; a group's title; an icon's name in the platform's set; a file icon's file. NULL for other kinds.</comment></member>
         </type>
         <type category="struct" name="MimiScrollViewCreateInfo">
             <comment>What `mimiCreateScrollView` makes: the scroll view and its content.</comment>
@@ -890,7 +890,7 @@
         <enum value="29" name="MIMI_BOOL_PROPERTY_A11Y_HIDDEN" comment="Leaves the node, and what's in it, out of what assistive technology reads: decoration, or the parts of a control composed of others."/>
         <enum value="30" name="MIMI_BOOL_PROPERTY_REPORTS_SIZE" comment="The node sends `MIMI_TYPE_EVENT_DATA_NODE_RESIZED` as its laid-out size changes, and once when this is set."/>
         <enum value="31" name="MIMI_BOOL_PROPERTY_BUILDS_CONTEXT_MENU" comment="The node's context menu is built each time it opens: the platform opening it sends `MIMI_TYPE_EVENT_DATA_MENU_OPENING`, and the menu the app sets with `mimiSetMenu` then is the one shown (it depends on what's selected or under the pointer then)."/>
-        <enum value="32" name="MIMI_BOOL_PROPERTY_BUILDS_BUTTON_MENU" comment="As `BUILDS_CONTEXT_MENU`, for a menu button's or split button's menu."/>
+        <enum value="32" name="MIMI_BOOL_PROPERTY_BUILDS_BUTTON_MENU" comment="As `BUILDS_CONTEXT_MENU`, for a menu button's menu (a split button's is set, not built: AppKit's and WinUI's build theirs before showing)."/>
     </enums>
     <enums name="MimiNumberProperty" type="enum" comment="A node's number that `mimiSetNumberProperty` sets.">
         <enum value="1" name="MIMI_NUMBER_PROPERTY_VALUE" comment="A progress bar's, a slider's or a number field's value; a split's first pane's length, in points."/>

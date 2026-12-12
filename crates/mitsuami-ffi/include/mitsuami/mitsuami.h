@@ -611,7 +611,8 @@ typedef enum MimiBoolProperty {
      */
     MIMI_BOOL_PROPERTY_BUILDS_CONTEXT_MENU = 31,
     /**
-     * As `BUILDS_CONTEXT_MENU`, for a menu button's or split button's menu.
+     * As `BUILDS_CONTEXT_MENU`, for a menu button's menu (a split button's is
+     * set, not built: AppKit's and WinUI's build theirs before showing).
      */
     MIMI_BOOL_PROPERTY_BUILDS_BUTTON_MENU = 32,
     MIMI_BOOL_PROPERTY_MAX_ENUM = 0x7FFFFFFF
@@ -2478,7 +2479,7 @@ struct MimiNodeCreateInfo {
     void *userData;
     /**
      * Its text, for kinds that have one: a text's text; a button's, a
-     * checkbox's, a switch's or a toolbar item's label; a text field's
+     * checkbox's or a switch's label; a text field's
      * value; a group's title; an icon's name in the platform's set; a file
      * icon's file. NULL for other kinds.
      */
