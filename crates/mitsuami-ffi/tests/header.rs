@@ -38,13 +38,18 @@ use syn::ext::IdentExt;
 const GUARD: &str = "MITSUAMI_H";
 const HEADER: &str = "include/mitsuami/mitsuami.h";
 const REGISTRY: &str = "registry/mimi.xml";
+const RESERVATIONS: &str = "registry/reservations.toml";
+/// The core's values stay below this; extension `n` owns the thousand from
+/// `EXTENSION_BASE + (n - 1) * 1000`.
+const EXTENSION_BASE: i64 = 1_000_000_000;
 const BANNER: &str = "Generated from mitsuami-ffi's source by its tests/header.rs: don't edit.";
 
 fn main() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     let api = Api::read(&dir.join("src"));
+    let reservations = Reservations::read(&dir.join(RESERVATIONS));
     let header = header(&api);
-    let registry = registry(&api);
+    let registry = registry(&api, &reservations);
     oracle(dir, &api);
     compile(&header);
 
@@ -66,6 +71,78 @@ fn main() {
     if stale {
         eprintln!("`MITSUAMI_UPDATE_SNAPSHOTS=1 cargo test -p mitsuami-ffi --test header` writes them");
         std::process::exit(1);
+    }
+}
+
+// The reservations.
+
+/// `registry/reservations.toml`: vendor tags and extension numbers, checked.
+struct Reservations {
+    /// Tag, author, contact (empty if none).
+    tags: Vec<(String, String, String)>,
+    /// Name, number.
+    extensions: Vec<(String, i64)>,
+}
+
+impl Reservations {
+    fn read(path: &Path) -> Reservations {
+        let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let table: toml::Table = text.parse().unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        for key in table.keys() {
+            assert!(key == "tags" || key == "extensions", "{RESERVATIONS}: [{key}] isn't a section it has");
+        }
+        let section = |name: &str| table.get(name).and_then(|v| v.as_table()).cloned().unwrap_or_default();
+        let tags: Vec<(String, String, String)> = section("tags")
+            .into_iter()
+            .map(|(tag, who)| {
+                assert!(
+                    tag.len() >= 2 && tag.chars().all(|c| c.is_ascii_uppercase()),
+                    "{RESERVATIONS}: tag {tag} isn't two or more capital letters"
+                );
+                let who = who.as_str().unwrap_or_else(|| panic!("{RESERVATIONS}: tag {tag}'s author isn't a string"));
+                let (author, contact) = match who.split_once('<') {
+                    Some((author, contact)) => (author.trim(), contact.trim_end_matches('>').trim()),
+                    None => (who.trim(), ""),
+                };
+                assert!(!author.is_empty(), "{RESERVATIONS}: tag {tag} has no author");
+                (tag, author.to_string(), contact.to_string())
+            })
+            .collect();
+        let mut extensions: Vec<(String, i64)> = section("extensions")
+            .into_iter()
+            .map(|(name, number)| {
+                let number =
+                    number.as_integer().unwrap_or_else(|| panic!("{RESERVATIONS}: {name}'s number isn't an integer"));
+                let tag = name
+                    .strip_prefix("MIMI_")
+                    .and_then(|rest| rest.split_once('_'))
+                    .filter(|(_, rest)| {
+                        !rest.is_empty()
+                            && rest.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+                    })
+                    .map(|(tag, _)| tag)
+                    .unwrap_or_else(|| panic!("{RESERVATIONS}: {name} isn't MIMI_<TAG>_<lowercase name>"));
+                assert!(tags.iter().any(|t| t.0 == tag), "{RESERVATIONS}: {name}'s tag {tag} isn't in [tags]");
+                // Its last value, and that negated, must fit a 32-bit enum.
+                let last = EXTENSION_BASE + (number - 1) * 1000 + 999;
+                assert!(
+                    number >= 1 && last <= i64::from(i32::MAX),
+                    "{RESERVATIONS}: {name}'s number {number} is out of range"
+                );
+                (name, number)
+            })
+            .collect();
+        extensions.sort_by_key(|(_, n)| *n);
+        for pair in extensions.windows(2) {
+            assert!(
+                pair[0].1 != pair[1].1,
+                "{RESERVATIONS}: {} and {} share number {}",
+                pair[0].0,
+                pair[1].0,
+                pair[0].1
+            );
+        }
+        Reservations { tags, extensions }
     }
 }
 
@@ -386,6 +463,14 @@ impl Api {
             .iter()
             .map(|v| v.name.clone())
             .collect();
+        // The core's values stay below the extensions' ranges.
+        for (name, _, values) in &self.enums {
+            for v in values {
+                let n: i64 =
+                    v.value.parse().unwrap_or_else(|_| panic!("{name}'s {} is {}, not a number", v.name, v.value));
+                assert!(n.abs() < EXTENSION_BASE, "{}'s value {n} is in the extensions' ranges", v.name);
+            }
+        }
         let structs: Vec<String> = self.structs.iter().map(|s| s.name.clone()).collect();
         for s in &mut self.structs {
             if s.members.first().is_some_and(|m| m.name == "type" && m.ty.base == "MimiStructureType") {
@@ -892,7 +977,7 @@ fn event_parent(s: &Struct) -> Option<&'static str> {
     })
 }
 
-fn registry(api: &Api) -> String {
+fn registry(api: &Api, reservations: &Reservations) -> String {
     let mut x = String::new();
     x.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<registry>\n");
     let _ = writeln!(
@@ -901,6 +986,11 @@ fn registry(api: &Api) -> String {
          with thread=\"any\" may be called from any thread; the others only on the instance's. \
          Every MimiResult a command can return is in its successcodes or errorcodes.</comment>"
     );
+    x.push_str("    <tags>\n");
+    for (tag, author, contact) in &reservations.tags {
+        let _ = writeln!(x, "        <tag name=\"{tag}\" author=\"{}\" contact=\"{}\"/>", esc(author), esc(contact));
+    }
+    x.push_str("    </tags>\n");
     x.push_str("    <types>\n");
     x.push_str("        <type name=\"stddef\" category=\"include\">#include &lt;stddef.h&gt;</type>\n");
     x.push_str("        <type name=\"stdint\" category=\"include\">#include &lt;stdint.h&gt;</type>\n");
@@ -1111,7 +1201,19 @@ fn registry(api: &Api) -> String {
     for c in &api.commands {
         let _ = writeln!(x, "            <command name=\"{}\"/>", c.name);
     }
-    x.push_str("        </require>\n    </feature>\n    <extensions/>\n</registry>\n");
+    x.push_str("        </require>\n    </feature>\n");
+    // Reserved numbers; what each extension adds is in its own registry
+    // fragment, generated from its source.
+    x.push_str("    <extensions>\n");
+    for (name, number) in &reservations.extensions {
+        let first = EXTENSION_BASE + (number - 1) * 1000;
+        let _ = writeln!(
+            x,
+            "        <extension name=\"{name}\" number=\"{number}\" comment=\"values {first} to {}\"/>",
+            first + 999
+        );
+    }
+    x.push_str("    </extensions>\n</registry>\n");
     x
 }
 

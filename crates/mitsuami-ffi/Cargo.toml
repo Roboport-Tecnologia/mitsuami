@@ -32,6 +32,8 @@ mitsuami-test.workspace = true
 cbindgen.workspace = true
 quote.workspace = true
 syn.workspace = true
+# registry/reservations.toml, the extensions' tags and numbers.
+toml.workspace = true
 
 [[test]]
 name = "ffi"

@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <registry>
     <comment>mitsuami's C API registry, laid out as OpenXR's xr.xml. Generated from mitsuami-ffi's source by its tests/header.rs: don't edit. A command with thread="any" may be called from any thread; the others only on the instance's. Every MimiResult a command can return is in its successcodes or errorcodes.</comment>
+    <tags>
+        <tag name="ROP" author="Roboport" contact="https://github.com/Roboport-Tecnologia/mitsuami"/>
+    </tags>
     <types>
         <type name="stddef" category="include">#include &lt;stddef.h&gt;</type>
         <type name="stdint" category="include">#include &lt;stdint.h&gt;</type>
@@ -2056,5 +2059,11 @@ An alert or a dialog the platform shows stays up until the user answers it, for 
             <command name="mimiSetWindowModal"/>
         </require>
     </feature>
-    <extensions/>
+    <extensions>
+        <extension name="MIMI_ROP_extras" number="1" comment="values 1000000000 to 1000000999"/>
+        <extension name="MIMI_ROP_gtk_native" number="2" comment="values 1000001000 to 1000001999"/>
+        <extension name="MIMI_ROP_appkit_native" number="3" comment="values 1000002000 to 1000002999"/>
+        <extension name="MIMI_ROP_winui_native" number="4" comment="values 1000003000 to 1000003999"/>
+        <extension name="MIMI_ROP_qt_native" number="5" comment="values 1000004000 to 1000004999"/>
+    </extensions>
 </registry>

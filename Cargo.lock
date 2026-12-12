@@ -814,6 +814,7 @@ dependencies = [
  "png",
  "quote",
  "syn 2.0.119",
+ "toml 1.1.6+spec-1.1.0",
 ]
 
 [[package]]

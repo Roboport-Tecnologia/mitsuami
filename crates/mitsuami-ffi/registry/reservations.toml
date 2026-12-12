@@ -1,0 +1,23 @@
+# Extension tags and numbers: the one file of the registry written by hand
+# (mimi.xml is generated from the source). A pull request adding a line is
+# all an extension's author needs: the number is theirs from the merge, and
+# its code and header live with them. The generator copies this file into
+# mimi.xml's <tags> and <extensions>.
+#
+# An extension numbered n owns the values 1000000000 + (n - 1) * 1000 to
+# that plus 999, for its structure types, events, node kinds and the values
+# it adds to the core's enums; its error codes are those values negated.
+# The core's own values stay below 1000000000.
+
+# Vendor tags: `ROP` in MIMI_ROP_extras, its functions' and types' suffix.
+# "Name" or "Name <contact>".
+[tags]
+ROP = "Roboport <https://github.com/Roboport-Tecnologia/mitsuami>"
+
+# Extension names, MIMI_<tag>_<name>, and their numbers, from 1.
+[extensions]
+MIMI_ROP_extras = 1
+MIMI_ROP_gtk_native = 2
+MIMI_ROP_appkit_native = 3
+MIMI_ROP_winui_native = 4
+MIMI_ROP_qt_native = 5
