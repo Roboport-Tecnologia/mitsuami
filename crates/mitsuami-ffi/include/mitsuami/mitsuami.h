@@ -50,6 +50,11 @@ extern "C" {
 #endif
 
 /**
+ * A row's key: the app's, unique among a list's, table's or tree's rows.
+ */
+typedef uint64_t MimiRowKey;
+
+/**
  * A boolean, 32 bits as Vulkan's and OpenXR's are, so bindings don't
  * guess C's `bool`. 0 is false and any other value true, as in C's own
  * tests; the library only ever writes `MIMI_TRUE` or `MIMI_FALSE`.
@@ -1204,6 +1209,25 @@ typedef enum MimiResult {
 } MimiResult;
 
 /**
+ * Where rows dragged within a list or tree were dropped.
+ */
+typedef enum MimiRowDrop {
+    /**
+     * Onto `targetRow`.
+     */
+    MIMI_ROW_DROP_ONTO_ROW = 0,
+    /**
+     * Between rows, before `targetRow`.
+     */
+    MIMI_ROW_DROP_BEFORE_ROW = 1,
+    /**
+     * After the last row; `targetRow` is 0.
+     */
+    MIMI_ROW_DROP_AT_END = 2,
+    MIMI_ROW_DROP_MAX_ENUM = 0x7FFFFFFF
+} MimiRowDrop;
+
+/**
  * What a struct is: every struct the app and the library exchange starts
  * with its type and a `next` pointer for structs chained on it.
  */
@@ -1230,6 +1254,7 @@ typedef enum MimiStructureType {
     MIMI_TYPE_SIDEBAR_SECTION = 32,
     MIMI_TYPE_SIDEBAR_ITEM = 33,
     MIMI_TYPE_IMAGE_PIXELS = 34,
+    MIMI_TYPE_LIST_CREATE_INFO = 35,
     MIMI_TYPE_ALERT_BUTTON = 30,
     MIMI_TYPE_FILE_FILTER = 31,
     MIMI_TYPE_EVENT_DATA_INSTANCE_READY = 100,
@@ -1265,6 +1290,9 @@ typedef enum MimiStructureType {
     MIMI_TYPE_EVENT_DATA_FILE_DROP_HOVER_CHANGED = 130,
     MIMI_TYPE_EVENT_DATA_SIDEBAR_SHOWN_CHANGED = 131,
     MIMI_TYPE_EVENT_DATA_SIDEBAR_ITEM_ACTIVATED = 132,
+    MIMI_TYPE_EVENT_DATA_ROW_SELECTION_CHANGED = 133,
+    MIMI_TYPE_EVENT_DATA_ROW_ACTIVATED = 134,
+    MIMI_TYPE_EVENT_DATA_ROWS_MOVED = 135,
     MIMI_TYPE_EVENT_DATA_ALERT_ANSWERED = 200,
     MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED = 201,
     MIMI_TYPE_EVENT_DATA_CLIPBOARD_TEXT_RECEIVED = 202,
@@ -1427,6 +1455,19 @@ typedef MimiFlags64 MimiOpenFileDialogFlags;
 #define MIMI_OPEN_FILE_DIALOG_MULTIPLE_BIT ((MimiOpenFileDialogFlags)0x2)
 
 /**
+ * Where a list's or tree's rows can be dragged to, within it.
+ */
+typedef MimiFlags64 MimiRowMoveFlags;
+/**
+ * Onto another row (into a folder, say).
+ */
+#define MIMI_ROW_MOVE_ONTO_ROWS_BIT ((MimiRowMoveFlags)0x1)
+/**
+ * Between rows (to reorder them).
+ */
+#define MIMI_ROW_MOVE_BETWEEN_ROWS_BIT ((MimiRowMoveFlags)0x2)
+
+/**
  * How a timer runs.
  */
 typedef MimiFlags64 MimiTimerCreateFlags;
@@ -1501,6 +1542,7 @@ typedef struct MimiLength MimiLength;
 typedef struct MimiEdges MimiEdges;
 typedef struct MimiTrack MimiTrack;
 typedef struct MimiLayoutInfo MimiLayoutInfo;
+typedef struct MimiListCreateInfo MimiListCreateInfo;
 typedef struct MimiMenuItem MimiMenuItem;
 typedef struct MimiTrayInfo MimiTrayInfo;
 typedef struct MimiFileDropInfo MimiFileDropInfo;
@@ -1517,6 +1559,9 @@ typedef struct MimiSaveFileDialogInfo MimiSaveFileDialogInfo;
 typedef struct MimiLaunchInfo MimiLaunchInfo;
 typedef struct MimiTrashInfo MimiTrashInfo;
 typedef struct MimiNotificationInfo MimiNotificationInfo;
+typedef struct MimiEventDataRowSelectionChanged MimiEventDataRowSelectionChanged;
+typedef struct MimiEventDataRowActivated MimiEventDataRowActivated;
+typedef struct MimiEventDataRowsMoved MimiEventDataRowsMoved;
 typedef struct MimiSidebarItem MimiSidebarItem;
 typedef struct MimiSidebarSection MimiSidebarSection;
 typedef struct MimiTimerCreateInfo MimiTimerCreateInfo;
@@ -1540,6 +1585,16 @@ typedef void (*PFN_mimiEventCallback)(const MimiEventDataBaseHeader *event, void
 typedef void (*PFN_mimiDebugMessengerCallback)(MimiDebugMessageSeverityFlags messageSeverity,
                                                const MimiDebugMessengerCallbackData *callbackData,
                                                void *userData);
+
+/**
+ * Builds a row's content as the platform shows it: make nodes in `row`
+ * (as `parent`), which is the list's own container for it, and set their
+ * properties. Other calls that change rows or destroy nodes fail with
+ * `MIMI_ERROR_CALL_ORDER_INVALID`. When the platform lets the row go, it
+ * and everything in it are destroyed, each node sending `NODE_DESTROYED`.
+ * `userData` is the list's.
+ */
+typedef void (*PFN_mimiBuildRowCallback)(MimiNode list, MimiNode row, MimiRowKey key, void *userData);
 
 /**
  * What every event starts with: switch on `type`, then cast to the event's
@@ -2459,6 +2514,32 @@ struct MimiLayoutInfo {
 };
 
 /**
+ * What `mimiCreateList` makes. Chain a `MimiLayoutInfo` on `next` to lay it
+ * out from the start.
+ */
+struct MimiListCreateInfo {
+    MimiStructureType type;
+    const void *next;
+    /**
+     * The node it's appended to as it's made; `MIMI_NULL_HANDLE`: in no
+     * tree yet.
+     */
+    MimiNode parent;
+    /**
+     * Given back in its events and to `pfnBuildRow`.
+     */
+    void *userData;
+    /**
+     * Where the user can drag rows within it; 0: rows don't move.
+     */
+    MimiRowMoveFlags moveFlags;
+    /**
+     * Required.
+     */
+    PFN_mimiBuildRowCallback pfnBuildRow;
+};
+
+/**
  * A key and its modifiers. Complete by definition, so it has no `type`:
  * a modifier to come is a bit in `modifiers`.
  */
@@ -2728,6 +2809,57 @@ struct MimiNotificationInfo {
 };
 
 /**
+ * The user changed which rows are selected: all of them, in the order of
+ * the rows. The keys live until the callback returns. Not sent for the
+ * app's own `mimiSetRowSelection`.
+ */
+struct MimiEventDataRowSelectionChanged {
+    MimiStructureType type;
+    const void *next;
+    MimiNode node;
+    /**
+     * The `userData` the node was made with.
+     */
+    void *nodeUserData;
+    uint32_t rowCount;
+    const MimiRowKey *rows;
+};
+
+/**
+ * The user activated a row: a double-click, or Return.
+ */
+struct MimiEventDataRowActivated {
+    MimiStructureType type;
+    const void *next;
+    MimiNode node;
+    /**
+     * The `userData` the node was made with.
+     */
+    void *nodeUserData;
+    MimiRowKey row;
+};
+
+/**
+ * The user dragged rows within a list or tree that lets them, and dropped
+ * them: the rows (the selection, when a selected row was dragged), in the
+ * order they're shown, and where. Nothing moved: the app moves its rows,
+ * or leaves them. The keys live until the callback returns.
+ */
+struct MimiEventDataRowsMoved {
+    MimiStructureType type;
+    const void *next;
+    MimiNode node;
+    /**
+     * The `userData` the node was made with.
+     */
+    void *nodeUserData;
+    uint32_t rowCount;
+    const MimiRowKey *rows;
+    MimiRowDrop drop;
+    MimiRowKey targetRow;
+};
+
+/**
  * One item of a sidebar.
  */
 struct MimiSidebarItem {
@@ -2961,6 +3093,28 @@ MIMI_API MimiResult mimiSetLayout(MimiNode node, const MimiLayoutInfo *layoutInf
  * `frame` is valid for a write.
  */
 MIMI_API MimiResult mimiGetNodeFrame(MimiNode node, MimiRect2Df *frame);
+
+/**
+ * Makes a list: the platform's own list control, which scrolls,
+ * recycles and draws its rows, and has the app build each (with
+ * `pfnBuildRow`) only as it shows it. Its rows are `mimiSetRows`' keys;
+ * it selects one row at a time unless `MIMI_ENUM_PROPERTY_SELECTION_MODE`
+ * says otherwise.
+ *
+ * `createInfo` points to a valid `MimiListCreateInfo` and its chain;
+ * `list` is valid for a write.
+ */
+MIMI_API MimiResult mimiCreateList(MimiInstance instance,
+                                   const MimiListCreateInfo *createInfo,
+                                   MimiNode *list);
+
+/**
+ * A list's or table's rows, by key, in order: the platform builds those it
+ * shows. Keys are unique; a row whose key stays keeps its nodes.
+ *
+ * `rows` points to `rowCount` keys.
+ */
+MIMI_API MimiResult mimiSetRows(MimiNode node, uint32_t rowCount, const MimiRowKey *rows);
 
 /**
  * Sets a node's context menu (any node) or button menu (a menu button's or
@@ -3393,6 +3547,37 @@ MIMI_API MimiResult mimiShowFatalError(const char *title, const char *message);
  * `buffer` is null or holds `MIMI_MAX_RESULT_STRING_SIZE` bytes.
  */
 MIMI_API MimiResult mimiResultToString(MimiResult value, char buffer[MIMI_MAX_RESULT_STRING_SIZE]);
+
+/**
+ * Selects the rows with these keys in a list, table or tree; none: no row
+ * is selected. Keys it doesn't have are kept, and selected once it has
+ * them. Not reported back as `ROW_SELECTION_CHANGED`.
+ *
+ * `rows` points to `rowCount` keys.
+ */
+MIMI_API MimiResult mimiSetRowSelection(MimiNode node, uint32_t rowCount, const MimiRowKey *rows);
+
+/**
+ * Scrolls a list, table or tree just enough to show the row with this
+ * key, shown yet or not; a key it doesn't have yet is scrolled to once it
+ * has. A tree's row inside a closed one isn't shown: open its parents.
+ */
+MIMI_API MimiResult mimiScrollToRow(MimiNode node, MimiRowKey row);
+
+/**
+ * What dragging rows of a list, table or tree carries out of the app: the
+ * file or folder `paths[i]` for the row `rows[i]`. A row dragged gives a
+ * copy of its file to the file manager or another app, and a selected one
+ * carries every selected row's, as the platform drags a selection. Rows
+ * without a file don't drag out. Set again to change them; none: no row
+ * drags out.
+ *
+ * `rows` and `paths` each point to `rowCount` items.
+ */
+MIMI_API MimiResult mimiSetRowFiles(MimiNode node,
+                                    uint32_t rowCount,
+                                    const MimiRowKey *rows,
+                                    const char *const *paths);
 
 /**
  * Sets a sidebar's items, in sections, in order; set them again when they

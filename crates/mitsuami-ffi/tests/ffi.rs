@@ -144,6 +144,20 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
                 let e = cast!(MimiEventDataSidebarShownChanged);
                 format!("sidebar shown {} {}", tag(e.nodeUserData), e.shown)
             }
+            MIMI_TYPE_EVENT_DATA_ROW_SELECTION_CHANGED => {
+                let e = cast!(MimiEventDataRowSelectionChanged);
+                let rows = std::slice::from_raw_parts(e.rows, e.rowCount as usize);
+                format!("rows {} {rows:?}", tag(e.nodeUserData))
+            }
+            MIMI_TYPE_EVENT_DATA_ROW_ACTIVATED => {
+                let e = cast!(MimiEventDataRowActivated);
+                format!("activated {} row {}", tag(e.nodeUserData), e.row)
+            }
+            MIMI_TYPE_EVENT_DATA_ROWS_MOVED => {
+                let e = cast!(MimiEventDataRowsMoved);
+                let rows = std::slice::from_raw_parts(e.rows, e.rowCount as usize);
+                format!("moved {} {rows:?} drop {} {}", tag(e.nodeUserData), e.drop, e.targetRow)
+            }
             MIMI_TYPE_EVENT_DATA_WINDOW_CLOSE_REQUESTED => {
                 format!("close {}", tag(cast!(MimiEventDataWindowCloseRequested).nodeUserData))
             }
@@ -1316,6 +1330,125 @@ async fn images_take_pixels_files_and_vector_icons(app: TestApp) {
     );
 }
 
+thread_local! {
+    /// The rows a list's build callback built, and what a call it made
+    /// that it may not returned.
+    static BUILT: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
+    static REFUSED: std::cell::Cell<MimiResult> = const { std::cell::Cell::new(MIMI_SUCCESS) };
+}
+
+/// Builds a row: a text, "Item <key>", in it.
+unsafe extern "C" fn build_row(list: MimiNode, row: MimiNode, key: MimiRowKey, _user: *mut c_void) {
+    BUILT.with(|b| b.borrow_mut().push(key));
+    let mut instance = MimiInstance(0);
+    assert_eq!(unsafe { mimiGetNodeInstance(list, &mut instance) }, MIMI_SUCCESS);
+    let text = CString::new(format!("Item {key}")).unwrap();
+    let info = MimiNodeCreateInfo {
+        r#type: MIMI_TYPE_NODE_CREATE_INFO,
+        next: std::ptr::null(),
+        kind: MIMI_NODE_KIND_TEXT,
+        parent: row,
+        userData: c"cell".as_ptr() as *mut c_void,
+        text: text.as_ptr(),
+    };
+    let mut made = MimiNode::NULL;
+    assert_eq!(unsafe { mimiCreateNode(instance, &info, &mut made) }, MIMI_SUCCESS);
+    // Changing rows from here would pull this one away: refused.
+    REFUSED.set(mimiDestroyNode(made));
+}
+
+fn list_info(moves: MimiRowMoveFlags) -> MimiListCreateInfo {
+    MimiListCreateInfo {
+        r#type: MIMI_TYPE_LIST_CREATE_INFO,
+        next: std::ptr::null(),
+        parent: MimiNode::NULL,
+        userData: c"list".as_ptr() as *mut c_void,
+        moveFlags: moves,
+        pfnBuildRow: Some(build_row),
+    }
+}
+
+#[mitsuami_test::test]
+async fn a_list_builds_the_rows_it_shows_and_reports_what_the_user_does(app: TestApp) {
+    let instance = Instance::attach(app.ui());
+    let mut sized = layout(MIMI_LAYOUT_HEIGHT_BIT);
+    sized.height = points(200.0);
+    let mut info = list_info(MIMI_ROW_MOVE_ONTO_ROWS_BIT | MIMI_ROW_MOVE_BETWEEN_ROWS_BIT);
+    info.next = (&sized as *const MimiLayoutInfo).cast();
+    let mut list = MimiNode::NULL;
+    assert_eq!(unsafe { mimiCreateList(instance.0, &info, &mut list) }, MIMI_SUCCESS);
+    assert_eq!(set_text(list, MIMI_TEXT_PROPERTY_A11Y_LABEL, c"Files"), MIMI_SUCCESS);
+    app.mount(move || Adopt(list));
+    let item = |n: u64| app.get_by_role(Role::ListItem, format!("Item {n}"));
+
+    BUILT.with(|b| b.borrow_mut().clear());
+    let keys = [1u64, 2, 3];
+    assert_eq!(unsafe { mimiSetRows(list, 3, keys.as_ptr()) }, MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(BUILT.with(|b| b.take()), [1, 2, 3]);
+    assert_eq!(REFUSED.get(), MIMI_ERROR_CALL_ORDER_INVALID);
+    messages();
+    heard();
+
+    // What the user does comes as events, with the rows' keys.
+    item(2).select().await;
+    app.get_by_role(Role::List, "Files").press(Key::Enter).await;
+    let mut events = heard();
+    events.dedup();
+    assert!(events.contains(&"rows list [2]".to_string()), "{events:?}");
+    assert!(events.contains(&"activated list row 2".to_string()), "{events:?}");
+    item(3).drag_onto(&item(2)).await;
+    assert!(heard().contains(&"moved list [3] drop 0 2".to_string()));
+    // What the app selects isn't reported back.
+    let picked = [3u64];
+    assert_eq!(unsafe { mimiSetRowSelection(list, 1, picked.as_ptr()) }, MIMI_SUCCESS);
+    app.settle().await;
+    assert!(!heard().iter().any(|e| e.starts_with("rows")));
+    assert!(app.ui().props(list.id()).iter().any(|p| matches!(p, Prop::Selected(_))));
+
+    // Rows carry their files when dragged out.
+    let path = c"/tmp/mimi-list/1.txt";
+    let paths = [path.as_ptr()];
+    assert_eq!(unsafe { mimiSetRowFiles(list, 1, keys.as_ptr(), paths.as_ptr()) }, MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(item(1).dragged_files(), [std::path::PathBuf::from("/tmp/mimi-list/1.txt")]);
+
+    // A row gone takes its nodes, each saying so.
+    let fewer = [1u64, 3];
+    assert_eq!(unsafe { mimiSetRows(list, 2, fewer.as_ptr()) }, MIMI_SUCCESS);
+    app.settle().await;
+    let gone = heard();
+    assert!(gone.contains(&"destroyed cell".to_string()), "{gone:?}");
+
+    // Many rows: only those shown are built, and a row is scrolled to.
+    let many: Vec<u64> = (0..1000).collect();
+    BUILT.with(|b| b.borrow_mut().clear());
+    assert_eq!(unsafe { mimiSetRows(list, 1000, many.as_ptr()) }, MIMI_SUCCESS);
+    app.settle().await;
+    // Platforms realise rows past the viewport (GTK some hundred); not all.
+    assert!(BUILT.with(|b| b.borrow().len()) < 250);
+    assert_eq!(mimiScrollToRow(list, 500), MIMI_SUCCESS);
+    app.settle().await;
+    assert!(item(500).is_visible());
+    heard();
+
+    // Keys are unique, a list builds its rows, and only lists have rows.
+    let twice = [1u64, 1];
+    assert_eq!(unsafe { mimiSetRows(list, 2, twice.as_ptr()) }, MIMI_ERROR_VALIDATION_FAILURE);
+    assert!(last_message().contains("[MIMI-SetRows-rows-unique]"));
+    let mut info = list_info(0);
+    info.pfnBuildRow = None;
+    let mut none = MimiNode::NULL;
+    assert_eq!(unsafe { mimiCreateList(instance.0, &info, &mut none) }, MIMI_ERROR_VALIDATION_FAILURE);
+    let text = make(&instance, MIMI_NODE_KIND_TEXT, c"x", c"x");
+    assert_eq!(unsafe { mimiSetRows(text, 2, fewer.as_ptr()) }, MIMI_ERROR_VALIDATION_FAILURE);
+    assert!(last_message().contains("[MIMI-SetRows-node-kind]"));
+    // A list's nodes go with it.
+    assert_eq!(mimiDestroyNode(list), MIMI_SUCCESS);
+    app.settle().await;
+    assert!(heard().contains(&"destroyed list".to_string()));
+}
+
 #[mitsuami_test::test]
 async fn an_alert_answers_once_with_the_button_chosen(app: TestApp) {
     let instance = Instance::attach(app.ui());
@@ -1824,6 +1957,7 @@ async fn random_calls(app: &TestApp, instance: &Instance, seed: u64, steps: u32)
     app.mount(move || Adopt(root));
     // Live nodes, some destroyed ones, and handles nothing ever had.
     let mut nodes = vec![root, MimiNode::NULL, MimiNode(u64::MAX), MimiNode(3)];
+    let mut lists: Vec<MimiNode> = Vec::new();
     let mut succeeded = 0;
     for step in 0..steps {
         // Mostly live nodes, sometimes the odd handles.
@@ -1954,6 +2088,31 @@ async fn random_calls(app: &TestApp, instance: &Instance, seed: u64, steps: u32)
                 };
                 ("mimiTranslate", result)
             }
+            // Lists: made, given rows, selected and scrolled, odd keys and
+            // all (rows build as they show, during the settles).
+            11 if rng.below(3) == 0 => {
+                let keys: Vec<u64> = (0..rng.below(6)).map(|_| u64::from(rng.below(8))).collect();
+                // Half the time a list, if there is one.
+                let node = if !lists.is_empty() && rng.below(2) == 0 { rng.pick(&lists) } else { node };
+                match rng.below(4) {
+                    0 => {
+                        let mut info = list_info(u64::from(rng.below(5)));
+                        info.parent = if rng.below(2) == 0 { node } else { MimiNode::NULL };
+                        let mut made = MimiNode::NULL;
+                        let result = unsafe { mimiCreateList(instance.0, &info, &mut made) };
+                        if made != MimiNode::NULL {
+                            nodes.push(made);
+                            lists.push(made);
+                        }
+                        ("mimiCreateList", result)
+                    }
+                    1 => ("mimiSetRows", unsafe { mimiSetRows(node, keys.len() as u32, keys.as_ptr()) }),
+                    2 => {
+                        ("mimiSetRowSelection", unsafe { mimiSetRowSelection(node, keys.len() as u32, keys.as_ptr()) })
+                    }
+                    _ => ("mimiScrollToRow", mimiScrollToRow(node, u64::from(rng.below(8)))),
+                }
+            }
             11 if rng.below(2) == 0 => {
                 let mut count = 0;
                 let mut buffer = [MimiNode::NULL; 2];
@@ -1983,8 +2142,9 @@ async fn random_calls(app: &TestApp, instance: &Instance, seed: u64, steps: u32)
     // Translating messages no locale has is one of the odd calls.
     app.take_l10n_errors();
     // Odd enough to fail often, and right often enough to build a tree.
-    // (Most random properties go on kinds that don't take them.)
-    assert!(succeeded > steps / 5 && succeeded < steps * 9 / 10, "{succeeded} of {steps} succeeded");
+    // (Most random properties go on kinds that don't take them, and most
+    // row calls on nodes that aren't lists.)
+    assert!(succeeded > steps / 8 && succeeded < steps * 9 / 10, "{succeeded} of {steps} succeeded");
     assert!(nodes.len() > steps as usize / 20, "{} nodes made", nodes.len());
     eprintln!("seed {seed}: {succeeded} of {steps} calls succeeded, {} nodes", nodes.len() - 4);
 }

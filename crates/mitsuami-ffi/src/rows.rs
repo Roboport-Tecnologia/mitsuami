@@ -1,0 +1,336 @@
+//! What lists, tables and trees share: rows keyed by the app's `uint64_t`
+//! keys, built by a callback as the platform shows them, the selection,
+//! scrolling to a row, the files rows drag out, and the events they send.
+
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::rc::Rc;
+
+use mitsuami::core::{ListHandle, RowDrop, RowMoves, View, WidgetKind};
+use mitsuami::reactive::{Owner, Signal, signal, watch};
+
+use super::*;
+
+/// A row's key: the app's, unique among a list's, table's or tree's rows.
+pub type MimiRowKey = u64;
+
+/// Where rows dragged within a list or tree were dropped.
+pub type MimiRowDrop = i32;
+/// Onto `targetRow`.
+pub const MIMI_ROW_DROP_ONTO_ROW: MimiRowDrop = 0;
+/// Between rows, before `targetRow`.
+pub const MIMI_ROW_DROP_BEFORE_ROW: MimiRowDrop = 1;
+/// After the last row; `targetRow` is 0.
+pub const MIMI_ROW_DROP_AT_END: MimiRowDrop = 2;
+
+/// The user changed which rows are selected: all of them, in the order of
+/// the rows. The keys live until the callback returns. Not sent for the
+/// app's own `mimiSetRowSelection`.
+#[repr(C)]
+pub struct MimiEventDataRowSelectionChanged {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub node: MimiNode,
+    /// The `userData` the node was made with.
+    pub nodeUserData: *mut c_void,
+    pub rowCount: u32,
+    /// @len rowCount
+    pub rows: *const MimiRowKey,
+}
+
+/// The user activated a row: a double-click, or Return.
+#[repr(C)]
+pub struct MimiEventDataRowActivated {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub node: MimiNode,
+    /// The `userData` the node was made with.
+    pub nodeUserData: *mut c_void,
+    pub row: MimiRowKey,
+}
+
+/// The user dragged rows within a list or tree that lets them, and dropped
+/// them: the rows (the selection, when a selected row was dragged), in the
+/// order they're shown, and where. Nothing moved: the app moves its rows,
+/// or leaves them. The keys live until the callback returns.
+#[repr(C)]
+pub struct MimiEventDataRowsMoved {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub node: MimiNode,
+    /// The `userData` the node was made with.
+    pub nodeUserData: *mut c_void,
+    pub rowCount: u32,
+    /// @len rowCount
+    pub rows: *const MimiRowKey,
+    pub drop: MimiRowDrop,
+    pub targetRow: MimiRowKey,
+}
+
+/// Where a list's or tree's rows can be dragged to, within it.
+pub type MimiRowMoveFlags = MimiFlags64;
+/// Onto another row (into a folder, say).
+pub const MIMI_ROW_MOVE_ONTO_ROWS_BIT: MimiRowMoveFlags = 0x1;
+/// Between rows (to reorder them).
+pub const MIMI_ROW_MOVE_BETWEEN_ROWS_BIT: MimiRowMoveFlags = 0x2;
+
+/// What a list, table or tree keeps for the API: cheap to clone, as each
+/// call takes a copy and doesn't hold the map.
+#[derive(Clone)]
+pub(crate) struct Rows {
+    pub selected: Signal<Vec<u64>>,
+    /// The selection as the app last set it, so it isn't reported back.
+    pub set: Rc<RefCell<Vec<u64>>>,
+    pub handle: ListHandle<u64>,
+    pub files: Signal<HashMap<u64, PathBuf>>,
+    /// A list's or table's keys; a tree's rows are its own.
+    pub keys: Option<Signal<Vec<u64>>>,
+}
+
+/// The parts every kind of rows has: the selection, as the app set it, the
+/// handle that scrolls, and the rows' files.
+pub(crate) type Parts = (Signal<Vec<u64>>, Rc<RefCell<Vec<u64>>>, ListHandle<u64>, Signal<HashMap<u64, PathBuf>>);
+
+/// [`Parts`], made in the node's owner.
+pub(crate) fn parts() -> Parts {
+    (signal(Vec::new()), Rc::new(RefCell::new(Vec::new())), ListHandle::new(), signal(HashMap::new()))
+}
+
+/// Sends `ROW_SELECTION_CHANGED` when the user changes `selected`, not
+/// when the app does.
+pub(crate) fn report_selection(id: Rc<Cell<u64>>, selected: Signal<Vec<u64>>, set: Rc<RefCell<Vec<u64>>>) {
+    watch(
+        move || selected.get(),
+        // What the app set comes back once; from then on the user can pick
+        // it again.
+        move |now, _| {
+            if set.replace(now.clone()) != *now {
+                let node = NodeId::from_raw(id.get());
+                events::emit(&MimiEventDataRowSelectionChanged {
+                    r#type: MIMI_TYPE_EVENT_DATA_ROW_SELECTION_CHANGED,
+                    next: std::ptr::null(),
+                    node: node.into(),
+                    nodeUserData: user_data(node),
+                    rowCount: now.len() as u32,
+                    rows: now.as_ptr(),
+                });
+            }
+        },
+    );
+}
+
+pub(crate) fn report_activated(id: u64, row: u64) {
+    let node = NodeId::from_raw(id);
+    events::emit(&MimiEventDataRowActivated {
+        r#type: MIMI_TYPE_EVENT_DATA_ROW_ACTIVATED,
+        next: std::ptr::null(),
+        node: node.into(),
+        nodeUserData: user_data(node),
+        row,
+    });
+}
+
+pub(crate) fn report_moved(id: u64, rows: Vec<u64>, to: RowDrop<u64>) {
+    let node = NodeId::from_raw(id);
+    let (drop, targetRow) = match to {
+        RowDrop::On(row) => (MIMI_ROW_DROP_ONTO_ROW, row),
+        RowDrop::Before(row) => (MIMI_ROW_DROP_BEFORE_ROW, row),
+        RowDrop::End => (MIMI_ROW_DROP_AT_END, 0),
+    };
+    events::emit(&MimiEventDataRowsMoved {
+        r#type: MIMI_TYPE_EVENT_DATA_ROWS_MOVED,
+        next: std::ptr::null(),
+        node: node.into(),
+        nodeUserData: user_data(node),
+        rowCount: rows.len() as u32,
+        rows: rows.as_ptr(),
+        drop,
+        targetRow,
+    });
+}
+
+/// The moves `flags` allow, or none.
+pub(crate) fn moves(flags: MimiRowMoveFlags, what: &str) -> Result<Option<RowMoves>> {
+    let known = MIMI_ROW_MOVE_ONTO_ROWS_BIT | MIMI_ROW_MOVE_BETWEEN_ROWS_BIT;
+    if flags & !known != 0 {
+        return Err(Error::of(what, "bits", format!("{what} has unknown bits {:#x}", flags & !known)));
+    }
+    Ok((flags != 0).then_some(RowMoves {
+        onto_rows: flags & MIMI_ROW_MOVE_ONTO_ROWS_BIT != 0,
+        between_rows: flags & MIMI_ROW_MOVE_BETWEEN_ROWS_BIT != 0,
+    }))
+}
+
+thread_local! {
+    /// How deep the library is in a row's or cell's build callback.
+    static BUILDING: Cell<u32> = const { Cell::new(0) };
+}
+
+/// An error while a build callback runs: destroying nodes or changing
+/// rows then would pull the row being built out from under the platform.
+pub(crate) fn not_building() -> Result<()> {
+    if BUILDING.get() > 0 {
+        return Err(Error::new(
+            MIMI_ERROR_CALL_ORDER_INVALID,
+            "building",
+            "called from a row's or cell's build callback, which may only make nodes in it and set their properties",
+        ));
+    }
+    Ok(())
+}
+
+/// A row or cell the app builds: a container in the platform's row, given
+/// to `build` to fill. The platform letting the row go destroys it, and
+/// the app hears `NODE_DESTROYED` for each node in it.
+pub(crate) struct Built<F: FnOnce(MimiNode) + 'static>(pub F);
+
+impl<F: FnOnce(MimiNode) + 'static> View for Built<F> {
+    fn build(self, ui: &Ui) -> NodeId {
+        let row = ui.create(WidgetKind::Container, Vec::new());
+        events::watch(ui, row, std::ptr::null_mut());
+        BUILDING.set(BUILDING.get() + 1);
+        struct Done;
+        impl Drop for Done {
+            fn drop(&mut self) {
+                BUILDING.set(BUILDING.get() - 1);
+            }
+        }
+        let _done = Done;
+        (self.0)(row.into());
+        row
+    }
+}
+
+/// The rows state of `node`: an error unless it's a list, table or tree
+/// made through the API.
+pub(crate) fn with_rows<T>(node: MimiNode, what: &str, f: impl FnOnce(&Ui, NodeId, &Rows) -> Result<T>) -> Result<T> {
+    let (ui, id) = crate::node(node)?;
+    // A copy: the map isn't borrowed while `f` runs, as it may set signals
+    // whose effects reach it.
+    let rows = ROWS.with(|r| r.borrow().get(&id.raw()).map(|(_, rows)| rows.clone()));
+    let Some(rows) = rows else {
+        return Err(Error::of(what, "kind", format!("node {} isn't a list, table or tree", node.0)));
+    };
+    f(&ui, id, &rows)
+}
+
+thread_local! {
+    /// Each list's, table's and tree's state, with the owner its reactive
+    /// parts live in, disposed with the node.
+    static ROWS: RefCell<HashMap<u64, (Owner, Rows)>> = RefCell::new(HashMap::new());
+}
+
+/// Keeps a list's, table's or tree's state until its node goes.
+pub(crate) fn keep(id: NodeId, owner: Owner, rows: Rows) {
+    ROWS.with(|r| r.borrow_mut().insert(id.raw(), (owner, rows)));
+}
+
+/// Lets go of a node's rows state, if it had one: it's gone.
+pub(crate) fn forget(id: u64) {
+    let rows = ROWS.with(|r| r.borrow_mut().remove(&id));
+    if let Some((owner, _)) = rows {
+        owner.dispose();
+    }
+}
+
+/// Every list's, table's and tree's state goes: the instance has.
+pub(crate) fn forget_all() {
+    let all: Vec<(Owner, Rows)> = ROWS.with(|r| r.borrow_mut().drain().map(|(_, v)| v).collect());
+    for (owner, _) in all {
+        owner.dispose();
+    }
+}
+
+/// The keys an app passed, checked to be unique.
+///
+/// # Safety
+/// `keys` points to `count` keys.
+pub(crate) unsafe fn unique_keys(keys: *const MimiRowKey, count: u32, what: &str) -> Result<Vec<u64>> {
+    let keys = unsafe { array(keys, count, what)? }.to_vec();
+    let mut seen = std::collections::HashSet::with_capacity(keys.len());
+    if let Some(twice) = keys.iter().find(|k| !seen.insert(**k)) {
+        return Err(Error::of(what, "unique", format!("{what} has row {twice} twice: keys are unique")));
+    }
+    Ok(keys)
+}
+
+/// Selects the rows with these keys in a list, table or tree; none: no row
+/// is selected. Keys it doesn't have are kept, and selected once it has
+/// them. Not reported back as `ROW_SELECTION_CHANGED`.
+///
+/// # Safety
+/// `rows` points to `rowCount` keys.
+///
+/// @errors node
+/// @param rows len=rowCount
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiSetRowSelection(node: MimiNode, rowCount: u32, rows: *const MimiRowKey) -> MimiResult {
+    api("mimiSetRowSelection", &[("node", node.0)], || {
+        not_building()?;
+        let new = unsafe { unique_keys(rows, rowCount, "rows")? };
+        with_rows(node, "node", |_, _, state| {
+            *state.set.borrow_mut() = new.clone();
+            state.selected.set(new);
+            Ok(())
+        })
+    })
+}
+
+/// Scrolls a list, table or tree just enough to show the row with this
+/// key, shown yet or not; a key it doesn't have yet is scrolled to once it
+/// has. A tree's row inside a closed one isn't shown: open its parents.
+///
+/// @errors node
+#[unsafe(no_mangle)]
+pub extern "C" fn mimiScrollToRow(node: MimiNode, row: MimiRowKey) -> MimiResult {
+    api("mimiScrollToRow", &[("node", node.0)], || {
+        not_building()?;
+        with_rows(node, "node", |_, _, state| {
+            state.handle.scroll_to(&row);
+            Ok(())
+        })
+    })
+}
+
+/// What dragging rows of a list, table or tree carries out of the app: the
+/// file or folder `paths[i]` for the row `rows[i]`. A row dragged gives a
+/// copy of its file to the file manager or another app, and a selected one
+/// carries every selected row's, as the platform drags a selection. Rows
+/// without a file don't drag out. Set again to change them; none: no row
+/// drags out.
+///
+/// # Safety
+/// `rows` and `paths` each point to `rowCount` items.
+///
+/// @errors node
+/// @param rows len=rowCount
+/// @param paths len=rowCount
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiSetRowFiles(
+    node: MimiNode,
+    rowCount: u32,
+    rows: *const MimiRowKey,
+    paths: *const *const c_char,
+) -> MimiResult {
+    api("mimiSetRowFiles", &[("node", node.0)], || {
+        not_building()?;
+        let keys = unsafe { unique_keys(rows, rowCount, "rows")? };
+        let mut files = HashMap::with_capacity(keys.len());
+        for (i, (key, path)) in keys.into_iter().zip(unsafe { array(paths, rowCount, "paths")? }).enumerate() {
+            let path = unsafe { text(*path, &format!("paths[{i}]"))? };
+            if path.is_empty() {
+                return Err(Error::of("paths", "empty", format!("paths[{i}] is empty")));
+            }
+            files.insert(key, PathBuf::from(path));
+        }
+        with_rows(node, "node", |_, _, state| {
+            state.files.set(files);
+            // The rows send their files: built again, they send these.
+            if let Some(keys) = state.keys {
+                keys.update(|_| {});
+            }
+            Ok(())
+        })
+    })
+}

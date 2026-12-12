@@ -361,6 +361,7 @@ pub extern "C" fn mimiDestroyNode(node: MimiNode) -> MimiResult {
         return MIMI_SUCCESS;
     }
     api("mimiDestroyNode", &[("node", node.0)], || {
+        rows::not_building()?;
         let (ui, id) = crate::node(node)?;
         let parent = ui.parent(id);
         if heard(MIMI_DEBUG_MESSAGE_SEVERITY_WARNING_BIT) && ui.kind(id) != Some(WidgetKind::Window) {
@@ -492,7 +493,7 @@ pub(crate) fn in_window(ui: &Ui, node: NodeId) {
 
 /// Puts `child` in `parent` at `index` among the nodes of its sort (see
 /// [`rank`]), clamped; `None` last.
-fn place(ui: &Ui, parent: NodeId, child: NodeId, index: Option<usize>) {
+pub(crate) fn place(ui: &Ui, parent: NodeId, child: NodeId, index: Option<usize>) {
     let child_rank = ui.kind(child).map_or(0, rank);
     let siblings: Vec<NodeId> = ui.children(parent).into_iter().filter(|c| *c != child).collect();
     let rank_of = |c: &NodeId| ui.kind(*c).map_or(0, rank);

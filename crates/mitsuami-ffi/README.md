@@ -229,6 +229,16 @@ percentages, font sizes, natural sizes or grid fractions
 part of a larger image needs no copy), and `mimiSetVectorIcon` for an
 icon or a button drawn from SVG path data in the text's colour.
 
+**Lists, tables and trees.** Rows are the app's `uint64_t` keys. The
+platform builds only the rows it shows: `pfnBuildRow` in the create info
+gets the row's own container to fill (as `parent`), and a row the
+platform lets go is destroyed, its nodes sending `NODE_DESTROYED`. During
+it, calls that destroy nodes or change rows fail. `mimiCreateList` and
+`mimiSetRows`; for any of the three, `mimiSetRowSelection`,
+`mimiScrollToRow` and `mimiSetRowFiles`, and the events
+`ROW_SELECTION_CHANGED`, `ROW_ACTIVATED` and `ROWS_MOVED` (where the
+create info's `moveFlags` let rows be dragged).
+
 **Sidebars.** `mimiSetSidebarSections`: items (title, icon, subtitle, a
 context menu each) in sections; `MIMI_INDEX_PROPERTY_SELECTED` counts
 items across them, and `MIMI_TYPE_EVENT_DATA_SIDEBAR_ITEM_ACTIVATED` and
