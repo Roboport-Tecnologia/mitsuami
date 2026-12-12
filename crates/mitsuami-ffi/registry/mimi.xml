@@ -580,10 +580,11 @@
             <member len="extensionCount">const <type>char</type>* const* <name>extensions</name></member>
         </type>
         <type category="struct" name="MimiNodeCreateInfo">
-            <comment>What `mimiCreateNode` makes. Chain a `MimiLayoutInfo` on `next` to lay it out from the start.</comment>
+            <comment>What `mimiCreateNode` makes. Chain a `MimiLayoutInfo` on `next` to lay it out from the start, and give it a `parent` to put it in its place: a tree built top-down takes one call per node.</comment>
             <member values="MIMI_TYPE_NODE_CREATE_INFO"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNodeKind</type> <name>kind</name></member>
+            <member optional="true"><type>MimiNode</type> <name>parent</name><comment>The node it's appended to as it's made, as `mimiAppendChildren` would; `MIMI_NULL_HANDLE`: in no tree yet.</comment></member>
             <member optional="true"><type>void</type>* <name>userData</name><comment>Given back in its events.</comment></member>
             <member optional="true" len="null-terminated">const <type>char</type>* <name>text</name><comment>Its text, for kinds that have one: a text's text; a button's, a checkbox's, a switch's or a toolbar item's label; a text field's value; a group's title; an icon's name in the platform's set; a file icon's file. NULL for other kinds.</comment></member>
         </type>
@@ -592,6 +593,7 @@
             <member values="MIMI_TYPE_SCROLL_VIEW_CREATE_INFO"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiScrollAxes</type> <name>axes</name></member>
+            <member optional="true"><type>MimiNode</type> <name>parent</name><comment>The node the scroll view is appended to as it's made; `MIMI_NULL_HANDLE`: in no tree yet.</comment></member>
             <member optional="true"><type>void</type>* <name>userData</name><comment>Given back in the scroll view's events.</comment></member>
             <member optional="true"><type>void</type>* <name>contentUserData</name><comment>Given back in its content's events.</comment></member>
         </type>
@@ -1398,7 +1400,7 @@
             <param><type>MimiInstance</type> <name>instance</name></param>
             <param>const <type>MimiNodeCreateInfo</type>* <name>createInfo</name></param>
             <param><type>MimiNode</type>* <name>node</name></param>
-            <comment>Makes a node, in no tree yet: append it to a window or a container. Windows, scroll views, lists, tables, trees, drawn widgets and native views have their own `mimiCreate*`.
+            <comment>Makes a node, last in `createInfo-&gt;parent` or in no tree yet. If it can't go in that parent, nothing is made. Windows, scroll views, lists, tables, trees, drawn widgets and native views have their own `mimiCreate*`.
 
 `createInfo` points to a valid `MimiNodeCreateInfo` and its chain; `node` is valid for a write.</comment>
         </command>
@@ -1408,7 +1410,7 @@
             <param>const <type>MimiScrollViewCreateInfo</type>* <name>createInfo</name></param>
             <param><type>MimiNode</type>* <name>scrollView</name></param>
             <param><type>MimiNode</type>* <name>content</name></param>
-            <comment>Makes a scroll view along `axes` and the container it scrolls: append to `*content`. The content keeps its natural length along the scrolling axes and stretches across the other; it's a column unless it scrolls only sideways.
+            <comment>Makes a scroll view along `axes`, last in `createInfo-&gt;parent` or in no tree yet, and the container it scrolls: append to `*content`. The content keeps its natural length along the scrolling axes and stretches across the other; it's a column unless it scrolls only sideways.
 
 `createInfo` points to a valid `MimiScrollViewCreateInfo`; `scrollView` and `content` are valid for writes.</comment>
         </command>

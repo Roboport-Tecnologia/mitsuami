@@ -112,12 +112,18 @@ pub(crate) fn kind_of(kind: WidgetKind) -> MimiNodeKind {
 }
 
 /// What `mimiCreateNode` makes. Chain a `MimiLayoutInfo` on `next` to lay it
-/// out from the start.
+/// out from the start, and give it a `parent` to put it in its place: a
+/// tree built top-down takes one call per node.
 #[repr(C)]
 pub struct MimiNodeCreateInfo {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub kind: MimiNodeKind,
+    /// The node it's appended to as it's made, as `mimiAppendChildren`
+    /// would; `MIMI_NULL_HANDLE`: in no tree yet.
+    ///
+    /// @optional
+    pub parent: MimiNode,
     /// Given back in its events.
     pub userData: *mut c_void,
     /// Its text, for kinds that have one: a text's text; a button's, a
@@ -139,6 +145,11 @@ pub struct MimiScrollViewCreateInfo {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub axes: MimiScrollAxes,
+    /// The node the scroll view is appended to as it's made;
+    /// `MIMI_NULL_HANDLE`: in no tree yet.
+    ///
+    /// @optional
+    pub parent: MimiNode,
     /// Given back in the scroll view's events.
     pub userData: *mut c_void,
     /// Given back in its content's events.
@@ -156,9 +167,10 @@ pub(crate) fn instance_ui(instance: MimiInstance) -> Result<Ui> {
     ui()
 }
 
-/// Makes a node, in no tree yet: append it to a window or a container.
-/// Windows, scroll views, lists, tables, trees, drawn widgets and native
-/// views have their own `mimiCreate*`.
+/// Makes a node, last in `createInfo->parent` or in no tree yet. If it
+/// can't go in that parent, nothing is made. Windows, scroll views, lists,
+/// tables, trees, drawn widgets and native views have their own
+/// `mimiCreate*`.
 ///
 /// # Safety
 /// `createInfo` points to a valid `MimiNodeCreateInfo` and its chain;
@@ -212,11 +224,12 @@ pub unsafe extern "C" fn mimiCreateNode(
             WidgetKind::FileIcon => Some(Prop::File(text.into())),
             _ => return Err(Error::invalid(format!("createInfo.text is set, and a {kind:?} has no text"))),
         };
-        // The layout is checked before anything is made.
+        // The layout and the place are checked before anything is made.
         let layout = match chain.first() {
             Some((_, ptr)) => Some(unsafe { layout::read(ptr.cast(), "the chained MimiLayoutInfo")? }),
             None => None,
         };
+        let parent = new_parent(&ui, info.parent, kind)?;
         let id = ui.create(kind, prop.into_iter().collect());
         if kind == WidgetKind::Group {
             // A column, as the builder's Group is.
@@ -229,13 +242,16 @@ pub unsafe extern "C" fn mimiCreateNode(
             layout.apply(&ui, id);
         }
         events::watch(&ui, id, info.userData);
+        if let Some(parent) = parent {
+            place(&ui, parent, id, None);
+        }
         *out = id.into();
         Ok(())
     })
 }
 
-/// Makes a scroll view along `axes` and the container it scrolls: append to
-/// `*content`. The content keeps its natural length along the scrolling
+/// Makes a scroll view along `axes`, last in `createInfo->parent` or in no
+/// tree yet, and the container it scrolls: append to `*content`. The content keeps its natural length along the scrolling
 /// axes and stretches across the other; it's a column unless it scrolls
 /// only sideways.
 ///
@@ -262,6 +278,7 @@ pub unsafe extern "C" fn mimiCreateScrollView(
             MIMI_SCROLL_AXES_BOTH => ScrollAxes::Both,
             other => return Err(Error::invalid(format!("createInfo.axes is {other}, which isn't a MimiScrollAxes"))),
         };
+        let parent = new_parent(&ui, info.parent, WidgetKind::ScrollView)?;
         let direction = if axes == ScrollAxes::Horizontal { FlexDirection::Row } else { FlexDirection::Column };
         let outer = ui.create(WidgetKind::ScrollView, vec![Prop::ScrollAxes(axes)]);
         ui.update_style(outer, |s| {
@@ -278,6 +295,9 @@ pub unsafe extern "C" fn mimiCreateScrollView(
         ui.append_child(outer, inner);
         events::watch(&ui, outer, info.userData);
         events::watch(&ui, inner, info.contentUserData);
+        if let Some(parent) = parent {
+            place(&ui, parent, outer, None);
+        }
         *scroll_out = outer.into();
         *content_out = inner.into();
         Ok(())
@@ -324,8 +344,6 @@ fn rank(kind: WidgetKind) -> u8 {
 /// toolbar items and one sidebar; no node goes inside itself, and windows
 /// go in nothing.
 fn check_place(ui: &Ui, parent: NodeId, child: NodeId, siblings: &[NodeId]) -> Result<()> {
-    let kind = |id: NodeId| ui.kind(id).expect("checked to exist");
-    let (parent_kind, child_kind) = (kind(parent), kind(child));
     let mut up = Some(parent);
     while let Some(at) = up {
         if at == child {
@@ -333,8 +351,35 @@ fn check_place(ui: &Ui, parent: NodeId, child: NodeId, siblings: &[NodeId]) -> R
         }
         up = ui.parent(at);
     }
+    let child_kind = ui.kind(child).expect("checked to exist");
+    check_kinds(ui, parent, child_kind, siblings)
+        .map_err(|fault| Error::invalid(format!("{fault} (node {} in node {})", child.raw(), parent.raw())))
+}
+
+/// The parent a node being made goes in, checked before it's made: none
+/// for `MIMI_NULL_HANDLE`.
+pub(crate) fn new_parent(ui: &Ui, parent: MimiNode, kind: WidgetKind) -> Result<Option<NodeId>> {
+    if parent.0 == 0 {
+        return Ok(None);
+    }
+    let (_, parent) = crate::node(parent)?;
+    check_kinds(ui, parent, kind, &ui.children(parent))
+        .map_err(|fault| Error::invalid(format!("createInfo.parent: {fault} (node {})", parent.raw())))?;
+    Ok(Some(parent))
+}
+
+/// Why a node of `child_kind` can't go in `parent` beside `siblings`, if it
+/// can't (see [`check_place`]).
+fn check_kinds(
+    ui: &Ui,
+    parent: NodeId,
+    child_kind: WidgetKind,
+    siblings: &[NodeId],
+) -> std::result::Result<(), String> {
+    let kind = |id: NodeId| ui.kind(id).expect("checked to exist");
+    let parent_kind = kind(parent);
     if !parent_kind.is_container() {
-        return Err(Error::invalid(format!("node {} is a {parent_kind:?}, which holds no nodes", parent.raw())));
+        return Err(format!("a {parent_kind:?} holds no nodes"));
     }
     let fault = match (parent_kind, child_kind) {
         (_, WidgetKind::Window) => Some("a window goes in no node"),
@@ -351,10 +396,7 @@ fn check_place(ui: &Ui, parent: NodeId, child: NodeId, siblings: &[NodeId]) -> R
         }
         _ => None,
     };
-    match fault {
-        Some(fault) => Err(Error::invalid(format!("{fault} (node {} in node {})", child.raw(), parent.raw()))),
-        None => Ok(()),
-    }
+    fault.map_or(Ok(()), |fault| Err(fault.to_string()))
 }
 
 /// Puts `child` in `parent` at `index` among the nodes of its sort (see

@@ -103,22 +103,22 @@ static void build(App *app)
         .gap = mimiLengthSpacing(MIMI_SPACING_MD),
         .padding = mimiEdgesAll(mimiLengthSpacing(MIMI_SPACING_LG)),
     };
+    /* Each node is made in its parent, top-down. */
     MimiNodeCreateInfo column_info = {
-        .type = MIMI_TYPE_NODE_CREATE_INFO, .next = &layout, .kind = MIMI_NODE_KIND_CONTAINER};
+        .type = MIMI_TYPE_NODE_CREATE_INFO, .next = &layout, .kind = MIMI_NODE_KIND_CONTAINER, .parent = window};
     mimiCreateNode(app->instance, &column_info, &column);
 
     MimiNodeCreateInfo label_info = {
-        .type = MIMI_TYPE_NODE_CREATE_INFO, .kind = MIMI_NODE_KIND_TEXT, .text = "Not clicked yet"};
+        .type = MIMI_TYPE_NODE_CREATE_INFO, .kind = MIMI_NODE_KIND_TEXT, .parent = column, .text = "Not clicked yet"};
     mimiCreateNode(app->instance, &label_info, &app->label);
 
     /* Its events carry this, to tell it from other buttons. */
-    MimiNodeCreateInfo button_info = {
-        .type = MIMI_TYPE_NODE_CREATE_INFO, .kind = MIMI_NODE_KIND_BUTTON, .text = "Click me", .userData = "count"};
+    MimiNodeCreateInfo button_info = {.type = MIMI_TYPE_NODE_CREATE_INFO,
+                                      .kind = MIMI_NODE_KIND_BUTTON,
+                                      .parent = column,
+                                      .text = "Click me",
+                                      .userData = "count"};
     mimiCreateNode(app->instance, &button_info, &button);
-
-    MimiNode children[] = {app->label, button};
-    mimiAppendChildren(column, 2, children);
-    mimiAppendChildren(window, 1, &column);
 }
 
 static void on_event(const MimiEventDataBaseHeader *event, void *userData)
@@ -184,8 +184,8 @@ instance per user session, running without windows, the debug messenger),
 `mimiGetApiVersion`, `mimiEnumerateInstanceExtensionProperties` (none yet),
 `mimiResultToString`.
 
-**Nodes and the tree.** `mimiCreateNode` by `MimiNodeKind`, its text and a
-chained `MimiLayoutInfo` in one call; `mimiCreateWindow`,
+**Nodes and the tree.** `mimiCreateNode` by `MimiNodeKind`, its text, its
+`parent` and a chained `MimiLayoutInfo` in one call; `mimiCreateWindow`,
 `mimiCreateScrollView` (with its content); `mimiAppendChildren` (all or
 none), `mimiInsertChild`, `mimiDestroyNode`, `mimiGetParent`,
 `mimiEnumerateChildren`, `mimiGetNodeKind`. The tree stays one the

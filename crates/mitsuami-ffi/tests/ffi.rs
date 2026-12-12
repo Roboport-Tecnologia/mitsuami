@@ -236,6 +236,7 @@ fn make(instance: &Instance, kind: MimiNodeKind, text: &CStr, tag: &'static CStr
         r#type: MIMI_TYPE_NODE_CREATE_INFO,
         next: std::ptr::null(),
         kind,
+        parent: MimiNode::NULL,
         userData: tag.as_ptr() as *mut c_void,
         text: if text.is_empty() { std::ptr::null() } else { text.as_ptr() },
     };
@@ -375,6 +376,7 @@ async fn the_first_event_is_ready_and_names_the_instance(app: TestApp) {
         r#type: MIMI_TYPE_NODE_CREATE_INFO,
         next: std::ptr::null(),
         kind: MIMI_NODE_KIND_TEXT,
+        parent: MimiNode::NULL,
         userData: std::ptr::null_mut(),
         text: std::ptr::null(),
     };
@@ -504,6 +506,47 @@ async fn nodes_go_only_where_the_tree_holds_them(app: TestApp) {
     // Only containers hold nodes.
     assert_eq!(append(text, &[other]), MIMI_ERROR_VALIDATION_FAILURE);
     assert!(last_message().contains("holds no nodes"));
+
+    // Made in place: last in its parent, as appended. Where it can't go,
+    // nothing is made.
+    let mut info = MimiNodeCreateInfo {
+        r#type: MIMI_TYPE_NODE_CREATE_INFO,
+        next: std::ptr::null(),
+        kind: MIMI_NODE_KIND_TEXT,
+        parent: column,
+        userData: c"made in place".as_ptr() as *mut c_void,
+        text: c"in place".as_ptr(),
+    };
+    let mut placed = MimiNode::NULL;
+    assert_eq!(unsafe { mimiCreateNode(instance.0, &info, &mut placed) }, MIMI_SUCCESS);
+    let mut parent = MimiNode::NULL;
+    assert_eq!(unsafe { mimiGetParent(placed, &mut parent) }, MIMI_SUCCESS);
+    assert_eq!(parent, column);
+    app.settle().await;
+    app.expect(by_text("in place")).to_be_visible().await;
+    for (bad, why) in [(text, "holds no nodes"), (MimiNode(u64::MAX), "doesn't exist")] {
+        info.parent = bad;
+        let mut not_made = MimiNode::NULL;
+        assert_eq!(unsafe { mimiCreateNode(instance.0, &info, &mut not_made) }, mimi_error_for(bad));
+        assert!(last_message().contains(why), "{}", last_message());
+        assert_eq!(not_made, MimiNode::NULL);
+    }
+    let scroll_info = MimiScrollViewCreateInfo {
+        r#type: MIMI_TYPE_SCROLL_VIEW_CREATE_INFO,
+        next: std::ptr::null(),
+        axes: MIMI_SCROLL_AXES_VERTICAL,
+        parent: column,
+        userData: std::ptr::null_mut(),
+        contentUserData: std::ptr::null_mut(),
+    };
+    let (mut scroll, mut content) = (MimiNode::NULL, MimiNode::NULL);
+    assert_eq!(unsafe { mimiCreateScrollView(instance.0, &scroll_info, &mut scroll, &mut content) }, MIMI_SUCCESS);
+    assert_eq!(unsafe { mimiGetParent(scroll, &mut parent) }, MIMI_SUCCESS);
+    assert_eq!(parent, column);
+    assert_eq!(mimiDestroyNode(scroll), MIMI_SUCCESS);
+    assert_eq!(mimiDestroyNode(placed), MIMI_SUCCESS);
+    app.settle().await;
+    heard();
     // Nothing goes inside itself.
     assert_eq!(append(column, &[column]), MIMI_ERROR_VALIDATION_FAILURE);
     // All or nothing: one child the tree can't take leaves the rest out.
@@ -555,6 +598,7 @@ async fn nodes_go_only_where_the_tree_holds_them(app: TestApp) {
         r#type: MIMI_TYPE_SCROLL_VIEW_CREATE_INFO,
         next: std::ptr::null(),
         axes: MIMI_SCROLL_AXES_VERTICAL,
+        parent: MimiNode::NULL,
         userData: c"scroll".as_ptr() as *mut c_void,
         contentUserData: c"content".as_ptr() as *mut c_void,
     };
@@ -574,6 +618,7 @@ async fn only_kinds_made_this_way_are_made_this_way(app: TestApp) {
             r#type: MIMI_TYPE_NODE_CREATE_INFO,
             next: std::ptr::null(),
             kind,
+            parent: MimiNode::NULL,
             userData: std::ptr::null_mut(),
             text: std::ptr::null(),
         };
@@ -586,6 +631,7 @@ async fn only_kinds_made_this_way_are_made_this_way(app: TestApp) {
         r#type: MIMI_TYPE_NODE_CREATE_INFO,
         next: std::ptr::null(),
         kind: MIMI_NODE_KIND_SEPARATOR,
+        parent: MimiNode::NULL,
         userData: std::ptr::null_mut(),
         text: c"a separator".as_ptr(),
     };
@@ -598,6 +644,7 @@ async fn only_kinds_made_this_way_are_made_this_way(app: TestApp) {
         r#type: MIMI_TYPE_NODE_CREATE_INFO,
         next: (&grow as *const MimiLayoutInfo).cast(),
         kind: MIMI_NODE_KIND_CONTAINER,
+        parent: MimiNode::NULL,
         userData: std::ptr::null_mut(),
         text: std::ptr::null(),
     };
@@ -871,6 +918,12 @@ fn registry_events() -> Vec<(String, MimiStructureType, bool)> {
             Some((name, value_of(value), parent == "MimiEventDataNodeHeader"))
         })
         .collect()
+}
+
+/// What a call with `node` as a parent fails with: a node that's gone is
+/// an invalid handle, a live one that can't hold it a bad argument.
+fn mimi_error_for(node: MimiNode) -> MimiResult {
+    if node == MimiNode(u64::MAX) { MIMI_ERROR_HANDLE_INVALID } else { MIMI_ERROR_VALIDATION_FAILURE }
 }
 
 fn result_name(result: MimiResult) -> String {
@@ -1408,6 +1461,8 @@ async fn random_calls(app: &TestApp, instance: &Instance, seed: u64, steps: u32)
                     r#type: if rng.below(10) == 0 { rng.pick(&[0, 99]) } else { MIMI_TYPE_NODE_CREATE_INFO },
                     next: std::ptr::null(),
                     kind: if rng.below(10) == 0 { rng.pick(&[-1, 0, 32, 37, 39]) } else { 1 + rng.below(31) as i32 },
+                    // Sometimes made in place, wherever it may or may not go.
+                    parent: if rng.below(4) == 0 { node } else { MimiNode::NULL },
                     userData: std::ptr::null_mut(),
                     text: if rng.below(4) == 0 { c"text".as_ptr() } else { std::ptr::null() },
                 };

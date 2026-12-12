@@ -2420,12 +2420,18 @@ struct MimiFileDropInfo {
 
 /**
  * What `mimiCreateNode` makes. Chain a `MimiLayoutInfo` on `next` to lay it
- * out from the start.
+ * out from the start, and give it a `parent` to put it in its place: a
+ * tree built top-down takes one call per node.
  */
 struct MimiNodeCreateInfo {
     MimiStructureType type;
     const void *next;
     MimiNodeKind kind;
+    /**
+     * The node it's appended to as it's made, as `mimiAppendChildren`
+     * would; `MIMI_NULL_HANDLE`: in no tree yet.
+     */
+    MimiNode parent;
     /**
      * Given back in its events.
      */
@@ -2446,6 +2452,11 @@ struct MimiScrollViewCreateInfo {
     MimiStructureType type;
     const void *next;
     MimiScrollAxes axes;
+    /**
+     * The node the scroll view is appended to as it's made;
+     * `MIMI_NULL_HANDLE`: in no tree yet.
+     */
+    MimiNode parent;
     /**
      * Given back in the scroll view's events.
      */
@@ -2836,9 +2847,10 @@ MIMI_API MimiResult mimiGetTrayShown(MimiInstance instance, MimiBool32 *shown);
 MIMI_API MimiResult mimiSetFileDrop(MimiNode node, const MimiFileDropInfo *dropInfo);
 
 /**
- * Makes a node, in no tree yet: append it to a window or a container.
- * Windows, scroll views, lists, tables, trees, drawn widgets and native
- * views have their own `mimiCreate*`.
+ * Makes a node, last in `createInfo->parent` or in no tree yet. If it
+ * can't go in that parent, nothing is made. Windows, scroll views, lists,
+ * tables, trees, drawn widgets and native views have their own
+ * `mimiCreate*`.
  *
  * `createInfo` points to a valid `MimiNodeCreateInfo` and its chain;
  * `node` is valid for a write.
@@ -2848,8 +2860,8 @@ MIMI_API MimiResult mimiCreateNode(MimiInstance instance,
                                    MimiNode *node);
 
 /**
- * Makes a scroll view along `axes` and the container it scrolls: append to
- * `*content`. The content keeps its natural length along the scrolling
+ * Makes a scroll view along `axes`, last in `createInfo->parent` or in no
+ * tree yet, and the container it scrolls: append to `*content`. The content keeps its natural length along the scrolling
  * axes and stretches across the other; it's a column unless it scrolls
  * only sideways.
  *
