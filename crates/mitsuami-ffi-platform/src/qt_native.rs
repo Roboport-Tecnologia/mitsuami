@@ -24,12 +24,18 @@ pub const MIMI_TYPE_QT_VIEW_CREATE_INFO_ROP: MimiStructureType = 1000004001;
 
 /// Runs on a node's `QObject *` (`item`, its `QQuickItem`, borrowed for the
 /// call). `userData` is the one it was set with.
+///
+/// It may make no mimi calls: the platform runs it while it changes the
+/// tree, and they fail with `MIMI_ERROR_CALL_ORDER_INVALID`.
 pub type PFN_mimiQtTweakCallbackROP =
     Option<unsafe extern "C" fn(node: MimiNode, item: *mut c_void, userData: *mut c_void)>;
 
 /// Makes the `QObject *` (a `QQuickItem`) a view hosts, once, when the
 /// platform makes its node, which then owns it: `mimiLoadQmlROP` makes one
 /// from QML. NULL: an empty item. `userData` is the view's.
+///
+/// It may make no mimi calls: the platform runs it while it changes the
+/// tree, and they fail with `MIMI_ERROR_CALL_ORDER_INVALID`.
 pub type PFN_mimiCreateQtViewCallbackROP = Option<unsafe extern "C" fn(userData: *mut c_void) -> *mut c_void>;
 
 /// What `mimiCreateQtViewROP` makes.
@@ -69,7 +75,7 @@ pub extern "C" fn mimiSetQtTweakROP(
             if let Some(tweak) = pfnTweak
                 && extend::is_live(instance)
             {
-                unsafe { tweak(node, item.as_ptr(), user as *mut c_void) };
+                extend::mid_turn(|| unsafe { tweak(node, item.as_ptr(), user as *mut c_void) });
             }
         });
         crate::set_tweak(node, tweak)

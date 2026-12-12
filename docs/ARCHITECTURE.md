@@ -403,6 +403,7 @@ NativeView::appkit(|cx: &mut AppKitCx| {
 - Native callbacks never touch signals directly; they `emit` events that are queued and dispatched on the next turn, like any native event.
 - Accessibility actions (`Activate`, `Increment`, `Decrement`) go to the view's accessibility element, as a screen reader's would: an `NSStepper` isn't an accessibility element, its cell is, so the backend walks down to it.
 - Headless tests show a native view as an empty box sized by its styles.
+- The C API's native views and tweaks (`mitsuami-ffi-platform`) call the app while the backend applies a batch, the core borrowed: the app's `mimi*` calls from them fail with `CALL_ORDER_INVALID` instead of panicking halfway through, as destroying the instance from one did (a review, 2026-12-12). On WinUI the pointer `pfnCreate` returns is asked for its `UIElement` (`cast`, a `QueryInterface`) instead of taken for one, as an object's `IInspectable` needn't be its `IUIElement`; that only type-checks.
 - Each backend has one: `NativeView::appkit`, `NativeView::gtk`, `NativeView::qml` and `NativeView::xaml`. `mitsuami::appkit` re-exports `objc2`, `objc2_app_kit` and `objc2_foundation` at the backend's versions, `mitsuami::gtk::gtk` the `gtk4` bindings, and `mitsuami::winui::bindings` the XAML ones.
 
 ### 7.3 Custom widgets: shared logic, one render per platform

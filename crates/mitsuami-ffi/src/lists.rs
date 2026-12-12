@@ -11,8 +11,10 @@ use super::*;
 
 /// Builds a row's content as the platform shows it: make nodes in `row`
 /// (as `parent`), which is the list's own container for it, and set their
-/// properties. Other calls that change rows or destroy nodes fail with
-/// `MIMI_ERROR_CALL_ORDER_INVALID`. When the platform lets the row go, it
+/// properties. Calls that change rows, destroy nodes, turn the loop or
+/// end the instance fail with `MIMI_ERROR_CALL_ORDER_INVALID`, and so does
+/// putting the list, or what holds it, in the row. `row` stays the list's:
+/// it can't be destroyed or moved. When the platform lets the row go, it
 /// and everything in it are destroyed, each node sending `NODE_DESTROYED`.
 /// `userData` is the list's.
 pub type PFN_mimiBuildRowCallback =
@@ -83,7 +85,7 @@ pub unsafe extern "C" fn mimiCreateList(
                 |key: &u64| *key,
                 move |key: u64| {
                     let list = MimiNode(of_row.get());
-                    rows::Built(move |row| {
+                    rows::Built(list, move |row| {
                         if crate::is_live(instance.0) {
                             unsafe { build(list, row, key, user as *mut c_void) }
                         }

@@ -2,8 +2,12 @@
 <registry>
     <comment>The MIMI_ROP_gtk_native extension to mitsuami's C API: a fragment to merge with mimi.xml. Generated from the crate's Rust source by mitsuami-ffi-gen: don't edit.</comment>
     <types>
-        <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiGtkTweakCallbackROP</name>)(<type>MimiNode</type> <name>node</name>, <type>void</type>* <name>widget</name>, <type>void</type>* <name>userData</name>);<comment>Runs on a node's `GtkWidget *` (`widget`, borrowed for the call): the control itself, a list's or text area's own view and not the scrolled window around it, a group's card. `userData` is the one it was set with.</comment></type>
-        <type category="funcpointer">typedef <type>void</type>* (*<name>PFN_mimiCreateGtkViewCallbackROP</name>)(<type>void</type>* <name>userData</name>);<comment>Makes the `GtkWidget *` a view hosts, once, when the platform makes its node, as `gtk_*_new` returns it (a floating reference, which the node takes); NULL: an empty box. `userData` is the view's.</comment></type>
+        <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiGtkTweakCallbackROP</name>)(<type>MimiNode</type> <name>node</name>, <type>void</type>* <name>widget</name>, <type>void</type>* <name>userData</name>);<comment>Runs on a node's `GtkWidget *` (`widget`, borrowed for the call): the control itself, a list's or text area's own view and not the scrolled window around it, a group's card. `userData` is the one it was set with.
+
+It may make no mimi calls: the platform runs it while it changes the tree, and they fail with `MIMI_ERROR_CALL_ORDER_INVALID`.</comment></type>
+        <type category="funcpointer">typedef <type>void</type>* (*<name>PFN_mimiCreateGtkViewCallbackROP</name>)(<type>void</type>* <name>userData</name>);<comment>Makes the `GtkWidget *` a view hosts, once, when the platform makes its node, as `gtk_*_new` returns it (a floating reference, which the node takes); NULL: an empty box. `userData` is the view's.
+
+It may make no mimi calls: the platform runs it while it changes the tree, and they fail with `MIMI_ERROR_CALL_ORDER_INVALID`.</comment></type>
         <type category="struct" name="MimiGtkViewCreateInfoROP">
             <comment>What `mimiCreateGtkViewROP` makes.</comment>
             <member values="MIMI_TYPE_GTK_VIEW_CREATE_INFO_ROP"><type>MimiStructureType</type> <name>type</name></member>

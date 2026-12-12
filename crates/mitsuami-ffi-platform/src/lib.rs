@@ -118,5 +118,5 @@ pub(crate) fn created(
     instance: mitsuami_ffi::MimiInstance,
     create: impl FnOnce() -> *mut std::ffi::c_void,
 ) -> *mut std::ffi::c_void {
-    if extend::is_live(instance) { create() } else { std::ptr::null_mut() }
+    if extend::is_live(instance) { extend::mid_turn(create) } else { std::ptr::null_mut() }
 }

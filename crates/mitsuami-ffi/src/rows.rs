@@ -3,7 +3,7 @@
 //! scrolling to a row, the files rows drag out, and the events they send.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -165,14 +165,17 @@ pub(crate) fn moves(flags: MimiRowMoveFlags, what: &str) -> Result<Option<RowMov
 }
 
 thread_local! {
-    /// How deep the library is in a row's or cell's build callback.
-    static BUILDING: Cell<u32> = const { Cell::new(0) };
+    /// The lists, tables and trees whose rows' or cells' build callbacks
+    /// are running, innermost last.
+    static BUILDING: RefCell<Vec<NodeId>> = const { RefCell::new(Vec::new()) };
+    /// The containers made for rows and cells, which their list keeps.
+    static HOSTS: RefCell<HashSet<u64>> = RefCell::new(HashSet::new());
 }
 
 /// An error while a build callback runs: destroying nodes or changing
 /// rows then would pull the row being built out from under the platform.
 pub(crate) fn not_building() -> Result<()> {
-    if BUILDING.get() > 0 {
+    if BUILDING.with(|b| !b.borrow().is_empty()) {
         return Err(Error::new(
             MIMI_ERROR_CALL_ORDER_INVALID,
             "building",
@@ -182,24 +185,59 @@ pub(crate) fn not_building() -> Result<()> {
     Ok(())
 }
 
-/// A row or cell the app builds: a container in the platform's row, given
-/// to `build` to fill. The platform letting the row go destroys it, and
-/// the app hears `NODE_DESTROYED` for each node in it.
-pub(crate) struct Built<F: FnOnce(MimiNode) + 'static>(pub F);
+/// An error unless `child`, a node the app moves, may move: a row's or
+/// cell's own container stays where its list put it, and while a row is
+/// built, which isn't in its list yet, the list and what holds it can't go
+/// in it (they'd be inside themselves once it is).
+pub(crate) fn check_move(ui: &Ui, child: NodeId) -> Result<()> {
+    if is_host(child) {
+        return Err(Error::of(
+            "child",
+            "row-container",
+            format!("node {} is a row's or cell's own container, which its list keeps", child.raw()),
+        ));
+    }
+    let building = BUILDING.with(|b| b.borrow().clone());
+    for list in building {
+        let mut up = Some(list);
+        while let Some(at) = up {
+            if at == child {
+                return Err(Error::invalid(
+                    "inside-itself",
+                    format!("node {} holds the list whose row is being built: it would go inside itself", child.raw()),
+                ));
+            }
+            up = ui.parent(at);
+        }
+    }
+    Ok(())
+}
+
+/// Whether `id` is a container made for a row or a cell.
+pub(crate) fn is_host(id: NodeId) -> bool {
+    HOSTS.with(|h| h.borrow().contains(&id.raw()))
+}
+
+/// A row or cell the app builds: a container in the platform's row of the
+/// list, table or tree (the first field), given to `build` to fill. The
+/// platform letting the row go destroys it, and the app hears
+/// `NODE_DESTROYED` for each node in it.
+pub(crate) struct Built<F: FnOnce(MimiNode) + 'static>(pub MimiNode, pub F);
 
 impl<F: FnOnce(MimiNode) + 'static> View for Built<F> {
     fn build(self, ui: &Ui) -> NodeId {
         let row = ui.create(WidgetKind::Container, Vec::new());
         events::watch(ui, row, std::ptr::null_mut());
-        BUILDING.set(BUILDING.get() + 1);
+        HOSTS.with(|h| h.borrow_mut().insert(row.raw()));
+        BUILDING.with(|b| b.borrow_mut().push(NodeId::from_raw(self.0.0)));
         struct Done;
         impl Drop for Done {
             fn drop(&mut self) {
-                BUILDING.set(BUILDING.get() - 1);
+                BUILDING.with(|b| b.borrow_mut().pop());
             }
         }
         let _done = Done;
-        (self.0)(row.into());
+        (self.1)(row.into());
         row
     }
 }
@@ -230,6 +268,7 @@ pub(crate) fn keep(id: NodeId, owner: Owner, rows: Rows) {
 
 /// Lets go of a node's rows state, if it had one: it's gone.
 pub(crate) fn forget(id: u64) {
+    HOSTS.with(|h| h.borrow_mut().remove(&id));
     let rows = ROWS.with(|r| r.borrow_mut().remove(&id));
     if let Some((owner, _)) = rows {
         owner.dispose();
@@ -238,6 +277,7 @@ pub(crate) fn forget(id: u64) {
 
 /// Every list's, table's and tree's state goes: the instance has.
 pub(crate) fn forget_all() {
+    HOSTS.with(|h| h.borrow_mut().clear());
     let all: Vec<(Owner, Rows)> = ROWS.with(|r| r.borrow_mut().drain().map(|(_, v)| v).collect());
     for (owner, _) in all {
         owner.dispose();

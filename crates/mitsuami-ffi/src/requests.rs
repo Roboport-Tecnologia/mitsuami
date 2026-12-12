@@ -440,16 +440,20 @@ pub unsafe extern "C" fn mimiShowAlert(
         let reply = ui.alert(window, alert);
         let id = begin(info.userData, Answer::Alert);
         give(unsafe { request.as_mut() }, id);
+        let shown_on = ui.clone();
         wait(&ui, id, async move {
             let index = reply.await;
+            // The platform answers as its cancel would when the window goes:
+            // with the last button, which the user didn't choose.
+            let gone = window.is_some_and(|w| !shown_on.exists(w));
             if let Some(user) = finish(id) {
                 events::emit(&MimiEventDataAlertAnswered {
                     r#type: MIMI_TYPE_EVENT_DATA_ALERT_ANSWERED,
                     next: std::ptr::null(),
                     request: MimiRequest(id),
                     userData: user,
-                    outcome: MIMI_REQUEST_OUTCOME_COMPLETED,
-                    buttonIndex: u32::try_from(index).unwrap_or(u32::MAX),
+                    outcome: if gone { MIMI_REQUEST_OUTCOME_CANCELLED } else { MIMI_REQUEST_OUTCOME_COMPLETED },
+                    buttonIndex: if gone { 0 } else { u32::try_from(index).unwrap_or(u32::MAX) },
                 });
             }
         });

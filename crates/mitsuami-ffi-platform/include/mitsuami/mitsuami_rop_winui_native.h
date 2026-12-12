@@ -22,6 +22,9 @@ typedef struct MimiWinUiViewCreateInfoROP MimiWinUiViewCreateInfoROP;
 /**
  * Runs on a node's `UIElement` (`element`, its `IInspectable *`, borrowed
  * for the call). `userData` is the one it was set with.
+ *
+ * It may make no mimi calls: the platform runs it while it changes the
+ * tree, and they fail with `MIMI_ERROR_CALL_ORDER_INVALID`.
  */
 typedef void (*PFN_mimiWinUiTweakCallbackROP)(MimiNode node, void *element, void *userData);
 
@@ -29,6 +32,9 @@ typedef void (*PFN_mimiWinUiTweakCallbackROP)(MimiNode node, void *element, void
  * Makes the `UIElement` (its `IInspectable *`) a view hosts, once, when the
  * platform makes its node, with a reference the node takes; NULL: an empty
  * grid. `userData` is the view's.
+ *
+ * It may make no mimi calls: the platform runs it while it changes the
+ * tree, and they fail with `MIMI_ERROR_CALL_ORDER_INVALID`.
  */
 typedef void * (*PFN_mimiCreateWinUiViewCallbackROP)(void *userData);
 

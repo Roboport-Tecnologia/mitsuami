@@ -470,6 +470,8 @@ fn app_of_settings() -> App {
 pub extern "C" fn mimiPumpEvents(instance: MimiInstance, timeoutNs: i64) -> MimiResult {
     let mut handled = true;
     let result = api("mimiPumpEvents", &[("instance", instance.0)], || {
+        // A build callback runs mid-turn: the row is the platform's yet.
+        rows::not_building()?;
         check(instance)?;
         let embedded = EMBEDDED.with(|e| e.borrow().0.clone()).ok_or_else(|| {
             Error::new(
@@ -594,6 +596,8 @@ pub(crate) fn check(instance: MimiInstance) -> Result<()> {
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiRunInstance(instance: MimiInstance) -> MimiResult {
     api("mimiRunInstance", &[("instance", instance.0)], || {
+        // A build callback runs mid-turn: the row is the platform's yet.
+        rows::not_building()?;
         check(instance)?;
         if EMBEDDED.with(|e| e.borrow().0.is_some()) {
             return Err(Error::new(
@@ -722,6 +726,8 @@ pub extern "C" fn mimiDestroyInstance(instance: MimiInstance) -> MimiResult {
         return MIMI_SUCCESS;
     }
     api("mimiDestroyInstance", &[("instance", instance.0)], || {
+        // A build callback runs mid-turn: the row is the platform's yet.
+        rows::not_building()?;
         check(instance)?;
         if RUNNING.with(|r| r.get()) {
             return Err(Error::new(

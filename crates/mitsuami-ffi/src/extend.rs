@@ -136,6 +136,14 @@ pub fn is_live(instance: MimiInstance) -> bool {
     crate::is_live(instance.0)
 }
 
+/// Runs `f`, a callback into the app that the platform runs while it
+/// applies the turn's changes (a tweak, a native view's create callback):
+/// the app's calls into the library fail meanwhile with
+/// `MIMI_ERROR_CALL_ORDER_INVALID`, as the tree is being changed.
+pub fn mid_turn<R>(f: impl FnOnce() -> R) -> R {
+    crate::mid_turn(f)
+}
+
 /// Whether the instance enabled `extension`.
 pub fn enabled(extension: &Extension) -> bool {
     SHARED.lock().ok().and_then(|s| s.as_ref().map(|s| s.enabled.contains(&extension.name))).unwrap_or(false)

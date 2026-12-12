@@ -116,7 +116,7 @@
         <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiEventCallback</name>)(const <type>MimiEventDataBaseHeader</type>* <name>event</name>, <type>void</type>* <name>userData</name>);<comment>Called with each event, on the instance's thread: see `MimiEventDataBaseHeader`. The event and what it points to live until it returns.</comment></type>
         <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiDebugMessengerCallback</name>)(<type>MimiDebugMessageSeverityFlags</type> <name>messageSeverity</name>, const <type>MimiDebugMessengerCallbackData</type>* <name>callbackData</name>, <type>void</type>* <name>userData</name>);<comment>Called with each message, on whichever thread the call it's about was made: it must make no `mimi*` calls.</comment></type>
         <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiVoidFunction</name>)();<comment>Any function, type-erased, as `mimiGetInstanceProcAddr` gives it: cast it to the function's own `PFN_`.</comment></type>
-        <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiBuildRowCallback</name>)(<type>MimiNode</type> <name>list</name>, <type>MimiNode</type> <name>row</name>, <type>MimiRowKey</type> <name>key</name>, <type>void</type>* <name>userData</name>);<comment>Builds a row's content as the platform shows it: make nodes in `row` (as `parent`), which is the list's own container for it, and set their properties. Other calls that change rows or destroy nodes fail with `MIMI_ERROR_CALL_ORDER_INVALID`. When the platform lets the row go, it and everything in it are destroyed, each node sending `NODE_DESTROYED`. `userData` is the list's.</comment></type>
+        <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiBuildRowCallback</name>)(<type>MimiNode</type> <name>list</name>, <type>MimiNode</type> <name>row</name>, <type>MimiRowKey</type> <name>key</name>, <type>void</type>* <name>userData</name>);<comment>Builds a row's content as the platform shows it: make nodes in `row` (as `parent`), which is the list's own container for it, and set their properties. Calls that change rows, destroy nodes, turn the loop or end the instance fail with `MIMI_ERROR_CALL_ORDER_INVALID`, and so does putting the list, or what holds it, in the row. `row` stays the list's: it can't be destroyed or moved. When the platform lets the row go, it and everything in it are destroyed, each node sending `NODE_DESTROYED`. `userData` is the list's.</comment></type>
         <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiBuildCellCallback</name>)(<type>MimiNode</type> <name>table</name>, <type>MimiNode</type> <name>cell</name>, <type>MimiRowKey</type> <name>key</name>, <type>uint32_t</type> <name>column</name>, <type>void</type>* <name>userData</name>);<comment>Builds a cell's content as the platform shows its row, as `PFN_mimiBuildRowCallback` builds a list's row: `cell` is the table's own container for it, and `column` its column's index. `userData` is the table's.</comment></type>
         <type category="struct" name="MimiExtent2Df">
             <comment>A size, in points.</comment>
@@ -1121,7 +1121,7 @@
         <enum value="0" name="MIMI_POSITION_RELATIVE" comment="In the flow, moved by `inset`."/>
         <enum value="1" name="MIMI_POSITION_ABSOLUTE" comment="Out of the flow, `inset` from its container's edges."/>
     </enums>
-    <enums name="MimiMenuItemKind" type="enum" comment="What a menu item is, in a flat list: a submenu is its `SUBMENU_BEGIN` (its title), its items, and its `SUBMENU_END`.">
+    <enums name="MimiMenuItemKind" type="enum" comment="What a menu item is, in a flat list: a submenu is its `SUBMENU_BEGIN` (its title), its items, and its `SUBMENU_END`. Submenus go 16 deep at most.">
         <enum value="0" name="MIMI_MENU_ITEM_KIND_ITEM" comment=""/>
         <enum value="1" name="MIMI_MENU_ITEM_KIND_SEPARATOR" comment=""/>
         <enum value="2" name="MIMI_MENU_ITEM_KIND_SUBMENU_BEGIN" comment=""/>
@@ -2482,7 +2482,7 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <proto><type>MimiResult</type> <name>mimiAcquireSurface</name></proto>
             <param kinds="MIMI_NODE_KIND_GPU_SURFACE"><type>MimiNode</type> <name>node</name></param>
             <param><type>MimiSurface</type>* <name>surface</name></param>
-            <comment>Acquires a GPU surface's native surface, once it's ready (`SURFACE_READY`), for the app's render thread: it keeps the native surface alive until `mimiReleaseSurface`, after the node is gone too. Any thread may call it.
+            <comment>Acquires a GPU surface's native surface, once it's ready (`SURFACE_READY`), for the app's render thread: it keeps the native surface alive until `mimiReleaseSurface`, after the node or the instance is gone too. Any thread may call it.
 
 `surface` is valid for a write.</comment>
         </command>

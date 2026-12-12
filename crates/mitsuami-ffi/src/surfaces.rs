@@ -575,12 +575,12 @@ pub(crate) fn forget(id: u64) {
     }
 }
 
-/// The instance is gone, and every surface handle with it.
+/// The instance is gone: no surface can be acquired any more. Those
+/// acquired stay until released, as after their node is gone: a render
+/// thread may still be drawing on one.
 pub(crate) fn forget_all() {
-    for m in [&READY, &ACQUIRED] {
-        if let Ok(mut map) = lock(m) {
-            *map = None;
-        }
+    if let Ok(mut ready) = lock(&READY) {
+        *ready = None;
     }
 }
 
@@ -694,7 +694,8 @@ pub(crate) fn deliver(id: NodeId, event: &UiEvent) {
 
 /// Acquires a GPU surface's native surface, once it's ready
 /// (`SURFACE_READY`), for the app's render thread: it keeps the native
-/// surface alive until `mimiReleaseSurface`, after the node is gone too.
+/// surface alive until `mimiReleaseSurface`, after the node or the
+/// instance is gone too.
 /// Any thread may call it.
 ///
 /// # Safety

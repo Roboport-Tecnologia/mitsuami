@@ -19,12 +19,18 @@ pub const MIMI_TYPE_APP_KIT_VIEW_CREATE_INFO_ROP: MimiStructureType = 1000002001
 
 /// Runs on a node's `NSView *` (`view`, borrowed for the call). `userData` is
 /// the one it was set with.
+///
+/// It may make no mimi calls: the platform runs it while it changes the
+/// tree, and they fail with `MIMI_ERROR_CALL_ORDER_INVALID`.
 pub type PFN_mimiAppKitTweakCallbackROP =
     Option<unsafe extern "C" fn(node: MimiNode, view: *mut c_void, userData: *mut c_void)>;
 
 /// Makes the `NSView *` a view hosts, once, when the platform makes its
 /// node, with a reference the node takes; NULL: an empty view. `userData`
 /// is the view's.
+///
+/// It may make no mimi calls: the platform runs it while it changes the
+/// tree, and they fail with `MIMI_ERROR_CALL_ORDER_INVALID`.
 pub type PFN_mimiCreateAppKitViewCallbackROP = Option<unsafe extern "C" fn(userData: *mut c_void) -> *mut c_void>;
 
 /// What `mimiCreateAppKitViewROP` makes.
@@ -64,7 +70,9 @@ pub extern "C" fn mimiSetAppKitTweakROP(
             if let Some(tweak) = pfnTweak
                 && extend::is_live(instance)
             {
-                unsafe { tweak(node, std::ptr::from_ref(view).cast_mut().cast(), user as *mut c_void) };
+                extend::mid_turn(|| unsafe {
+                    tweak(node, std::ptr::from_ref(view).cast_mut().cast(), user as *mut c_void)
+                });
             }
         });
         crate::set_tweak(node, tweak)

@@ -2,8 +2,12 @@
 <registry>
     <comment>The MIMI_ROP_qt_native extension to mitsuami's C API: a fragment to merge with mimi.xml. Generated from the crate's Rust source by mitsuami-ffi-gen: don't edit.</comment>
     <types>
-        <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiQtTweakCallbackROP</name>)(<type>MimiNode</type> <name>node</name>, <type>void</type>* <name>item</name>, <type>void</type>* <name>userData</name>);<comment>Runs on a node's `QObject *` (`item`, its `QQuickItem`, borrowed for the call). `userData` is the one it was set with.</comment></type>
-        <type category="funcpointer">typedef <type>void</type>* (*<name>PFN_mimiCreateQtViewCallbackROP</name>)(<type>void</type>* <name>userData</name>);<comment>Makes the `QObject *` (a `QQuickItem`) a view hosts, once, when the platform makes its node, which then owns it: `mimiLoadQmlROP` makes one from QML. NULL: an empty item. `userData` is the view's.</comment></type>
+        <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiQtTweakCallbackROP</name>)(<type>MimiNode</type> <name>node</name>, <type>void</type>* <name>item</name>, <type>void</type>* <name>userData</name>);<comment>Runs on a node's `QObject *` (`item`, its `QQuickItem`, borrowed for the call). `userData` is the one it was set with.
+
+It may make no mimi calls: the platform runs it while it changes the tree, and they fail with `MIMI_ERROR_CALL_ORDER_INVALID`.</comment></type>
+        <type category="funcpointer">typedef <type>void</type>* (*<name>PFN_mimiCreateQtViewCallbackROP</name>)(<type>void</type>* <name>userData</name>);<comment>Makes the `QObject *` (a `QQuickItem`) a view hosts, once, when the platform makes its node, which then owns it: `mimiLoadQmlROP` makes one from QML. NULL: an empty item. `userData` is the view's.
+
+It may make no mimi calls: the platform runs it while it changes the tree, and they fail with `MIMI_ERROR_CALL_ORDER_INVALID`.</comment></type>
         <type category="struct" name="MimiQtViewCreateInfoROP">
             <comment>What `mimiCreateQtViewROP` makes.</comment>
             <member values="MIMI_TYPE_QT_VIEW_CREATE_INFO_ROP"><type>MimiStructureType</type> <name>type</name></member>

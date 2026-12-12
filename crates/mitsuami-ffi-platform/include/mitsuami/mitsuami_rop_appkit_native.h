@@ -22,6 +22,9 @@ typedef struct MimiAppKitViewCreateInfoROP MimiAppKitViewCreateInfoROP;
 /**
  * Runs on a node's `NSView *` (`view`, borrowed for the call). `userData` is
  * the one it was set with.
+ *
+ * It may make no mimi calls: the platform runs it while it changes the
+ * tree, and they fail with `MIMI_ERROR_CALL_ORDER_INVALID`.
  */
 typedef void (*PFN_mimiAppKitTweakCallbackROP)(MimiNode node, void *view, void *userData);
 
@@ -29,6 +32,9 @@ typedef void (*PFN_mimiAppKitTweakCallbackROP)(MimiNode node, void *view, void *
  * Makes the `NSView *` a view hosts, once, when the platform makes its
  * node, with a reference the node takes; NULL: an empty view. `userData`
  * is the view's.
+ *
+ * It may make no mimi calls: the platform runs it while it changes the
+ * tree, and they fail with `MIMI_ERROR_CALL_ORDER_INVALID`.
  */
 typedef void * (*PFN_mimiCreateAppKitViewCallbackROP)(void *userData);
 

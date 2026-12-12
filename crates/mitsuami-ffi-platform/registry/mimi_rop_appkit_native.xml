@@ -2,8 +2,12 @@
 <registry>
     <comment>The MIMI_ROP_appkit_native extension to mitsuami's C API: a fragment to merge with mimi.xml. Generated from the crate's Rust source by mitsuami-ffi-gen: don't edit.</comment>
     <types>
-        <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiAppKitTweakCallbackROP</name>)(<type>MimiNode</type> <name>node</name>, <type>void</type>* <name>view</name>, <type>void</type>* <name>userData</name>);<comment>Runs on a node's `NSView *` (`view`, borrowed for the call). `userData` is the one it was set with.</comment></type>
-        <type category="funcpointer">typedef <type>void</type>* (*<name>PFN_mimiCreateAppKitViewCallbackROP</name>)(<type>void</type>* <name>userData</name>);<comment>Makes the `NSView *` a view hosts, once, when the platform makes its node, with a reference the node takes; NULL: an empty view. `userData` is the view's.</comment></type>
+        <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiAppKitTweakCallbackROP</name>)(<type>MimiNode</type> <name>node</name>, <type>void</type>* <name>view</name>, <type>void</type>* <name>userData</name>);<comment>Runs on a node's `NSView *` (`view`, borrowed for the call). `userData` is the one it was set with.
+
+It may make no mimi calls: the platform runs it while it changes the tree, and they fail with `MIMI_ERROR_CALL_ORDER_INVALID`.</comment></type>
+        <type category="funcpointer">typedef <type>void</type>* (*<name>PFN_mimiCreateAppKitViewCallbackROP</name>)(<type>void</type>* <name>userData</name>);<comment>Makes the `NSView *` a view hosts, once, when the platform makes its node, with a reference the node takes; NULL: an empty view. `userData` is the view's.
+
+It may make no mimi calls: the platform runs it while it changes the tree, and they fail with `MIMI_ERROR_CALL_ORDER_INVALID`.</comment></type>
         <type category="struct" name="MimiAppKitViewCreateInfoROP">
             <comment>What `mimiCreateAppKitViewROP` makes.</comment>
             <member values="MIMI_TYPE_APP_KIT_VIEW_CREATE_INFO_ROP"><type>MimiStructureType</type> <name>type</name></member>

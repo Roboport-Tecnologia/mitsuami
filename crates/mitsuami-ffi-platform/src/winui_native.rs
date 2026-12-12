@@ -19,12 +19,18 @@ pub const MIMI_TYPE_WIN_UI_VIEW_CREATE_INFO_ROP: MimiStructureType = 1000003001;
 
 /// Runs on a node's `UIElement` (`element`, its `IInspectable *`, borrowed
 /// for the call). `userData` is the one it was set with.
+///
+/// It may make no mimi calls: the platform runs it while it changes the
+/// tree, and they fail with `MIMI_ERROR_CALL_ORDER_INVALID`.
 pub type PFN_mimiWinUiTweakCallbackROP =
     Option<unsafe extern "C" fn(node: MimiNode, element: *mut c_void, userData: *mut c_void)>;
 
 /// Makes the `UIElement` (its `IInspectable *`) a view hosts, once, when the
 /// platform makes its node, with a reference the node takes; NULL: an empty
 /// grid. `userData` is the view's.
+///
+/// It may make no mimi calls: the platform runs it while it changes the
+/// tree, and they fail with `MIMI_ERROR_CALL_ORDER_INVALID`.
 pub type PFN_mimiCreateWinUiViewCallbackROP = Option<unsafe extern "C" fn(userData: *mut c_void) -> *mut c_void>;
 
 /// What `mimiCreateWinUiViewROP` makes.
@@ -65,7 +71,7 @@ pub extern "C" fn mimiSetWinUiTweakROP(
             if let Some(tweak) = pfnTweak
                 && extend::is_live(instance)
             {
-                unsafe { tweak(node, element.as_raw(), user as *mut c_void) };
+                extend::mid_turn(|| unsafe { tweak(node, element.as_raw(), user as *mut c_void) });
             }
             Ok(())
         });
@@ -101,7 +107,9 @@ pub unsafe extern "C" fn mimiCreateWinUiViewROP(
             use mitsuami::winui::windows_core::Interface;
             match crate::created(instance, || unsafe { create(user as *mut c_void) }) {
                 p if p.is_null() => w::Grid::new()?.cast::<w::UIElement>(),
-                p => Ok(unsafe { w::UIElement::from_raw(p) }),
+                // Asked for, not assumed: an object's IInspectable isn't
+                // always its IUIElement.
+                p => unsafe { mitsuami::winui::windows_core::IInspectable::from_raw(p) }.cast::<w::UIElement>(),
             }
         });
         *out = crate::create_view(instance, info.parent, info.userData, native)?;

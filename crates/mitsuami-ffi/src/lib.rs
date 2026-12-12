@@ -205,6 +205,40 @@ thread_local! {
     pub(crate) static STATE: RefCell<Option<State>> = const { RefCell::new(None) };
 }
 
+thread_local! {
+    /// How deep the library is in callbacks the platform runs while it
+    /// applies the turn's changes: a tweak, a native view's `pfnCreate`.
+    static MID_TURN: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// Runs `f`, a callback into the app the platform runs while it applies
+/// the turn's changes: calls back into the library fail meanwhile, as the
+/// tree is being changed under them.
+pub(crate) fn mid_turn<R>(f: impl FnOnce() -> R) -> R {
+    MID_TURN.set(MID_TURN.get() + 1);
+    struct Done;
+    impl Drop for Done {
+        fn drop(&mut self) {
+            MID_TURN.set(MID_TURN.get() - 1);
+        }
+    }
+    let _done = Done;
+    f()
+}
+
+/// An error in a [`mid_turn`] callback.
+fn not_mid_turn() -> Result<()> {
+    if MID_TURN.get() > 0 {
+        return Err(Error::new(
+            MIMI_ERROR_CALL_ORDER_INVALID,
+            "mid-turn",
+            "called from a tweak or a native view's create callback, which the platform runs while it \
+             changes the tree: they may make no mimi calls",
+        ));
+    }
+    Ok(())
+}
+
 /// The handles a call was given, by parameter name, for the trace.
 pub(crate) type Handles<'a> = &'a [(&'static str, u64)];
 
@@ -226,6 +260,7 @@ pub(crate) fn api_to(
     let outer = ABOUT.replace(None);
     let result = catch_unwind(AssertUnwindSafe(|| {
         drawn::may_call(name)?;
+        not_mid_turn()?;
         f()
     }));
     let about = ABOUT.replace(outer);

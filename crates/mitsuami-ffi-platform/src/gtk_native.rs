@@ -20,12 +20,18 @@ pub const MIMI_TYPE_GTK_VIEW_CREATE_INFO_ROP: MimiStructureType = 1000001001;
 /// Runs on a node's `GtkWidget *` (`widget`, borrowed for the call): the
 /// control itself, a list's or text area's own view and not the scrolled
 /// window around it, a group's card. `userData` is the one it was set with.
+///
+/// It may make no mimi calls: the platform runs it while it changes the
+/// tree, and they fail with `MIMI_ERROR_CALL_ORDER_INVALID`.
 pub type PFN_mimiGtkTweakCallbackROP =
     Option<unsafe extern "C" fn(node: MimiNode, widget: *mut c_void, userData: *mut c_void)>;
 
 /// Makes the `GtkWidget *` a view hosts, once, when the platform makes its
 /// node, as `gtk_*_new` returns it (a floating reference, which the node
 /// takes); NULL: an empty box. `userData` is the view's.
+///
+/// It may make no mimi calls: the platform runs it while it changes the
+/// tree, and they fail with `MIMI_ERROR_CALL_ORDER_INVALID`.
 pub type PFN_mimiCreateGtkViewCallbackROP = Option<unsafe extern "C" fn(userData: *mut c_void) -> *mut c_void>;
 
 /// What `mimiCreateGtkViewROP` makes.
@@ -66,7 +72,7 @@ pub extern "C" fn mimiSetGtkTweakROP(
             if let Some(tweak) = pfnTweak
                 && extend::is_live(instance)
             {
-                unsafe { tweak(node, widget.as_ptr().cast(), user as *mut c_void) };
+                extend::mid_turn(|| unsafe { tweak(node, widget.as_ptr().cast(), user as *mut c_void) });
             }
         });
         crate::set_tweak(node, tweak)

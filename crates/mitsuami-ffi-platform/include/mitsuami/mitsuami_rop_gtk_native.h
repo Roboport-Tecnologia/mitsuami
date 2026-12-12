@@ -23,6 +23,9 @@ typedef struct MimiGtkViewCreateInfoROP MimiGtkViewCreateInfoROP;
  * Runs on a node's `GtkWidget *` (`widget`, borrowed for the call): the
  * control itself, a list's or text area's own view and not the scrolled
  * window around it, a group's card. `userData` is the one it was set with.
+ *
+ * It may make no mimi calls: the platform runs it while it changes the
+ * tree, and they fail with `MIMI_ERROR_CALL_ORDER_INVALID`.
  */
 typedef void (*PFN_mimiGtkTweakCallbackROP)(MimiNode node, void *widget, void *userData);
 
@@ -30,6 +33,9 @@ typedef void (*PFN_mimiGtkTweakCallbackROP)(MimiNode node, void *widget, void *u
  * Makes the `GtkWidget *` a view hosts, once, when the platform makes its
  * node, as `gtk_*_new` returns it (a floating reference, which the node
  * takes); NULL: an empty box. `userData` is the view's.
+ *
+ * It may make no mimi calls: the platform runs it while it changes the
+ * tree, and they fail with `MIMI_ERROR_CALL_ORDER_INVALID`.
  */
 typedef void * (*PFN_mimiCreateGtkViewCallbackROP)(void *userData);
 

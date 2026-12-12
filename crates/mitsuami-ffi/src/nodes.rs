@@ -395,6 +395,13 @@ pub extern "C" fn mimiDestroyNode(node: MimiNode) -> MimiResult {
         }
         rows::not_building()?;
         let (ui, id) = crate::node(node)?;
+        if rows::is_host(id) {
+            return Err(Error::new(
+                MIMI_ERROR_CALL_ORDER_INVALID,
+                "row-container",
+                "the node is a row's or cell's own container: it goes with its row",
+            ));
+        }
         let parent = ui.parent(id);
         if heard(MIMI_DEBUG_MESSAGE_SEVERITY_WARNING_BIT) && ui.kind(id) != Some(WidgetKind::Window) {
             let shown = STATE.with(|s| s.borrow().as_ref().is_some_and(|s| s.shown.contains(&node.0)));
@@ -459,6 +466,7 @@ impl Beside {
 /// one, a tab view page containers, a window its content, toolbar items
 /// and one sidebar; no node goes inside itself, and windows go in nothing.
 fn check_place(ui: &Ui, parent: NodeId, child: NodeId, beside: Beside) -> Result<()> {
+    rows::check_move(ui, child)?;
     let mut up = Some(parent);
     while let Some(at) = up {
         if at == child {

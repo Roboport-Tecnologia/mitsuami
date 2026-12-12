@@ -11,6 +11,7 @@ use super::*;
 
 /// What a menu item is, in a flat list: a submenu is its
 /// `SUBMENU_BEGIN` (its title), its items, and its `SUBMENU_END`.
+/// Submenus go 16 deep at most.
 pub type MimiMenuItemKind = i32;
 pub const MIMI_MENU_ITEM_KIND_ITEM: MimiMenuItemKind = 0;
 pub const MIMI_MENU_ITEM_KIND_SEPARATOR: MimiMenuItemKind = 1;
@@ -106,6 +107,10 @@ in_structure!(
     MimiFileDropInfo = MIMI_TYPE_FILE_DROP_INFO,
 );
 
+/// How deep submenus go: menus are built recursively, here and by the
+/// platforms, and no menu a person reads goes deeper.
+const MAX_SUBMENU_DEPTH: usize = 16;
+
 /// A flat list of items as the core's menu entries.
 ///
 /// # Safety
@@ -156,6 +161,13 @@ pub(crate) unsafe fn entries(items: *const MimiMenuItem, count: u32) -> Result<V
                 stack.last_mut().expect("the top").1.push(MenuEntry::Item(data));
             }
             MIMI_MENU_ITEM_KIND_SEPARATOR => stack.last_mut().expect("the top").1.push(MenuEntry::Separator),
+            MIMI_MENU_ITEM_KIND_SUBMENU_BEGIN if stack.len() > MAX_SUBMENU_DEPTH => {
+                return Err(Error::of(
+                    "items",
+                    "submenu-depth",
+                    format!("{what} begins a submenu more than {MAX_SUBMENU_DEPTH} deep"),
+                ));
+            }
             MIMI_MENU_ITEM_KIND_SUBMENU_BEGIN => stack.push((title, Vec::new())),
             MIMI_MENU_ITEM_KIND_SUBMENU_END if stack.len() > 1 => {
                 let (title, entries) = stack.pop().expect("a submenu");
@@ -477,11 +489,17 @@ pub(crate) fn reports_size(ui: &Ui, id: NodeId, on: bool) {
         let size = mitsuami::core::use_size(target);
         watch(move || size.get(), move |now, _| send(*now));
     });
+    // Kept before the first size goes, so the app turning reports off or
+    // on again from that event finds this one to replace.
+    let kept = STATE.with(|s| s.borrow_mut().as_mut().map(|s| s.sizes.insert(id.raw(), owner)));
+    match kept {
+        Some(Some(other)) => other.dispose(),
+        Some(None) => {}
+        None => {
+            owner.dispose();
+            return;
+        }
+    }
     // Now, as `use_size` starts from the size the node has.
     send(ui.frame(id).map(|f| f.size).unwrap_or(Size::ZERO));
-    STATE.with(|s| {
-        if let Some(s) = s.borrow_mut().as_mut() {
-            s.sizes.insert(id.raw(), owner);
-        }
-    });
 }

@@ -346,8 +346,12 @@ above: it needs no data back but a call the app already has.) Each is a
 `PFN_mimi...` field in its object's create info, beside that object's
 `userData`, which is passed to it. Optional ones may be `NULL`; required
 ones are checked. Each says which `mimi*` calls it may make (a draw callback:
-only `mimiCanvas*`), and other calls fail with
-`MIMI_ERROR_CALL_ORDER_INVALID`.
+only `mimiCanvas*`; a build callback: making nodes in its row and setting
+their properties, never putting its list in it, destroying nodes or
+turning the loop; a tweak and a native view's creation: none, as the
+platform runs them while it changes the tree), and other calls fail with
+`MIMI_ERROR_CALL_ORDER_INVALID`. The container a build callback is given
+stays its list's: it can't be destroyed or moved.
 
 ## 8. Strings and arrays
 

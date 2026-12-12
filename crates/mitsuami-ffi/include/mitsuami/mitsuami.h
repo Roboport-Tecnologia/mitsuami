@@ -293,6 +293,7 @@ typedef enum MimiPosition {
 /**
  * What a menu item is, in a flat list: a submenu is its
  * `SUBMENU_BEGIN` (its title), its items, and its `SUBMENU_END`.
+ * Submenus go 16 deep at most.
  */
 typedef enum MimiMenuItemKind {
     MIMI_MENU_ITEM_KIND_ITEM = 0,
@@ -2028,8 +2029,10 @@ typedef void (*PFN_mimiVoidFunction)(void);
 /**
  * Builds a row's content as the platform shows it: make nodes in `row`
  * (as `parent`), which is the list's own container for it, and set their
- * properties. Other calls that change rows or destroy nodes fail with
- * `MIMI_ERROR_CALL_ORDER_INVALID`. When the platform lets the row go, it
+ * properties. Calls that change rows, destroy nodes, turn the loop or
+ * end the instance fail with `MIMI_ERROR_CALL_ORDER_INVALID`, and so does
+ * putting the list, or what holds it, in the row. `row` stays the list's:
+ * it can't be destroyed or moved. When the platform lets the row go, it
  * and everything in it are destroyed, each node sending `NODE_DESTROYED`.
  * `userData` is the list's.
  */
@@ -4825,7 +4828,8 @@ MIMI_API MimiResult mimiSetSidebarSections(MimiNode sidebar,
 /**
  * Acquires a GPU surface's native surface, once it's ready
  * (`SURFACE_READY`), for the app's render thread: it keeps the native
- * surface alive until `mimiReleaseSurface`, after the node is gone too.
+ * surface alive until `mimiReleaseSurface`, after the node or the
+ * instance is gone too.
  * Any thread may call it.
  *
  * `surface` is valid for a write.

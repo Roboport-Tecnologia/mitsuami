@@ -22,6 +22,9 @@ typedef struct MimiQtViewCreateInfoROP MimiQtViewCreateInfoROP;
 /**
  * Runs on a node's `QObject *` (`item`, its `QQuickItem`, borrowed for the
  * call). `userData` is the one it was set with.
+ *
+ * It may make no mimi calls: the platform runs it while it changes the
+ * tree, and they fail with `MIMI_ERROR_CALL_ORDER_INVALID`.
  */
 typedef void (*PFN_mimiQtTweakCallbackROP)(MimiNode node, void *item, void *userData);
 
@@ -29,6 +32,9 @@ typedef void (*PFN_mimiQtTweakCallbackROP)(MimiNode node, void *item, void *user
  * Makes the `QObject *` (a `QQuickItem`) a view hosts, once, when the
  * platform makes its node, which then owns it: `mimiLoadQmlROP` makes one
  * from QML. NULL: an empty item. `userData` is the view's.
+ *
+ * It may make no mimi calls: the platform runs it while it changes the
+ * tree, and they fail with `MIMI_ERROR_CALL_ORDER_INVALID`.
  */
 typedef void * (*PFN_mimiCreateQtViewCallbackROP)(void *userData);
 

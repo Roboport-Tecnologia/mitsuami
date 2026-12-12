@@ -179,7 +179,7 @@ pub unsafe extern "C" fn mimiCreateTree(
                 move |key: &u64| data.with(|d| d.children_of(*key)),
                 move |key: u64| {
                     let tree = MimiNode(of_row.get());
-                    rows::Built(move |row| {
+                    rows::Built(tree, move |row| {
                         if crate::is_live(instance.0) {
                             unsafe { build(tree, row, key, user as *mut c_void) }
                         }

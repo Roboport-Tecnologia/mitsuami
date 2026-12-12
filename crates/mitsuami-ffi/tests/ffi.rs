@@ -1623,6 +1623,9 @@ thread_local! {
     /// that it may not returned.
     static BUILT: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
     static REFUSED: std::cell::Cell<MimiResult> = const { std::cell::Cell::new(MIMI_SUCCESS) };
+    /// What putting the list in its own row returned, and the last row.
+    static CYCLE: std::cell::Cell<MimiResult> = const { std::cell::Cell::new(MIMI_SUCCESS) };
+    static ROW: std::cell::Cell<MimiNode> = const { std::cell::Cell::new(MimiNode::NULL) };
 }
 
 /// Builds a row: a text, "Item <key>", in it.
@@ -1643,6 +1646,10 @@ unsafe extern "C" fn build_row(list: MimiNode, row: MimiNode, key: MimiRowKey, _
     assert_eq!(unsafe { mimiCreateNode(instance, &info, &mut made) }, MIMI_SUCCESS);
     // Changing rows from here would pull this one away: refused.
     REFUSED.set(mimiDestroyNode(made));
+    // The row isn't in the list yet: the list in it would be inside itself
+    // once it is.
+    CYCLE.set(unsafe { mimiAppendChildren(row, 1, &list) });
+    ROW.set(row);
 }
 
 fn list_info(moves: MimiRowMoveFlags) -> MimiListCreateInfo {
@@ -1675,6 +1682,14 @@ async fn a_list_builds_the_rows_it_shows_and_reports_what_the_user_does(app: Tes
     app.settle().await;
     assert_eq!(BUILT.with(|b| b.take()), [1, 2, 3]);
     assert_eq!(REFUSED.get(), MIMI_ERROR_CALL_ORDER_INVALID);
+    assert_eq!(CYCLE.get(), MIMI_ERROR_VALIDATION_FAILURE);
+    // A row's container stays the list's: it goes with its row.
+    let row = ROW.get();
+    assert_eq!(mimiDestroyNode(row), MIMI_ERROR_CALL_ORDER_INVALID);
+    let elsewhere = make(&instance, MIMI_NODE_KIND_CONTAINER, c"", c"elsewhere");
+    assert_eq!(unsafe { mimiAppendChildren(elsewhere, 1, &row) }, MIMI_ERROR_VALIDATION_FAILURE);
+    assert!(last_message().contains("[MIMI-AppendChildren-child-row-container]"), "{}", last_message());
+    assert_eq!(mimiDestroyNode(elsewhere), MIMI_SUCCESS);
     messages();
     heard();
 
@@ -2418,6 +2433,24 @@ async fn a_request_cancelled_answers_once_cancelled(app: TestApp) {
     assert!(app.services().take_alert().is_none(), "taken down");
     app.settle().await;
     assert!(heard().is_empty());
+
+    // Its window destroyed first, an alert answers cancelled, not with the
+    // last button, which is what the platform answers for it.
+    let owner = window(&instance, c"owner");
+    let buttons = [alert_button(c"Delete", MIMI_FALSE), alert_button(c"Keep", MIMI_FALSE)];
+    let on_window = MimiAlertInfo {
+        window: owner,
+        buttonCount: 2,
+        buttons: buttons.as_ptr(),
+        userData: c"orphaned".as_ptr() as *mut c_void,
+        ..info
+    };
+    assert_eq!(unsafe { mimiShowAlert(instance.0, &on_window, std::ptr::null_mut()) }, MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(mimiDestroyNode(owner), MIMI_SUCCESS);
+    app.settle().await;
+    let answers: Vec<String> = heard().into_iter().filter(|e| e.starts_with("alert")).collect();
+    assert_eq!(answers, ["alert orphaned outcome 1 button 0"]);
 
     // So is a file dialog, and one cancelled leaves the others up.
     let dialog = |tag: &'static CStr| MimiOpenFileDialogInfo {
