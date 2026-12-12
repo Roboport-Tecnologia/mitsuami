@@ -2048,6 +2048,25 @@
 `rows` points to `rowCount` keys.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiInsertRows</name></proto>
+            <param kinds="MIMI_NODE_KIND_LIST,MIMI_NODE_KIND_TABLE"><type>MimiNode</type> <name>node</name></param>
+            <param><type>uint32_t</type> <name>index</name></param>
+            <param><type>uint32_t</type> <name>rowCount</name></param>
+            <param len="rowCount">const <type>MimiRowKey</type>* <name>rows</name></param>
+            <comment>Inserts rows in a list or table before the row at `index` (its row count: after the last), in order, as `mimiSetRows` with them added would: for a few rows among many, as a log or a chat adds them, only they cross. Their keys are new to it and unique.
+
+`rows` points to `rowCount` keys.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiRemoveRows</name></proto>
+            <param kinds="MIMI_NODE_KIND_LIST,MIMI_NODE_KIND_TABLE"><type>MimiNode</type> <name>node</name></param>
+            <param><type>uint32_t</type> <name>rowCount</name></param>
+            <param len="rowCount">const <type>MimiRowKey</type>* <name>rows</name></param>
+            <comment>Removes the rows with these keys from a list or table, with their nodes, as `mimiSetRows` without them would. Each key is one of its rows.
+
+`rows` points to `rowCount` keys.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetMenu</name></proto>
             <param kinds="all"><type>MimiNode</type> <name>node</name></param>
             <param><type>MimiMenuTarget</type> <name>menu</name></param>
@@ -2916,6 +2935,8 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <command name="mimiGetNodeFrame"/>
             <command name="mimiCreateList"/>
             <command name="mimiSetRows"/>
+            <command name="mimiInsertRows"/>
+            <command name="mimiRemoveRows"/>
             <command name="mimiSetMenu"/>
             <command name="mimiSetMenuBar"/>
             <command name="mimiSetTray"/>

@@ -3933,6 +3933,11 @@ typedef MimiResult (*PFN_mimiCreateList)(MimiInstance instance,
                                          const MimiListCreateInfo *createInfo,
                                          MimiNode *list);
 typedef MimiResult (*PFN_mimiSetRows)(MimiNode node, uint32_t rowCount, const MimiRowKey *rows);
+typedef MimiResult (*PFN_mimiInsertRows)(MimiNode node,
+                                         uint32_t index,
+                                         uint32_t rowCount,
+                                         const MimiRowKey *rows);
+typedef MimiResult (*PFN_mimiRemoveRows)(MimiNode node, uint32_t rowCount, const MimiRowKey *rows);
 typedef MimiResult (*PFN_mimiSetMenu)(MimiNode node,
                                       MimiMenuTarget menu,
                                       uint32_t itemCount,
@@ -4348,6 +4353,24 @@ MIMI_API MimiResult mimiCreateList(MimiInstance instance,
  * `rows` points to `rowCount` keys.
  */
 MIMI_API MimiResult mimiSetRows(MimiNode node, uint32_t rowCount, const MimiRowKey *rows);
+
+/**
+ * Inserts rows in a list or table before the row at `index` (its row
+ * count: after the last), in order, as `mimiSetRows` with them added
+ * would: for a few rows among many, as a log or a chat adds them, only
+ * they cross. Their keys are new to it and unique.
+ *
+ * `rows` points to `rowCount` keys.
+ */
+MIMI_API MimiResult mimiInsertRows(MimiNode node, uint32_t index, uint32_t rowCount, const MimiRowKey *rows);
+
+/**
+ * Removes the rows with these keys from a list or table, with their
+ * nodes, as `mimiSetRows` without them would. Each key is one of its rows.
+ *
+ * `rows` points to `rowCount` keys.
+ */
+MIMI_API MimiResult mimiRemoveRows(MimiNode node, uint32_t rowCount, const MimiRowKey *rows);
 
 /**
  * Sets a node's context menu (any node) or button menu (a menu button's or

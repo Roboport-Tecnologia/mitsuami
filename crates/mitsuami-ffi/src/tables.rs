@@ -199,7 +199,19 @@ pub unsafe extern "C" fn mimiCreateTable(
             let id = built.build(&ui);
             let sortable = columns.iter().map(|(_, _, f)| f & MIMI_TABLE_COLUMN_SORTABLE_BIT != 0).collect();
             let table = TableState { sort, set: sort_set, titles: Rc::new(titles), sortable: Rc::new(sortable) };
-            (rows::Rows { selected, set, handle, files, keys: Some(keys), table: Some(table), tree: None }, id)
+            (
+                rows::Rows {
+                    selected,
+                    set,
+                    handle,
+                    files,
+                    keys: Some(keys),
+                    members: Default::default(),
+                    table: Some(table),
+                    tree: None,
+                },
+                id,
+            )
         });
         me.set(id.raw());
         if let Some(layout) = layout {

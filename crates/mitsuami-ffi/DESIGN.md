@@ -860,7 +860,12 @@ old one is removed. Nothing is released, so nothing is deprecated first.
 3. **Callback objects** (done, 2026-12-12). Lists, tables, trees, drawn
    widgets, sidebars, images and vector icons, GPU surfaces and their
    cursors. Rows are `uint64_t` keys, built by a callback into a container
-   the library makes and destroys, so there's no release callback. A GPU
+   the library makes and destroys, so there's no release callback. A
+   list's or table's rows are set all at once (`mimiSetRows`), or a few
+   go in or out (`mimiInsertRows`, `mimiRemoveRows`, 2026-12-12), so a
+   log or a chat adding rows doesn't send every key again; the core still
+   rebuilds its key map and sends the backend the whole order on each
+   change, so each still costs a pass over the rows there. A GPU
    surface's native handles are the platforms' surface extensions', in
    phase 4: until then a surface reports, sizes and takes input, but an
    app can't present to it.

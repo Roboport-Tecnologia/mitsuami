@@ -2,10 +2,11 @@
 //! the platform shows them.
 
 use std::cell::Cell;
+use std::collections::HashSet;
 use std::rc::Rc;
 
 use mitsuami::core::{List, View, WidgetKind};
-use mitsuami::reactive::{Owner, signal};
+use mitsuami::reactive::{Owner, Signal, signal};
 
 use super::*;
 
@@ -103,7 +104,19 @@ pub unsafe extern "C" fn mimiCreateList(
             }
             rows::report_selection(me.clone(), selected, set.clone());
             let id = built.build(&ui);
-            (rows::Rows { selected, set, handle, files, keys: Some(keys), table: None, tree: None }, id)
+            (
+                rows::Rows {
+                    selected,
+                    set,
+                    handle,
+                    files,
+                    keys: Some(keys),
+                    members: Default::default(),
+                    table: None,
+                    tree: None,
+                },
+                id,
+            )
         });
         me.set(id.raw());
         if let Some(layout) = layout {
@@ -135,8 +148,91 @@ pub unsafe extern "C" fn mimiSetRows(node: MimiNode, rowCount: u32, rows: *const
         rows::not_building()?;
         let new = unsafe { rows::unique_keys(rows, rowCount, "rows")? };
         rows::with_rows(node, "node", |_, _, state| {
-            let keys = state.keys.ok_or_else(|| Error::of("node", "kind", "a tree's rows are mimiSetTreeRows'"))?;
+            let keys = list_keys(state)?;
+            *state.members.borrow_mut() = new.iter().copied().collect();
             keys.set(new);
+            Ok(())
+        })
+    })
+}
+
+/// A list's or table's keys: an error for a tree.
+fn list_keys(state: &rows::Rows) -> Result<Signal<Vec<u64>>> {
+    state.keys.ok_or_else(|| Error::of("node", "kind", "a tree's rows are mimiSetTreeRoots' and mimiSetTreeChildren'"))
+}
+
+/// Inserts rows in a list or table before the row at `index` (its row
+/// count: after the last), in order, as `mimiSetRows` with them added
+/// would: for a few rows among many, as a log or a chat adds them, only
+/// they cross. Their keys are new to it and unique.
+///
+/// # Safety
+/// `rows` points to `rowCount` keys.
+///
+/// @errors node
+/// @param rows len=rowCount
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiInsertRows(
+    node: MimiNode,
+    index: u32,
+    rowCount: u32,
+    rows: *const MimiRowKey,
+) -> MimiResult {
+    api("mimiInsertRows", &[("node", node.0)], || {
+        kinds::node("mimiInsertRows", "node", node)?;
+        rows::not_building()?;
+        let new = unsafe { rows::unique_keys(rows, rowCount, "rows")? };
+        rows::with_rows(node, "node", |_, _, state| {
+            let keys = list_keys(state)?;
+            let count = keys.with_untracked(Vec::len);
+            let at = index as usize;
+            if at > count {
+                return Err(Error::of("index", "range", format!("index is {index}, past the {count} rows")));
+            }
+            let mut members = state.members.borrow_mut();
+            if let Some(there) = new.iter().find(|k| members.contains(k)) {
+                return Err(Error::of(
+                    "rows",
+                    "unique",
+                    format!("row {there} is in the list already: keys are unique"),
+                ));
+            }
+            members.extend(new.iter().copied());
+            drop(members);
+            keys.update(|keys| {
+                keys.splice(at..at, new);
+            });
+            Ok(())
+        })
+    })
+}
+
+/// Removes the rows with these keys from a list or table, with their
+/// nodes, as `mimiSetRows` without them would. Each key is one of its rows.
+///
+/// # Safety
+/// `rows` points to `rowCount` keys.
+///
+/// @errors node
+/// @param rows len=rowCount
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiRemoveRows(node: MimiNode, rowCount: u32, rows: *const MimiRowKey) -> MimiResult {
+    api("mimiRemoveRows", &[("node", node.0)], || {
+        kinds::node("mimiRemoveRows", "node", node)?;
+        rows::not_building()?;
+        let gone = unsafe { rows::unique_keys(rows, rowCount, "rows")? };
+        rows::with_rows(node, "node", |_, _, state| {
+            let keys = list_keys(state)?;
+            let mut members = state.members.borrow_mut();
+            if let Some(absent) = gone.iter().find(|k| !members.contains(k)) {
+                return Err(Error::of("rows", "absent", format!("row {absent} isn't one of the list's")));
+            }
+            for key in &gone {
+                members.remove(key);
+            }
+            drop(members);
+            let gone: HashSet<u64> = gone.into_iter().collect();
+            keys.update(|keys| keys.retain(|k| !gone.contains(k)));
             Ok(())
         })
     })

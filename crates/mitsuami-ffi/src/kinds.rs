@@ -49,6 +49,8 @@ pub(crate) const COMMANDS: &[(&str, &str, Takes)] = &[
     ("mimiSetLayout", "node", Takes::Any),
     ("mimiGetNodeFrame", "node", Takes::Any),
     ("mimiSetRows", "node", Takes::Of(&[WidgetKind::List, WidgetKind::Table])),
+    ("mimiInsertRows", "node", Takes::Of(&[WidgetKind::List, WidgetKind::Table])),
+    ("mimiRemoveRows", "node", Takes::Of(&[WidgetKind::List, WidgetKind::Table])),
     // What a menu goes on depends on its target, which the call checks.
     ("mimiSetMenu", "node", Takes::Any),
     ("mimiSetMenuBar", "window", WINDOW),

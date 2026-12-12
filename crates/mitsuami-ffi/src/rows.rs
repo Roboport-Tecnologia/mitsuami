@@ -86,6 +86,9 @@ pub(crate) struct Rows {
     pub files: Signal<HashMap<u64, PathBuf>>,
     /// A list's or table's keys; a tree's rows are its own.
     pub keys: Option<Signal<Vec<u64>>>,
+    /// The same keys as a set, so a few rows going in or out are checked
+    /// without a pass over all of them.
+    pub members: Rc<RefCell<HashSet<u64>>>,
     pub table: Option<tables::TableState>,
     pub tree: Option<trees::TreeState>,
 }

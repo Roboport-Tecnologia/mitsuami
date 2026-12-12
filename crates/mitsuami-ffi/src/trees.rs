@@ -202,7 +202,19 @@ pub unsafe extern "C" fn mimiCreateTree(
             report_expanded(me.clone(), expanded, open_set.clone());
             let id = built.build(&ui);
             let tree = TreeState { data, loading, expanded, set: open_set };
-            (rows::Rows { selected, set, handle, files, keys: None, table: None, tree: Some(tree) }, id)
+            (
+                rows::Rows {
+                    selected,
+                    set,
+                    handle,
+                    files,
+                    keys: None,
+                    members: Default::default(),
+                    table: None,
+                    tree: Some(tree),
+                },
+                id,
+            )
         });
         me.set(id.raw());
         if let Some(layout) = layout {

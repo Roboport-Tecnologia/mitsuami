@@ -1723,6 +1723,49 @@ async fn a_list_builds_the_rows_it_shows_and_reports_what_the_user_does(app: Tes
     let gone = heard();
     assert!(gone.contains(&"destroyed cell".to_string()), "{gone:?}");
 
+    // A few rows go in or out without the others crossing again: those
+    // that stay keep their nodes.
+    BUILT.with(|b| b.borrow_mut().clear());
+    let added = [7u64, 8];
+    assert_eq!(unsafe { mimiInsertRows(list, 1, 2, added.as_ptr()) }, MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(BUILT.with(|b| b.take()), [7, 8]);
+    // The rows shown, top to bottom.
+    let shown_in_order = |keys: &[u64]| {
+        let tops: Vec<f32> = keys.iter().map(|k| item(*k).frame().y()).collect();
+        assert!(tops.windows(2).all(|w| w[0] < w[1]), "{keys:?} at {tops:?}");
+    };
+    shown_in_order(&[1, 7, 8, 3]);
+    let one = [7u64];
+    assert_eq!(unsafe { mimiRemoveRows(list, 1, one.as_ptr()) }, MIMI_SUCCESS);
+    app.settle().await;
+    shown_in_order(&[1, 8, 3]);
+    assert!(!item(7).exists());
+    assert!(BUILT.with(|b| b.borrow().is_empty()));
+    heard();
+    // A key it has goes in once, one it hasn't can't go out, and an index
+    // past the last row is refused: nothing changes.
+    let again = [3u64];
+    assert_eq!(unsafe { mimiInsertRows(list, 0, 1, again.as_ptr()) }, MIMI_ERROR_VALIDATION_FAILURE);
+    assert!(last_message().contains("[MIMI-InsertRows-rows-unique]"));
+    assert_eq!(unsafe { mimiRemoveRows(list, 1, one.as_ptr()) }, MIMI_ERROR_VALIDATION_FAILURE);
+    assert!(last_message().contains("[MIMI-RemoveRows-rows-absent]"));
+    let new = [9u64];
+    assert_eq!(unsafe { mimiInsertRows(list, 4, 1, new.as_ptr()) }, MIMI_ERROR_VALIDATION_FAILURE);
+    assert!(last_message().contains("[MIMI-InsertRows-index-range]"));
+    app.settle().await;
+    shown_in_order(&[1, 8, 3]);
+    assert!(!item(9).exists());
+    // mimiSetRows replaces them all, and the keys known with them.
+    let reset = [1u64, 3];
+    assert_eq!(unsafe { mimiSetRows(list, 2, reset.as_ptr()) }, MIMI_SUCCESS);
+    assert_eq!(unsafe { mimiInsertRows(list, 2, 1, added.as_ptr()) }, MIMI_SUCCESS);
+    assert_eq!(unsafe { mimiRemoveRows(list, 1, added.as_ptr()) }, MIMI_SUCCESS);
+    app.settle().await;
+    shown_in_order(&[1, 3]);
+    assert!(!item(7).exists() && !item(8).exists());
+    heard();
+
     // Many rows: only those shown are built, and a row is scrolled to.
     let many: Vec<u64> = (0..1000).collect();
     BUILT.with(|b| b.borrow_mut().clear());
