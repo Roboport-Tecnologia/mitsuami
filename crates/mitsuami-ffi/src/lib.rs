@@ -623,3 +623,8 @@ pub(crate) unsafe fn out_ref<'a, T>(ptr: *mut T, what: &str) -> Result<&'a mut T
 pub mod host {
     pub use crate::instance::{attach, detach};
 }
+
+// The unit tests' binary is a library of its own, with no extensions.
+// MSVC's linker wants the list even where nothing reads it.
+#[cfg(test)]
+crate::extensions![];
