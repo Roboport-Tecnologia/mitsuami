@@ -1,0 +1,116 @@
+//! Images in memory and vector icons: what a property can't carry.
+
+use mitsuami::core::{ImageSource, Pixels, Prop, Rect, VectorIcon};
+
+use super::*;
+
+/// Pixels in memory for `mimiSetImagePixels`: straight (not premultiplied)
+/// RGBA8, top row first.
+#[repr(C)]
+pub struct MimiImagePixels {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub width: u32,
+    pub height: u32,
+    /// Bytes from one row's start to the next's; 0: `width * 4`, rows
+    /// packed. More skips the rest of each row, so a part of a larger
+    /// image needs no copy.
+    pub rowPitch: u32,
+    /// Pixels to a point; 0: 1. An image made at its window's scale
+    /// factor is shown pixel for pixel.
+    pub scale: f32,
+    pub data: *const u8,
+}
+
+in_structure!(MimiImagePixels = MIMI_TYPE_IMAGE_PIXELS);
+
+/// Shows pixels from memory in an image; they're copied, so `pixels` and
+/// its data may go when this returns. A file is
+/// `MIMI_TEXT_PROPERTY_IMAGE_FILE`.
+///
+/// # Safety
+/// `pixels` points to a valid `MimiImagePixels`, whose `data` holds
+/// `height` rows of `rowPitch` bytes (the last needs only `width * 4`).
+///
+/// @errors node
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiSetImagePixels(image: MimiNode, pixels: *const MimiImagePixels) -> MimiResult {
+    api("mimiSetImagePixels", &[("image", image.0)], || {
+        let (ui, id) = crate::node(image)?;
+        let (info, _) = unsafe { input(pixels, "pixels", &[])? };
+        let (width, height) = (info.width as usize, info.height as usize);
+        if width == 0 || height == 0 {
+            return Err(Error::of("pixels", "empty", format!("pixels is {width}×{height}: an image has pixels")));
+        }
+        let row =
+            width.checked_mul(4).ok_or_else(|| Error::of("pixels.width", "range", "pixels.width is too large"))?;
+        let pitch = if info.rowPitch == 0 { row } else { info.rowPitch as usize };
+        if pitch < row {
+            return Err(Error::of(
+                "pixels.rowPitch",
+                "range",
+                format!("pixels.rowPitch is {pitch}, less than a row's {row} bytes"),
+            ));
+        }
+        let scale = if info.scale == 0.0 { 1.0 } else { info.scale };
+        if !(scale.is_finite() && scale > 0.0) {
+            return Err(Error::of("pixels.scale", "range", format!("pixels.scale is {scale}: above 0")));
+        }
+        if info.data.is_null() {
+            return Err(Error::of("pixels.data", "null", "pixels.data is NULL"));
+        }
+        let size = (height - 1)
+            .checked_mul(pitch)
+            .and_then(|n| n.checked_add(row))
+            .filter(|n| *n <= isize::MAX as usize)
+            .ok_or_else(|| Error::of("pixels", "range", "the image is too large"))?;
+        let data = unsafe { std::slice::from_raw_parts(info.data, size) };
+        let mut rgba = Vec::with_capacity(row * height);
+        for y in 0..height {
+            rgba.extend_from_slice(&data[y * pitch..y * pitch + row]);
+        }
+        let image = Pixels::new(info.width, info.height, rgba).scale(scale);
+        crate::set_prop(&ui, id, Prop::Image(ImageSource::Pixels(image)))
+    })
+}
+
+/// Gives an icon, or a button, an icon drawn from SVG path data
+/// (`"M4 4h16v16H4z"`), in the text's colour as the platform's own icons
+/// are. `viewBox` is the grid the path is drawn on, as an SVG file's (24
+/// by 24 for most icon sets); NULL fits the path's own bounds. NULL
+/// `pathData` takes the icon away.
+///
+/// # Safety
+/// `pathData` is null or a NUL-terminated string; `viewBox` is null or
+/// points to a rectangle.
+///
+/// @errors node
+/// @param pathData optional
+/// @param viewBox optional
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiSetVectorIcon(
+    node: MimiNode,
+    pathData: *const c_char,
+    viewBox: *const MimiRect2Df,
+) -> MimiResult {
+    api("mimiSetVectorIcon", &[("node", node.0)], || {
+        let (ui, id) = crate::node(node)?;
+        let data = unsafe { text(pathData, "pathData")? };
+        let icon = if pathData.is_null() {
+            None
+        } else {
+            let icon = match unsafe { viewBox.as_ref() } {
+                None => VectorIcon::new(&data),
+                Some(b) => {
+                    finite("viewBox", &[b.offset.x, b.offset.y, b.extent.width, b.extent.height].map(f64::from))?;
+                    if b.extent.width <= 0.0 || b.extent.height <= 0.0 {
+                        return Err(Error::of("viewBox", "empty", "viewBox has no area"));
+                    }
+                    VectorIcon::with_view_box(&data, Rect::new(b.offset.x, b.offset.y, b.extent.width, b.extent.height))
+                }
+            };
+            Some(icon.map_err(|why| Error::of("pathData", "syntax", format!("pathData isn't SVG path data: {why}")))?)
+        };
+        crate::set_prop(&ui, id, Prop::VectorIcon(icon))
+    })
+}

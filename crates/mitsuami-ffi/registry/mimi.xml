@@ -463,6 +463,16 @@
             <member><type>uint32_t</type> <name>fileCount</name></member>
             <member len="fileCount">const <type>char</type>* const* <name>files</name></member>
         </type>
+        <type category="struct" name="MimiImagePixels">
+            <comment>Pixels in memory for `mimiSetImagePixels`: straight (not premultiplied) RGBA8, top row first.</comment>
+            <member values="MIMI_TYPE_IMAGE_PIXELS"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>uint32_t</type> <name>width</name></member>
+            <member><type>uint32_t</type> <name>height</name></member>
+            <member><type>uint32_t</type> <name>rowPitch</name><comment>Bytes from one row's start to the next's; 0: `width * 4`, rows packed. More skips the rest of each row, so a part of a larger image needs no copy.</comment></member>
+            <member><type>float</type> <name>scale</name><comment>Pixels to a point; 0: 1. An image made at its window's scale factor is shown pixel for pixel.</comment></member>
+            <member>const <type>uint8_t</type>* <name>data</name></member>
+        </type>
         <type category="struct" name="MimiApplicationInfo">
             <comment>The app, as the platform knows it.</comment>
             <member optional="true" len="null-terminated">const <type>char</type>* <name>id</name><comment>Its id, reverse-DNS (`com.example.App`); NULL: none.</comment></member>
@@ -879,7 +889,7 @@
     </enums>
     <enums name="MimiTextProperty" type="enum" comment="A node's text that `mimiSetTextProperty` sets.">
         <enum value="1" name="MIMI_TEXT_PROPERTY_TEXT" comment="A text's text."/>
-        <enum value="2" name="MIMI_TEXT_PROPERTY_LABEL" comment="A button's caption; a checkbox's, a switch's or a toolbar item's label."/>
+        <enum value="2" name="MIMI_TEXT_PROPERTY_LABEL" comment="A button's caption; a checkbox's or a switch's label; for controls that show none, the name assistive technology reads."/>
         <enum value="3" name="MIMI_TEXT_PROPERTY_TITLE" comment="A window's or a group's title."/>
         <enum value="4" name="MIMI_TEXT_PROPERTY_VALUE" comment="A text field's text."/>
         <enum value="5" name="MIMI_TEXT_PROPERTY_PLACEHOLDER" comment="What a text field shows while it's empty."/>
@@ -891,6 +901,7 @@
         <enum value="11" name="MIMI_TEXT_PROPERTY_A11Y_LABEL" comment="The name assistive technology reads."/>
         <enum value="12" name="MIMI_TEXT_PROPERTY_A11Y_DESCRIPTION" comment="More about the node, read after its name: what a field is for."/>
         <enum value="13" name="MIMI_TEXT_PROPERTY_A11Y_VALUE" comment="Its value as read out (&quot;3 of 5&quot;, &quot;50%&quot;), for a control composed of others; empty: the widget's own."/>
+        <enum value="14" name="MIMI_TEXT_PROPERTY_IMAGE_FILE" comment="The image file an image shows, decoded by the platform: PNG and JPEG everywhere, other formats where the platform reads them. It's read when set; set it again to read a file that changed. Pixels in memory are `mimiSetImagePixels`'."/>
     </enums>
     <enums name="MimiBoolProperty" type="enum" comment="A node's flag that `mimiSetBoolProperty` sets.">
         <enum value="1" name="MIMI_BOOL_PROPERTY_ENABLED" comment="It takes input (nodes are enabled unless set false)."/>
@@ -1183,6 +1194,7 @@
         <enum value="29" name="MIMI_TYPE_MENU_ITEM" comment=""/>
         <enum value="32" name="MIMI_TYPE_SIDEBAR_SECTION" comment=""/>
         <enum value="33" name="MIMI_TYPE_SIDEBAR_ITEM" comment=""/>
+        <enum value="34" name="MIMI_TYPE_IMAGE_PIXELS" comment=""/>
         <enum value="30" name="MIMI_TYPE_ALERT_BUTTON" comment=""/>
         <enum value="31" name="MIMI_TYPE_FILE_FILTER" comment=""/>
         <enum value="100" name="MIMI_TYPE_EVENT_DATA_INSTANCE_READY" comment=""/>
@@ -1301,6 +1313,23 @@
             <comment>The node an event is about, with its `userData`, as `header`: for any event, so an app or binding needn't know which events name a node. `header-&gt;node` is `MIMI_NULL_HANDLE` for an event about none (and for a menu item chosen from the app's own menu bar or the tray). `header-&gt;type` is the event's. Any thread may call it.
 
 `event` points to an event the callback was given, while the callback runs; `header` is valid for a write.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiSetImagePixels</name></proto>
+            <param><type>MimiNode</type> <name>image</name></param>
+            <param>const <type>MimiImagePixels</type>* <name>pixels</name></param>
+            <comment>Shows pixels from memory in an image; they're copied, so `pixels` and its data may go when this returns. A file is `MIMI_TEXT_PROPERTY_IMAGE_FILE`.
+
+`pixels` points to a valid `MimiImagePixels`, whose `data` holds `height` rows of `rowPitch` bytes (the last needs only `width * 4`).</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiSetVectorIcon</name></proto>
+            <param><type>MimiNode</type> <name>node</name></param>
+            <param optional="true" len="null-terminated">const <type>char</type>* <name>pathData</name></param>
+            <param optional="true">const <type>MimiRect2Df</type>* <name>viewBox</name></param>
+            <comment>Gives an icon, or a button, an icon drawn from SVG path data (`&quot;M4 4h16v16H4z&quot;`), in the text's colour as the platform's own icons are. `viewBox` is the grid the path is drawn on, as an SVG file's (24 by 24 for most icon sets); NULL fits the path's own bounds. NULL `pathData` takes the icon away.
+
+`pathData` is null or a NUL-terminated string; `viewBox` is null or points to a rectangle.</comment>
         </command>
         <command thread="any">
             <proto><type>MimiVersion</type> <name>mimiGetApiVersion</name></proto>
@@ -2014,6 +2043,7 @@ An alert or a dialog the platform shows stays up until the user answers it, for 
             <type name="MimiEventDataLanguageChanged"/>
             <type name="MimiEventDataNotificationActivated"/>
             <type name="MimiEventDataReopened"/>
+            <type name="MimiImagePixels"/>
             <type name="MimiApplicationInfo"/>
             <type name="MimiInstanceCreateInfo"/>
             <type name="MimiDebugMessengerCallbackData"/>
@@ -2054,6 +2084,8 @@ An alert or a dialog the platform shows stays up until the user answers it, for 
             <enum name="MIMI_TRUE"/>
             <enum name="MIMI_FALSE"/>
             <command name="mimiGetEventNode"/>
+            <command name="mimiSetImagePixels"/>
+            <command name="mimiSetVectorIcon"/>
             <command name="mimiGetApiVersion"/>
             <command name="mimiEnumerateInstanceExtensionProperties"/>
             <command name="mimiCreateInstance"/>

@@ -1235,6 +1235,88 @@ async fn a_sidebar_shows_its_sections_and_reports_choices(app: TestApp) {
 }
 
 #[mitsuami_test::test]
+async fn images_take_pixels_files_and_vector_icons(app: TestApp) {
+    use mitsuami::core::ImageSource;
+    let instance = Instance::attach(app.ui());
+    let image = make(&instance, MIMI_NODE_KIND_IMAGE, c"", c"image");
+    let image_of = |node: MimiNode| {
+        app.ui().props(node.id()).into_iter().find_map(|p| match p {
+            Prop::Image(source) => Some(source),
+            _ => None,
+        })
+    };
+
+    // A 2×2 corner of a 3-pixel-wide image: rows 12 bytes apart.
+    let mut data = Vec::new();
+    for y in 0..2u8 {
+        for x in 0..3u8 {
+            data.extend_from_slice(&[x, y, 7, 255]);
+        }
+    }
+    let mut pixels = MimiImagePixels {
+        r#type: MIMI_TYPE_IMAGE_PIXELS,
+        next: std::ptr::null(),
+        width: 2,
+        height: 2,
+        rowPitch: 12,
+        scale: 2.0,
+        data: data.as_ptr(),
+    };
+    assert_eq!(unsafe { mimiSetImagePixels(image, &pixels) }, MIMI_SUCCESS);
+    let Some(ImageSource::Pixels(shown)) = image_of(image) else { panic!("pixels") };
+    assert_eq!((shown.width(), shown.height(), shown.scale_factor()), (2, 2, 2.0));
+    assert_eq!(shown.rgba(), [0, 0, 7, 255, 1, 0, 7, 255, 0, 1, 7, 255, 1, 1, 7, 255]);
+    // Copied: the app's buffer can go.
+    drop(data);
+
+    // Rows shorter than a row, no pixels, a bad scale, no data: refused.
+    let keep = [0u8; 16];
+    pixels.data = keep.as_ptr();
+    for (change, id) in [
+        ((2, 2, 4, 1.0), "MIMI-SetImagePixels-pixels-rowPitch-range"),
+        ((0, 2, 0, 1.0), "MIMI-SetImagePixels-pixels-empty"),
+        ((2, 2, 0, -1.0), "MIMI-SetImagePixels-pixels-scale-range"),
+    ] {
+        (pixels.width, pixels.height, pixels.rowPitch, pixels.scale) = change;
+        assert_eq!(unsafe { mimiSetImagePixels(image, &pixels) }, MIMI_ERROR_VALIDATION_FAILURE);
+        assert!(last_message().contains(id), "{id}");
+    }
+
+    // A file, read by the platform.
+    assert_eq!(set_text(image, MIMI_TEXT_PROPERTY_IMAGE_FILE, c"/tmp/photo.png"), MIMI_SUCCESS);
+    assert_eq!(image_of(image), Some(ImageSource::File("/tmp/photo.png".into())));
+    assert_eq!(set_text(image, MIMI_TEXT_PROPERTY_IMAGE_FILE, c""), MIMI_ERROR_VALIDATION_FAILURE);
+    // Only an image shows one.
+    let icon = make(&instance, MIMI_NODE_KIND_ICON, c"", c"icon");
+    assert_eq!(set_text(icon, MIMI_TEXT_PROPERTY_IMAGE_FILE, c"/tmp/photo.png"), MIMI_ERROR_VALIDATION_FAILURE);
+
+    // Vector icons: on a grid, fitted, or gone.
+    let grid =
+        MimiRect2Df { offset: MimiOffset2Df { x: 0.0, y: 0.0 }, extent: MimiExtent2Df { width: 24.0, height: 24.0 } };
+    assert_eq!(unsafe { mimiSetVectorIcon(icon, c"M4 4h16v16H4z".as_ptr(), &grid) }, MIMI_SUCCESS);
+    let set = app.ui().props(icon.id()).into_iter().find_map(|p| match p {
+        Prop::VectorIcon(icon) => icon,
+        _ => None,
+    });
+    assert_eq!(set.map(|i| i.view_box().size.width), Some(24.0));
+    assert_eq!(unsafe { mimiSetVectorIcon(icon, std::ptr::null(), std::ptr::null()) }, MIMI_SUCCESS);
+    assert!(app.ui().props(icon.id()).contains(&Prop::VectorIcon(None)));
+    assert_eq!(
+        unsafe { mimiSetVectorIcon(icon, c"M4 4 nonsense".as_ptr(), std::ptr::null()) },
+        MIMI_ERROR_VALIDATION_FAILURE
+    );
+    assert!(last_message().contains("[MIMI-SetVectorIcon-pathData-syntax]"));
+    // A button takes one; a text doesn't.
+    let button = make(&instance, MIMI_NODE_KIND_BUTTON, c"Add", c"add");
+    assert_eq!(unsafe { mimiSetVectorIcon(button, c"M4 4h16v16H4z".as_ptr(), std::ptr::null()) }, MIMI_SUCCESS);
+    let text = make(&instance, MIMI_NODE_KIND_TEXT, c"x", c"x");
+    assert_eq!(
+        unsafe { mimiSetVectorIcon(text, c"M4 4h16v16H4z".as_ptr(), std::ptr::null()) },
+        MIMI_ERROR_VALIDATION_FAILURE
+    );
+}
+
+#[mitsuami_test::test]
 async fn an_alert_answers_once_with_the_button_chosen(app: TestApp) {
     let instance = Instance::attach(app.ui());
     let buttons = [alert_button(c"Delete", MIMI_TRUE), alert_button(c"Cancel", MIMI_FALSE)];

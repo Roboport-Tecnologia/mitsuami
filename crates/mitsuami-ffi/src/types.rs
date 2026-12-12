@@ -98,6 +98,7 @@ pub const MIMI_TYPE_FILE_DROP_INFO: MimiStructureType = 28;
 pub const MIMI_TYPE_MENU_ITEM: MimiStructureType = 29;
 pub const MIMI_TYPE_SIDEBAR_SECTION: MimiStructureType = 32;
 pub const MIMI_TYPE_SIDEBAR_ITEM: MimiStructureType = 33;
+pub const MIMI_TYPE_IMAGE_PIXELS: MimiStructureType = 34;
 pub const MIMI_TYPE_ALERT_BUTTON: MimiStructureType = 30;
 pub const MIMI_TYPE_FILE_FILTER: MimiStructureType = 31;
 pub const MIMI_TYPE_EVENT_DATA_INSTANCE_READY: MimiStructureType = 100;
@@ -216,6 +217,7 @@ pub fn structure_type_name(value: MimiStructureType) -> Option<&'static str> {
         MIMI_TYPE_MENU_ITEM => "MIMI_TYPE_MENU_ITEM",
         MIMI_TYPE_SIDEBAR_SECTION => "MIMI_TYPE_SIDEBAR_SECTION",
         MIMI_TYPE_SIDEBAR_ITEM => "MIMI_TYPE_SIDEBAR_ITEM",
+        MIMI_TYPE_IMAGE_PIXELS => "MIMI_TYPE_IMAGE_PIXELS",
         MIMI_TYPE_ALERT_BUTTON => "MIMI_TYPE_ALERT_BUTTON",
         MIMI_TYPE_FILE_FILTER => "MIMI_TYPE_FILE_FILTER",
         MIMI_TYPE_EVENT_DATA_INSTANCE_READY => "MIMI_TYPE_EVENT_DATA_INSTANCE_READY",

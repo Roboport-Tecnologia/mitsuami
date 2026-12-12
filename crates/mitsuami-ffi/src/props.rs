@@ -4,8 +4,8 @@
 use mitsuami::core::services::Shortcut;
 use mitsuami::core::style::TextDirection;
 use mitsuami::core::{
-    ButtonRole, ButtonStyle, Color, DocumentTabsStyle, FileLookup, HeaderEdge, ImageFit, InputPurpose, Key, ListStyle,
-    Prop, Role, SelectionMode, TextAlign, TextStyle, Truncation, WidgetKind,
+    ButtonRole, ButtonStyle, Color, DocumentTabsStyle, FileLookup, HeaderEdge, ImageFit, ImageSource, InputPurpose,
+    Key, ListStyle, Prop, Role, SelectionMode, TextAlign, TextStyle, Truncation, WidgetKind,
 };
 
 use super::*;
@@ -14,7 +14,8 @@ use super::*;
 pub type MimiTextProperty = i32;
 /// A text's text.
 pub const MIMI_TEXT_PROPERTY_TEXT: MimiTextProperty = 1;
-/// A button's caption; a checkbox's, a switch's or a toolbar item's label.
+/// A button's caption; a checkbox's or a switch's label; for controls
+/// that show none, the name assistive technology reads.
 pub const MIMI_TEXT_PROPERTY_LABEL: MimiTextProperty = 2;
 /// A window's or a group's title.
 pub const MIMI_TEXT_PROPERTY_TITLE: MimiTextProperty = 3;
@@ -40,6 +41,11 @@ pub const MIMI_TEXT_PROPERTY_A11Y_DESCRIPTION: MimiTextProperty = 12;
 /// Its value as read out ("3 of 5", "50%"), for a control composed of
 /// others; empty: the widget's own.
 pub const MIMI_TEXT_PROPERTY_A11Y_VALUE: MimiTextProperty = 13;
+/// The image file an image shows, decoded by the platform: PNG and JPEG
+/// everywhere, other formats where the platform reads them. It's read when
+/// set; set it again to read a file that changed. Pixels in memory are
+/// `mimiSetImagePixels`'.
+pub const MIMI_TEXT_PROPERTY_IMAGE_FILE: MimiTextProperty = 14;
 
 /// A node's flag that `mimiSetBoolProperty` sets.
 pub type MimiBoolProperty = i32;
@@ -462,6 +468,10 @@ pub unsafe extern "C" fn mimiSetTextProperty(
             MIMI_TEXT_PROPERTY_ICON => Prop::Icon(value),
             MIMI_TEXT_PROPERTY_ERROR => Prop::Error((!value.is_empty()).then_some(value)),
             MIMI_TEXT_PROPERTY_FILE => Prop::File(value.into()),
+            MIMI_TEXT_PROPERTY_IMAGE_FILE if value.is_empty() => {
+                return Err(Error::of("value", "empty", "an image's file is empty: give a path"));
+            }
+            MIMI_TEXT_PROPERTY_IMAGE_FILE => Prop::Image(ImageSource::File(value.into())),
             MIMI_TEXT_PROPERTY_TEST_ID => {
                 ui.set_test_id(id, value);
                 return Ok(());

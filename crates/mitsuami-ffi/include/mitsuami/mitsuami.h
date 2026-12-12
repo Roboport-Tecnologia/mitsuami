@@ -408,7 +408,8 @@ typedef enum MimiTextProperty {
      */
     MIMI_TEXT_PROPERTY_TEXT = 1,
     /**
-     * A button's caption; a checkbox's, a switch's or a toolbar item's label.
+     * A button's caption; a checkbox's or a switch's label; for controls
+     * that show none, the name assistive technology reads.
      */
     MIMI_TEXT_PROPERTY_LABEL = 2,
     /**
@@ -457,6 +458,13 @@ typedef enum MimiTextProperty {
      * others; empty: the widget's own.
      */
     MIMI_TEXT_PROPERTY_A11Y_VALUE = 13,
+    /**
+     * The image file an image shows, decoded by the platform: PNG and JPEG
+     * everywhere, other formats where the platform reads them. It's read when
+     * set; set it again to read a file that changed. Pixels in memory are
+     * `mimiSetImagePixels`'.
+     */
+    MIMI_TEXT_PROPERTY_IMAGE_FILE = 14,
     MIMI_TEXT_PROPERTY_MAX_ENUM = 0x7FFFFFFF
 } MimiTextProperty;
 
@@ -1221,6 +1229,7 @@ typedef enum MimiStructureType {
     MIMI_TYPE_MENU_ITEM = 29,
     MIMI_TYPE_SIDEBAR_SECTION = 32,
     MIMI_TYPE_SIDEBAR_ITEM = 33,
+    MIMI_TYPE_IMAGE_PIXELS = 34,
     MIMI_TYPE_ALERT_BUTTON = 30,
     MIMI_TYPE_FILE_FILTER = 31,
     MIMI_TYPE_EVENT_DATA_INSTANCE_READY = 100,
@@ -1480,6 +1489,7 @@ typedef struct MimiEventDataPosted MimiEventDataPosted;
 typedef struct MimiEventDataLanguageChanged MimiEventDataLanguageChanged;
 typedef struct MimiEventDataNotificationActivated MimiEventDataNotificationActivated;
 typedef struct MimiEventDataReopened MimiEventDataReopened;
+typedef struct MimiImagePixels MimiImagePixels;
 typedef struct MimiApplicationInfo MimiApplicationInfo;
 typedef struct MimiInstanceCreateInfo MimiInstanceCreateInfo;
 typedef struct MimiDebugMessengerCallbackData MimiDebugMessengerCallbackData;
@@ -2221,6 +2231,29 @@ struct MimiEventDataReopened {
 };
 
 /**
+ * Pixels in memory for `mimiSetImagePixels`: straight (not premultiplied)
+ * RGBA8, top row first.
+ */
+struct MimiImagePixels {
+    MimiStructureType type;
+    const void *next;
+    uint32_t width;
+    uint32_t height;
+    /**
+     * Bytes from one row's start to the next's; 0: `width * 4`, rows
+     * packed. More skips the rest of each row, so a part of a larger
+     * image needs no copy.
+     */
+    uint32_t rowPitch;
+    /**
+     * Pixels to a point; 0: 1. An image made at its window's scale
+     * factor is shown pixel for pixel.
+     */
+    float scale;
+    const uint8_t *data;
+};
+
+/**
  * The app, as the platform knows it.
  */
 struct MimiApplicationInfo {
@@ -2791,6 +2824,28 @@ struct MimiWindowCreateInfo {
  * runs; `header` is valid for a write.
  */
 MIMI_API MimiResult mimiGetEventNode(const MimiEventDataBaseHeader *event, MimiEventDataNodeHeader *header);
+
+/**
+ * Shows pixels from memory in an image; they're copied, so `pixels` and
+ * its data may go when this returns. A file is
+ * `MIMI_TEXT_PROPERTY_IMAGE_FILE`.
+ *
+ * `pixels` points to a valid `MimiImagePixels`, whose `data` holds
+ * `height` rows of `rowPitch` bytes (the last needs only `width * 4`).
+ */
+MIMI_API MimiResult mimiSetImagePixels(MimiNode image, const MimiImagePixels *pixels);
+
+/**
+ * Gives an icon, or a button, an icon drawn from SVG path data
+ * (`"M4 4h16v16H4z"`), in the text's colour as the platform's own icons
+ * are. `viewBox` is the grid the path is drawn on, as an SVG file's (24
+ * by 24 for most icon sets); NULL fits the path's own bounds. NULL
+ * `pathData` takes the icon away.
+ *
+ * `pathData` is null or a NUL-terminated string; `viewBox` is null or
+ * points to a rectangle.
+ */
+MIMI_API MimiResult mimiSetVectorIcon(MimiNode node, const char *pathData, const MimiRect2Df *viewBox);
 
 /**
  * The API version this library has: any thread may ask, with or without

@@ -24,6 +24,7 @@ use std::thread::ThreadId;
 use mitsuami::core::{NodeId, Ui, WeakUi};
 
 mod events;
+mod images;
 mod instance;
 mod l10n;
 mod layout;
@@ -39,6 +40,7 @@ mod types;
 mod windows;
 
 pub use events::*;
+pub use images::*;
 pub use instance::*;
 pub use l10n::*;
 pub use layout::*;
