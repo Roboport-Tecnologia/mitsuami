@@ -10,18 +10,20 @@ use crate::draw::{Color, DisplayList};
 use crate::geometry::{Point, Rect, Size};
 use crate::services::{MenuEntry, Shortcut};
 
-/// Stable identity of a node for the lifetime of a [`Ui`](crate::Ui).
+/// Stable identity of a node for the lifetime of a [`Ui`](crate::Ui): never
+/// reused, so a stale id never names another node. 64 bits, so the count
+/// can't run out (virtual lists make and drop rows as they scroll).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct NodeId(pub(crate) u32);
+pub struct NodeId(pub(crate) u64);
 
 impl NodeId {
-    pub fn raw(self) -> u32 {
+    pub fn raw(self) -> u64 {
         self.0
     }
 
     /// For backends and tools that need to rebuild ids, e.g. when replaying a
     /// command log.
-    pub fn from_raw(raw: u32) -> NodeId {
+    pub fn from_raw(raw: u64) -> NodeId {
         NodeId(raw)
     }
 }

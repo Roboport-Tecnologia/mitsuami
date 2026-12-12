@@ -143,7 +143,7 @@ pub extern "C" fn mitsuami_create(kind: u32) -> u32 {
                 s.flex_direction = FlexDirection::Column;
             });
         }
-        Ok(id.raw())
+        Ok(id.raw32())
     })
     .unwrap_or(0)
 }
@@ -180,8 +180,8 @@ pub unsafe extern "C" fn mitsuami_create_scroll_view(axes: u32, content: *mut u3
             s.align_self = (axes == ScrollAxes::Both).then_some(Align::Start);
         });
         ui.append_child(outer, inner);
-        unsafe { *content = inner.raw() };
-        Ok(outer.raw())
+        unsafe { *content = inner.raw32() };
+        Ok(outer.raw32())
     })
     .unwrap_or(0)
 }
@@ -309,13 +309,13 @@ pub unsafe extern "C" fn mitsuami_create_window_sized(
         let weak = ui.downgrade();
         ui.on_event(window, move |event| {
             if *event == UiEvent::WindowCloseRequested
-                && !ASKING.with(|asking| asking.borrow().contains(&window.raw()))
+                && !ASKING.with(|asking| asking.borrow().contains(&window.raw32()))
                 && let Some(ui) = weak.upgrade()
             {
                 ui.destroy(window);
             }
         });
-        Ok(window.raw())
+        Ok(window.raw32())
     })
     .unwrap_or(0)
 }
@@ -516,7 +516,7 @@ pub unsafe extern "C" fn mitsuami_create_vector_icon(
             true => VectorIcon::with_view_box(&data, Rect::new(view_x, view_y, view_width, view_height))?,
             false => VectorIcon::new(&data)?,
         };
-        Ok(ui()?.create(WidgetKind::Icon, vec![Prop::VectorIcon(Some(icon))]).raw())
+        Ok(ui()?.create(WidgetKind::Icon, vec![Prop::VectorIcon(Some(icon))]).raw32())
     })
     .unwrap_or(0)
 }
@@ -715,7 +715,7 @@ fn place(ui: &Ui, parent: u32, child: u32, index: Option<usize>) -> Result<(), S
     let first = siblings.iter().filter(|c| rank_of(c) < rank(child_kind)).count();
     let last = siblings.iter().filter(|c| rank_of(c) <= rank(child_kind)).count();
     let index = index.map_or(last, |i| i.clamp(first, last));
-    let before = ui.parent(node(child)).map(|p| p.raw());
+    let before = ui.parent(node(child)).map(|p| p.raw32());
     ui.insert_child(node(parent), node(child), Some(index));
     // Tab views keep a title per page.
     sync_tabs(ui, parent);
@@ -732,7 +732,7 @@ pub extern "C" fn mitsuami_destroy(id: u32) -> bool {
         ASKING.with(|asking| asking.borrow_mut().remove(&id));
         forget_tabs(id);
         let ui = ui()?;
-        let parent = ui.parent(node(id)).map(|p| p.raw());
+        let parent = ui.parent(node(id)).map(|p| p.raw32());
         ui.destroy(node(id));
         // A page gone from a tab view takes its title with it.
         if let Some(parent) = parent {

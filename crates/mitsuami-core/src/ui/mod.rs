@@ -137,7 +137,7 @@ struct Inner {
     metrics: PlatformMetrics,
     nodes: BTreeMap<NodeId, Node>,
     taffy: TaffyTree<NodeId>,
-    next_id: u32,
+    next_id: u64,
     pending: Vec<Command>,
     /// The nodes whose `Create` is in `pending`, so props set on the others
     /// don't look for theirs.

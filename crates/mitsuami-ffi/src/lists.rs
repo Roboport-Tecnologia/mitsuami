@@ -159,12 +159,13 @@ pub extern "C" fn mitsuami_create_list(callbacks: MitsuamiListCallbacks) -> u32 
             );
             (keys, selected, files, list.build(&ui))
         });
-        id.set(list.raw());
+        id.set(list.raw32());
         LISTS.with(|l| {
-            l.borrow_mut().insert(list.raw(), ListState { keys, selected, set, sort: None, handle, files: Some(files) })
+            l.borrow_mut()
+                .insert(list.raw32(), ListState { keys, selected, set, sort: None, handle, files: Some(files) })
         });
         free_with_node(&ui, list, owner);
-        Ok(list.raw())
+        Ok(list.raw32())
     })
     .unwrap_or(0)
 }

@@ -93,7 +93,7 @@ pub extern "C" fn mitsuami_create_native_view(
         let owner = Owner::new_root();
         let id = owner.with(|| view.build(&ui));
         free_with_node(&ui, id, owner);
-        Ok(id.raw())
+        Ok(id.raw32())
     })
     .unwrap_or(0)
 }

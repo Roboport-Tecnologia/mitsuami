@@ -6,7 +6,7 @@ use super::*;
 /// The node's error when it doesn't exist: other calls would do nothing.
 fn existing(ui: &Ui, id: u32) -> Result<NodeId, String> {
     let id = node(id);
-    if ui.exists(id) { Ok(id) } else { Err(format!("no node {}", id.raw())) }
+    if ui.exists(id) { Ok(id) } else { Err(format!("no node {}", id.raw32())) }
 }
 
 /// Brings the window `id` is in (or the window `id` is) forward, at the
@@ -61,7 +61,7 @@ pub unsafe extern "C" fn mitsuami_work_area(window: u32, size: *mut f32) -> bool
 pub extern "C" fn mitsuami_focused(window: u32) -> u32 {
     guard(|| {
         let ui = ui()?;
-        Ok(ui.focused(existing(&ui, window)?).map_or(0, |id| id.raw()))
+        Ok(ui.focused(existing(&ui, window)?).map_or(0, |id| id.raw32()))
     })
     .unwrap_or(0)
 }
@@ -143,7 +143,7 @@ pub extern "C" fn mitsuami_exists(id: u32) -> bool {
 /// The node's parent; 0 for a window, a node in no tree, or no node.
 #[unsafe(no_mangle)]
 pub extern "C" fn mitsuami_parent(id: u32) -> u32 {
-    guard(|| Ok(ui()?.parent(node(id)).map_or(0, |p| p.raw()))).unwrap_or(0)
+    guard(|| Ok(ui()?.parent(node(id)).map_or(0, |p| p.raw32()))).unwrap_or(0)
 }
 
 /// The node's children, in order: up to `capacity` of them into
@@ -158,7 +158,7 @@ pub unsafe extern "C" fn mitsuami_children(id: u32, children: *mut u32, capacity
         let ui = ui()?;
         let all = ui.children(existing(&ui, id)?);
         for (i, child) in all.iter().take(capacity).enumerate() {
-            unsafe { *children.add(i) = child.raw() };
+            unsafe { *children.add(i) = child.raw32() };
         }
         Ok(all.len())
     })

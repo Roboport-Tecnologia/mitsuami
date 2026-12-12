@@ -86,7 +86,7 @@ fn free_with_node(ui: &Ui, id: NodeId, owner: Owner) {
             self.1.dispose();
         }
     }
-    let free = Free(id.raw(), owner);
+    let free = Free(id.raw32(), owner);
     ui.on_event(id, move |_| {
         let _ = &free;
     });
@@ -134,7 +134,20 @@ unsafe fn string(ptr: *const u8, len: usize) -> Result<String, String> {
 }
 
 fn node(id: u32) -> NodeId {
-    NodeId::from_raw(id)
+    NodeId::from_raw(id.into())
+}
+
+/// A node's id as the `mitsuami_*` functions give it. The core's ids are 64
+/// bits; these functions keep 32 until the `mimi*` API replaces them, and
+/// fail (the panic becomes their error) rather than give another node's id.
+trait Raw32 {
+    fn raw32(self) -> u32;
+}
+
+impl Raw32 for NodeId {
+    fn raw32(self) -> u32 {
+        u32::try_from(self.raw()).expect("a node id past 32 bits: use the mimi API")
+    }
 }
 
 /// For crates that add widgets of their own to this C ABI, built into the

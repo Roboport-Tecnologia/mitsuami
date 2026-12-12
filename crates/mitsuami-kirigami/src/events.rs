@@ -61,9 +61,9 @@ impl Events {
 
 /// The key a node's items carry in Qt (0 means none).
 pub(crate) fn node_key(id: NodeId) -> u64 {
-    id.raw() as u64 + 1
+    id.raw() + 1
 }
 
 pub(crate) fn node_from_key(key: u64) -> NodeId {
-    NodeId::from_raw((key - 1) as u32)
+    NodeId::from_raw(key - 1)
 }

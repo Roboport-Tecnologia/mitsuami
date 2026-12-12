@@ -16,7 +16,7 @@ impl Ui {
         let id = {
             let mut inner = self.inner.borrow_mut();
             let id = NodeId(inner.next_id);
-            inner.next_id += 1;
+            inner.next_id = inner.next_id.checked_add(1).expect("node ids ran out");
             let taffy = if kind.is_native() {
                 let t = if kind.is_container() {
                     inner.taffy.new_leaf(taffy::Style::default())

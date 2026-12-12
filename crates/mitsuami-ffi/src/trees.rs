@@ -141,13 +141,13 @@ pub extern "C" fn mitsuami_create_tree(callbacks: MitsuamiTreeCallbacks) -> u32 
             );
             (keys, selected, nodes, expanded, loading, tree.build(&ui))
         });
-        id.set(tree.raw());
+        id.set(tree.raw32());
         LISTS.with(|l| {
-            l.borrow_mut().insert(tree.raw(), ListState { keys, selected, set, sort: None, handle, files: None })
+            l.borrow_mut().insert(tree.raw32(), ListState { keys, selected, set, sort: None, handle, files: None })
         });
-        TREES.with(|t| t.borrow_mut().insert(tree.raw(), TreeState { nodes, expanded, loading, set: open_set }));
+        TREES.with(|t| t.borrow_mut().insert(tree.raw32(), TreeState { nodes, expanded, loading, set: open_set }));
         free_with_node(&ui, tree, owner);
-        Ok(tree.raw())
+        Ok(tree.raw32())
     })
     .unwrap_or(0)
 }

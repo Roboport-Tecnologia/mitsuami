@@ -158,10 +158,10 @@ pub unsafe extern "C" fn mitsuami_create_drawn(
             });
             (props, Custom::<FfiDrawn>::new(move || props.get()).build(&ui))
         });
-        callbacks.node.set(id.raw());
-        DRAWN.with(|d| d.borrow_mut().insert(id.raw(), DrawnState { props }));
+        callbacks.node.set(id.raw32());
+        DRAWN.with(|d| d.borrow_mut().insert(id.raw32(), DrawnState { props }));
         free_with_node(&ui, id, owner);
-        Ok(id.raw())
+        Ok(id.raw32())
     })
     .unwrap_or(0)
 }

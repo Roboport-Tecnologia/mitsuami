@@ -78,7 +78,7 @@ struct Adopt(u32);
 
 impl View for Adopt {
     fn build(self, _: &Ui) -> NodeId {
-        NodeId::from_raw(self.0)
+        NodeId::from_raw(self.0.into())
     }
 }
 
@@ -145,33 +145,33 @@ async fn nodes_it_makes_are_laid_out_and_found(app: TestApp) {
     assert_eq!(url.y(), title.max_y() + 8.0);
     // Colours and the least and most sizes.
     let title = app.get_by_text("Clone a repository").id();
-    assert!(mitsuami_set_color(title.raw(), MitsuamiColorProp::TextColor as u32, 1, 0, 0, 0, 0));
+    assert!(mitsuami_set_color(title.raw() as u32, MitsuamiColorProp::TextColor as u32, 1, 0, 0, 0, 0));
     assert!(app.ui().props(title).contains(&Prop::TextColor(Color::SecondaryLabel)));
-    assert!(mitsuami_set_color(title.raw(), MitsuamiColorProp::TextColor as u32, 9, 255, 0, 0, 255));
+    assert!(mitsuami_set_color(title.raw() as u32, MitsuamiColorProp::TextColor as u32, 9, 255, 0, 0, 255));
     assert!(app.ui().props(title).contains(&Prop::TextColor(Color::rgb(255, 0, 0))));
-    assert!(mitsuami_set_color(title.raw(), MitsuamiColorProp::TextColor as u32, 10, 0, 0, 0, 0));
+    assert!(mitsuami_set_color(title.raw() as u32, MitsuamiColorProp::TextColor as u32, 10, 0, 0, 0, 0));
     assert!(app.ui().props(title).contains(&Prop::TextColor(Color::Placeholder)));
-    assert!(mitsuami_set_color(title.raw(), MitsuamiColorProp::TextColor as u32, 11, 0, 0, 0, 0));
+    assert!(mitsuami_set_color(title.raw() as u32, MitsuamiColorProp::TextColor as u32, 11, 0, 0, 0, 0));
     assert!(app.ui().props(title).contains(&Prop::TextColor(Color::OnAccent)));
-    assert!(!mitsuami_set_color(title.raw(), MitsuamiColorProp::TextColor as u32, 12, 0, 0, 0, 0));
-    assert!(mitsuami_set_min_size(column.raw(), px(600.0), auto()));
+    assert!(!mitsuami_set_color(title.raw() as u32, MitsuamiColorProp::TextColor as u32, 12, 0, 0, 0, 0));
+    assert!(mitsuami_set_min_size(column.raw() as u32, px(600.0), auto()));
     app.expect(by_text("Clone a repository")).to_be_visible().await;
     assert!(app.ui().frame(column).unwrap().width() >= 600.0);
-    assert!(mitsuami_set_max_size(title.raw(), px(50.0), auto()));
+    assert!(mitsuami_set_max_size(title.raw() as u32, px(50.0), auto()));
     app.settle().await;
     assert!(app.ui().frame(title).unwrap().width() <= 50.0);
     // A narrower title wraps, moving what's under it: back as it was.
-    assert!(mitsuami_set_max_size(title.raw(), auto(), auto()));
+    assert!(mitsuami_set_max_size(title.raw() as u32, auto(), auto()));
     app.settle().await;
     // At least its natural size, its one line, which beats a smaller most.
     let natural = app.ui().frame(title).unwrap().width();
     let content = MitsuamiLength { unit: 6, value: 0.0 };
-    assert!(mitsuami_set_max_size(title.raw(), px(50.0), auto()));
-    assert!(mitsuami_set_min_size(title.raw(), content, auto()));
+    assert!(mitsuami_set_max_size(title.raw() as u32, px(50.0), auto()));
+    assert!(mitsuami_set_min_size(title.raw() as u32, content, auto()));
     app.settle().await;
     assert_eq!(app.ui().frame(title).unwrap().width(), natural);
-    assert!(mitsuami_set_min_size(title.raw(), auto(), auto()));
-    assert!(mitsuami_set_max_size(title.raw(), auto(), auto()));
+    assert!(mitsuami_set_min_size(title.raw() as u32, auto(), auto()));
+    assert!(mitsuami_set_max_size(title.raw() as u32, auto(), auto()));
     // Grid rows that grow from nothing up to what's in them.
     let share = MitsuamiTrack { min: px(0.0), max: MitsuamiLength { unit: 6, value: 0.0 } };
     let rows = [MitsuamiTrack { min: auto(), max: auto() }, share];
@@ -181,31 +181,31 @@ async fn nodes_it_makes_are_laid_out_and_found(app: TestApp) {
     let bad = [MitsuamiTrack { min: MitsuamiLength { unit: 8, value: 0.0 }, max: auto() }];
     assert!(!unsafe { mitsuami_set_grid_rows(grid, bad.as_ptr(), bad.len()) });
     // A basis: where its size starts before the room is shared.
-    assert!(mitsuami_set_basis(title.raw(), px(0.0)));
-    assert!(mitsuami_set_basis(title.raw(), auto()));
-    assert!(!mitsuami_set_basis(title.raw(), MitsuamiLength { unit: 8, value: 0.0 }));
-    assert!(!mitsuami_set_max_size(title.raw(), MitsuamiLength { unit: 8, value: 0.0 }, auto()));
+    assert!(mitsuami_set_basis(title.raw() as u32, px(0.0)));
+    assert!(mitsuami_set_basis(title.raw() as u32, auto()));
+    assert!(!mitsuami_set_basis(title.raw() as u32, MitsuamiLength { unit: 8, value: 0.0 }));
+    assert!(!mitsuami_set_max_size(title.raw() as u32, MitsuamiLength { unit: 8, value: 0.0 }, auto()));
     app.settle().await;
 
     // Lengths in the platform's tokens: a tree's indentation, say.
     let token = |t: f32| MitsuamiLength { unit: 2, value: t };
-    assert!(mitsuami_set_padding(column.raw(), token(6.0), px(16.0), px(16.0), px(16.0)));
+    assert!(mitsuami_set_padding(column.raw() as u32, token(6.0), px(16.0), px(16.0), px(16.0)));
     app.settle().await;
     let indent = app.ui().metrics().spacing.indent;
     assert_eq!(app.get_by_text("Clone a repository").frame().y(), indent.round());
-    assert!(mitsuami_set_padding(column.raw(), px(16.0), px(16.0), px(16.0), px(16.0)));
-    assert!(!mitsuami_set_gap(column.raw(), token(7.0)));
+    assert!(mitsuami_set_padding(column.raw() as u32, px(16.0), px(16.0), px(16.0), px(16.0)));
+    assert!(!mitsuami_set_gap(column.raw() as u32, token(7.0)));
 
     // A header is a prop: the core lays it out as any container.
-    assert!(mitsuami_set_bool(column.raw(), MitsuamiBoolProp::Header as u32, true));
-    assert!(mitsuami_set_enum(column.raw(), MitsuamiEnumProp::HeaderEdge as u32, 2));
+    assert!(mitsuami_set_bool(column.raw() as u32, MitsuamiBoolProp::Header as u32, true));
+    assert!(mitsuami_set_enum(column.raw() as u32, MitsuamiEnumProp::HeaderEdge as u32, 2));
     app.settle().await;
     assert!(app.ui().props(column).contains(&Prop::Header(true)));
-    assert!(mitsuami_set_bool(column.raw(), MitsuamiBoolProp::SidebarPane as u32, true));
+    assert!(mitsuami_set_bool(column.raw() as u32, MitsuamiBoolProp::SidebarPane as u32, true));
     assert!(app.ui().props(column).contains(&Prop::SidebarPane(true)));
 
     // A hidden node takes no room, and is back where it was when shown.
-    let field = app.get_by_role(Role::TextField, "Repository URL").id().raw();
+    let field = app.get_by_role(Role::TextField, "Repository URL").id().raw() as u32;
     assert!(mitsuami_set_hidden(field, true));
     app.expect(by_role(Role::TextField, "Repository URL")).to_be_hidden().await;
     assert!(mitsuami_set_hidden(field, false));
@@ -279,7 +279,7 @@ async fn dialogs_are_modal_to_their_window(app: TestApp) {
     let title = "Clone";
     let dialog = unsafe { mitsuami_create_window(title.as_ptr(), title.len(), 400.0, -1.0) };
     assert_ne!(dialog, 0);
-    assert!(mitsuami_set_modal(dialog, app.window().raw(), 0));
+    assert!(mitsuami_set_modal(dialog, app.window().raw() as u32, 0));
     assert!(mitsuami_on_event(dialog, record, std::ptr::null_mut()));
     let text = create(MitsuamiKind::Text);
     set_text(text, MitsuamiTextProp::Text, "Clone a repository");
@@ -344,7 +344,7 @@ async fn alerts_and_folder_dialogs_answer_through_callbacks(app: TestApp) {
     attach(app.ui());
     heard();
     let buttons = strs(&["Delete", "Cancel"]);
-    let window = app.window().raw();
+    let window = app.window().raw() as u32;
     assert!(unsafe {
         mitsuami_alert(
             window,
@@ -381,7 +381,7 @@ async fn alerts_and_folder_dialogs_answer_through_callbacks(app: TestApp) {
 async fn save_dialogs_answer_with_the_path_or_none(app: TestApp) {
     attach(app.ui());
     heard();
-    let window = app.window().raw();
+    let window = app.window().raw() as u32;
     for _ in 0..2 {
         assert!(unsafe {
             mitsuami_save_file(window, str("Archive"), str("main.zip"), str("/tmp"), open_answer, std::ptr::null_mut())
@@ -496,7 +496,7 @@ async fn icon_buttons_show_the_apps_own_icon(app: TestApp) {
     assert!(mitsuami_on_event(button, record, std::ptr::null_mut()));
     app.mount(|| Adopt(button));
 
-    let props = app.ui().props(NodeId::from_raw(button));
+    let props = app.ui().props(NodeId::from_raw(u64::from(button)));
     assert!(props.contains(&Prop::VectorIcon(Some(VectorIcon::new(plus).unwrap()))));
     assert!(props.contains(&Prop::Tooltip("Clone a repository".into())));
     // Alone, its caption is still its name.
@@ -525,7 +525,7 @@ async fn windows_capture_to_png_files(app: TestApp) {
     let path = std::env::temp_dir().join(format!("mitsuami-ffi-capture-{}.png", std::process::id()));
     let path_str = path.to_string_lossy().into_owned();
 
-    assert!(unsafe { mitsuami_capture_png(app.window().raw(), str(&path_str), captured, std::ptr::null_mut()) });
+    assert!(unsafe { mitsuami_capture_png(app.window().raw() as u32, str(&path_str), captured, std::ptr::null_mut()) });
     app.expect(by_text("Captured")).to_exist().await;
     // In real time: WinUI renders asynchronously, and GTK captures at its
     // next frame, which on a display nobody watches can be most of a
@@ -889,7 +889,7 @@ async fn drawn_widgets_are_drawn_by_the_caller(app: TestApp) {
     let slider = app.get_by_role(Role::Slider, "Bookmark");
     assert_eq!(slider.frame().size, Size::new(52.0, 24.0));
     assert_eq!(slider.value().as_deref(), Some("Red"));
-    let drawing = app.ui().props(NodeId::from_raw(picker)).into_iter().find_map(|p| match p {
+    let drawing = app.ui().props(NodeId::from_raw(u64::from(picker))).into_iter().find_map(|p| match p {
         Prop::Drawing(d) => Some(d),
         _ => None,
     });
@@ -1142,16 +1142,16 @@ async fn tabs_and_selects_chosen_by_nobody_show_their_first(app: TestApp) {
     assert!(mitsuami_append_child(column, tabs));
     app.mount(move || Adopt(column));
     app.expect(by_text("Everything")).to_be_visible().await;
-    let (tabs, select) = (NodeId::from_raw(tabs), NodeId::from_raw(select));
+    let (tabs, select) = (NodeId::from_raw(u64::from(tabs)), NodeId::from_raw(u64::from(select)));
     assert!(app.ui().props(tabs).contains(&Prop::SelectedIndex(Some(0))));
     assert!(app.ui().props(select).contains(&Prop::SelectedIndex(Some(0))));
 
     // None, or one past the end, is the first.
-    assert!(mitsuami_set_index(tabs.raw(), MitsuamiIndexProp::SelectedIndex as u32, 2));
+    assert!(mitsuami_set_index(tabs.raw() as u32, MitsuamiIndexProp::SelectedIndex as u32, 2));
     app.expect(by_text("This week's")).to_be_visible().await;
-    assert!(mitsuami_set_index(tabs.raw(), MitsuamiIndexProp::SelectedIndex as u32, -1));
+    assert!(mitsuami_set_index(tabs.raw() as u32, MitsuamiIndexProp::SelectedIndex as u32, -1));
     app.expect(by_text("Everything")).to_be_visible().await;
-    assert!(mitsuami_set_index(select.raw(), MitsuamiIndexProp::SelectedIndex as u32, 5));
+    assert!(mitsuami_set_index(select.raw() as u32, MitsuamiIndexProp::SelectedIndex as u32, 5));
     app.settle().await;
     assert!(app.ui().props(select).contains(&Prop::SelectedIndex(Some(0))));
 }
@@ -1210,8 +1210,8 @@ async fn images_show_the_callers_pixels(app: TestApp) {
     app.settle().await;
 
     let pixels = Pixels::new(4, 2, rgba.clone()).scale(2.0);
-    assert!(app.ui().props(NodeId::from_raw(image)).contains(&Prop::Image(ImageSource::Pixels(pixels))));
-    assert_eq!(app.ui().frame(NodeId::from_raw(image)).map(|f| f.size), Some(Size::new(2.0, 1.0)));
+    assert!(app.ui().props(NodeId::from_raw(u64::from(image))).contains(&Prop::Image(ImageSource::Pixels(pixels))));
+    assert_eq!(app.ui().frame(NodeId::from_raw(u64::from(image))).map(|f| f.size), Some(Size::new(2.0, 1.0)));
 
     assert!(!unsafe { mitsuami_set_image(image, 4, 4, 2.0, rgba.as_ptr(), rgba.len()) });
     assert!(last_error().contains("RGBA8"), "{}", last_error());
@@ -1225,7 +1225,7 @@ async fn texts_can_be_selectable(app: TestApp) {
     assert!(mitsuami_set_bool(text, MitsuamiBoolProp::Selectable as u32, true));
     app.mount(|| Adopt(text));
     app.settle().await;
-    assert!(app.ui().props(NodeId::from_raw(text)).contains(&Prop::Selectable(true)));
+    assert!(app.ui().props(NodeId::from_raw(u64::from(text))).contains(&Prop::Selectable(true)));
 }
 
 #[mitsuami_test::test]
@@ -1239,7 +1239,7 @@ async fn the_clipboard_and_links_go_to_the_platform(app: TestApp) {
     app.settle().await;
     assert_eq!(heard(), ["paths 1a2b3c"]);
 
-    let window = app.window().raw();
+    let window = app.window().raw() as u32;
     assert!(unsafe { mitsuami_launch(window, str("https://example.com/commit/1a2b3c"), true) });
     app.settle().await;
     let launch = app.services().take_launch().expect("a request to open the link");
@@ -1267,7 +1267,7 @@ async fn children_shrink_as_told(app: TestApp) {
     app.mount(|| Adopt(column));
     app.settle().await;
 
-    let height = |id| app.ui().frame(NodeId::from_raw(id)).unwrap().height();
+    let height = |id| app.ui().frame(NodeId::from_raw(u64::from(id))).unwrap().height();
     assert_eq!((height(kept), height(floor)), (100.0, 120.0));
     assert_eq!(height(rest), 80.0);
     assert!(!mitsuami_set_shrink(kept, -1.0));
@@ -1378,7 +1378,7 @@ async fn rows_wrap_when_told(app: TestApp) {
     app.mount(|| Adopt(row));
     app.settle().await;
 
-    let frame = |id| app.ui().frame(NodeId::from_raw(id)).unwrap();
+    let frame = |id| app.ui().frame(NodeId::from_raw(u64::from(id))).unwrap();
     assert_eq!((frame(chips[0]).y(), frame(chips[1]).y()), (0.0, 0.0));
     assert_eq!((frame(chips[2]).x(), frame(chips[2]).y()), (0.0, 20.0));
     assert_eq!(frame(row).height(), 40.0);
@@ -1479,7 +1479,7 @@ async fn a_window_takes_menus_of_its_own(app: TestApp) {
     attach(app.ui());
     app.mount(|| Adopt(create(MitsuamiKind::Text)));
     let entries = [menu_entry(2, 0, "Repository", 0), menu_entry(0, 9, "Fetch", 0), menu_entry(3, 0, "", 0)];
-    let window = app.window().raw();
+    let window = app.window().raw() as u32;
     assert!(unsafe {
         mitsuami_set_window_menu_bar(window, entries.as_ptr(), entries.len(), menu_bar_chosen, window as *mut c_void)
     });
@@ -1616,9 +1616,9 @@ async fn a_sidebar_reports_the_item_the_user_picks(app: TestApp) {
     let page = create(MitsuamiKind::Text);
     set_text(page, MitsuamiTextProp::Text, "Settings");
     app.mount(move || Adopt(page));
-    let sidebar = settings_sidebar(app.window().raw(), &[]);
+    let sidebar = settings_sidebar(app.window().raw() as u32, &[]);
     app.expect(by_role(Role::ListItem, "Bluetooth")).to_be_visible().await;
-    assert!(app.ui().props(NodeId::from_raw(sidebar)).contains(&Prop::SelectedIndex(Some(0))));
+    assert!(app.ui().props(NodeId::from_raw(u64::from(sidebar))).contains(&Prop::SelectedIndex(Some(0))));
 
     app.get_by_role(Role::ListItem, "Bluetooth").select().await;
     assert_eq!(heard(), ["chose 2"]);
@@ -1640,7 +1640,7 @@ async fn a_sidebar_s_items_have_menus_and_activate(app: TestApp) {
     set_text(page, MitsuamiTextProp::Text, "Settings");
     app.mount(move || Adopt(page));
     let menu = [menu_entry(0, 7, "Forget", 0)];
-    settings_sidebar(app.window().raw(), &menu);
+    settings_sidebar(app.window().raw() as u32, &menu);
     app.expect(by_role(Role::ListItem, "Wi-Fi")).to_be_visible().await;
 
     app.get_by_role(Role::ListItem, "Wi-Fi").choose_menu_item(&["Forget"]).await;
@@ -1657,8 +1657,8 @@ async fn a_sidebar_is_shown_and_hidden(app: TestApp) {
     let page = create(MitsuamiKind::Text);
     set_text(page, MitsuamiTextProp::Text, "Settings");
     app.mount(move || Adopt(page));
-    let sidebar = settings_sidebar(app.window().raw(), &[]);
-    let id = NodeId::from_raw(sidebar);
+    let sidebar = settings_sidebar(app.window().raw() as u32, &[]);
+    let id = NodeId::from_raw(u64::from(sidebar));
 
     assert!(mitsuami_set_bool(sidebar, MitsuamiBoolProp::SidebarShown as u32, false));
     app.settle().await;
@@ -1678,7 +1678,7 @@ async fn a_sidebar_s_sections_are_set_again(app: TestApp) {
     let page = create(MitsuamiKind::Text);
     set_text(page, MitsuamiTextProp::Text, "Machines");
     app.mount(move || Adopt(page));
-    let sidebar = settings_sidebar(app.window().raw(), &[]);
+    let sidebar = settings_sidebar(app.window().raw() as u32, &[]);
     app.expect(by_role(Role::ListItem, "Wi-Fi")).to_be_visible().await;
 
     let mut item = sidebar_item("Alpha", &[]);
@@ -1735,7 +1735,7 @@ async fn checkboxes_show_the_mixed_state(app: TestApp) {
     assert!(mitsuami_on_event(all, record, std::ptr::null_mut()));
     app.mount(move || Adopt(all));
     app.expect(by_role(Role::Checkbox, "All fruit")).to_be_visible().await;
-    let id = NodeId::from_raw(all);
+    let id = NodeId::from_raw(u64::from(all));
     assert!(app.ui().native_state(id).unwrap().props.contains(&Prop::Mixed(true)));
 
     app.get_by_role(Role::Checkbox, "All fruit").click().await;
@@ -1756,7 +1756,7 @@ async fn number_fields_wrap_round_when_asked(app: TestApp) {
     assert!(mitsuami_set_bool(field, MitsuamiBoolProp::WrapAround as u32, true));
     app.mount(move || Adopt(field));
     app.expect(by_role(Role::SpinButton, "Hour")).to_be_visible().await;
-    let id = NodeId::from_raw(field);
+    let id = NodeId::from_raw(u64::from(field));
     assert!(app.ui().native_state(id).unwrap().props.contains(&Prop::WrapAround(true)));
 }
 
@@ -1776,7 +1776,7 @@ async fn texts_take_italics_truncation_alignment_and_direction(app: TestApp) {
     app.mount(move || Adopt(text));
     app.settle().await;
 
-    let props = app.ui().native_state(NodeId::from_raw(text)).unwrap().props;
+    let props = app.ui().native_state(NodeId::from_raw(u64::from(text))).unwrap().props;
     assert!(props.contains(&Prop::Italic(true)), "{props:?}");
     assert!(props.contains(&Prop::Truncation(mitsuami::core::Truncation::Middle)), "{props:?}");
     assert!(props.contains(&Prop::TextAlign(mitsuami::core::HorizontalAlign::Right)), "{props:?}");
@@ -1794,7 +1794,7 @@ async fn text_fields_say_what_they_are_for(app: TestApp) {
     assert!(mitsuami_set_enum(field, MitsuamiEnumProp::InputPurpose as u32, 1));
     app.mount(move || Adopt(field));
     app.expect(by_role(Role::TextField, "Email")).to_be_visible().await;
-    let props = app.ui().native_state(NodeId::from_raw(field)).unwrap().props;
+    let props = app.ui().native_state(NodeId::from_raw(u64::from(field))).unwrap().props;
     assert!(props.contains(&Prop::InputPurpose(mitsuami::core::InputPurpose::Email)), "{props:?}");
     assert!(!mitsuami_set_enum(field, MitsuamiEnumProp::InputPurpose as u32, 4));
 }
@@ -1847,7 +1847,7 @@ async fn text_areas_are_as_tall_as_their_lines(app: TestApp) {
     assert!(!mitsuami_set_number(area, MitsuamiNumberProp::Lines as u32, 0.0));
     app.mount(move || Adopt(area));
     app.expect(by_role(Role::TextArea, "Message")).to_be_visible().await;
-    assert!(app.ui().native_state(NodeId::from_raw(area)).unwrap().props.contains(&Prop::Lines(5)));
+    assert!(app.ui().native_state(NodeId::from_raw(u64::from(area))).unwrap().props.contains(&Prop::Lines(5)));
 }
 
 /// A bar's progress, known or not, and a spinner stopped and started.
@@ -1865,7 +1865,7 @@ async fn progress_bars_and_spinners_show_their_state(app: TestApp) {
     assert!(mitsuami_append_child(column, spinner));
     app.mount(move || Adopt(column));
     app.settle().await;
-    let (bar_id, spinner_id) = (NodeId::from_raw(bar), NodeId::from_raw(spinner));
+    let (bar_id, spinner_id) = (NodeId::from_raw(u64::from(bar)), NodeId::from_raw(u64::from(spinner)));
     assert!(app.ui().native_state(bar_id).unwrap().props.contains(&Prop::Progress(Some(0.25))));
     assert!(app.ui().native_state(spinner_id).unwrap().props.contains(&Prop::Running(false)));
 
@@ -1896,7 +1896,7 @@ async fn scroll_views_report_their_offset_with_or_without_bars(app: TestApp) {
     assert!(mitsuami_on_event(scroll, record, std::ptr::null_mut()));
     app.mount(move || Adopt(scroll));
     app.settle().await;
-    let id = NodeId::from_raw(scroll);
+    let id = NodeId::from_raw(u64::from(scroll));
     assert!(app.ui().native_state(id).unwrap().props.contains(&Prop::ScrollBars(false)));
 
     assert!(mitsuami_scroll_to(scroll, 0.0, 50.0));
@@ -1924,7 +1924,7 @@ async fn tabs_take_an_icon_each(app: TestApp) {
     app.mount(move || Adopt(tabs));
     app.expect(by_text("Name")).to_be_visible().await;
     let want = Prop::TabIcons(vec!["emblem-system-symbolic".to_string(), String::new()]);
-    assert!(app.ui().native_state(NodeId::from_raw(tabs)).unwrap().props.contains(&want));
+    assert!(app.ui().native_state(NodeId::from_raw(u64::from(tabs))).unwrap().props.contains(&want));
 }
 
 /// A row that's renamed in place reports a double-click; a text area's
@@ -1963,7 +1963,7 @@ async fn groups_box_their_children_under_a_heading(app: TestApp) {
     }
     app.mount(move || Adopt(group));
     app.expect(by_text("In the drive")).to_be_visible().await;
-    let id = NodeId::from_raw(group);
+    let id = NodeId::from_raw(u64::from(group));
     assert!(app.ui().native_state(id).unwrap().props.contains(&Prop::Title("CD drive".into())));
     // A column, inside the box's insets.
     let (first, second) =
@@ -1993,10 +1993,10 @@ async fn images_show_files_fitted_and_file_icons_previews(app: TestApp) {
     assert!(mitsuami_append_child(column, icon));
     app.mount(move || Adopt(column));
     app.settle().await;
-    let props = app.ui().props(NodeId::from_raw(image));
+    let props = app.ui().props(NodeId::from_raw(u64::from(image)));
     assert!(props.contains(&Prop::Image(ImageSource::File(path.into()))), "{props:?}");
     assert!(props.contains(&Prop::ImageFit(mitsuami::core::ImageFit::Stretch)), "{props:?}");
-    assert!(app.ui().props(NodeId::from_raw(icon)).contains(&Prop::Thumbnail(true)));
+    assert!(app.ui().props(NodeId::from_raw(u64::from(icon))).contains(&Prop::Thumbnail(true)));
 }
 
 thread_local! {
@@ -2012,7 +2012,7 @@ extern "C" fn launched(_user: *mut c_void, outcome: u32, _message: *const u8, _l
 async fn launches_report_back_and_open_dialogs_filter(app: TestApp) {
     attach(app.ui());
     heard();
-    let window = app.window().raw();
+    let window = app.window().raw() as u32;
     assert!(unsafe {
         mitsuami_launch_then(window, str("/tmp/Mystery.unknown"), false, launched, std::ptr::null_mut())
     });
@@ -2076,7 +2076,7 @@ async fn fields_take_focus_and_selections_and_files_go_to_the_trash(app: TestApp
     assert!(!mitsuami_select_text(file, 3, 1));
 
     let paths = strs(&["/tmp/Draft.md"]);
-    assert!(unsafe { mitsuami_trash(app.window().raw(), paths.as_ptr(), 1, launched, std::ptr::null_mut()) });
+    assert!(unsafe { mitsuami_trash(app.window().raw() as u32, paths.as_ptr(), 1, launched, std::ptr::null_mut()) });
     app.settle().await;
     let trash = app.services().take_trash().expect("a request to trash");
     assert_eq!(trash.request, [std::path::PathBuf::from("/tmp/Draft.md")]);
@@ -2119,7 +2119,7 @@ async fn lists_rows_drag_their_files_out(app: TestApp) {
     app.mount(move || Adopt(list));
     app.expect(by_text("Notes (no file)")).to_be_visible().await;
 
-    let props = app.ui().native_state(NodeId::from_raw(list)).unwrap().props;
+    let props = app.ui().native_state(NodeId::from_raw(u64::from(list))).unwrap().props;
     let files = props.iter().find_map(|p| match p {
         Prop::RowFiles(files) => Some(files.clone()),
         _ => None,
@@ -2145,7 +2145,7 @@ async fn toolbar_items_go_in_the_windows_bar(app: TestApp) {
     set_text(button, MitsuamiTextProp::Label, "New machine");
     assert!(mitsuami_on_event(button, record, std::ptr::null_mut()));
     assert!(mitsuami_append_child(item, button));
-    assert!(mitsuami_append_child(app.window().raw(), item));
+    assert!(mitsuami_append_child(app.window().raw() as u32, item));
     app.expect(by_role(Role::Button, "New machine")).to_be_visible().await;
     app.get_by_role(Role::Button, "New machine").click().await;
     assert_eq!(heard(), ["click"]);
@@ -2172,7 +2172,7 @@ async fn windows_maximize_and_report_the_users_changes(app: TestApp) {
     assert!(mitsuami_set_bool(window, MitsuamiBoolProp::Maximized as u32, true));
     assert!(mitsuami_set_bool(window, MitsuamiBoolProp::Resizable as u32, false));
     app.settle().await;
-    let id = NodeId::from_raw(window);
+    let id = NodeId::from_raw(u64::from(window));
     let props = app.ui().native_state(id).unwrap().props;
     assert!(props.contains(&Prop::Maximized(true)) && props.contains(&Prop::Resizable(false)), "{props:?}");
     // The app's own change isn't reported back.
@@ -2203,7 +2203,7 @@ async fn windows_report_their_new_size(app: TestApp) {
     let mut size = Box::new((0f32, 0f32));
     assert!(mitsuami_on_event(window, sizes, &mut *size as *mut (f32, f32) as *mut c_void));
     app.settle().await;
-    app.headless().resize_window(NodeId::from_raw(window), Size::new(500.0, 400.0));
+    app.headless().resize_window(NodeId::from_raw(u64::from(window)), Size::new(500.0, 400.0));
     app.settle().await;
     assert_eq!(*size, (500.0, 400.0));
     assert!(mitsuami_destroy(window));
@@ -2216,7 +2216,7 @@ async fn a_toolbar_status_shows_first_in_the_bar(app: TestApp) {
     let content = create(MitsuamiKind::Text);
     set_text(content, MitsuamiTextProp::Text, "No machines yet.");
     app.mount(move || Adopt(content));
-    settings_sidebar(app.window().raw(), &[]);
+    settings_sidebar(app.window().raw() as u32, &[]);
     let status = create(MitsuamiKind::Text);
     set_text(status, MitsuamiTextProp::Text, "Ready");
     assert!(mitsuami_set_number(status, MitsuamiNumberProp::MaxLines as u32, 1.0));
@@ -2226,10 +2226,10 @@ async fn a_toolbar_status_shows_first_in_the_bar(app: TestApp) {
     for child in [status, button] {
         let item = create(MitsuamiKind::ToolbarItem);
         assert!(mitsuami_append_child(item, child));
-        assert!(mitsuami_append_child(app.window().raw(), item));
+        assert!(mitsuami_append_child(app.window().raw() as u32, item));
     }
     app.expect(by_role(Role::Button, "New machine")).to_be_visible().await;
-    let frame = app.ui().frame(NodeId::from_raw(status)).unwrap();
+    let frame = app.ui().frame(NodeId::from_raw(u64::from(status))).unwrap();
     assert!(frame.width() > 0.0, "{frame:?}");
     app.expect(by_text("Ready")).to_be_visible().await;
 }
@@ -2264,7 +2264,7 @@ async fn sizes_are_observed_as_they_change(app: TestApp) {
     app.settle().await;
     assert_eq!(SIZES.with(|s| s.take()), Vec::<(f32, f32)>::new());
 
-    let window = mitsuami_observe_size(app.window().raw(), sized, std::ptr::null_mut());
+    let window = mitsuami_observe_size(app.window().raw() as u32, sized, std::ptr::null_mut());
     let size = app.ui().window_size(app.window()).unwrap();
     assert_eq!(SIZES.with(|s| s.take()), [(size.width, size.height)]);
     assert!(mitsuami_unobserve(window));
@@ -2333,7 +2333,7 @@ async fn a_toolbar_status_set_after_its_made_shows_first(app: TestApp) {
     let content = create(MitsuamiKind::Text);
     set_text(content, MitsuamiTextProp::Text, "No machines yet.");
     app.mount(move || Adopt(content));
-    settings_sidebar(app.window().raw(), &[]);
+    settings_sidebar(app.window().raw() as u32, &[]);
     app.settle().await;
     let status = create(MitsuamiKind::Text);
     set_text(status, MitsuamiTextProp::Text, "");
@@ -2346,10 +2346,10 @@ async fn a_toolbar_status_set_after_its_made_shows_first(app: TestApp) {
     for child in [status, button] {
         let item = create(MitsuamiKind::ToolbarItem);
         assert!(mitsuami_append_child(item, child));
-        assert!(mitsuami_append_child(app.window().raw(), item));
+        assert!(mitsuami_append_child(app.window().raw() as u32, item));
     }
     app.expect(by_role(Role::Button, "New machine")).to_be_visible().await;
-    let frame = app.ui().frame(NodeId::from_raw(status)).unwrap();
+    let frame = app.ui().frame(NodeId::from_raw(u64::from(status))).unwrap();
     assert!(frame.width() > 0.0, "{frame:?}");
     app.expect(by_text("Ready")).to_be_visible().await;
 }
@@ -2460,8 +2460,8 @@ async fn notifications_relaunches_least_sizes_and_quitting(app: TestApp) {
     assert_eq!(NOTICED.with(|n| n.take()), ["clicked build", r#"reopened ["--new"] ["/tmp/a.txt"]"#]);
     assert!(mitsuami_unobserve(clicks) && mitsuami_unobserve(reopens));
 
-    assert!(mitsuami_set_window_min_size(app.window().raw(), 320.0, 240.0));
-    assert!(!mitsuami_set_window_min_size(app.window().raw(), -1.0, 240.0));
+    assert!(mitsuami_set_window_min_size(app.window().raw() as u32, 320.0, 240.0));
+    assert!(!mitsuami_set_window_min_size(app.window().raw() as u32, -1.0, 240.0));
     app.settle().await;
     assert!(app.ui().props(app.window()).contains(&Prop::MinSize(Size::new(320.0, 240.0))));
     assert!(!app.ui().should_end());
@@ -2514,7 +2514,7 @@ async fn gpu_surfaces_take_the_pointer_and_keys(app: TestApp) {
     assert!(heard.contains(&"button 0 true at 30,40".to_string()), "{heard:?}");
     assert!(heard.contains(&r#"key KeyA true "a""#.to_string()), "{heard:?}");
 
-    let id = NodeId::from_raw(gpu);
+    let id = NodeId::from_raw(u64::from(gpu));
     assert!(mitsuami_set_enum(gpu, MitsuamiEnumProp::Cursor as u32, 6));
     assert!(!mitsuami_set_enum(gpu, MitsuamiEnumProp::Cursor as u32, 14));
     assert!(mitsuami_set_text_cursor(gpu, 10.0, 20.0, 1.0, 16.0));
@@ -2541,7 +2541,7 @@ extern "C" fn tray_chosen(_user: *mut c_void, id: u32) {
 async fn window_frames_placement_and_the_tray(app: TestApp) {
     attach(app.ui());
     heard();
-    let window = app.window().raw();
+    let window = app.window().raw() as u32;
     assert!(mitsuami_on_event(window, record, std::ptr::null_mut()));
     assert!(mitsuami_set_window_frame(window, true, 40.0, 60.0, 500.0, 400.0));
     assert!(!mitsuami_set_window_frame(window, false, 0.0, 0.0, 0.0, 400.0));
@@ -2588,7 +2588,7 @@ async fn save_dialogs_offer_kinds_of_file(app: TestApp) {
     let filters = [MitsuamiFileFilter { name: str("ZIP archives"), extensions: extensions.as_ptr(), count: 1 }];
     assert!(unsafe {
         mitsuami_save_file_filtered(
-            app.window().raw(),
+            app.window().raw() as u32,
             str("Archive"),
             str("main.zip"),
             no_str(),
@@ -2799,12 +2799,12 @@ async fn the_tree_focus_and_scrolling_are_queried(app: TestApp) {
     assert_eq!(unsafe { mitsuami_children(column, std::ptr::null_mut(), 0) }, 3);
 
     // Tab order and focus.
-    let window = app.window().raw();
+    let window = app.window().raw() as u32;
     assert!(mitsuami_set_tab_index(second, 0));
     let order = app.ui().focus_order(app.window());
-    assert_eq!(order.first().map(|id| id.raw()), Some(second));
+    assert_eq!(order.first().map(|id| id.raw() as u32), Some(second));
     assert!(mitsuami_set_tab_index(second, -1));
-    assert_eq!(app.ui().focus_order(app.window()).first().map(|id| id.raw()), Some(first));
+    assert_eq!(app.ui().focus_order(app.window()).first().map(|id| id.raw() as u32), Some(first));
     assert!(mitsuami_focus(second));
     app.settle().await;
     assert_eq!(mitsuami_focused(window), second);
@@ -2945,7 +2945,7 @@ async fn version_menu_place_tray_and_vector_icons(app: TestApp) {
     assert_ne!(icon, 0);
     app.mount(move || Adopt(icon));
     app.settle().await;
-    let props = app.ui().props(NodeId::from_raw(icon));
+    let props = app.ui().props(NodeId::from_raw(u64::from(icon)));
     assert!(props.contains(&Prop::VectorIcon(Some(VectorIcon::new(plus).unwrap()))), "{props:?}");
     assert_eq!(unsafe { mitsuami_create_vector_icon(str("not a path"), 0.0, 0.0, 0.0, 0.0) }, 0);
 }
@@ -2991,7 +2991,8 @@ async fn every_prop_number_sets_the_prop_it_names(app: TestApp) {
         }
         _ => node,
     };
-    let props_of = |id: u32| app.ui().props(NodeId::from_raw(id)).iter().map(|p| format!("{p:?}")).collect::<Vec<_>>();
+    let props_of =
+        |id: u32| app.ui().props(NodeId::from_raw(u64::from(id))).iter().map(|p| format!("{p:?}")).collect::<Vec<_>>();
     let has_on = |id: u32, name: &str| props_of(id).iter().any(|p| p.starts_with(&format!("{name}(")));
     let props = || props_of(node);
     let has = |name: &str| has_on(target(name), name);
@@ -3082,7 +3083,7 @@ async fn every_role_number_reads_out_as_the_role_it_names(app: TestApp) {
         assert!(mitsuami_set_a11y_role(node, number), "{name}: {}", last_error());
         app.settle().await;
         let tree = app.ui().a11y_tree(app.window()).unwrap();
-        let read = find_a11y(&tree, NodeId::from_raw(node)).map(|n| format!("{:?}", n.role));
+        let read = find_a11y(&tree, NodeId::from_raw(u64::from(node))).map(|n| format!("{:?}", n.role));
         assert_eq!(read.as_deref(), Some(name.as_str()), "role {number}");
     }
 }
@@ -3351,7 +3352,9 @@ async fn window_and_surface_props_go_only_on_theirs(app: TestApp) {
     assert!(!mitsuami_set_bool(text, MitsuamiBoolProp::PointerLock as u32, true));
     assert!(last_error().contains("only a GPU surface"), "{}", last_error());
     assert!(!mitsuami_set_enum(text, MitsuamiEnumProp::Placement as u32, 1));
-    assert!(app.ui().props(NodeId::from_raw(text)).iter().all(|p| !format!("{p:?}").starts_with("FullScreen")));
+    assert!(
+        app.ui().props(NodeId::from_raw(u64::from(text))).iter().all(|p| !format!("{p:?}").starts_with("FullScreen"))
+    );
 }
 
 /// A child goes only where the tree can hold it, and in its place there:
@@ -3359,7 +3362,7 @@ async fn window_and_surface_props_go_only_on_theirs(app: TestApp) {
 #[mitsuami_test::test]
 async fn children_go_only_where_they_fit(app: TestApp) {
     attach(app.ui());
-    let window = app.window().raw();
+    let window = app.window().raw() as u32;
     let column = create(MitsuamiKind::Container);
     let text = create(MitsuamiKind::Text);
     let fails = |ok: bool, says: &str| {
@@ -3412,7 +3415,7 @@ async fn number_props_take_finite_numbers(app: TestApp) {
     assert!(!mitsuami_set_number(slider, MitsuamiNumberProp::Number as u32, f64::INFINITY));
     let bar = create(MitsuamiKind::Progress);
     assert!(mitsuami_set_number(bar, MitsuamiNumberProp::Progress as u32, f64::NAN));
-    assert!(app.ui().props(NodeId::from_raw(bar)).contains(&Prop::Progress(None)));
+    assert!(app.ui().props(NodeId::from_raw(u64::from(bar))).contains(&Prop::Progress(None)));
 }
 
 /// A tab view has a title per page and shows one of them, whatever order
@@ -3421,7 +3424,7 @@ async fn number_props_take_finite_numbers(app: TestApp) {
 async fn tab_views_keep_a_title_per_page(app: TestApp) {
     attach(app.ui());
     let tabs = create(MitsuamiKind::Tabs);
-    let props = || app.ui().props(NodeId::from_raw(tabs));
+    let props = || app.ui().props(NodeId::from_raw(u64::from(tabs)));
     let titles = || {
         props().iter().find_map(|p| match p {
             Prop::TabTitles(t) => Some(t.clone()),
@@ -3469,11 +3472,11 @@ async fn positions_and_sizes_take_finite_numbers(app: TestApp) {
     refused(mitsuami_set_padding(column, px(1.0), px(f32::INFINITY), px(1.0), px(1.0)));
     refused(mitsuami_set_grow(column, f32::NAN));
     refused(mitsuami_scroll_to(column, f32::NAN, 0.0));
-    refused(mitsuami_set_window_size(app.window().raw(), f32::INFINITY, 300.0));
+    refused(mitsuami_set_window_size(app.window().raw() as u32, f32::INFINITY, 300.0));
     let title = "Window";
     assert_eq!(unsafe { mitsuami_create_window(title.as_ptr(), title.len(), f32::NAN, 300.0) }, 0);
     // A frame without a position ignores the position it's given.
-    assert!(mitsuami_set_window_frame(app.window().raw(), false, f32::NAN, f32::NAN, 400.0, 300.0));
+    assert!(mitsuami_set_window_frame(app.window().raw() as u32, false, f32::NAN, f32::NAN, 400.0, 300.0));
     // Negative margins are lengths still.
     assert!(mitsuami_set_margin(column, px(-4.0), px(0.0), px(0.0), px(0.0)));
 }
@@ -3483,7 +3486,7 @@ async fn positions_and_sizes_take_finite_numbers(app: TestApp) {
 #[mitsuami_test::test]
 async fn a_sidebars_selection_is_one_of_its_items(app: TestApp) {
     attach(app.ui());
-    let sidebar = settings_sidebar(app.window().raw(), &[]);
+    let sidebar = settings_sidebar(app.window().raw() as u32, &[]);
     // General, Wi-Fi, Bluetooth.
     assert!(mitsuami_set_index(sidebar, MitsuamiIndexProp::SelectedIndex as u32, 2));
     assert!(!mitsuami_set_index(sidebar, MitsuamiIndexProp::SelectedIndex as u32, 3));
@@ -3491,7 +3494,7 @@ async fn a_sidebars_selection_is_one_of_its_items(app: TestApp) {
     let general = [sidebar_item("General", &[])];
     let one = [MitsuamiSidebarSection { title: no_str(), items: general.as_ptr(), count: 1 }];
     assert!(unsafe { mitsuami_sidebar_set_sections(sidebar, one.as_ptr(), 1) });
-    assert!(app.ui().props(NodeId::from_raw(sidebar)).contains(&Prop::SelectedIndex(None)));
+    assert!(app.ui().props(NodeId::from_raw(u64::from(sidebar))).contains(&Prop::SelectedIndex(None)));
     app.settle().await;
 }
 

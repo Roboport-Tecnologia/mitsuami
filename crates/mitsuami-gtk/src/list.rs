@@ -112,7 +112,7 @@ struct Data {
 #[derive(Clone, Debug, glib::Boxed)]
 #[boxed_type(name = "MitsuamiDraggedRows")]
 struct DraggedRows {
-    list: u32,
+    list: u64,
     rows: Vec<u64>,
 }
 

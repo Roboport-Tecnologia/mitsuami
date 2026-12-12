@@ -137,12 +137,12 @@ pub unsafe extern "C" fn mitsuami_create_table(
             );
             (keys, selected, sort, files, table.build(&ui))
         });
-        id.set(table.raw());
+        id.set(table.raw32());
         LISTS.with(|l| {
-            l.borrow_mut().insert(table.raw(), ListState { keys, selected, set, sort, handle, files: Some(files) })
+            l.borrow_mut().insert(table.raw32(), ListState { keys, selected, set, sort, handle, files: Some(files) })
         });
         free_with_node(&ui, table, owner);
-        Ok(table.raw())
+        Ok(table.raw32())
     })
     .unwrap_or(0)
 }
