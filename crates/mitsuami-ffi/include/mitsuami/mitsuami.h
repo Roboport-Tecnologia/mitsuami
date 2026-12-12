@@ -4214,7 +4214,9 @@ MIMI_API MimiResult mimiGetLanguage(MimiInstance instance,
 
 /**
  * The message `id` in the app's language, with its arguments, by the
- * two-call idiom. A message no locale has comes back as its id.
+ * two-call idiom. A message no locale has comes back as its id, and one
+ * that doesn't format as far as it does; the messenger warns of each,
+ * once.
  *
  * `id` is a NUL-terminated string; `args` points to `argCount` arguments;
  * `textCountOutput` is valid for a write; `text` holds

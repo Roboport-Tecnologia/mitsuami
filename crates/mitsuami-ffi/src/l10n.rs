@@ -50,7 +50,7 @@ pub unsafe extern "C" fn mimiSetLocales(
     locales: *const MimiLocale,
     fallbackLanguage: *const c_char,
 ) -> MimiResult {
-    api("mimiSetLocales", &[("instance", instance.0)], || {
+    let result = api("mimiSetLocales", &[("instance", instance.0)], || {
         nodes::instance_ui(instance)?;
         let mut all = mitsuami::core::l10n::Locales::new();
         for (i, locale) in unsafe { array(locales, localeCount, "locales")? }.iter().enumerate() {
@@ -71,7 +71,9 @@ pub unsafe extern "C" fn mimiSetLocales(
         }
         mitsuami::core::l10n::set_locales(all);
         Ok(())
-    })
+    });
+    warn_translation_errors("mimiSetLocales", instance);
+    result
 }
 
 /// Shows the app in `language`, if it has translations for it, over the
@@ -83,7 +85,7 @@ pub unsafe extern "C" fn mimiSetLocales(
 /// @errors node
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiSetLanguage(instance: MimiInstance, language: *const c_char) -> MimiResult {
-    api("mimiSetLanguage", &[("instance", instance.0)], || {
+    let result = api("mimiSetLanguage", &[("instance", instance.0)], || {
         nodes::instance_ui(instance)?;
         let language = unsafe { text(language, "language")? };
         if !language.is_empty() && mitsuami::core::l10n::parse_tag(&language).is_none() {
@@ -91,7 +93,9 @@ pub unsafe extern "C" fn mimiSetLanguage(instance: MimiInstance, language: *cons
         }
         mitsuami::core::l10n::set_language((!language.is_empty()).then_some(language.as_str()));
         Ok(())
-    })
+    });
+    warn_translation_errors("mimiSetLanguage", instance);
+    result
 }
 
 /// The app's language, a BCP 47 tag, by the two-call idiom.
@@ -117,7 +121,9 @@ pub unsafe extern "C" fn mimiGetLanguage(
 }
 
 /// The message `id` in the app's language, with its arguments, by the
-/// two-call idiom. A message no locale has comes back as its id.
+/// two-call idiom. A message no locale has comes back as its id, and one
+/// that doesn't format as far as it does; the messenger warns of each,
+/// once.
 ///
 /// # Safety
 /// `id` is a NUL-terminated string; `args` points to `argCount` arguments;
@@ -137,7 +143,7 @@ pub unsafe extern "C" fn mimiTranslate(
     textCountOutput: *mut u32,
     text: *mut c_char,
 ) -> MimiResult {
-    api("mimiTranslate", &[("instance", instance.0)], || {
+    let result = api("mimiTranslate", &[("instance", instance.0)], || {
         nodes::instance_ui(instance)?;
         let id = unsafe { crate::text(id, "id")? };
         if id.is_empty() {
@@ -178,5 +184,18 @@ pub unsafe extern "C" fn mimiTranslate(
             values.iter().map(|(name, value)| (name.as_str(), value.clone())).collect();
         let translated = mitsuami::core::l10n::tr(&id, &pairs);
         unsafe { write_string(&translated, textCapacityInput, textCountOutput, text) }
-    })
+    });
+    warn_translation_errors("mimiTranslate", instance);
+    result
+}
+
+/// Warns of the messages no language has and those that failed to format,
+/// and of translations that wouldn't load, once each, after the call that
+/// met them (the core finds some as a language comes in, which may be
+/// before this call).
+fn warn_translation_errors(function: &str, instance: MimiInstance) {
+    let Ok(ui) = nodes::instance_ui(instance) else { return };
+    for error in ui.take_l10n_errors() {
+        warn(function, "translation", None, &error);
+    }
 }

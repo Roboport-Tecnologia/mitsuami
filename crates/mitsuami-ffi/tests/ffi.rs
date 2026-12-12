@@ -2362,6 +2362,13 @@ async fn translations_follow_the_language(app: TestApp) {
     // Fluent isolates placeables in Unicode marks.
     assert_eq!(get(c"greeting", &name).replace(['\u{2068}', '\u{2069}'], ""), "Olá, Ana!");
     assert_eq!(get(c"missing", &[]), "missing");
+    // The messenger hears of it, once.
+    assert_eq!(warnings().iter().filter(|w| w.contains("no message \"missing\"")).count(), 1, "{:?}", warnings());
+    get(c"missing", &[]);
+    assert!(warnings().is_empty());
+    // And of a message that doesn't format.
+    get(c"greeting", &[]);
+    assert!(warnings().iter().any(|w| w.contains("message \"greeting\"")));
     let mut count = 0;
     assert_eq!(unsafe { mimiGetLanguage(instance.0, 0, &mut count, std::ptr::null_mut()) }, MIMI_SUCCESS);
     let mut language = vec![0 as c_char; count as usize];
