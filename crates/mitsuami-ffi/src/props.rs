@@ -283,13 +283,13 @@ pub extern "C" fn mitsuami_set_number(id: u32, prop: u32, value: f64) -> bool {
 /// An entry of a context menu, in a flat list: submenus are a
 /// `SubmenuStart` (its title) and the entries up to their `SubmenuEnd`.
 #[repr(C)]
+// Fields from widest to narrowest, so entries carry next to no padding.
 pub struct MitsuamiMenuEntry {
+    pub title: MitsuamiStr,
     /// `Item`, `Separator`, `SubmenuStart`, `SubmenuEnd`: 0 to 3.
     pub kind: u32,
     /// An item's, unique in the menu: what choosing it reports.
     pub id: u32,
-    pub title: MitsuamiStr,
-    pub enabled: bool,
     /// None, a check box's (off, on) or a radio item's (off, on): 0 to 4.
     pub check: u32,
     /// An item every app has, which a platform may move to a place of its
@@ -298,8 +298,9 @@ pub struct MitsuamiMenuEntry {
     pub role: u32,
     /// The item's shortcut, shown in the menu, if `has_shortcut`; in a
     /// menu bar it also chooses the item.
-    pub has_shortcut: bool,
     pub shortcut: MitsuamiShortcut,
+    pub enabled: bool,
+    pub has_shortcut: bool,
 }
 
 /// The node's context menu, shown on the platform's own gestures; no

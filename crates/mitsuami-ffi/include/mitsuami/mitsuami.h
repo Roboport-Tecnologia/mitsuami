@@ -1186,6 +1186,7 @@ typedef struct MitsuamiListCallbacks {
  * `SubmenuStart` (its title) and the entries up to their `SubmenuEnd`.
  */
 typedef struct MitsuamiMenuEntry {
+  struct MitsuamiStr title;
   /**
    * `Item`, `Separator`, `SubmenuStart`, `SubmenuEnd`: 0 to 3.
    */
@@ -1194,8 +1195,6 @@ typedef struct MitsuamiMenuEntry {
    * An item's, unique in the menu: what choosing it reports.
    */
   uint32_t id;
-  struct MitsuamiStr title;
-  bool enabled;
   /**
    * None, a check box's (off, on) or a radio item's (off, on): 0 to 4.
    */
@@ -1210,8 +1209,9 @@ typedef struct MitsuamiMenuEntry {
    * The item's shortcut, shown in the menu, if `has_shortcut`; in a
    * menu bar it also chooses the item.
    */
-  bool has_shortcut;
   struct MitsuamiShortcut shortcut;
+  bool enabled;
+  bool has_shortcut;
 } MitsuamiMenuEntry;
 
 /**
