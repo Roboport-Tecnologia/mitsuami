@@ -2949,3 +2949,84 @@ async fn version_menu_place_tray_and_vector_icons(app: TestApp) {
     assert!(props.contains(&Prop::VectorIcon(Some(VectorIcon::new(plus).unwrap()))), "{props:?}");
     assert_eq!(unsafe { mitsuami_create_vector_icon(str("not a path"), 0.0, 0.0, 0.0, 0.0) }, 0);
 }
+
+/// The props of each kind, as the header numbers them: `(NAME, number)`.
+fn header_props(kind: &str) -> Vec<(String, u32)> {
+    let header = include_str!("../include/mitsuami/mitsuami.h");
+    let prefix = format!("MITSUAMI_{kind}_PROP_");
+    header
+        .lines()
+        .filter_map(|line| {
+            let (name, number) = line.trim().strip_prefix(&prefix)?.split_once(" = ")?;
+            Some((name.to_string(), number.trim_end_matches(',').parse().ok()?))
+        })
+        .collect()
+}
+
+/// `ESTIMATED_ROW_HEIGHT` as the core names it: `EstimatedRowHeight`.
+fn camel(name: &str) -> String {
+    name.split('_').map(|w| w[..1].to_string() + &w[1..].to_lowercase()).collect()
+}
+
+/// Each prop the header numbers reaches the core as the prop it names: a
+/// match arm out of step with the header would set another.
+#[mitsuami_test::test]
+async fn every_prop_number_sets_the_prop_it_names(app: TestApp) {
+    // The mapping is the ABI's, whatever the backend; and a native text
+    // shows only a text's props, not every enum's.
+    if !app.is_headless() {
+        return;
+    }
+    attach(app.ui());
+    // Never shown: every prop at once is no node a platform would show.
+    let node = create(MitsuamiKind::Container);
+    let props_of = |id: u32| app.ui().props(NodeId::from_raw(id)).iter().map(|p| format!("{p:?}")).collect::<Vec<_>>();
+    let props = || props_of(node);
+    let has = |name: &str| props().iter().any(|p| p.starts_with(&format!("{name}(")));
+    // The header's name where the core's differs.
+    let core_name = |name: String| match name.as_str() {
+        "Clickable" => "Click".to_string(),
+        "Direction" => "LayoutDirection".to_string(),
+        _ => name,
+    };
+    // Kept outside the node's props: its semantics, and what tests find it by.
+    let elsewhere = ["A11yLabel", "A11yDescription", "A11yValue", "A11yHidden", "TestId"];
+    let mut checked = 0;
+    for (name, number) in header_props("BOOL") {
+        let name = core_name(camel(&name));
+        assert!(mitsuami_set_bool(node, number, true), "{name}: {}", last_error());
+        assert!(elsewhere.contains(&name.as_str()) || has(&name), "bool {number} set no {name}: {:?}", props());
+        checked += 1;
+    }
+    for (name, number) in header_props("NUMBER") {
+        let name = core_name(camel(&name));
+        assert!(mitsuami_set_number(node, number, 2.0), "{name}: {}", last_error());
+        assert!(has(&name), "number {number} set no {name}: {:?}", props());
+        checked += 1;
+    }
+    for (name, number) in header_props("TEXT") {
+        let name = core_name(camel(&name));
+        let value = if name == "File" { "/tmp" } else { "x" };
+        assert!(unsafe { mitsuami_set_text(node, number, value.as_ptr(), value.len()) }, "{name}: {}", last_error());
+        assert!(elsewhere.contains(&name.as_str()) || has(&name), "text {number} set no {name}: {:?}", props());
+        checked += 1;
+    }
+    // Text alignment and direction are style, which the core resolves into
+    // props as it commits: on a node that's shown.
+    let text = create(MitsuamiKind::Text);
+    app.mount(move || Adopt(text));
+    let enums = header_props("ENUM");
+    for (name, number) in &enums {
+        // Right to left: left to right is the default, which sends nothing.
+        let value = if name == "DIRECTION" { 2 } else { 1 };
+        assert!(mitsuami_set_enum(text, *number, value), "enum {number}: {}", last_error());
+    }
+    app.settle().await;
+    for (name, number) in enums {
+        let name = core_name(camel(&name));
+        let shown = props_of(text);
+        assert!(shown.iter().any(|p| p.starts_with(&format!("{name}("))), "enum {number} set no {name}: {shown:?}");
+        checked += 1;
+    }
+    assert!(checked > 60, "read {checked} props from the header");
+}
