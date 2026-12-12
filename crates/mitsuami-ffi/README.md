@@ -26,6 +26,15 @@ shared library for CMake, Meson, pkg-config and make.
   failed goes to the debug messenger: chain a
   `MimiDebugMessengerCreateInfo` on the instance's create info; without one,
   warnings and errors go to stderr.
+- **The messenger** is what Vulkan's validation layers are, always on.
+  Each message has a `messageId` that names what was found and never
+  changes meaning (`MIMI-AppendChildren-parent-kind`), to silence one or
+  assert on it, and the `node` it's about with its `nodeName`, which
+  `mimiSetNodeDebugName` gives. Warnings are for what's allowed and
+  probably a mistake: a node destroyed without ever being in a window, a
+  node left out of every window when the run ends, a button or an image
+  assistive technology can't name. At `VERBOSE`, every call (its handles
+  and result) and every event is traced.
 - **Nothing the app passes is undefined behaviour.** A NULL that can't be,
   a struct of the wrong `type`, an enum value out of range, a string that
   isn't UTF-8, a destroyed or made-up handle, a call on the wrong thread:

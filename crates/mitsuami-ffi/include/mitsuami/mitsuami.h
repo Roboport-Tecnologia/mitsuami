@@ -2236,14 +2236,28 @@ struct MimiDebugMessengerCallbackData {
     MimiStructureType type;
     const void *next;
     /**
+     * What was found, which never changes meaning while the words of
+     * `message` may: `"MIMI-SetTextProperty-kind"`. Silence a message, or
+     * assert on one in a test, by its id.
+     */
+    const char *messageId;
+    /**
      * The function the message is about (`"mimiCreateNode"`).
      */
     const char *functionName;
+    const char *message;
     /**
-     * What it returned.
+     * What the function returned: `MIMI_SUCCESS` for a warning.
      */
     MimiResult result;
-    const char *message;
+    /**
+     * The node the message is about; `MIMI_NULL_HANDLE`: none.
+     */
+    MimiNode node;
+    /**
+     * That node's name, from `mimiSetNodeDebugName`; NULL: none.
+     */
+    const char *nodeName;
 };
 
 /**
@@ -2898,6 +2912,15 @@ MIMI_API MimiResult mimiCreateScrollView(MimiInstance instance,
                                          const MimiScrollViewCreateInfo *createInfo,
                                          MimiNode *scrollView,
                                          MimiNode *content);
+
+/**
+ * Names a node for the debug messenger's messages only: a message about it
+ * carries the name in `nodeName`, and stderr's say it. NULL or empty takes
+ * the name away. It goes with the node.
+ *
+ * `name` is null or a NUL-terminated string.
+ */
+MIMI_API MimiResult mimiSetNodeDebugName(MimiNode node, const char *name);
 
 /**
  * Destroys a node and everything in it. Each sends

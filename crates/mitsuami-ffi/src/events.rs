@@ -61,9 +61,9 @@ pub unsafe extern "C" fn mimiGetEventNode(
     event: *const MimiEventDataBaseHeader,
     header: *mut MimiEventDataNodeHeader,
 ) -> MimiResult {
-    api("mimiGetEventNode", || {
+    api("mimiGetEventNode", &[], || {
         let out = unsafe { out_ref(header, "header")? };
-        let event = unsafe { event.as_ref() }.ok_or_else(|| Error::invalid("event is NULL"))?;
+        let event = unsafe { event.as_ref() }.ok_or_else(|| Error::of("event", "null", "event is NULL"))?;
         let (node, nodeUserData) = if NODE_EVENTS.contains(&event.r#type) {
             let start = unsafe { &*(event as *const MimiEventDataBaseHeader as *const MimiEventDataNodeHeader) };
             (start.node, start.nodeUserData)
@@ -548,10 +548,31 @@ pub struct MimiEventDataReopened {
 /// Calls the instance's callback with `event`, a struct that starts with
 /// `type` and `next`.
 pub(crate) fn emit<T>(event: &T) {
+    trace_event((event as *const T).cast());
     let callback = STATE.with(|s| s.borrow().as_ref().map(|s| (s.callback, s.user)));
     if let Some((Some(callback), user)) = callback {
         unsafe { callback((event as *const T).cast(), user as *mut c_void) };
     }
+}
+
+/// At VERBOSE: an event about to be delivered, with the node it's about.
+fn trace_event(event: *const MimiEventDataBaseHeader) {
+    let messenger = current_messenger();
+    if messenger.is_none_or(|m| m.severities & MIMI_DEBUG_MESSAGE_SEVERITY_VERBOSE_BIT == 0) {
+        return;
+    }
+    let ty = unsafe { (*event).r#type };
+    let name = structure_type_name(ty).map_or_else(|| ty.to_string(), str::to_string);
+    let node = NODE_EVENTS
+        .contains(&ty)
+        .then(|| unsafe { (*(event as *const MimiEventDataNodeHeader)).node.0 })
+        .filter(|n| *n != 0);
+    let text = match node {
+        Some(node) => format!("{name} for node {node}"),
+        None => name,
+    };
+    let message = Message { function: "pfnEventCallback", check: "event", result: MIMI_SUCCESS, text: &text, node };
+    report(messenger, MIMI_DEBUG_MESSAGE_SEVERITY_VERBOSE_BIT, &message);
 }
 
 pub(crate) fn flag(on: bool) -> MimiBool32 {
@@ -615,6 +636,13 @@ pub(crate) fn deliver_destroyed() {
             node: MimiNode(id),
             nodeUserData: user as *mut c_void,
         });
+        // Its name lasts until its last event, for messages about it.
+        STATE.with(|s| {
+            if let Some(s) = s.borrow_mut().as_mut() {
+                s.names.remove(&id);
+                s.shown.remove(&id);
+            }
+        });
     }
 }
 
@@ -630,6 +658,7 @@ pub(crate) fn end() {
     let instance = SHARED.lock().ok().and_then(|s| s.as_ref().map(|s| s.instance)).unwrap_or(0);
     timers::ENDED.store(instance, std::sync::atomic::Ordering::Release);
     timers::deliver_posted(instance);
+    warn_left_out();
     STATE.with(|s| {
         if let Some(s) = s.borrow_mut().as_mut() {
             s.ui = None;
@@ -639,6 +668,82 @@ pub(crate) fn end() {
         }
     });
     deliver_destroyed();
+}
+
+/// Warns about the nodes the app made that were in no window when the run
+/// ended: a window's content goes with it, but a node left out of every
+/// window was likely forgotten.
+fn warn_left_out() {
+    if !heard(MIMI_DEBUG_MESSAGE_SEVERITY_WARNING_BIT) {
+        return;
+    }
+    let Ok(ui) = ui() else { return };
+    let mut left: Vec<u64> = STATE.with(|s| {
+        let s = s.borrow();
+        let Some(s) = s.as_ref() else { return Vec::new() };
+        s.nodes.keys().copied().filter(|id| !s.destroyed.contains(id)).collect()
+    });
+    left.retain(|id| {
+        let id = NodeId::from_raw(*id);
+        ui.exists(id) && ui.window_of(id).is_none() && ui.kind(id) != Some(mitsuami::core::WidgetKind::Window)
+    });
+    // One warning per tree left out, about its top node.
+    left.retain(|id| ui.parent(NodeId::from_raw(*id)).is_none());
+    left.sort_unstable();
+    for id in left {
+        warn(
+            "mimiRunInstance",
+            "nodes-left-out",
+            Some(id),
+            "the run ended with this node in no window, alive: destroy what isn't shown",
+        );
+    }
+}
+
+/// Warns about buttons and images just put in a window that assistive
+/// technology can't name: no label, no accessible label, nothing they're
+/// labelled by. Run once the turn that put them there is over.
+pub(crate) fn check_names() {
+    use mitsuami::core::a11y::{A11yNode, Role};
+    let Ok(ui) = ui() else { return };
+    let ids: Vec<u64> =
+        STATE.with(|s| s.borrow_mut().as_mut().map(|s| std::mem::take(&mut s.unnamed_check))).unwrap_or_default();
+    let mut windows: Vec<NodeId> = ids.iter().filter_map(|id| ui.window_of(NodeId::from_raw(*id))).collect();
+    windows.sort_unstable();
+    windows.dedup();
+    fn walk(node: &A11yNode, ids: &[u64], found: &mut Vec<(u64, Role)>) {
+        let named = node.name.as_deref().is_some_and(|n| !n.trim().is_empty());
+        let nameable = matches!(node.role, Role::Button | Role::ToggleButton | Role::MenuButton | Role::Image);
+        if nameable && !named && ids.contains(&node.id.raw()) {
+            found.push((node.id.raw(), node.role));
+        }
+        for child in &node.children {
+            walk(child, ids, found);
+        }
+    }
+    let mut found = Vec::new();
+    // The accessibility tree is the native tree's: bring it up to date
+    // first, as a capture does.
+    if !windows.is_empty() {
+        ui.commit();
+    }
+    for window in windows {
+        if let Some(tree) = ui.a11y_tree(window) {
+            walk(&tree, &ids, &mut found);
+        }
+    }
+    for (id, role) in found {
+        let what = if role == Role::Image { "an image" } else { "a button" };
+        warn(
+            "accessibility",
+            "unnamed",
+            Some(id),
+            &format!(
+                "{what} with no name assistive technology can read: give it a label, \
+                 MIMI_TEXT_PROPERTY_A11Y_LABEL or mimiSetA11yLabelledBy"
+            ),
+        );
+    }
 }
 
 /// Starts hearing what the platform tells the instance: the language

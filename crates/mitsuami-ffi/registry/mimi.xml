@@ -470,9 +470,12 @@
             <comment>A message, for the messenger's callback. It and its strings live until the callback returns.</comment>
             <member values="MIMI_TYPE_DEBUG_MESSENGER_CALLBACK_DATA"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member optional="true" len="null-terminated">const <type>char</type>* <name>messageId</name><comment>What was found, which never changes meaning while the words of `message` may: `&quot;MIMI-SetTextProperty-kind&quot;`. Silence a message, or assert on one in a test, by its id.</comment></member>
             <member optional="true" len="null-terminated">const <type>char</type>* <name>functionName</name><comment>The function the message is about (`&quot;mimiCreateNode&quot;`).</comment></member>
-            <member><type>MimiResult</type> <name>result</name><comment>What it returned.</comment></member>
             <member optional="true" len="null-terminated">const <type>char</type>* <name>message</name></member>
+            <member><type>MimiResult</type> <name>result</name><comment>What the function returned: `MIMI_SUCCESS` for a warning.</comment></member>
+            <member><type>MimiNode</type> <name>node</name><comment>The node the message is about; `MIMI_NULL_HANDLE`: none.</comment></member>
+            <member optional="true" len="null-terminated">const <type>char</type>* <name>nodeName</name><comment>That node's name, from `mimiSetNodeDebugName`; NULL: none.</comment></member>
         </type>
         <type category="struct" name="MimiDebugMessengerCreateInfo" structextends="MimiInstanceCreateInfo">
             <comment>Where the library's messages go, for the instance's life; chained on `MimiInstanceCreateInfo`. Without one, warnings and errors go to stderr.</comment>
@@ -1422,6 +1425,14 @@
 
 `createInfo` points to a valid `MimiScrollViewCreateInfo`; `scrollView` and `content` are valid for writes.</comment>
         </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiSetNodeDebugName</name></proto>
+            <param><type>MimiNode</type> <name>node</name></param>
+            <param optional="true" len="null-terminated">const <type>char</type>* <name>name</name></param>
+            <comment>Names a node for the debug messenger's messages only: a message about it carries the name in `nodeName`, and stderr's say it. NULL or empty takes the name away. It goes with the node.
+
+`name` is null or a NUL-terminated string.</comment>
+        </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiDestroyNode</name></proto>
             <param optional="true"><type>MimiNode</type> <name>node</name></param>
@@ -2004,6 +2015,7 @@ An alert or a dialog the platform shows stays up until the user answers it, for 
             <command name="mimiSetFileDrop"/>
             <command name="mimiCreateNode"/>
             <command name="mimiCreateScrollView"/>
+            <command name="mimiSetNodeDebugName"/>
             <command name="mimiDestroyNode"/>
             <command name="mimiAppendChildren"/>
             <command name="mimiInsertChild"/>

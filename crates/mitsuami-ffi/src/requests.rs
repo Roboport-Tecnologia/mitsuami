@@ -296,7 +296,7 @@ fn owner(window: MimiNode) -> Result<Option<NodeId>> {
     let (ui, id) = node(window)?;
     match ui.kind(id) {
         Some(WidgetKind::Window) => Ok(Some(id)),
-        kind => Err(Error::invalid(format!("window is a {kind:?}, not a window"))),
+        kind => Err(Error::of("window", "kind", format!("window is a {kind:?}, not a window"))),
     }
 }
 
@@ -360,7 +360,7 @@ pub unsafe extern "C" fn mimiShowAlert(
     alertInfo: *const MimiAlertInfo,
     request: *mut MimiRequest,
 ) -> MimiResult {
-    api("mimiShowAlert", || {
+    api("mimiShowAlert", &[("instance", instance.0)], || {
         let (info, _) = unsafe { input(alertInfo, "alertInfo", &[])? };
         let ui = nodes::instance_ui(instance)?;
         let window = owner(info.window)?;
@@ -374,7 +374,13 @@ pub unsafe extern "C" fn mimiShowAlert(
             MIMI_ALERT_STYLE_INFO => AlertStyle::Info,
             MIMI_ALERT_STYLE_WARNING => AlertStyle::Warning,
             MIMI_ALERT_STYLE_CRITICAL => AlertStyle::Critical,
-            other => return Err(Error::invalid(format!("alertInfo.style is {other}, which isn't a MimiAlertStyle"))),
+            other => {
+                return Err(Error::of(
+                    "alertInfo.style",
+                    "enum",
+                    format!("alertInfo.style is {other}, which isn't a MimiAlertStyle"),
+                ));
+            }
         };
         let buttons = unsafe { array(info.buttons, info.buttonCount, "alertInfo.buttons")? };
         let mut destructive = None;
@@ -383,7 +389,11 @@ pub unsafe extern "C" fn mimiShowAlert(
             alert.buttons.push(unsafe { text(button.title, &format!("alertInfo.buttons[{i}].title"))? });
             if boolean(button.destructive) {
                 if destructive.is_some() {
-                    return Err(Error::invalid("more than one of alertInfo.buttons is destructive"));
+                    return Err(Error::of(
+                        "alertInfo.buttons",
+                        "destructive",
+                        "more than one of alertInfo.buttons is destructive",
+                    ));
                 }
                 destructive = Some(i);
             }
@@ -420,7 +430,7 @@ pub unsafe extern "C" fn mimiShowAlert(
 /// @errors HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID RUNTIME_FAILURE
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiCancelRequest(request: MimiRequest) -> MimiResult {
-    api("mimiCancelRequest", || {
+    api("mimiCancelRequest", &[("request", request.0)], || {
         let ui = ui()?;
         let answer = STATE.with(|s| {
             let mut s = s.borrow_mut();
@@ -435,6 +445,7 @@ pub extern "C" fn mimiCancelRequest(request: MimiRequest) -> MimiResult {
         let Some(answer) = answer else {
             return Err(Error::new(
                 MIMI_ERROR_HANDLE_INVALID,
+                "request",
                 format!("request {} doesn't exist: it was answered", request.0),
             ));
         };
@@ -488,13 +499,17 @@ pub unsafe extern "C" fn mimiShowOpenFileDialog(
     dialogInfo: *const MimiOpenFileDialogInfo,
     request: *mut MimiRequest,
 ) -> MimiResult {
-    api("mimiShowOpenFileDialog", || {
+    api("mimiShowOpenFileDialog", &[("instance", instance.0)], || {
         let (info, _) = unsafe { input(dialogInfo, "dialogInfo", &[])? };
         let ui = nodes::instance_ui(instance)?;
         let window = owner(info.window)?;
         let known = MIMI_OPEN_FILE_DIALOG_FOLDERS_BIT | MIMI_OPEN_FILE_DIALOG_MULTIPLE_BIT;
         if info.flags & !known != 0 {
-            return Err(Error::invalid(format!("dialogInfo.flags has unknown bits {:#x}", info.flags & !known)));
+            return Err(Error::of(
+                "dialogInfo.flags",
+                "bits",
+                format!("dialogInfo.flags has unknown bits {:#x}", info.flags & !known),
+            ));
         }
         let title = unsafe { text(info.title, "dialogInfo.title")? };
         let start = unsafe { text(info.startFolder, "dialogInfo.startFolder")? };
@@ -531,7 +546,7 @@ pub unsafe extern "C" fn mimiShowSaveFileDialog(
     dialogInfo: *const MimiSaveFileDialogInfo,
     request: *mut MimiRequest,
 ) -> MimiResult {
-    api("mimiShowSaveFileDialog", || {
+    api("mimiShowSaveFileDialog", &[("instance", instance.0)], || {
         let (info, _) = unsafe { input(dialogInfo, "dialogInfo", &[])? };
         let ui = nodes::instance_ui(instance)?;
         let window = owner(info.window)?;
@@ -566,28 +581,17 @@ pub unsafe extern "C" fn mimiShowSaveFileDialog(
 /// @errors node
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiSetClipboardText(instance: MimiInstance, text: *const c_char) -> MimiResult {
-    api("mimiSetClipboardText", || {
+    api("mimiSetClipboardText", &[("instance", instance.0)], || {
         let ui = nodes::instance_ui(instance)?;
         let text = unsafe { crate::text(text, "text")? };
         let done = ui.set_clipboard_text(&text);
         ui.spawn_local(async move {
             if let Err(e) = done.await {
-                let messenger = SHARED.lock().ok().and_then(|s| s.as_ref().and_then(|s| s.messenger));
-                let message = format!("the clipboard refused the text: {e}");
-                report_message(messenger, MIMI_DEBUG_MESSAGE_SEVERITY_WARNING_BIT, "mimiSetClipboardText", &message);
+                warn("mimiSetClipboardText", "refused", None, &format!("the clipboard refused the text: {e}"));
             }
         });
         Ok(())
     })
-}
-
-fn report_message(
-    messenger: Option<Messenger>,
-    severity: MimiDebugMessageSeverityFlags,
-    function: &str,
-    message: &str,
-) {
-    crate::report(messenger, severity, function, MIMI_SUCCESS, message);
 }
 
 /// Asks for the clipboard's text; `MIMI_TYPE_EVENT_DATA_CLIPBOARD_TEXT_RECEIVED`
@@ -605,7 +609,7 @@ pub unsafe extern "C" fn mimiRequestClipboardText(
     userData: *mut c_void,
     request: *mut MimiRequest,
 ) -> MimiResult {
-    api("mimiRequestClipboardText", || {
+    api("mimiRequestClipboardText", &[("instance", instance.0)], || {
         let ui = nodes::instance_ui(instance)?;
         let reply = ui.clipboard_text();
         let id = begin(userData, Answer::Clipboard);
@@ -642,21 +646,23 @@ pub unsafe extern "C" fn mimiLaunch(
     launchInfo: *const MimiLaunchInfo,
     request: *mut MimiRequest,
 ) -> MimiResult {
-    api("mimiLaunch", || {
+    api("mimiLaunch", &[("instance", instance.0)], || {
         let (info, _) = unsafe { input(launchInfo, "launchInfo", &[])? };
         let ui = nodes::instance_ui(instance)?;
         let window = owner(info.window)?;
         let target = unsafe { text(info.target, "launchInfo.target")? };
         if target.is_empty() {
-            return Err(Error::invalid("launchInfo.target is empty"));
+            return Err(Error::of("launchInfo.target", "empty", "launchInfo.target is empty"));
         }
         let target = match info.targetType {
             MIMI_LAUNCH_TARGET_PATH => Launch::Path(target.into()),
             MIMI_LAUNCH_TARGET_URL => Launch::Url(target),
             other => {
-                return Err(Error::invalid(format!(
-                    "launchInfo.targetType is {other}, which isn't a MimiLaunchTarget"
-                )));
+                return Err(Error::of(
+                    "launchInfo.targetType",
+                    "enum",
+                    format!("launchInfo.targetType is {other}, which isn't a MimiLaunchTarget"),
+                ));
             }
         };
         let id = report(&ui, MIMI_REQUEST_TYPE_LAUNCH, info.userData, ui.launch(window, target));
@@ -680,13 +686,13 @@ pub unsafe extern "C" fn mimiMoveToTrash(
     trashInfo: *const MimiTrashInfo,
     request: *mut MimiRequest,
 ) -> MimiResult {
-    api("mimiMoveToTrash", || {
+    api("mimiMoveToTrash", &[("instance", instance.0)], || {
         let (info, _) = unsafe { input(trashInfo, "trashInfo", &[])? };
         let ui = nodes::instance_ui(instance)?;
         let window = owner(info.window)?;
         let paths = unsafe { strings(info.paths, info.pathCount, "trashInfo.paths")? };
         if paths.iter().any(String::is_empty) {
-            return Err(Error::invalid("one of trashInfo.paths is empty"));
+            return Err(Error::of("trashInfo.paths", "empty", "one of trashInfo.paths is empty"));
         }
         let trashing = ui.trash(window, paths.into_iter().map(Into::into).collect());
         let id = report(&ui, MIMI_REQUEST_TYPE_TRASH, info.userData, trashing);
@@ -710,7 +716,7 @@ pub unsafe extern "C" fn mimiShowNotification(
     notificationInfo: *const MimiNotificationInfo,
     request: *mut MimiRequest,
 ) -> MimiResult {
-    api("mimiShowNotification", || {
+    api("mimiShowNotification", &[("instance", instance.0)], || {
         let (info, _) = unsafe { input(notificationInfo, "notificationInfo", &[])? };
         let ui = nodes::instance_ui(instance)?;
         let id = unsafe { text(info.id, "notificationInfo.id")? };
@@ -735,7 +741,7 @@ pub unsafe extern "C" fn mimiShowNotification(
 /// @errors node
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiWithdrawNotification(instance: MimiInstance, id: *const c_char) -> MimiResult {
-    api("mimiWithdrawNotification", || {
+    api("mimiWithdrawNotification", &[("instance", instance.0)], || {
         let ui = nodes::instance_ui(instance)?;
         let id = unsafe { text(id, "id")? };
         ui.withdraw_notification(&id);
@@ -761,11 +767,11 @@ pub unsafe extern "C" fn mimiCaptureWindow(
     userData: *mut c_void,
     request: *mut MimiRequest,
 ) -> MimiResult {
-    api("mimiCaptureWindow", || {
+    api("mimiCaptureWindow", &[("window", window.0)], || {
         let (ui, id) = windows::window(window, "window")?;
         let path = unsafe { text(path, "path")? };
         if path.is_empty() {
-            return Err(Error::invalid("path is empty"));
+            return Err(Error::of("path", "empty", "path is empty"));
         }
         let image = ui.capture(id);
         let done = async move {
@@ -797,7 +803,7 @@ fn write_png(path: &str, width: u32, height: u32, rgba: &[u8]) -> std::result::R
 /// @errors VALIDATION_FAILURE RUNTIME_FAILURE
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiShowFatalError(title: *const c_char, message: *const c_char) -> MimiResult {
-    api("mimiShowFatalError", || {
+    api("mimiShowFatalError", &[], || {
         let title = unsafe { text(title, "title")? };
         let message = unsafe { text(message, "message")? };
         mitsuami::fatal_error(&title, &message);

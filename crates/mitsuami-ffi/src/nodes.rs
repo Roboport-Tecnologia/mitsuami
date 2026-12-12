@@ -183,17 +183,24 @@ pub unsafe extern "C" fn mimiCreateNode(
     createInfo: *const MimiNodeCreateInfo,
     node: *mut MimiNode,
 ) -> MimiResult {
-    api("mimiCreateNode", || {
+    api("mimiCreateNode", &[("instance", instance.0)], || {
         let out = unsafe { out_ref(node, "node")? };
         let (info, chain) = unsafe { input(createInfo, "createInfo", &[MIMI_TYPE_LAYOUT_INFO])? };
         let ui = instance_ui(instance)?;
         if info.kind == MIMI_NODE_KIND_DRAWN {
-            return Err(Error::invalid("a drawn widget is made by its own mimiCreate* function"));
+            return Err(Error::of(
+                "createInfo.kind",
+                "own-call",
+                "a drawn widget is made by its own mimiCreate* function",
+            ));
         }
-        let kind =
-            KINDS.iter().find(|(n, _)| *n == info.kind).map(|(_, k)| *k).ok_or_else(|| {
-                Error::invalid(format!("createInfo.kind is {}, which isn't a MimiNodeKind", info.kind))
-            })?;
+        let kind = KINDS.iter().find(|(n, _)| *n == info.kind).map(|(_, k)| *k).ok_or_else(|| {
+            Error::of(
+                "createInfo.kind",
+                "enum",
+                format!("createInfo.kind is {}, which isn't a MimiNodeKind", info.kind),
+            )
+        })?;
         let own = match kind {
             WidgetKind::Window => Some("mimiCreateWindow"),
             WidgetKind::ScrollView => Some("mimiCreateScrollView"),
@@ -203,7 +210,7 @@ pub unsafe extern "C" fn mimiCreateNode(
             _ => None,
         };
         if let Some(own) = own {
-            return Err(Error::invalid(format!("a {kind:?} is made by {own}")));
+            return Err(Error::of("createInfo.kind", "own-call", format!("a {kind:?} is made by {own}")));
         }
         let text = unsafe { text(info.text, "createInfo.text")? };
         let prop = match kind {
@@ -222,7 +229,13 @@ pub unsafe extern "C" fn mimiCreateNode(
             WidgetKind::Group => Some(Prop::Title(text)),
             WidgetKind::Icon => Some(Prop::Icon(text)),
             WidgetKind::FileIcon => Some(Prop::File(text.into())),
-            _ => return Err(Error::invalid(format!("createInfo.text is set, and a {kind:?} has no text"))),
+            _ => {
+                return Err(Error::of(
+                    "createInfo.text",
+                    "kind",
+                    format!("createInfo.text is set, and a {kind:?} has no text"),
+                ));
+            }
         };
         // The layout and the place are checked before anything is made.
         let layout = match chain.first() {
@@ -267,7 +280,7 @@ pub unsafe extern "C" fn mimiCreateScrollView(
     scrollView: *mut MimiNode,
     content: *mut MimiNode,
 ) -> MimiResult {
-    api("mimiCreateScrollView", || {
+    api("mimiCreateScrollView", &[("instance", instance.0)], || {
         let scroll_out = unsafe { out_ref(scrollView, "scrollView")? };
         let content_out = unsafe { out_ref(content, "content")? };
         let (info, _) = unsafe { input(createInfo, "createInfo", &[])? };
@@ -276,7 +289,13 @@ pub unsafe extern "C" fn mimiCreateScrollView(
             MIMI_SCROLL_AXES_VERTICAL => ScrollAxes::Vertical,
             MIMI_SCROLL_AXES_HORIZONTAL => ScrollAxes::Horizontal,
             MIMI_SCROLL_AXES_BOTH => ScrollAxes::Both,
-            other => return Err(Error::invalid(format!("createInfo.axes is {other}, which isn't a MimiScrollAxes"))),
+            other => {
+                return Err(Error::of(
+                    "createInfo.axes",
+                    "enum",
+                    format!("createInfo.axes is {other}, which isn't a MimiScrollAxes"),
+                ));
+            }
         };
         let parent = new_parent(&ui, info.parent, WidgetKind::ScrollView)?;
         let direction = if axes == ScrollAxes::Horizontal { FlexDirection::Row } else { FlexDirection::Column };
@@ -304,6 +323,33 @@ pub unsafe extern "C" fn mimiCreateScrollView(
     })
 }
 
+/// Names a node for the debug messenger's messages only: a message about it
+/// carries the name in `nodeName`, and stderr's say it. NULL or empty takes
+/// the name away. It goes with the node.
+///
+/// # Safety
+/// `name` is null or a NUL-terminated string.
+///
+/// @errors node
+/// @param name optional
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiSetNodeDebugName(node: MimiNode, name: *const c_char) -> MimiResult {
+    api("mimiSetNodeDebugName", &[("node", node.0)], || {
+        crate::node(node)?;
+        let name = unsafe { text(name, "name")? };
+        STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            let names = &mut s.as_mut().expect("checked").names;
+            if name.is_empty() {
+                names.remove(&node.0);
+            } else {
+                names.insert(node.0, c_string(&name));
+            }
+        });
+        Ok(())
+    })
+}
+
 /// Destroys a node and everything in it. Each sends
 /// `MIMI_TYPE_EVENT_DATA_NODE_DESTROYED` once the call returns.
 /// `MIMI_NULL_HANDLE` does nothing.
@@ -315,9 +361,20 @@ pub extern "C" fn mimiDestroyNode(node: MimiNode) -> MimiResult {
     if node.0 == 0 {
         return MIMI_SUCCESS;
     }
-    api("mimiDestroyNode", || {
+    api("mimiDestroyNode", &[("node", node.0)], || {
         let (ui, id) = crate::node(node)?;
         let parent = ui.parent(id);
+        if heard(MIMI_DEBUG_MESSAGE_SEVERITY_WARNING_BIT) && ui.kind(id) != Some(WidgetKind::Window) {
+            let shown = STATE.with(|s| s.borrow().as_ref().is_some_and(|s| s.shown.contains(&node.0)));
+            if !shown {
+                warn(
+                    "mimiDestroyNode",
+                    "never-in-window",
+                    Some(node.0),
+                    "the node is destroyed without ever having been in a window: was it meant to be shown?",
+                );
+            }
+        }
         ui.destroy(id);
         // A page gone from a tab view takes its title with it.
         if let Some(parent) = parent {
@@ -347,13 +404,14 @@ fn check_place(ui: &Ui, parent: NodeId, child: NodeId, siblings: &[NodeId]) -> R
     let mut up = Some(parent);
     while let Some(at) = up {
         if at == child {
-            return Err(Error::invalid(format!("node {} would go inside itself", child.raw())));
+            return Err(Error::invalid("inside-itself", format!("node {} would go inside itself", child.raw())));
         }
         up = ui.parent(at);
     }
     let child_kind = ui.kind(child).expect("checked to exist");
-    check_kinds(ui, parent, child_kind, siblings)
-        .map_err(|fault| Error::invalid(format!("{fault} (node {} in node {})", child.raw(), parent.raw())))
+    check_kinds(ui, parent, child_kind, siblings).map_err(|(check, fault)| {
+        Error::invalid(check, format!("{fault} (node {} in node {})", child.raw(), parent.raw()))
+    })
 }
 
 /// The parent a node being made goes in, checked before it's made: none
@@ -363,8 +421,9 @@ pub(crate) fn new_parent(ui: &Ui, parent: MimiNode, kind: WidgetKind) -> Result<
         return Ok(None);
     }
     let (_, parent) = crate::node(parent)?;
-    check_kinds(ui, parent, kind, &ui.children(parent))
-        .map_err(|fault| Error::invalid(format!("createInfo.parent: {fault} (node {})", parent.raw())))?;
+    check_kinds(ui, parent, kind, &ui.children(parent)).map_err(|(check, fault)| {
+        Error::of("createInfo.parent", check, format!("createInfo.parent: {fault} (node {})", parent.raw()))
+    })?;
     Ok(Some(parent))
 }
 
@@ -375,28 +434,61 @@ fn check_kinds(
     parent: NodeId,
     child_kind: WidgetKind,
     siblings: &[NodeId],
-) -> std::result::Result<(), String> {
+) -> std::result::Result<(), (&'static str, String)> {
     let kind = |id: NodeId| ui.kind(id).expect("checked to exist");
     let parent_kind = kind(parent);
     if !parent_kind.is_container() {
-        return Err(format!("a {parent_kind:?} holds no nodes"));
+        return Err(("parent-kind", format!("a {parent_kind:?} holds no nodes")));
     }
     let fault = match (parent_kind, child_kind) {
-        (_, WidgetKind::Window) => Some("a window goes in no node"),
+        (_, WidgetKind::Window) => Some(("window", "a window goes in no node")),
         (WidgetKind::ScrollView, _) if !siblings.is_empty() => {
-            Some("a scroll view holds one node: append to the content mimiCreateScrollView gave")
+            Some(("scroll-view-one", "a scroll view holds one node: append to the content mimiCreateScrollView gave"))
         }
-        (WidgetKind::Tabs, kind) if kind != WidgetKind::Container => Some("a tab view holds page containers"),
+        (WidgetKind::Tabs, kind) if kind != WidgetKind::Container => {
+            Some(("tabs-page", "a tab view holds page containers"))
+        }
         (kind, WidgetKind::Sidebar | WidgetKind::ToolbarItem) if kind != WidgetKind::Window => {
-            Some("sidebars and toolbar items go in windows")
+            Some(("window-only", "sidebars and toolbar items go in windows"))
         }
-        (WidgetKind::Window, WidgetKind::Popover) => Some("a popover goes in a container, not a window"),
+        (WidgetKind::Window, WidgetKind::Popover) => {
+            Some(("popover-in-window", "a popover goes in a container, not a window"))
+        }
         (WidgetKind::Window, WidgetKind::Sidebar) if siblings.iter().any(|c| kind(*c) == WidgetKind::Sidebar) => {
-            Some("a window has one sidebar")
+            Some(("one-sidebar", "a window has one sidebar"))
         }
         _ => None,
     };
-    fault.map_or(Ok(()), |fault| Err(fault.to_string()))
+    fault.map_or(Ok(()), |(check, fault)| Err((check, fault.to_string())))
+}
+
+/// Notes that `node` and everything in it are in a window now, if they
+/// are, for the warnings: never shown, and no accessible name.
+pub(crate) fn in_window(ui: &Ui, node: NodeId) {
+    if !heard(MIMI_DEBUG_MESSAGE_SEVERITY_WARNING_BIT) || ui.window_of(node).is_none() {
+        return;
+    }
+    let mut stack = vec![node];
+    let mut new = Vec::new();
+    while let Some(id) = stack.pop() {
+        new.push(id.raw());
+        stack.extend(ui.children(id));
+    }
+    let first = STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        let Some(s) = s.as_mut() else { return false };
+        let first = s.unnamed_check.is_empty();
+        for id in new {
+            if s.shown.insert(id) {
+                s.unnamed_check.push(id);
+            }
+        }
+        first && !s.unnamed_check.is_empty()
+    });
+    // Once the turn is over, so labels set after the append count.
+    if first {
+        ui.spawn_local(async { events::check_names() });
+    }
 }
 
 /// Puts `child` in `parent` at `index` among the nodes of its sort (see
@@ -410,6 +502,7 @@ fn place(ui: &Ui, parent: NodeId, child: NodeId, index: Option<usize>) {
     let index = index.map_or(last, |i| i.clamp(first, last));
     let before = ui.parent(child);
     ui.insert_child(parent, child, Some(index));
+    in_window(ui, child);
     // Tab views keep a title per page.
     props::sync_tabs(ui, parent);
     if let Some(before) = before.filter(|b| *b != parent) {
@@ -433,14 +526,14 @@ pub unsafe extern "C" fn mimiAppendChildren(
     childCount: u32,
     children: *const MimiNode,
 ) -> MimiResult {
-    api("mimiAppendChildren", || {
+    api("mimiAppendChildren", &[("parent", parent.0)], || {
         let (ui, parent) = crate::node(parent)?;
         let handles = unsafe { array(children, childCount, "children")? };
         let mut going: Vec<NodeId> = Vec::new();
         for &handle in handles {
             let (_, child) = crate::node(handle)?;
             if going.contains(&child) {
-                return Err(Error::invalid(format!("node {} is in children twice", child.raw())));
+                return Err(Error::of("children", "twice", format!("node {} is in children twice", child.raw())));
             }
             let mut siblings: Vec<NodeId> = ui.children(parent).into_iter().filter(|c| *c != child).collect();
             siblings.extend(going.iter().copied());
@@ -460,7 +553,7 @@ pub unsafe extern "C" fn mimiAppendChildren(
 /// @errors node
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiInsertChild(parent: MimiNode, child: MimiNode, index: u32) -> MimiResult {
-    api("mimiInsertChild", || {
+    api("mimiInsertChild", &[("parent", parent.0), ("child", child.0)], || {
         let (ui, parent) = crate::node(parent)?;
         let (_, child) = crate::node(child)?;
         let siblings: Vec<NodeId> = ui.children(parent).into_iter().filter(|c| *c != child).collect();
@@ -478,7 +571,7 @@ pub extern "C" fn mimiInsertChild(parent: MimiNode, child: MimiNode, index: u32)
 /// @errors node
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiGetParent(node: MimiNode, parent: *mut MimiNode) -> MimiResult {
-    api("mimiGetParent", || {
+    api("mimiGetParent", &[("node", node.0)], || {
         let out = unsafe { out_ref(parent, "parent")? };
         let (ui, id) = crate::node(node)?;
         *out = ui.parent(id).map_or(MimiNode::NULL, MimiNode::from);
@@ -501,7 +594,7 @@ pub unsafe extern "C" fn mimiEnumerateChildren(
     childCountOutput: *mut u32,
     children: *mut MimiNode,
 ) -> MimiResult {
-    api("mimiEnumerateChildren", || {
+    api("mimiEnumerateChildren", &[("node", node.0)], || {
         let (ui, id) = crate::node(node)?;
         let all: Vec<MimiNode> = ui.children(id).into_iter().map(MimiNode::from).collect();
         unsafe { write_array(&all, childCapacityInput, childCountOutput, children) }
@@ -516,7 +609,7 @@ pub unsafe extern "C" fn mimiEnumerateChildren(
 /// @errors node
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiGetNodeKind(node: MimiNode, kind: *mut MimiNodeKind) -> MimiResult {
-    api("mimiGetNodeKind", || {
+    api("mimiGetNodeKind", &[("node", node.0)], || {
         let out = unsafe { out_ref(kind, "kind")? };
         let (ui, id) = crate::node(node)?;
         *out = kind_of(ui.kind(id).expect("checked to exist"));

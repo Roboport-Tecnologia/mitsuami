@@ -50,14 +50,18 @@ pub unsafe extern "C" fn mimiSetLocales(
     locales: *const MimiLocale,
     fallbackLanguage: *const c_char,
 ) -> MimiResult {
-    api("mimiSetLocales", || {
+    api("mimiSetLocales", &[("instance", instance.0)], || {
         nodes::instance_ui(instance)?;
         let mut all = mitsuami::core::l10n::Locales::new();
         for (i, locale) in unsafe { array(locales, localeCount, "locales")? }.iter().enumerate() {
             let language = unsafe { text(locale.language, &format!("locales[{i}].language"))? };
             let source = unsafe { text(locale.source, &format!("locales[{i}].source"))? };
             if mitsuami::core::l10n::parse_tag(&language).is_none() {
-                return Err(Error::invalid(format!("locales[{i}].language {language:?} isn't a language tag")));
+                return Err(Error::of(
+                    "locales.language",
+                    "tag",
+                    format!("locales[{i}].language {language:?} isn't a language tag"),
+                ));
             }
             all = all.add(&language, source);
         }
@@ -79,11 +83,11 @@ pub unsafe extern "C" fn mimiSetLocales(
 /// @errors node
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiSetLanguage(instance: MimiInstance, language: *const c_char) -> MimiResult {
-    api("mimiSetLanguage", || {
+    api("mimiSetLanguage", &[("instance", instance.0)], || {
         nodes::instance_ui(instance)?;
         let language = unsafe { text(language, "language")? };
         if !language.is_empty() && mitsuami::core::l10n::parse_tag(&language).is_none() {
-            return Err(Error::invalid(format!("language {language:?} isn't a language tag")));
+            return Err(Error::of("language", "tag", format!("language {language:?} isn't a language tag")));
         }
         mitsuami::core::l10n::set_language((!language.is_empty()).then_some(language.as_str()));
         Ok(())
@@ -105,7 +109,7 @@ pub unsafe extern "C" fn mimiGetLanguage(
     languageCountOutput: *mut u32,
     language: *mut c_char,
 ) -> MimiResult {
-    api("mimiGetLanguage", || {
+    api("mimiGetLanguage", &[("instance", instance.0)], || {
         nodes::instance_ui(instance)?;
         let now = mitsuami::core::l10n::language().to_string();
         unsafe { write_string(&now, languageCapacityInput, languageCountOutput, language) }
@@ -133,11 +137,11 @@ pub unsafe extern "C" fn mimiTranslate(
     textCountOutput: *mut u32,
     text: *mut c_char,
 ) -> MimiResult {
-    api("mimiTranslate", || {
+    api("mimiTranslate", &[("instance", instance.0)], || {
         nodes::instance_ui(instance)?;
         let id = unsafe { crate::text(id, "id")? };
         if id.is_empty() {
-            return Err(Error::invalid("id is empty"));
+            return Err(Error::of("id", "empty", "id is empty"));
         }
         let mut values = Vec::new();
         for (i, arg) in unsafe { array(args, argCount, "args")? }.iter().enumerate() {
@@ -154,12 +158,18 @@ pub unsafe extern "C" fn mimiTranslate(
                     (std::time::UNIX_EPOCH + std::time::Duration::from_secs_f64(arg.number)).to_arg()
                 }
                 MIMI_TRANSLATION_ARG_TYPE_DATE => {
-                    return Err(Error::invalid(format!("args[{i}].number is {}: a date is 0 or more", arg.number)));
+                    return Err(Error::of(
+                        "args.number",
+                        "date",
+                        format!("args[{i}].number is {}: a date is 0 or more", arg.number),
+                    ));
                 }
                 other => {
-                    return Err(Error::invalid(format!(
-                        "args[{i}].argType is {other}, which isn't a MimiTranslationArgType"
-                    )));
+                    return Err(Error::of(
+                        "args.argType",
+                        "enum",
+                        format!("args[{i}].argType is {other}, which isn't a MimiTranslationArgType"),
+                    ));
                 }
             };
             values.push((name, value));

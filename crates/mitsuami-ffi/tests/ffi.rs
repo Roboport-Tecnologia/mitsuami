@@ -17,8 +17,9 @@ thread_local! {
     static ANSWERED: RefCell<Vec<MimiRequest>> = const { RefCell::new(Vec::new()) };
 }
 
-/// The messenger's messages: it's called on whichever thread made the call.
-static MESSAGES: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+/// The messenger's messages, with their severities: it's called on
+/// whichever thread made the call.
+static MESSAGES: std::sync::Mutex<Vec<(MimiDebugMessageSeverityFlags, String)>> = std::sync::Mutex::new(Vec::new());
 
 /// A node's tag: the C string its `userData` points to.
 unsafe fn tag(user: *mut c_void) -> String {
@@ -152,26 +153,43 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
 }
 
 unsafe extern "C" fn on_message(
-    _severity: MimiDebugMessageSeverityFlags,
+    severity: MimiDebugMessageSeverityFlags,
     data: *const MimiDebugMessengerCallbackData,
     _user: *mut c_void,
 ) {
     let data = unsafe { &*data };
-    let line = unsafe { format!("{}: {}", c_text(data.functionName), c_text(data.message)) };
-    MESSAGES.lock().unwrap().push(line);
+    // "function: message [id] (node n "name")".
+    let mut line =
+        unsafe { format!("{}: {} [{}]", c_text(data.functionName), c_text(data.message), c_text(data.messageId)) };
+    if data.node != MimiNode::NULL {
+        let _ = std::fmt::Write::write_fmt(&mut line, format_args!(" (node {}", data.node.0));
+        if !data.nodeName.is_null() {
+            line += &format!(" {:?}", unsafe { c_text(data.nodeName) });
+        }
+        line.push(')');
+    }
+    MESSAGES.lock().unwrap().push((severity, line));
 }
 
 fn heard() -> Vec<String> {
     HEARD.with(|h| std::mem::take(&mut *h.borrow_mut()))
 }
 
-/// The messages since the last call, as "function: message".
+/// The messages since the last call, as "function: message [id]".
 fn messages() -> Vec<String> {
-    std::mem::take(&mut *MESSAGES.lock().unwrap())
+    std::mem::take(&mut *MESSAGES.lock().unwrap()).into_iter().map(|(_, line)| line).collect()
 }
 
+/// The last error since the last call.
 fn last_message() -> String {
-    messages().pop().unwrap_or_default()
+    let all = std::mem::take(&mut *MESSAGES.lock().unwrap());
+    all.into_iter().rev().find(|(s, _)| *s == MIMI_DEBUG_MESSAGE_SEVERITY_ERROR_BIT).map(|(_, l)| l).unwrap_or_default()
+}
+
+/// The warnings since the last call (and nothing else is kept).
+fn warnings() -> Vec<String> {
+    let all = std::mem::take(&mut *MESSAGES.lock().unwrap());
+    all.into_iter().filter(|(s, _)| *s == MIMI_DEBUG_MESSAGE_SEVERITY_WARNING_BIT).map(|(_, l)| l).collect()
 }
 
 fn messenger() -> MimiDebugMessengerCreateInfo {
@@ -208,7 +226,13 @@ struct Instance(MimiInstance);
 
 impl Instance {
     fn attach(ui: &Ui) -> Instance {
-        let messenger = messenger();
+        Instance::attach_hearing(ui, 0)
+    }
+
+    /// With a messenger that hears `severities` (0: warnings and errors).
+    fn attach_hearing(ui: &Ui, severities: MimiDebugMessageSeverityFlags) -> Instance {
+        let mut messenger = messenger();
+        messenger.messageSeverities = severities;
         let info = create_info(&messenger);
         let mut instance = MimiInstance(0);
         assert_eq!(unsafe { mimiCreateInstance(&info, &mut instance) }, MIMI_SUCCESS, "{:?}", messages());
@@ -411,7 +435,11 @@ async fn making_an_instance_checks_what_it_is_given(app: TestApp) {
     let mut info = create_info(&messenger);
     info.applicationInfo.name = c"\xff".as_ptr();
     assert_eq!(unsafe { mimiCreateInstance(&info, &mut instance) }, MIMI_ERROR_VALIDATION_FAILURE);
-    assert_eq!(last_message(), "mimiCreateInstance: applicationInfo.name isn't UTF-8");
+    // The id names what was found, and stays when the words change.
+    assert_eq!(
+        last_message(),
+        "mimiCreateInstance: applicationInfo.name isn't UTF-8 [MIMI-CreateInstance-applicationInfo-name-utf8]"
+    );
 
     // An app for another API.
     let mut info = create_info(&messenger);
@@ -995,6 +1023,132 @@ async fn every_node_event_gives_its_node(_app: TestApp) {
     }
     let mut header = std::mem::MaybeUninit::<MimiEventDataNodeHeader>::uninit();
     assert_eq!(unsafe { mimiGetEventNode(std::ptr::null(), header.as_mut_ptr()) }, MIMI_ERROR_VALIDATION_FAILURE);
+}
+
+#[mitsuami_test::test]
+async fn messages_name_what_was_found_and_which_node(app: TestApp) {
+    let instance = Instance::attach(app.ui());
+    let column = make(&instance, MIMI_NODE_KIND_CONTAINER, c"", c"column");
+    let save = make(&instance, MIMI_NODE_KIND_TEXT, c"Save", c"save");
+    assert_eq!(unsafe { mimiSetNodeDebugName(save, c"save label".as_ptr()) }, MIMI_SUCCESS);
+    // A message about a node says which, by its name.
+    assert_eq!(append(save, &[column]), MIMI_ERROR_VALIDATION_FAILURE);
+    assert_eq!(
+        last_message(),
+        format!(
+            "mimiAppendChildren: a Text holds no nodes (node {} in node {}) [MIMI-AppendChildren-parent-kind] (node {} \"save label\")",
+            column.0, save.0, save.0
+        )
+    );
+    // Without a name, only the handle; NULL takes the name away.
+    assert_eq!(unsafe { mimiSetNodeDebugName(save, std::ptr::null()) }, MIMI_SUCCESS);
+    assert_eq!(mimiSetNumberProperty(save, MIMI_NUMBER_PROPERTY_VALUE, f64::NAN), MIMI_ERROR_VALIDATION_FAILURE);
+    assert!(last_message().ends_with(&format!("[MIMI-SetNumberProperty-value-finite] (node {})", save.0)));
+    assert_eq!(unsafe { mimiSetNodeDebugName(MimiNode(u64::MAX), c"x".as_ptr()) }, MIMI_ERROR_HANDLE_INVALID);
+    assert!(last_message().contains("[MIMI-SetNodeDebugName-node-destroyed]"));
+
+    // Warnings, for what's allowed and probably a mistake: a node
+    // destroyed without ever being in a window,
+    assert_eq!(mimiDestroyNode(save), MIMI_SUCCESS);
+    assert_eq!(
+        warnings(),
+        [format!(
+            "mimiDestroyNode: the node is destroyed without ever having been in a window: was it meant to be shown? \
+             [MIMI-DestroyNode-never-in-window] (node {})",
+            save.0
+        )]
+    );
+    // a button no assistive technology can name, once the turn is over,
+    let window = window(&instance, c"Main");
+    let mut info = MimiNodeCreateInfo {
+        r#type: MIMI_TYPE_NODE_CREATE_INFO,
+        next: std::ptr::null(),
+        kind: MIMI_NODE_KIND_BUTTON,
+        parent: column,
+        userData: std::ptr::null_mut(),
+        text: std::ptr::null(),
+    };
+    let mut nameless = MimiNode::NULL;
+    assert_eq!(unsafe { mimiCreateNode(instance.0, &info, &mut nameless) }, MIMI_SUCCESS);
+    info.text = c"Named".as_ptr();
+    let mut named = MimiNode::NULL;
+    assert_eq!(unsafe { mimiCreateNode(instance.0, &info, &mut named) }, MIMI_SUCCESS);
+    assert_eq!(append(window, &[column]), MIMI_SUCCESS);
+    assert!(warnings().is_empty());
+    app.settle().await;
+    let found = warnings();
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].ends_with(&format!("[MIMI-accessibility-unnamed] (node {})", nameless.0)), "{found:?}");
+    // and a node left out of every window when the run ends. Destroyed
+    // after being shown, a node says nothing.
+    assert_eq!(mimiDestroyNode(named), MIMI_SUCCESS);
+    let forgotten = make(&instance, MIMI_NODE_KIND_TEXT, c"x", c"forgotten");
+    assert!(warnings().is_empty());
+    assert_eq!(host::detach(instance.0), MIMI_SUCCESS);
+    let found = warnings();
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].contains(&format!("[MIMI-RunInstance-nodes-left-out] (node {})", forgotten.0)), "{found:?}");
+    heard();
+}
+
+#[mitsuami_test::test]
+async fn verbose_traces_every_call_and_event(app: TestApp) {
+    let instance = Instance::attach_hearing(
+        app.ui(),
+        MIMI_DEBUG_MESSAGE_SEVERITY_VERBOSE_BIT | MIMI_DEBUG_MESSAGE_SEVERITY_ERROR_BIT,
+    );
+    let text = make(&instance, MIMI_NODE_KIND_TEXT, c"Hi", c"text");
+    messages();
+    assert_eq!(set_text(text, MIMI_TEXT_PROPERTY_TEXT, c"Hello"), MIMI_SUCCESS);
+    assert_eq!(set_text(MimiNode(u64::MAX), MIMI_TEXT_PROPERTY_TEXT, c"x"), MIMI_ERROR_HANDLE_INVALID);
+    let all = messages();
+    assert_eq!(all.len(), 3, "{all:?}");
+    assert_eq!(
+        all[0],
+        format!(
+            "mimiSetTextProperty: mimiSetTextProperty(node {0}) -> MIMI_SUCCESS [MIMI-SetTextProperty-call] (node {0})",
+            text.0
+        )
+    );
+    // A call that fails is traced, and its error said.
+    assert!(all[1].contains("-> MIMI_ERROR_HANDLE_INVALID [MIMI-SetTextProperty-call]"), "{all:?}");
+    assert!(all[2].contains("[MIMI-SetTextProperty-node-destroyed]"), "{all:?}");
+    // Events, as they're delivered.
+    let column = make(&instance, MIMI_NODE_KIND_CONTAINER, c"", c"column");
+    let button = make(&instance, MIMI_NODE_KIND_BUTTON, c"Go", c"go");
+    assert_eq!(append(column, &[button]), MIMI_SUCCESS);
+    app.mount(move || Adopt(column));
+    messages();
+    app.get_by_role(Role::Button, "Go").click().await;
+    let events: Vec<String> = messages().into_iter().filter(|m| m.contains("[MIMI-pfnEventCallback-event]")).collect();
+    assert!(
+        events.contains(&format!(
+            "pfnEventCallback: MIMI_TYPE_EVENT_DATA_CLICKED for node {0} [MIMI-pfnEventCallback-event] (node {0})",
+            button.0
+        )),
+        "{events:?}"
+    );
+    heard();
+    // Every structure type has a name.
+    for (name, ty, _) in registry_events() {
+        assert_eq!(structure_type_name(ty), Some(name_to_type(&name).as_str()), "{name}");
+    }
+}
+
+/// `MimiEventDataClicked` as its type's name: `MIMI_TYPE_EVENT_DATA_CLICKED`.
+fn name_to_type(name: &str) -> String {
+    let mut out = String::from("MIMI_TYPE");
+    let rest = name.strip_prefix("Mimi").unwrap();
+    let mut prev_lower = false;
+    for (i, c) in rest.char_indices() {
+        let next_lower = rest[i + c.len_utf8()..].chars().next().is_some_and(|n| n.is_lowercase());
+        if c.is_uppercase() && (i == 0 || prev_lower || next_lower) {
+            out.push('_');
+        }
+        out.push(c.to_ascii_uppercase());
+        prev_lower = c.is_lowercase() || c.is_ascii_digit();
+    }
+    out
 }
 
 #[mitsuami_test::test]

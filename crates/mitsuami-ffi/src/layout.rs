@@ -182,7 +182,7 @@ in_structure!(MimiLayoutInfo = MIMI_TYPE_LAYOUT_INFO);
 fn length(l: MimiLength, what: &str) -> Result<Length> {
     // NaN or an infinity would reach the layout, and every frame from it.
     if !l.value.is_finite() {
-        return Err(Error::invalid(format!("{what} is {}: lengths are finite", l.value)));
+        return Err(Error::of(what, "finite", format!("{what} is {}: lengths are finite", l.value)));
     }
     Ok(match l.unit {
         MIMI_LENGTH_UNIT_AUTO => Length::Auto,
@@ -195,14 +195,22 @@ fn length(l: MimiLength, what: &str) -> Result<Length> {
             v if v == MIMI_SPACING_LG as f32 => Spacing::Lg,
             v if v == MIMI_SPACING_XL as f32 => Spacing::Xl,
             v if v == MIMI_SPACING_INDENT as f32 => Spacing::Indent,
-            v => return Err(Error::invalid(format!("{what} is a spacing of {v}, which isn't a MimiSpacing"))),
+            v => {
+                return Err(Error::of(what, "enum", format!("{what} is a spacing of {v}, which isn't a MimiSpacing")));
+            }
         }),
         MIMI_LENGTH_UNIT_PERCENT => Length::Percent(l.value),
         MIMI_LENGTH_UNIT_EM => Length::Em(l.value),
         MIMI_LENGTH_UNIT_REM => Length::Rem(l.value),
         MIMI_LENGTH_UNIT_MAX_CONTENT => Length::MaxContent,
         MIMI_LENGTH_UNIT_FR => Length::Fr(l.value),
-        other => return Err(Error::invalid(format!("{what}.unit is {other}, which isn't a MimiLengthUnit"))),
+        other => {
+            return Err(Error::of(
+                &format!("{what}.unit"),
+                "enum",
+                format!("{what}.unit is {other}, which isn't a MimiLengthUnit"),
+            ));
+        }
     })
 }
 
@@ -223,7 +231,7 @@ fn align(value: MimiAlign, what: &str) -> Result<Option<Align>> {
         MIMI_ALIGN_CENTER => Align::Center,
         MIMI_ALIGN_STRETCH => Align::Stretch,
         MIMI_ALIGN_BASELINE => Align::Baseline,
-        other => return Err(Error::invalid(format!("{what} is {other}, which isn't a MimiAlign"))),
+        other => return Err(Error::of(what, "enum", format!("{what} is {other}, which isn't a MimiAlign"))),
     }))
 }
 
@@ -267,7 +275,11 @@ pub(crate) unsafe fn read(info: *const MimiLayoutInfo, what: &str) -> Result<Lay
     let (l, _) = unsafe { input(info, what, &[])? };
     let mask = l.mask;
     if mask & !ALL_BITS != 0 {
-        return Err(Error::invalid(format!("{what}.mask has unknown bits {:#x}", mask & !ALL_BITS)));
+        return Err(Error::of(
+            &format!("{what}.mask"),
+            "bits",
+            format!("{what}.mask has unknown bits {:#x}", mask & !ALL_BITS),
+        ));
     }
     let on = |bit: MimiLayoutFlags| mask & bit != 0;
     let mut changes: Vec<Change> = Vec::new();
@@ -275,7 +287,13 @@ pub(crate) unsafe fn read(info: *const MimiLayoutInfo, what: &str) -> Result<Lay
         let direction = match l.direction {
             MIMI_LAYOUT_DIRECTION_COLUMN => FlexDirection::Column,
             MIMI_LAYOUT_DIRECTION_ROW => FlexDirection::Row,
-            other => return Err(Error::invalid(format!("{what}.direction is {other}"))),
+            other => {
+                return Err(Error::of(
+                    &format!("{what}.direction"),
+                    "enum",
+                    format!("{what}.direction is {other}, which isn't a MimiLayoutDirection"),
+                ));
+            }
         };
         changes.push(Box::new(move |s| s.flex_direction = direction));
     }
@@ -347,7 +365,11 @@ pub(crate) unsafe fn read(info: *const MimiLayoutInfo, what: &str) -> Result<Lay
             MIMI_JUSTIFY_SPACE_AROUND => Some(Justify::SpaceAround),
             MIMI_JUSTIFY_SPACE_EVENLY => Some(Justify::SpaceEvenly),
             other => {
-                return Err(Error::invalid(format!("{what}.justifyContent is {other}, which isn't a MimiJustify")));
+                return Err(Error::of(
+                    &format!("{what}.justifyContent"),
+                    "enum",
+                    format!("{what}.justifyContent is {other}, which isn't a MimiJustify"),
+                ));
             }
         };
         changes.push(Box::new(move |s| s.justify_content = justify));
@@ -356,7 +378,13 @@ pub(crate) unsafe fn read(info: *const MimiLayoutInfo, what: &str) -> Result<Lay
         let position = match l.position {
             MIMI_POSITION_RELATIVE => Position::Relative,
             MIMI_POSITION_ABSOLUTE => Position::Absolute,
-            other => return Err(Error::invalid(format!("{what}.position is {other}, which isn't a MimiPosition"))),
+            other => {
+                return Err(Error::of(
+                    &format!("{what}.position"),
+                    "enum",
+                    format!("{what}.position is {other}, which isn't a MimiPosition"),
+                ));
+            }
         };
         let inset = edges(l.inset, &format!("{what}.inset"))?;
         changes.push(Box::new(move |s| (s.position, s.inset) = (position, inset)));
@@ -391,7 +419,7 @@ pub(crate) unsafe fn read(info: *const MimiLayoutInfo, what: &str) -> Result<Lay
 /// @errors node
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiSetLayout(node: MimiNode, layoutInfo: *const MimiLayoutInfo) -> MimiResult {
-    api("mimiSetLayout", || {
+    api("mimiSetLayout", &[("node", node.0)], || {
         let layout = unsafe { read(layoutInfo, "layoutInfo")? };
         let (ui, id) = crate::node(node)?;
         layout.apply(&ui, id);
@@ -408,10 +436,13 @@ pub unsafe extern "C" fn mimiSetLayout(node: MimiNode, layoutInfo: *const MimiLa
 /// @errors node
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiGetNodeFrame(node: MimiNode, frame: *mut MimiRect2Df) -> MimiResult {
-    api("mimiGetNodeFrame", || {
+    api("mimiGetNodeFrame", &[("node", node.0)], || {
         let out = unsafe { out_ref(frame, "frame")? };
         let (ui, id) = crate::node(node)?;
-        *out = ui.frame(id).ok_or_else(|| Error::new(MIMI_ERROR_CALL_ORDER_INVALID, "the node isn't laid out"))?.into();
+        *out = ui
+            .frame(id)
+            .ok_or_else(|| Error::new(MIMI_ERROR_CALL_ORDER_INVALID, "not-laid-out", "the node isn't laid out"))?
+            .into();
         Ok(())
     })
 }

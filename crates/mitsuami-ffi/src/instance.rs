@@ -70,11 +70,19 @@ pub const MIMI_DEBUG_MESSAGE_SEVERITY_ERROR_BIT: MimiDebugMessageSeverityFlags =
 pub struct MimiDebugMessengerCallbackData {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
+    /// What was found, which never changes meaning while the words of
+    /// `message` may: `"MIMI-SetTextProperty-kind"`. Silence a message, or
+    /// assert on one in a test, by its id.
+    pub messageId: *const c_char,
     /// The function the message is about (`"mimiCreateNode"`).
     pub functionName: *const c_char,
-    /// What it returned.
-    pub result: MimiResult,
     pub message: *const c_char,
+    /// What the function returned: `MIMI_SUCCESS` for a warning.
+    pub result: MimiResult,
+    /// The node the message is about; `MIMI_NULL_HANDLE`: none.
+    pub node: MimiNode,
+    /// That node's name, from `mimiSetNodeDebugName`; NULL: none.
+    pub nodeName: *const c_char,
 }
 
 /// Called with each message, on whichever thread the call it's about was
@@ -146,7 +154,7 @@ pub unsafe extern "C" fn mimiEnumerateInstanceExtensionProperties(
     propertyCountOutput: *mut u32,
     properties: *mut MimiExtensionProperties,
 ) -> MimiResult {
-    api("mimiEnumerateInstanceExtensionProperties", || {
+    api("mimiEnumerateInstanceExtensionProperties", &[], || {
         let none: [MimiExtensionProperties; 0] = [];
         let count = unsafe { out_ref(propertyCountOutput, "propertyCountOutput")? };
         *count = none.len() as u32;
@@ -174,28 +182,41 @@ pub unsafe extern "C" fn mimiCreateInstance(
 ) -> MimiResult {
     // The messenger in the create info hears this call's own errors.
     let messenger = unsafe { chained_messenger(createInfo) };
-    api_to(messenger, "mimiCreateInstance", || {
+    api_to(messenger, "mimiCreateInstance", &[], || {
         let out = unsafe { out_ref(instance, "instance")? };
         let (info, chain) = unsafe { input(createInfo, "createInfo", &[MIMI_TYPE_DEBUG_MESSENGER_CREATE_INFO])? };
         for (_, ptr) in &chain {
             let m = unsafe { &*(*ptr as *const MimiDebugMessengerCreateInfo) };
             if m.pfnUserCallback.is_none() {
-                return Err(Error::invalid("the chained MimiDebugMessengerCreateInfo's pfnUserCallback is NULL"));
+                return Err(Error::of(
+                    "MimiDebugMessengerCreateInfo.pfnUserCallback",
+                    "null",
+                    "the chained MimiDebugMessengerCreateInfo's pfnUserCallback is NULL",
+                ));
             }
         }
         let known = MIMI_INSTANCE_CREATE_SINGLE_INSTANCE_BIT | MIMI_INSTANCE_CREATE_RUNS_WITHOUT_WINDOWS_BIT;
         if info.flags & !known != 0 {
-            return Err(Error::invalid(format!("createInfo.flags has unknown bits {:#x}", info.flags & !known)));
+            return Err(Error::of(
+                "createInfo.flags",
+                "bits",
+                format!("createInfo.flags has unknown bits {:#x}", info.flags & !known),
+            ));
         }
         let app = &info.applicationInfo;
         let (major, minor, _) = version_parts(app.apiVersion);
         let (ours, our_minor, _) = version_parts(API_VERSION);
         if app.apiVersion == 0 {
-            return Err(Error::invalid("applicationInfo.apiVersion is 0: set it to MIMI_CURRENT_API_VERSION"));
+            return Err(Error::of(
+                "applicationInfo.apiVersion",
+                "zero",
+                "applicationInfo.apiVersion is 0: set it to MIMI_CURRENT_API_VERSION",
+            ));
         }
         if major != ours || minor > our_minor {
             return Err(Error::new(
                 MIMI_ERROR_API_VERSION_UNSUPPORTED,
+                "applicationInfo-apiVersion-unsupported",
                 format!("the app is for API {major}.{minor}, and this library has {ours}.{our_minor}"),
             ));
         }
@@ -203,14 +224,26 @@ pub unsafe extern "C" fn mimiCreateInstance(
         // No extensions yet: any name is one this library doesn't have.
         if let Some(&name) = names.first() {
             let name = unsafe { text(name, "an enabled extension's name")? };
-            return Err(Error::new(MIMI_ERROR_EXTENSION_NOT_PRESENT, format!("there's no extension {name}")));
+            return Err(Error::new(
+                MIMI_ERROR_EXTENSION_NOT_PRESENT,
+                "enabledExtensionNames-missing",
+                format!("there's no extension {name}"),
+            ));
         }
         if info.pfnEventCallback.is_none() {
-            return Err(Error::invalid("createInfo.pfnEventCallback is NULL: every event comes through it"));
+            return Err(Error::of(
+                "createInfo.pfnEventCallback",
+                "null",
+                "createInfo.pfnEventCallback is NULL: every event comes through it",
+            ));
         }
-        let mut shared = SHARED.lock().map_err(|_| Error::new(MIMI_ERROR_RUNTIME_FAILURE, "poisoned"))?;
+        let mut shared = SHARED.lock().map_err(|_| Error::new(MIMI_ERROR_RUNTIME_FAILURE, "internal", "poisoned"))?;
         if shared.is_some() {
-            return Err(Error::new(MIMI_ERROR_LIMIT_REACHED, "there's an instance already: one at a time"));
+            return Err(Error::new(
+                MIMI_ERROR_LIMIT_REACHED,
+                "one-instance",
+                "there's an instance already: one at a time",
+            ));
         }
         keep_settings(info)?;
         let handle = NEXT_INSTANCE.fetch_add(1, Ordering::Relaxed);
@@ -231,6 +264,9 @@ pub unsafe extern "C" fn mimiCreateInstance(
                 observers: Vec::new(),
                 tray: None,
                 sizes: HashMap::new(),
+                names: HashMap::new(),
+                shown: std::collections::HashSet::new(),
+                unnamed_check: Vec::new(),
             })
         });
         *out = MimiInstance(handle);
@@ -259,15 +295,19 @@ unsafe fn chained_messenger(info: *const MimiInstanceCreateInfo) -> Option<Messe
 
 /// An error unless `instance` is the instance, on its thread.
 pub(crate) fn check(instance: MimiInstance) -> Result<()> {
-    let shared = SHARED.lock().map_err(|_| Error::new(MIMI_ERROR_RUNTIME_FAILURE, "poisoned"))?;
+    let shared = SHARED.lock().map_err(|_| Error::new(MIMI_ERROR_RUNTIME_FAILURE, "internal", "poisoned"))?;
     match &*shared {
         Some(s) if s.instance == instance.0 && instance.0 != 0 => {
             if s.thread != std::thread::current().id() {
-                return Err(Error::new(MIMI_ERROR_WRONG_THREAD, "called on another thread than the instance's"));
+                return Err(Error::new(
+                    MIMI_ERROR_WRONG_THREAD,
+                    "thread",
+                    "called on another thread than the instance's",
+                ));
             }
             Ok(())
         }
-        _ => Err(Error::new(MIMI_ERROR_HANDLE_INVALID, format!("instance {} doesn't exist", instance.0))),
+        _ => Err(Error::new(MIMI_ERROR_HANDLE_INVALID, "instance", format!("instance {} doesn't exist", instance.0))),
     }
 }
 
@@ -282,11 +322,11 @@ pub(crate) fn check(instance: MimiInstance) -> Result<()> {
 /// @errors HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID RUNTIME_FAILURE
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiRunInstance(instance: MimiInstance) -> MimiResult {
-    api("mimiRunInstance", || {
+    api("mimiRunInstance", &[("instance", instance.0)], || {
         check(instance)?;
         let already = STATE.with(|s| s.borrow().as_ref().is_some_and(|s| s.ran));
         if already {
-            return Err(Error::new(MIMI_ERROR_CALL_ORDER_INVALID, "the instance has run already: it runs once"));
+            return Err(Error::new(MIMI_ERROR_CALL_ORDER_INVALID, "ran", "the instance has run already: it runs once"));
         }
         let (flags, id, name, icon_name, icon_file) = SETTINGS.with(|s| s.borrow_mut().take()).unwrap_or_default();
         STATE.with(|s| {
@@ -366,7 +406,7 @@ fn keep_settings(info: &MimiInstanceCreateInfo) -> Result<()> {
 /// what `mimiRunInstance` does once the platform has started. For the tests
 /// and for hosts whose own code runs the `Ui`.
 pub fn attach(instance: MimiInstance, ui: &Ui) -> MimiResult {
-    api("attach", || {
+    api("attach", &[("instance", instance.0)], || {
         check(instance)?;
         STATE.with(|s| {
             if let Some(s) = s.borrow_mut().as_mut() {
@@ -391,7 +431,7 @@ pub fn attach(instance: MimiInstance, ui: &Ui) -> MimiResult {
 /// posted is delivered, and every node sends `NODE_DESTROYED`. For hosts
 /// whose own code runs the `Ui`, and for the tests.
 pub fn detach(instance: MimiInstance) -> MimiResult {
-    api("detach", || {
+    api("detach", &[("instance", instance.0)], || {
         check(instance)?;
         events::end();
         Ok(())
@@ -404,7 +444,7 @@ pub fn detach(instance: MimiInstance) -> MimiResult {
 /// @errors HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID RUNTIME_FAILURE
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiRequestExit(instance: MimiInstance) -> MimiResult {
-    api("mimiRequestExit", || {
+    api("mimiRequestExit", &[("instance", instance.0)], || {
         check(instance)?;
         ui()?.quit();
         Ok(())
@@ -421,11 +461,12 @@ pub extern "C" fn mimiDestroyInstance(instance: MimiInstance) -> MimiResult {
     if instance.0 == 0 {
         return MIMI_SUCCESS;
     }
-    api("mimiDestroyInstance", || {
+    api("mimiDestroyInstance", &[("instance", instance.0)], || {
         check(instance)?;
         if RUNNING.with(|r| r.get()) {
             return Err(Error::new(
                 MIMI_ERROR_CALL_ORDER_INVALID,
+                "running",
                 "the instance is running: destroy it after mimiRunInstance returns",
             ));
         }
@@ -439,7 +480,7 @@ pub extern "C" fn mimiDestroyInstance(instance: MimiInstance) -> MimiResult {
             }
         }
         SETTINGS.with(|s| *s.borrow_mut() = None);
-        *SHARED.lock().map_err(|_| Error::new(MIMI_ERROR_RUNTIME_FAILURE, "poisoned"))? = None;
+        *SHARED.lock().map_err(|_| Error::new(MIMI_ERROR_RUNTIME_FAILURE, "internal", "poisoned"))? = None;
         Ok(())
     })
 }

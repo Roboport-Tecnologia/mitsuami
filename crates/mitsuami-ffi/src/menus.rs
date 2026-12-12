@@ -128,7 +128,11 @@ pub(crate) unsafe fn entries(items: *const MimiMenuItem, count: u32) -> Result<V
                         MenuCheck::Radio(item.check == MIMI_MENU_CHECK_RADIO_ON)
                     }
                     other => {
-                        return Err(Error::invalid(format!("{what}.check is {other}, which isn't a MimiMenuCheck")));
+                        return Err(Error::of(
+                            &format!("{what}.check"),
+                            "enum",
+                            format!("{what}.check is {other}, which isn't a MimiMenuCheck"),
+                        ));
                     }
                 };
                 let role = match item.role {
@@ -136,7 +140,13 @@ pub(crate) unsafe fn entries(items: *const MimiMenuItem, count: u32) -> Result<V
                     MIMI_MENU_ROLE_ABOUT => MenuRole::About,
                     MIMI_MENU_ROLE_SETTINGS => MenuRole::Settings,
                     MIMI_MENU_ROLE_QUIT => MenuRole::Quit,
-                    other => return Err(Error::invalid(format!("{what}.role is {other}, which isn't a MimiMenuRole"))),
+                    other => {
+                        return Err(Error::of(
+                            &format!("{what}.role"),
+                            "enum",
+                            format!("{what}.role is {other}, which isn't a MimiMenuRole"),
+                        ));
+                    }
                 };
                 let none = item.shortcut == MimiShortcut::default();
                 let shortcut =
@@ -152,13 +162,23 @@ pub(crate) unsafe fn entries(items: *const MimiMenuItem, count: u32) -> Result<V
                 stack.last_mut().expect("the top").1.push(MenuEntry::Submenu(MenuData { title, entries }));
             }
             MIMI_MENU_ITEM_KIND_SUBMENU_END => {
-                return Err(Error::invalid(format!("{what} ends a submenu that didn't begin")));
+                return Err(Error::of("items", "submenu-end", format!("{what} ends a submenu that didn't begin")));
             }
-            other => return Err(Error::invalid(format!("{what}.kind is {other}, which isn't a MimiMenuItemKind"))),
+            other => {
+                return Err(Error::of(
+                    &format!("{what}.kind"),
+                    "enum",
+                    format!("{what}.kind is {other}, which isn't a MimiMenuItemKind"),
+                ));
+            }
         }
     }
     if stack.len() != 1 {
-        return Err(Error::invalid("a submenu doesn't end: SUBMENU_BEGIN without its SUBMENU_END"));
+        return Err(Error::of(
+            "items",
+            "submenu-begin",
+            "a submenu doesn't end: SUBMENU_BEGIN without its SUBMENU_END",
+        ));
     }
     Ok(stack.pop().expect("the top").1)
 }
@@ -212,21 +232,28 @@ pub unsafe extern "C" fn mimiSetMenu(
     itemCount: u32,
     items: *const MimiMenuItem,
 ) -> MimiResult {
-    api("mimiSetMenu", || {
+    api("mimiSetMenu", &[("node", node.0)], || {
         let (ui, id) = crate::node(node)?;
         let entries = unsafe { entries(items, itemCount)? };
         let prop = match menu {
             MIMI_MENU_TARGET_CONTEXT_MENU => Prop::ContextMenu(entries),
             MIMI_MENU_TARGET_BUTTON_MENU => {
                 if !matches!(ui.kind(id), Some(WidgetKind::MenuButton | WidgetKind::SplitButton)) {
-                    return Err(Error::invalid("only menu buttons and split buttons have a button menu"));
+                    return Err(Error::invalid(
+                        "button-menu-kind",
+                        "only menu buttons and split buttons have a button menu",
+                    ));
                 }
                 Prop::Menu(entries)
             }
             MIMI_MENU_TARGET_MENU_BAR | MIMI_MENU_TARGET_TRAY => {
-                return Err(Error::invalid("menu bars and the tray are set by mimiSetMenuBar and mimiSetTray"));
+                return Err(Error::of(
+                    "menu",
+                    "own-call",
+                    "menu bars and the tray are set by mimiSetMenuBar and mimiSetTray",
+                ));
             }
-            other => return Err(Error::invalid(format!("menu is {other}, which isn't a MimiMenuTarget"))),
+            other => return Err(Error::of("menu", "enum", format!("menu is {other}, which isn't a MimiMenuTarget"))),
         };
         ui.set_prop(id, prop);
         Ok(())
@@ -240,7 +267,7 @@ pub(crate) fn builds(ui: &Ui, id: NodeId, target: MimiMenuTarget, on: bool) -> R
     if target == MIMI_MENU_TARGET_BUTTON_MENU
         && !matches!(ui.kind(id), Some(WidgetKind::MenuButton | WidgetKind::SplitButton))
     {
-        return Err(Error::invalid("only menu buttons and split buttons have a button menu"));
+        return Err(Error::invalid("button-menu-kind", "only menu buttons and split buttons have a button menu"));
     }
     let weak = ui.downgrade();
     let on_open = on.then(|| {
@@ -289,13 +316,17 @@ pub unsafe extern "C" fn mimiSetMenuBar(
     itemCount: u32,
     items: *const MimiMenuItem,
 ) -> MimiResult {
-    api("mimiSetMenuBar", || {
+    api("mimiSetMenuBar", &[("instance", instance.0), ("window", window.0)], || {
         let ui = nodes::instance_ui(instance)?;
         let owner = if window.0 == 0 { None } else { Some(windows::window(window, "window")?.1) };
         let mut bar = MenuBar::new();
         for entry in unsafe { entries(items, itemCount)? } {
             let MenuEntry::Submenu(menu) = entry else {
-                return Err(Error::invalid("a menu bar holds menus: each top-level item is a submenu"));
+                return Err(Error::of(
+                    "items",
+                    "menu-bar-top",
+                    "a menu bar holds menus: each top-level item is a submenu",
+                ));
             };
             bar = bar.menu(menu_of(menu, MIMI_MENU_TARGET_MENU_BAR, owner));
         }
@@ -317,7 +348,7 @@ pub unsafe extern "C" fn mimiSetMenuBar(
 /// @errors node
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiSetTray(instance: MimiInstance, trayInfo: *const MimiTrayInfo) -> MimiResult {
-    api("mimiSetTray", || {
+    api("mimiSetTray", &[("instance", instance.0)], || {
         let (info, _) = unsafe { input(trayInfo, "trayInfo", &[])? };
         let ui = nodes::instance_ui(instance)?;
         let title = unsafe { text(info.title, "trayInfo.title")? };
@@ -349,7 +380,7 @@ pub unsafe extern "C" fn mimiSetTray(instance: MimiInstance, trayInfo: *const Mi
 /// @errors node
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiRemoveTray(instance: MimiInstance) -> MimiResult {
-    api("mimiRemoveTray", || {
+    api("mimiRemoveTray", &[("instance", instance.0)], || {
         nodes::instance_ui(instance)?;
         if let Some(owner) = STATE.with(|s| s.borrow_mut().as_mut().and_then(|s| s.tray.take())) {
             owner.dispose();
@@ -367,7 +398,7 @@ pub extern "C" fn mimiRemoveTray(instance: MimiInstance) -> MimiResult {
 /// @errors node
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiGetTrayShown(instance: MimiInstance, shown: *mut MimiBool32) -> MimiResult {
-    api("mimiGetTrayShown", || {
+    api("mimiGetTrayShown", &[("instance", instance.0)], || {
         let out = unsafe { out_ref(shown, "shown")? };
         let ui = nodes::instance_ui(instance)?;
         *out = events::flag(ui.tray_shown().get_untracked());
@@ -386,7 +417,7 @@ pub unsafe extern "C" fn mimiGetTrayShown(instance: MimiInstance, shown: *mut Mi
 /// @param dropInfo optional
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiSetFileDrop(node: MimiNode, dropInfo: *const MimiFileDropInfo) -> MimiResult {
-    api("mimiSetFileDrop", || {
+    api("mimiSetFileDrop", &[("node", node.0)], || {
         let (ui, id) = crate::node(node)?;
         let drop = if dropInfo.is_null() {
             None
@@ -394,7 +425,11 @@ pub unsafe extern "C" fn mimiSetFileDrop(node: MimiNode, dropInfo: *const MimiFi
             let (info, _) = unsafe { input(dropInfo, "dropInfo", &[])? };
             let known = MIMI_FILE_DROP_FOLDERS_BIT | MIMI_FILE_DROP_ANY_FILE_BIT;
             if info.flags & !known != 0 {
-                return Err(Error::invalid(format!("dropInfo.flags has unknown bits {:#x}", info.flags & !known)));
+                return Err(Error::of(
+                    "dropInfo.flags",
+                    "bits",
+                    format!("dropInfo.flags has unknown bits {:#x}", info.flags & !known),
+                ));
             }
             let extensions: Vec<String> =
                 unsafe { array(info.extensions, info.extensionCount, "dropInfo.extensions")? }

@@ -436,12 +436,16 @@ pub const MIMI_A11Y_ROLE_TAB_LIST: MimiA11yRole = 34;
 fn only(ui: &Ui, id: NodeId, kind: WidgetKind, name: &str) -> Result<()> {
     match ui.kind(id) {
         Some(k) if k == kind => Ok(()),
-        k => Err(Error::invalid(format!("node {} is a {k:?}, and only a {name} takes that property", id.raw()))),
+        k => Err(Error::of(
+            "property",
+            "kind",
+            format!("node {} is a {k:?}, and only a {name} takes that property", id.raw()),
+        )),
     }
 }
 
 fn unknown(what: &str, value: i32, enum_name: &str) -> Error {
-    Error::invalid(format!("{what} is {value}, which isn't a {enum_name}"))
+    Error::of(what, "enum", format!("{what} is {value}, which isn't a {enum_name}"))
 }
 
 /// Sets one of a node's texts.
@@ -456,7 +460,7 @@ pub unsafe extern "C" fn mimiSetTextProperty(
     property: MimiTextProperty,
     value: *const c_char,
 ) -> MimiResult {
-    api("mimiSetTextProperty", || {
+    api("mimiSetTextProperty", &[("node", node.0)], || {
         let (ui, id) = crate::node(node)?;
         let value = unsafe { text(value, "value")? };
         let prop = match property {
@@ -497,7 +501,7 @@ pub unsafe extern "C" fn mimiSetTextProperty(
 /// @errors node
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSetBoolProperty(node: MimiNode, property: MimiBoolProperty, value: MimiBool32) -> MimiResult {
-    api("mimiSetBoolProperty", || {
+    api("mimiSetBoolProperty", &[("node", node.0)], || {
         let (ui, id) = crate::node(node)?;
         let value = boolean(value);
         let prop = match property {
@@ -564,20 +568,24 @@ pub extern "C" fn mimiSetBoolProperty(node: MimiNode, property: MimiBoolProperty
 /// @errors node
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSetNumberProperty(node: MimiNode, property: MimiNumberProperty, value: f64) -> MimiResult {
-    api("mimiSetNumberProperty", || {
+    api("mimiSetNumberProperty", &[("node", node.0)], || {
         let (ui, id) = crate::node(node)?;
         let prop = match property {
             // Not known yet: NaN or negative, an indeterminate bar.
             MIMI_NUMBER_PROPERTY_PROGRESS => Prop::Progress((value >= 0.0).then(|| value.min(1.0))),
             _ if !value.is_finite() => {
-                return Err(Error::invalid(format!("value is {value}: this property takes a finite number")));
+                return Err(Error::of(
+                    "value",
+                    "finite",
+                    format!("value is {value}: this property takes a finite number"),
+                ));
             }
             MIMI_NUMBER_PROPERTY_VALUE => Prop::Number(value),
             MIMI_NUMBER_PROPERTY_ICON_SIZE if value > 0.0 => Prop::IconSize(value as f32),
             MIMI_NUMBER_PROPERTY_MAX_LINES if value >= 0.0 => Prop::MaxLines((value >= 1.0).then_some(value as u32)),
             MIMI_NUMBER_PROPERTY_LINES if value >= 1.0 => Prop::Lines(value as u32),
             MIMI_NUMBER_PROPERTY_ICON_SIZE | MIMI_NUMBER_PROPERTY_MAX_LINES | MIMI_NUMBER_PROPERTY_LINES => {
-                return Err(Error::invalid(format!("value is {value}, out of the property's range")));
+                return Err(Error::of("value", "range", format!("value is {value}, out of the property's range")));
             }
             other => return Err(unknown("property", other, "MimiNumberProperty")),
         };
@@ -592,14 +600,14 @@ pub extern "C" fn mimiSetNumberProperty(node: MimiNode, property: MimiNumberProp
 /// @errors node
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSetNumberRange(node: MimiNode, min: f64, max: f64, step: f64) -> MimiResult {
-    api("mimiSetNumberRange", || {
+    api("mimiSetNumberRange", &[("node", node.0)], || {
         let (ui, id) = crate::node(node)?;
         finite("the range", &[min, max, step])?;
         if min > max {
-            return Err(Error::invalid(format!("the range {min} to {max} is empty")));
+            return Err(Error::invalid("range-empty", format!("the range {min} to {max} is empty")));
         }
         if step < 0.0 {
-            return Err(Error::invalid(format!("step is {step}")));
+            return Err(Error::of("step", "range", format!("step is {step}")));
         }
         ui.set_prop(id, Prop::Range { min, max });
         ui.set_prop(id, Prop::Step((step > 0.0).then_some(step)));
@@ -612,7 +620,7 @@ pub extern "C" fn mimiSetNumberRange(node: MimiNode, min: f64, max: f64, step: f
 /// @errors node
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSetEnumProperty(node: MimiNode, property: MimiEnumProperty, value: i32) -> MimiResult {
-    api("mimiSetEnumProperty", || {
+    api("mimiSetEnumProperty", &[("node", node.0)], || {
         let (ui, id) = crate::node(node)?;
         macro_rules! pick {
             ($name:literal; $($value:ident => $out:expr),* $(,)?) => {
@@ -756,14 +764,20 @@ pub(crate) fn color(c: MimiColor, what: &str) -> Result<Color> {
 /// @errors node
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSetColorProperty(node: MimiNode, property: MimiColorProperty, value: MimiColor) -> MimiResult {
-    api("mimiSetColorProperty", || {
+    api("mimiSetColorProperty", &[("node", node.0)], || {
         let (ui, id) = crate::node(node)?;
         let value = color(value, "value")?;
         let prop = match property {
             MIMI_COLOR_PROPERTY_TEXT => Prop::TextColor(value),
             MIMI_COLOR_PROPERTY_COLOR_WELL => match value {
                 Color::Rgba(r, g, b, _) => Prop::ColorValue(Color::Rgba(r, g, b, 255)),
-                _ => return Err(Error::invalid("a colour well's colour is fixed: MIMI_SEMANTIC_COLOR_NONE")),
+                _ => {
+                    return Err(Error::of(
+                        "value.semantic",
+                        "color-well",
+                        "a colour well's colour is fixed: MIMI_SEMANTIC_COLOR_NONE",
+                    ));
+                }
             },
             other => return Err(unknown("property", other, "MimiColorProperty")),
         };
@@ -792,7 +806,7 @@ pub unsafe extern "C" fn mimiSetStringsProperty(
     valueCount: u32,
     values: *const *const c_char,
 ) -> MimiResult {
-    api("mimiSetStringsProperty", || {
+    api("mimiSetStringsProperty", &[("node", node.0)], || {
         let (ui, id) = crate::node(node)?;
         let values = unsafe { strings(values, valueCount, "values")? };
         let prop = match property {
@@ -819,18 +833,22 @@ pub unsafe extern "C" fn mimiSetStringsProperty(
 /// @errors node
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSetIndexProperty(node: MimiNode, property: MimiIndexProperty, index: i32) -> MimiResult {
-    api("mimiSetIndexProperty", || {
+    api("mimiSetIndexProperty", &[("node", node.0)], || {
         let (ui, id) = crate::node(node)?;
         let index = match index {
             -1 => None,
             i if i >= 0 => Some(i as usize),
-            other => return Err(Error::invalid(format!("index is {other}: an index or -1"))),
+            other => return Err(Error::of("value", "range", format!("index is {other}: an index or -1"))),
         };
         // A sidebar's selection is one of its items, or none.
         if ui.kind(id) == Some(WidgetKind::Sidebar)
             && let Some(i) = index.filter(|i| *i >= sidebar_items(&ui, id))
         {
-            return Err(Error::invalid(format!("index {i} is past the sidebar's {} items", sidebar_items(&ui, id))));
+            return Err(Error::of(
+                "value",
+                "past-end",
+                format!("index {i} is past the sidebar's {} items", sidebar_items(&ui, id)),
+            ));
         }
         match property {
             MIMI_INDEX_PROPERTY_SELECTED => ui.set_prop(id, Prop::SelectedIndex(index)),
@@ -870,7 +888,7 @@ pub unsafe extern "C" fn mimiSetSuggestions(
     titles: *const *const c_char,
     details: *const *const c_char,
 ) -> MimiResult {
-    api("mimiSetSuggestions", || {
+    api("mimiSetSuggestions", &[("node", node.0)], || {
         let (ui, id) = crate::node(node)?;
         let titles = unsafe { strings(titles, count, "titles")? };
         let details = if details.is_null() {
@@ -890,11 +908,13 @@ pub unsafe extern "C" fn mimiSetSuggestions(
 
 pub(crate) fn shortcut(s: &MimiShortcut, what: &str) -> Result<Shortcut> {
     let key = match s.key {
-        MIMI_KEY_CHARACTER => Key::Char(
-            char::from_u32(s.character)
-                .filter(|c| !c.is_control())
-                .ok_or_else(|| Error::invalid(format!("{what}.character is {}, not a character", s.character)))?,
-        ),
+        MIMI_KEY_CHARACTER => Key::Char(char::from_u32(s.character).filter(|c| !c.is_control()).ok_or_else(|| {
+            Error::of(
+                &format!("{what}.character"),
+                "character",
+                format!("{what}.character is {}, not a character", s.character),
+            )
+        })?),
         MIMI_KEY_ENTER => Key::Enter,
         MIMI_KEY_ESCAPE => Key::Escape,
         MIMI_KEY_TAB => Key::Tab,
@@ -908,17 +928,24 @@ pub(crate) fn shortcut(s: &MimiShortcut, what: &str) -> Result<Shortcut> {
         MIMI_KEY_END => Key::End,
         MIMI_KEY_PAGE_UP => Key::PageUp,
         MIMI_KEY_PAGE_DOWN => Key::PageDown,
-        MIMI_KEY_FUNCTION => Key::F(
-            u8::try_from(s.character)
-                .ok()
-                .filter(|n| (1..=24).contains(n))
-                .ok_or_else(|| Error::invalid(format!("{what}.character is {}: F1 to F24", s.character)))?,
-        ),
+        MIMI_KEY_FUNCTION => {
+            Key::F(u8::try_from(s.character).ok().filter(|n| (1..=24).contains(n)).ok_or_else(|| {
+                Error::of(
+                    &format!("{what}.character"),
+                    "function-key",
+                    format!("{what}.character is {}: F1 to F24", s.character),
+                )
+            })?)
+        }
         other => return Err(unknown(&format!("{what}.key"), other, "MimiKey")),
     };
     let known = MIMI_SHORTCUT_MODIFIER_PRIMARY_BIT | MIMI_SHORTCUT_MODIFIER_SHIFT_BIT | MIMI_SHORTCUT_MODIFIER_ALT_BIT;
     if s.modifiers & !known != 0 {
-        return Err(Error::invalid(format!("{what}.modifiers has unknown bits {:#x}", s.modifiers & !known)));
+        return Err(Error::of(
+            &format!("{what}.modifiers"),
+            "bits",
+            format!("{what}.modifiers has unknown bits {:#x}", s.modifiers & !known),
+        ));
     }
     let mut shortcut =
         if s.modifiers & MIMI_SHORTCUT_MODIFIER_PRIMARY_BIT != 0 { Shortcut::primary(key) } else { Shortcut::new(key) };
@@ -944,7 +971,7 @@ pub(crate) fn shortcut(s: &MimiShortcut, what: &str) -> Result<Shortcut> {
 /// @param keys len=keyCount
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiSetKeys(node: MimiNode, keyCount: u32, keys: *const MimiShortcut) -> MimiResult {
-    api("mimiSetKeys", || {
+    api("mimiSetKeys", &[("node", node.0)], || {
         let (ui, id) = crate::node(node)?;
         let keys = unsafe { array(keys, keyCount, "keys")? }
             .iter()
@@ -962,7 +989,7 @@ pub unsafe extern "C" fn mimiSetKeys(node: MimiNode, keyCount: u32, keys: *const
 /// @errors node
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSetA11yRole(node: MimiNode, role: MimiA11yRole) -> MimiResult {
-    api("mimiSetA11yRole", || {
+    api("mimiSetA11yRole", &[("node", node.0)], || {
         let (ui, id) = crate::node(node)?;
         const ROLES: [Role; 34] = [
             Role::None,
@@ -1022,11 +1049,11 @@ pub extern "C" fn mimiSetA11yRole(node: MimiNode, role: MimiA11yRole) -> MimiRes
 /// @param label optional
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSetA11yLabelledBy(node: MimiNode, label: MimiNode) -> MimiResult {
-    api("mimiSetA11yLabelledBy", || {
+    api("mimiSetA11yLabelledBy", &[("node", node.0), ("label", label.0)], || {
         let (ui, id) = crate::node(node)?;
         let label = if label.0 == 0 { None } else { Some(crate::node(label)?.1) };
         if label == Some(id) {
-            return Err(Error::invalid("a node can't be labelled by itself"));
+            return Err(Error::of("labelledBy", "itself", "a node can't be labelled by itself"));
         }
         ui.update_a11y(id, |a11y| a11y.labelled_by = label);
         Ok(())

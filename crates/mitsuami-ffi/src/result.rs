@@ -62,6 +62,15 @@ fn result_name(value: MimiResult) -> Option<&'static str> {
     })
 }
 
+/// A result's name, or `MIMI_UNKNOWN_SUCCESS_<n>` / `MIMI_UNKNOWN_FAILURE_<n>`.
+pub(crate) fn name_of(value: MimiResult) -> String {
+    match result_name(value) {
+        Some(name) => name.to_string(),
+        None if value >= 0 => format!("MIMI_UNKNOWN_SUCCESS_{value}"),
+        None => format!("MIMI_UNKNOWN_FAILURE_{}", value.unsigned_abs()),
+    }
+}
+
 /// Writes a result's name (`"MIMI_ERROR_HANDLE_INVALID"`) into `buffer`,
 /// which holds `MIMI_MAX_RESULT_STRING_SIZE` bytes. A code this library
 /// doesn't know is named `MIMI_UNKNOWN_SUCCESS_<n>` or
@@ -78,11 +87,7 @@ pub unsafe extern "C" fn mimiResultToString(value: MimiResult, buffer: *mut c_ch
     if buffer.is_null() {
         return MIMI_ERROR_VALIDATION_FAILURE;
     }
-    let name = match result_name(value) {
-        Some(name) => name.to_string(),
-        None if value >= 0 => format!("MIMI_UNKNOWN_SUCCESS_{value}"),
-        None => format!("MIMI_UNKNOWN_FAILURE_{}", value.unsigned_abs()),
-    };
+    let name = name_of(value);
     let bytes = name.as_bytes();
     let len = bytes.len().min(MIMI_MAX_RESULT_STRING_SIZE - 1);
     unsafe {

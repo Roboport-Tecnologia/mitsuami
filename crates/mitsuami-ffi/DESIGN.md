@@ -601,7 +601,10 @@ removed. Nothing is released, so nothing is deprecated first.
    with one `MENU_ITEM_CHOSEN` event and menus built as they open; file
    drops; size reports.
    Then, before phase 3 builds on them, what a review of phases 1 and 2
-   changed in this design and the code doesn't have yet:
+   changed in this design (done, 2026-12-12, but for two parts that need
+   the backends: `mimiCancelRequest` taking down what an alert or a dialog
+   shows, and the warning for a property its platform ignores, as no
+   backend says yet which it ignores):
    - `type` and `next` in `MimiMenuItem`, `MimiAlertButton` and
      `MimiFileFilter`; `MimiShortcut`'s modifiers as flags (§4).
    - Any non-zero `MimiBool32` is true (§4).

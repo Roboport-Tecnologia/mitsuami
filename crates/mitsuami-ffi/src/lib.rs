@@ -55,29 +55,58 @@ pub use windows::*;
 #[derive(Debug)]
 pub(crate) struct Error {
     pub code: MimiResult,
+    /// What was found, the end of the message's id: `kind` in
+    /// `MIMI-SetTextProperty-kind`. It never changes meaning; the message's
+    /// words may.
+    pub check: String,
     pub message: String,
 }
 
 impl Error {
-    pub fn new(code: MimiResult, message: impl Into<String>) -> Error {
-        Error { code, message: message.into() }
+    pub fn new(code: MimiResult, check: impl Into<String>, message: impl Into<String>) -> Error {
+        Error { code, check: check.into(), message: message.into() }
     }
 
     /// An argument the call can't take: `MIMI_ERROR_VALIDATION_FAILURE`.
-    pub fn invalid(message: impl Into<String>) -> Error {
-        Error::new(MIMI_ERROR_VALIDATION_FAILURE, message)
+    pub fn invalid(check: impl Into<String>, message: impl Into<String>) -> Error {
+        Error::new(MIMI_ERROR_VALIDATION_FAILURE, check, message)
+    }
+
+    /// A check on one argument, its id made from the argument's path (see
+    /// [`check_id`]).
+    pub fn of(what: &str, check: &str, message: impl Into<String>) -> Error {
+        Error::invalid(check_id(what, check), message)
     }
 }
 
-impl From<String> for Error {
-    fn from(message: String) -> Error {
-        Error::invalid(message)
+/// A check's id from the argument it's about and what was checked, as
+/// Vulkan's VUIDs name theirs: `alertInfo.buttons[2].type` and `type`
+/// give `alertInfo-buttons-type`. Indices go, so the id is the same for
+/// every element.
+pub(crate) fn check_id(what: &str, check: &str) -> String {
+    let mut id = String::new();
+    let mut in_index = false;
+    for c in what.chars() {
+        match c {
+            '[' => in_index = true,
+            ']' => in_index = false,
+            _ if in_index => {}
+            '.' | ' ' | '-' => {
+                if !id.ends_with('-') && !id.is_empty() {
+                    id.push('-');
+                }
+            }
+            c if c.is_ascii_alphanumeric() => id.push(c),
+            _ => {}
+        }
     }
-}
-
-impl From<&str> for Error {
-    fn from(message: &str) -> Error {
-        Error::invalid(message)
+    let id = id.trim_end_matches('-');
+    if id.is_empty() || id == check {
+        check.to_string()
+    } else if check.is_empty() {
+        id.to_string()
+    } else {
+        format!("{id}-{check}")
     }
 }
 
@@ -135,22 +164,49 @@ pub(crate) struct State {
     pub tray: Option<mitsuami::reactive::Owner>,
     /// Nodes that report their size, and what watches it.
     pub sizes: HashMap<u64, mitsuami::reactive::Owner>,
+    /// Nodes' debug names, for messages.
+    pub names: HashMap<u64, std::ffi::CString>,
+    /// Nodes that have been in a window, for the warning about one
+    /// destroyed without ever being in one. Kept only while warnings are
+    /// heard.
+    pub shown: std::collections::HashSet<u64>,
+    /// Nodes just put in a window, whose accessible names are checked
+    /// once the turn is over.
+    pub unnamed_check: Vec<u64>,
 }
 
 thread_local! {
     pub(crate) static STATE: RefCell<Option<State>> = const { RefCell::new(None) };
 }
 
-/// Runs `f` as the API function `name`: its error, or a panic, becomes a
-/// result code and a message to the messenger.
-pub(crate) fn api(name: &'static str, f: impl FnOnce() -> Result<()>) -> MimiResult {
-    api_to(None, name, f)
+/// The handles a call was given, by parameter name, for the trace.
+pub(crate) type Handles<'a> = &'a [(&'static str, u64)];
+
+/// Runs `f` as the API function `name`, given `handles`: its error, or a
+/// panic, becomes a result code and a message to the messenger; at
+/// VERBOSE, the call and its result are traced.
+pub(crate) fn api(name: &'static str, handles: Handles, f: impl FnOnce() -> Result<()>) -> MimiResult {
+    api_to(None, name, handles, f)
 }
 
 /// [`api`], telling `messenger` about a failure when there's no
 /// instance's to tell: `mimiCreateInstance`'s own.
-pub(crate) fn api_to(messenger: Option<Messenger>, name: &'static str, f: impl FnOnce() -> Result<()>) -> MimiResult {
-    let error = match catch_unwind(AssertUnwindSafe(f)) {
+pub(crate) fn api_to(
+    messenger: Option<Messenger>,
+    name: &'static str,
+    handles: Handles,
+    f: impl FnOnce() -> Result<()>,
+) -> MimiResult {
+    let outer = ABOUT.replace(None);
+    let result = catch_unwind(AssertUnwindSafe(f));
+    let about = ABOUT.replace(outer);
+    let code = match &result {
+        Ok(Ok(())) => MIMI_SUCCESS,
+        Ok(Err(error)) => error.code,
+        Err(_) => MIMI_ERROR_RUNTIME_FAILURE,
+    };
+    trace_call(messenger, name, handles, code, about);
+    let error = match result {
         Ok(Ok(())) => return MIMI_SUCCESS,
         Ok(Err(error)) => error,
         Err(panic) => {
@@ -159,39 +215,123 @@ pub(crate) fn api_to(messenger: Option<Messenger>, name: &'static str, f: impl F
                 .map(|s| s.to_string())
                 .or_else(|| panic.downcast_ref::<String>().cloned())
                 .unwrap_or_else(|| "a panic".to_string());
-            Error::new(MIMI_ERROR_RUNTIME_FAILURE, format!("internal error: {text}"))
+            Error::new(MIMI_ERROR_RUNTIME_FAILURE, "internal", format!("internal error: {text}"))
         }
     };
-    let messenger = messenger.or_else(|| SHARED.lock().ok().and_then(|s| s.as_ref().and_then(|s| s.messenger)));
-    report(messenger, MIMI_DEBUG_MESSAGE_SEVERITY_ERROR_BIT, name, error.code, &error.message);
+    let messenger = messenger.or_else(current_messenger);
+    let message =
+        Message { function: name, check: &error.check, result: error.code, text: &error.message, node: about };
+    report(messenger, MIMI_DEBUG_MESSAGE_SEVERITY_ERROR_BIT, &message);
     error.code
 }
 
-/// Tells the messenger (or, without one, stderr) about a call.
-pub(crate) fn report(
-    messenger: Option<Messenger>,
-    severity: MimiDebugMessageSeverityFlags,
-    function: &str,
-    result: MimiResult,
-    message: &str,
-) {
+thread_local! {
+    /// The node the call running is about: the first one it looked up.
+    static ABOUT: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
+}
+
+/// Notes the node the running call is about, if it has none yet.
+pub(crate) fn about(node: u64) {
+    if ABOUT.get().is_none() && node != 0 {
+        ABOUT.set(Some(node));
+    }
+}
+
+/// The instance's messenger, if it has one.
+pub(crate) fn current_messenger() -> Option<Messenger> {
+    SHARED.lock().ok().and_then(|s| s.as_ref().and_then(|s| s.messenger))
+}
+
+/// Whether anything hears messages of `severity`: the messenger, if it asked
+/// for them, or stderr, which hears warnings and errors when there's none.
+/// A check that only warns runs only then.
+pub(crate) fn heard(severity: MimiDebugMessageSeverityFlags) -> bool {
+    match current_messenger() {
+        Some(m) => m.severities & severity != 0,
+        None => severity >= MIMI_DEBUG_MESSAGE_SEVERITY_WARNING_BIT,
+    }
+}
+
+/// What the library says: about a call to `function`, its id
+/// `MIMI-<function without mimi>-<check>`.
+pub(crate) struct Message<'a> {
+    pub function: &'a str,
+    pub check: &'a str,
+    pub result: MimiResult,
+    pub text: &'a str,
+    /// The node it's about, if any.
+    pub node: Option<u64>,
+}
+
+impl Message<'_> {
+    pub fn id(&self) -> String {
+        let function = self.function.strip_prefix("mimi").unwrap_or(self.function);
+        format!("MIMI-{function}-{}", self.check)
+    }
+}
+
+/// Tells the messenger (or, without one, stderr) a message.
+pub(crate) fn report(messenger: Option<Messenger>, severity: MimiDebugMessageSeverityFlags, message: &Message) {
     match messenger {
         Some(m) if m.severities & severity != 0 => {
-            let function = c_string(function);
-            let message = c_string(message);
+            let id = c_string(&message.id());
+            let function = c_string(message.function);
+            let text = c_string(message.text);
+            let node = message.node.unwrap_or(0);
+            let name = node_name(node);
             let data = MimiDebugMessengerCallbackData {
                 r#type: MIMI_TYPE_DEBUG_MESSENGER_CALLBACK_DATA,
                 next: std::ptr::null(),
+                messageId: id.as_ptr(),
                 functionName: function.as_ptr(),
-                result,
-                message: message.as_ptr(),
+                message: text.as_ptr(),
+                result: message.result,
+                node: MimiNode(node),
+                nodeName: name.as_ref().map_or(std::ptr::null(), |n| n.as_ptr()),
             };
             unsafe { (m.callback)(severity, &data, m.user as *mut c_void) };
         }
         Some(_) => {}
-        None if severity >= MIMI_DEBUG_MESSAGE_SEVERITY_WARNING_BIT => eprintln!("mitsuami: {function}: {message}"),
+        None if severity >= MIMI_DEBUG_MESSAGE_SEVERITY_WARNING_BIT => {
+            let node = match message.node.map(|n| (n, node_name(n))) {
+                Some((_, Some(name))) => format!(" (node {:?})", name.to_string_lossy()),
+                Some((n, None)) => format!(" (node {n})"),
+                None => String::new(),
+            };
+            eprintln!("mitsuami: {}: {}{node} [{}]", message.function, message.text, message.id())
+        }
         None => {}
     }
+}
+
+/// At VERBOSE: a call, its handles and its result, as a binding's author
+/// wants to see when a wrapper misbehaves.
+fn trace_call(messenger: Option<Messenger>, name: &str, handles: Handles, code: MimiResult, about: Option<u64>) {
+    let messenger = messenger.or_else(current_messenger);
+    if messenger.is_none_or(|m| m.severities & MIMI_DEBUG_MESSAGE_SEVERITY_VERBOSE_BIT == 0) {
+        return;
+    }
+    let args: Vec<String> = handles.iter().map(|(name, value)| format!("{name} {value}")).collect();
+    let text = format!("{name}({}) -> {}", args.join(", "), result::name_of(code));
+    let message = Message { function: name, check: "call", result: code, text: &text, node: about };
+    report(messenger, MIMI_DEBUG_MESSAGE_SEVERITY_VERBOSE_BIT, &message);
+}
+
+/// Warns the messenger, if it listens for warnings: something allowed
+/// that's probably a mistake, about `node` if any. The call succeeded.
+pub(crate) fn warn(function: &str, check: &str, node: Option<u64>, text: &str) {
+    if heard(MIMI_DEBUG_MESSAGE_SEVERITY_WARNING_BIT) {
+        let message = Message { function, check, result: MIMI_SUCCESS, text, node };
+        report(current_messenger(), MIMI_DEBUG_MESSAGE_SEVERITY_WARNING_BIT, &message);
+    }
+}
+
+/// The debug name the app gave a node, if any and on the instance's thread.
+pub(crate) fn node_name(node: u64) -> Option<std::ffi::CString> {
+    if node == 0 {
+        return None;
+    }
+    STATE.try_with(|s| s.try_borrow().ok()?.as_ref()?.names.get(&node).cloned()).ok().flatten()
 }
 
 /// `text` as a C string, cut at a NUL in it.
@@ -208,9 +348,13 @@ pub(crate) fn on_instance_thread() -> Result<()> {
     }
     let exists = SHARED.lock().map(|s| s.is_some()).unwrap_or(false);
     Err(if exists {
-        Error::new(MIMI_ERROR_WRONG_THREAD, "called on another thread than the instance's")
+        Error::new(MIMI_ERROR_WRONG_THREAD, "thread", "called on another thread than the instance's")
     } else {
-        Error::new(MIMI_ERROR_CALL_ORDER_INVALID, "there's no instance: create one with mimiCreateInstance")
+        Error::new(
+            MIMI_ERROR_CALL_ORDER_INVALID,
+            "no-instance",
+            "there's no instance: create one with mimiCreateInstance",
+        )
     })
 }
 
@@ -225,6 +369,7 @@ pub(crate) fn ui() -> Result<Ui> {
     ui.ok_or_else(|| {
         Error::new(
             MIMI_ERROR_CALL_ORDER_INVALID,
+            if ran { "run-ended" } else { "not-running" },
             if ran {
                 "the instance's run has ended"
             } else {
@@ -237,14 +382,16 @@ pub(crate) fn ui() -> Result<Ui> {
 /// The node `handle` names, with its `Ui`: an error for the null handle and
 /// for nodes that are gone.
 pub(crate) fn node(handle: MimiNode) -> Result<(Ui, NodeId)> {
+    about(handle.0);
     let ui = ui()?;
     if handle.0 == 0 {
-        return Err(Error::new(MIMI_ERROR_HANDLE_INVALID, "a node is MIMI_NULL_HANDLE"));
+        return Err(Error::new(MIMI_ERROR_HANDLE_INVALID, "node-null", "a node is MIMI_NULL_HANDLE"));
     }
     let id = NodeId::from_raw(handle.0);
     if !ui.exists(id) {
         return Err(Error::new(
             MIMI_ERROR_HANDLE_INVALID,
+            "node-destroyed",
             format!("node {} doesn't exist: it was destroyed", handle.0),
         ));
     }
@@ -260,7 +407,7 @@ pub(crate) unsafe fn text(ptr: *const c_char, what: &str) -> Result<String> {
         return Ok(String::new());
     }
     let bytes = unsafe { CStr::from_ptr(ptr) }.to_bytes();
-    std::str::from_utf8(bytes).map(str::to_owned).map_err(|_| Error::invalid(format!("{what} isn't UTF-8")))
+    std::str::from_utf8(bytes).map(str::to_owned).map_err(|_| Error::of(what, "utf8", format!("{what} isn't UTF-8")))
 }
 
 /// An array the app passed: `count` items at `ptr`, which may be null only
@@ -273,7 +420,7 @@ pub(crate) unsafe fn array<'a, T>(ptr: *const T, count: u32, what: &str) -> Resu
         return Ok(&[]);
     }
     if ptr.is_null() {
-        return Err(Error::invalid(format!("{what} is NULL with a count of {count}")));
+        return Err(Error::of(what, "null", format!("{what} is NULL with a count of {count}")));
     }
     Ok(unsafe { std::slice::from_raw_parts(ptr, count as usize) })
 }
@@ -289,7 +436,7 @@ pub(crate) fn boolean(value: MimiBool32) -> bool {
 /// number.
 pub(crate) fn finite(what: &str, values: &[f64]) -> Result<()> {
     match values.iter().find(|v| !v.is_finite()) {
-        Some(v) => Err(Error::invalid(format!("{what} takes finite numbers, not {v}"))),
+        Some(v) => Err(Error::of(what, "finite", format!("{what} takes finite numbers, not {v}"))),
         None => Ok(()),
     }
 }
@@ -326,10 +473,10 @@ pub(crate) unsafe fn input<'a, T: InStructure>(
     what: &str,
     allowed: &[MimiStructureType],
 ) -> Result<(&'a T, Vec<(MimiStructureType, *const c_void)>)> {
-    let value = unsafe { ptr.as_ref() }.ok_or_else(|| Error::invalid(format!("{what} is NULL")))?;
+    let value = unsafe { ptr.as_ref() }.ok_or_else(|| Error::of(what, "null", format!("{what} is NULL")))?;
     let (ty, next) = value.header();
     if ty != T::TYPE {
-        return Err(Error::invalid(format!("{what}.type is {ty}, not {} ({})", T::NAME, T::TYPE)));
+        return Err(Error::of(what, "type", format!("{what}.type is {ty}, not {} ({})", T::NAME, T::TYPE)));
     }
     let chain = unsafe { chain(next, what, allowed)? };
     Ok((value, chain))
@@ -348,13 +495,18 @@ pub(crate) unsafe fn chain(
     while !next.is_null() {
         let header = unsafe { &*(next as *const MimiBaseInStructure) };
         if !allowed.contains(&header.r#type) {
-            return Err(Error::invalid(format!(
-                "{what} has a struct of type {} chained on it, which it doesn't take",
-                header.r#type
-            )));
+            return Err(Error::of(
+                what,
+                "next",
+                format!("{what} has a struct of type {} chained on it, which it doesn't take", header.r#type),
+            ));
         }
         if found.iter().any(|(t, _)| *t == header.r#type) {
-            return Err(Error::invalid(format!("{what} has a struct of type {} chained twice", header.r#type)));
+            return Err(Error::of(
+                what,
+                "next-twice",
+                format!("{what} has a struct of type {} chained twice", header.r#type),
+            ));
         }
         found.push((header.r#type, next));
         next = header.next as *const c_void;
@@ -380,8 +532,9 @@ pub(crate) unsafe fn write_string(text: &str, capacity: u32, count: *mut u32, bu
 /// `count` is null or valid for a write; `buffer` is null or holds
 /// `capacity` items.
 pub(crate) unsafe fn write_array<T: Copy>(items: &[T], capacity: u32, count: *mut u32, buffer: *mut T) -> Result<()> {
-    let len = u32::try_from(items.len()).map_err(|_| Error::new(MIMI_ERROR_RUNTIME_FAILURE, "too many to count"))?;
-    let count = unsafe { count.as_mut() }.ok_or_else(|| Error::invalid("countOutput is NULL"))?;
+    let len = u32::try_from(items.len())
+        .map_err(|_| Error::new(MIMI_ERROR_RUNTIME_FAILURE, "internal", "too many to count"))?;
+    let count = unsafe { count.as_mut() }.ok_or_else(|| Error::invalid("countOutput-null", "countOutput is NULL"))?;
     *count = len;
     if capacity == 0 {
         return Ok(());
@@ -389,11 +542,12 @@ pub(crate) unsafe fn write_array<T: Copy>(items: &[T], capacity: u32, count: *mu
     if capacity < len {
         return Err(Error::new(
             MIMI_ERROR_SIZE_INSUFFICIENT,
+            "capacity",
             format!("capacityInput is {capacity}, and {len} are needed"),
         ));
     }
     if buffer.is_null() {
-        return Err(Error::invalid(format!("the buffer is NULL with a capacityInput of {capacity}")));
+        return Err(Error::invalid("buffer-null", format!("the buffer is NULL with a capacityInput of {capacity}")));
     }
     unsafe { std::ptr::copy_nonoverlapping(items.as_ptr(), buffer, items.len()) };
     Ok(())
@@ -409,7 +563,7 @@ pub(crate) fn user_data(id: NodeId) -> *mut c_void {
 /// # Safety
 /// `ptr` is null or valid for a write.
 pub(crate) unsafe fn out_ref<'a, T>(ptr: *mut T, what: &str) -> Result<&'a mut T> {
-    unsafe { ptr.as_mut() }.ok_or_else(|| Error::invalid(format!("{what} is NULL")))
+    unsafe { ptr.as_mut() }.ok_or_else(|| Error::of(what, "null", format!("{what} is NULL")))
 }
 
 /// For the tests, and for hosts that run their own `Ui`.

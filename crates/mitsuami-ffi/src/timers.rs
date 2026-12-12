@@ -42,16 +42,22 @@ pub unsafe extern "C" fn mimiCreateTimer(
     createInfo: *const MimiTimerCreateInfo,
     timer: *mut MimiTimer,
 ) -> MimiResult {
-    api("mimiCreateTimer", || {
+    api("mimiCreateTimer", &[("instance", instance.0)], || {
         let out = unsafe { out_ref(timer, "timer")? };
         let (info, _) = unsafe { input(createInfo, "createInfo", &[])? };
         let ui = nodes::instance_ui(instance)?;
         if info.flags & !MIMI_TIMER_CREATE_REPEAT_BIT != 0 {
-            return Err(Error::invalid(format!("createInfo.flags has unknown bits {:#x}", info.flags)));
+            return Err(Error::of(
+                "createInfo.flags",
+                "bits",
+                format!("createInfo.flags has unknown bits {:#x}", info.flags),
+            ));
         }
         let repeat = info.flags & MIMI_TIMER_CREATE_REPEAT_BIT != 0;
         if repeat && info.intervalMilliseconds == 0 {
-            return Err(Error::invalid(
+            return Err(Error::of(
+                "createInfo.intervalMilliseconds",
+                "repeat-zero",
                 "createInfo.intervalMilliseconds is 0 for a repeating timer, which would fire every turn: 1 or more",
             ));
         }
@@ -90,11 +96,12 @@ pub extern "C" fn mimiDestroyTimer(timer: MimiTimer) -> MimiResult {
     if timer.0 == 0 {
         return MIMI_SUCCESS;
     }
-    api("mimiDestroyTimer", || {
+    api("mimiDestroyTimer", &[("timer", timer.0)], || {
         on_instance_thread()?;
         let task = STATE.with(|s| s.borrow_mut().as_mut().and_then(|s| s.timers.remove(&timer.0)));
-        let task =
-            task.ok_or_else(|| Error::new(MIMI_ERROR_HANDLE_INVALID, format!("timer {} doesn't exist", timer.0)))?;
+        let task = task.ok_or_else(|| {
+            Error::new(MIMI_ERROR_HANDLE_INVALID, "timer", format!("timer {} doesn't exist", timer.0))
+        })?;
         task.cancel();
         Ok(())
     })
@@ -122,24 +129,25 @@ static WAKER: Mutex<Option<Waker>> = Mutex::new(None);
 /// @param userData optional
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiPostEvent(instance: MimiInstance, userData: *mut c_void) -> MimiResult {
-    api("mimiPostEvent", || {
+    api("mimiPostEvent", &[("instance", instance.0)], || {
         {
-            let shared = SHARED.lock().map_err(|_| Error::new(MIMI_ERROR_RUNTIME_FAILURE, "poisoned"))?;
+            let shared = SHARED.lock().map_err(|_| Error::new(MIMI_ERROR_RUNTIME_FAILURE, "internal", "poisoned"))?;
             match &*shared {
                 Some(s) if s.instance == instance.0 && instance.0 != 0 => {}
                 _ => {
                     return Err(Error::new(
                         MIMI_ERROR_HANDLE_INVALID,
+                        "instance",
                         format!("instance {} doesn't exist", instance.0),
                     ));
                 }
             }
             if ENDED.load(Ordering::Acquire) == instance.0 {
-                return Err(Error::new(MIMI_ERROR_CALL_ORDER_INVALID, "the instance's run has ended"));
+                return Err(Error::new(MIMI_ERROR_CALL_ORDER_INVALID, "run-ended", "the instance's run has ended"));
             }
             POSTED
                 .lock()
-                .map_err(|_| Error::new(MIMI_ERROR_RUNTIME_FAILURE, "poisoned"))?
+                .map_err(|_| Error::new(MIMI_ERROR_RUNTIME_FAILURE, "internal", "poisoned"))?
                 .push_back((instance.0, userData as usize));
         }
         if let Some(waker) = WAKER.lock().ok().and_then(|w| w.clone()) {
