@@ -17,6 +17,10 @@ pub struct MitsuamiLength {
 }
 
 pub(crate) fn length(l: MitsuamiLength) -> Result<Length, String> {
+    // NaN or an infinity would reach the layout, and every frame from it.
+    if !l.value.is_finite() {
+        return Err(format!("a length of {}: lengths are finite", l.value));
+    }
     Ok(match l.unit {
         0 => Length::Auto,
         1 => Length::Px(l.value),
@@ -218,6 +222,7 @@ pub extern "C" fn mitsuami_set_size(id: u32, width: MitsuamiLength, height: Mits
 #[unsafe(no_mangle)]
 pub extern "C" fn mitsuami_set_grow(id: u32, grow: f32) -> bool {
     guard(|| {
+        finite("grow", &[grow as f64])?;
         ui()?.update_style(node(id), |s| s.flex_grow = grow);
         Ok(())
     })
@@ -324,6 +329,7 @@ pub extern "C" fn mitsuami_set_wrap(id: u32, wrap: bool) -> bool {
 #[unsafe(no_mangle)]
 pub extern "C" fn mitsuami_set_shrink(id: u32, shrink: f32) -> bool {
     guard(|| {
+        finite("shrink", &[shrink as f64])?;
         if shrink.is_nan() || shrink < 0.0 {
             return Err(format!("bad shrink {shrink}"));
         }
@@ -378,4 +384,14 @@ pub extern "C" fn mitsuami_set_justify(id: u32, justify: u32) -> bool {
         Ok(())
     })
     .is_some()
+}
+
+/// An error if any of `values` (named `what`) is NaN or an infinity: a
+/// position or size that reaches the layout or the platform must be a
+/// number.
+pub(crate) fn finite(what: &str, values: &[f64]) -> Result<(), String> {
+    match values.iter().find(|v| !v.is_finite()) {
+        Some(v) => Err(format!("{what} takes finite numbers, not {v}")),
+        None => Ok(()),
+    }
 }

@@ -3171,9 +3171,30 @@ async fn random_calls(app: &TestApp, seed: u64, steps: u32) {
                 mitsuami_set_enum(pick(&mut rng, &nodes), rng.below(20), rng.below(6));
             }
             10 => {
-                let length = [auto(), px(0.0), px(40.0), px(400.0), MitsuamiLength { unit: 3, value: 50.0 }];
-                let (w, h) = (length[rng.below(5) as usize], length[rng.below(5) as usize]);
-                mitsuami_set_size(pick(&mut rng, &nodes), w, h);
+                // Odd ones too: they're refused, or (negative) laid out.
+                let length = [
+                    auto(),
+                    px(0.0),
+                    px(40.0),
+                    px(400.0),
+                    MitsuamiLength { unit: 3, value: 50.0 },
+                    px(f32::NAN),
+                    px(f32::INFINITY),
+                    px(-30.0),
+                    MitsuamiLength { unit: 3, value: f32::NAN },
+                ];
+                let n = length.len() as u32;
+                let mut l = || length[rng.below(n) as usize];
+                let (a, b, c, d) = (l(), l(), l(), l());
+                let id = pick(&mut rng, &nodes);
+                match rng.below(6) {
+                    0 => mitsuami_set_size(id, a, b),
+                    1 => mitsuami_set_min_size(id, a, b),
+                    2 => mitsuami_set_max_size(id, a, b),
+                    3 => mitsuami_set_padding(id, a, b, c, d),
+                    4 => mitsuami_set_margin(id, a, b, c, d),
+                    _ => mitsuami_set_gap(id, a),
+                };
             }
             _ => {
                 mitsuami_set_grow(pick(&mut rng, &nodes), rng.below(3) as f32);
@@ -3318,4 +3339,27 @@ async fn tab_views_keep_a_title_per_page(app: TestApp) {
     assert_eq!(shown(), Some(Some(0)));
     app.mount(move || Adopt(tabs));
     app.settle().await;
+}
+
+/// Positions and sizes are numbers: NaN or an infinity, which would reach
+/// the layout and the platform, is refused.
+#[mitsuami_test::test]
+async fn positions_and_sizes_take_finite_numbers(app: TestApp) {
+    attach(app.ui());
+    let column = create(MitsuamiKind::Container);
+    let refused = |ok: bool| {
+        assert!(!ok);
+        assert!(last_error().contains("finite"), "{}", last_error());
+    };
+    refused(mitsuami_set_size(column, px(f32::NAN), auto()));
+    refused(mitsuami_set_padding(column, px(1.0), px(f32::INFINITY), px(1.0), px(1.0)));
+    refused(mitsuami_set_grow(column, f32::NAN));
+    refused(mitsuami_scroll_to(column, f32::NAN, 0.0));
+    refused(mitsuami_set_window_size(app.window().raw(), f32::INFINITY, 300.0));
+    let title = "Window";
+    assert_eq!(unsafe { mitsuami_create_window(title.as_ptr(), title.len(), f32::NAN, 300.0) }, 0);
+    // A frame without a position ignores the position it's given.
+    assert!(mitsuami_set_window_frame(app.window().raw(), false, f32::NAN, f32::NAN, 400.0, 300.0));
+    // Negative margins are lengths still.
+    assert!(mitsuami_set_margin(column, px(-4.0), px(0.0), px(0.0), px(0.0)));
 }

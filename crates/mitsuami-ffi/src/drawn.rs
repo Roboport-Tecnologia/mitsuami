@@ -138,6 +138,7 @@ pub unsafe extern "C" fn mitsuami_create_drawn(
     height: f32,
 ) -> u32 {
     guard(|| {
+        finite("a drawn size", &[width as f64, height as f64])?;
         let ui = ui()?;
         let name = unsafe { string(name.ptr, name.len)? };
         let callbacks = Rc::new(DrawnCallbacks { callbacks, node: Cell::new(0) });
@@ -194,6 +195,7 @@ pub unsafe extern "C" fn mitsuami_drawn_set_semantics(id: u32, role: u32, value:
 #[unsafe(no_mangle)]
 pub extern "C" fn mitsuami_drawn_set_size(id: u32, width: f32, height: f32) -> bool {
     guard(|| {
+        finite("a drawn size", &[width as f64, height as f64])?;
         drawn(id)?.update(|p| p.size = Size::new(width, height));
         Ok(())
     })

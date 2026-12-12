@@ -209,6 +209,7 @@ pub unsafe extern "C" fn mitsuami_text_area_insets(out: *mut f32) -> bool {
 #[unsafe(no_mangle)]
 pub extern "C" fn mitsuami_set_range(id: u32, min: f64, max: f64, step: f64) -> bool {
     guard(|| {
+        finite("a range", &[min, max, step])?;
         if min > max {
             return Err(format!("an empty range {min}..{max}"));
         }
@@ -228,6 +229,7 @@ pub extern "C" fn mitsuami_set_range(id: u32, min: f64, max: f64, step: f64) -> 
 #[unsafe(no_mangle)]
 pub extern "C" fn mitsuami_scroll_to(id: u32, x: f32, y: f32) -> bool {
     guard(|| {
+        finite("a scroll position", &[x as f64, y as f64])?;
         let ui = ui()?;
         if ui.kind(node(id)) != Some(WidgetKind::ScrollView) {
             return Err(format!("node {id} isn't a scroll view"));
@@ -292,6 +294,7 @@ pub unsafe extern "C" fn mitsuami_create_window_sized(
     height: f32,
 ) -> u32 {
     guard(|| {
+        finite("a window size", &[width as f64, height as f64])?;
         let ui = ui()?;
         let title = unsafe { string(title, title_len)? };
         let size = match mode {
@@ -323,6 +326,7 @@ pub unsafe extern "C" fn mitsuami_create_window_sized(
 #[unsafe(no_mangle)]
 pub extern "C" fn mitsuami_set_window_size(window: u32, width: f32, height: f32) -> bool {
     guard(|| {
+        finite("a window size", &[width as f64, height as f64])?;
         let ui = ui()?;
         is_window(&ui, window)?;
         ui.set_window_size(node(window), Size::new(width, height));
@@ -363,6 +367,7 @@ pub unsafe extern "C" fn mitsuami_window_size(window: u32, size: *mut f32) -> bo
 #[unsafe(no_mangle)]
 pub extern "C" fn mitsuami_set_window_min_size(window: u32, width: f32, height: f32) -> bool {
     guard(|| {
+        finite("a least window size", &[width as f64, height as f64])?;
         if !(width >= 0.0 && height >= 0.0) {
             return Err(format!("bad minimum size {width}×{height}"));
         }
@@ -387,6 +392,10 @@ pub extern "C" fn mitsuami_set_window_frame(
     height: f32,
 ) -> bool {
     guard(|| {
+        finite("a window size", &[width as f64, height as f64])?;
+        if has_position {
+            finite("a window position", &[x as f64, y as f64])?;
+        }
         if !(width > 0.0 && height > 0.0) {
             return Err(format!("bad window size {width}×{height}"));
         }
@@ -501,6 +510,7 @@ pub unsafe extern "C" fn mitsuami_create_vector_icon(
     view_height: f32,
 ) -> u32 {
     guard(|| {
+        finite("a view box", &[view_x as f64, view_y as f64, view_width as f64, view_height as f64])?;
         let data = unsafe { string(data.ptr, data.len)? };
         let icon = match view_width > 0.0 {
             true => VectorIcon::with_view_box(&data, Rect::new(view_x, view_y, view_width, view_height))?,
@@ -527,6 +537,7 @@ pub unsafe extern "C" fn mitsuami_set_vector_icon(
     view_height: f32,
 ) -> bool {
     guard(|| {
+        finite("a view box", &[view_x as f64, view_y as f64, view_width as f64, view_height as f64])?;
         let data = unsafe { string(data.ptr, data.len)? };
         let icon = match data.trim() {
             "" => None,
@@ -627,6 +638,7 @@ pub unsafe extern "C" fn mitsuami_set_cursor_image(
 #[unsafe(no_mangle)]
 pub extern "C" fn mitsuami_set_text_cursor(id: u32, x: f32, y: f32, width: f32, height: f32) -> bool {
     guard(|| {
+        finite("a text cursor", &[x as f64, y as f64, width as f64, height as f64])?;
         let caret = (width >= 0.0).then(|| Rect::new(x, y, width, height));
         ui()?.set_prop(node(id), Prop::TextCursor(caret));
         Ok(())
