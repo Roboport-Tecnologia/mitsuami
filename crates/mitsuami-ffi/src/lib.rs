@@ -271,13 +271,10 @@ pub(crate) unsafe fn array<'a, T>(ptr: *const T, count: u32, what: &str) -> Resu
     Ok(unsafe { std::slice::from_raw_parts(ptr, count as usize) })
 }
 
-/// A `MimiBool32`, which is `MIMI_TRUE` or `MIMI_FALSE`.
-pub(crate) fn boolean(value: MimiBool32, what: &str) -> Result<bool> {
-    match value {
-        MIMI_FALSE => Ok(false),
-        MIMI_TRUE => Ok(true),
-        other => Err(Error::invalid(format!("{what} is {other}: a MimiBool32 is MIMI_TRUE or MIMI_FALSE"))),
-    }
+/// A `MimiBool32`: false when 0, true otherwise, as C's own tests are, so
+/// `flags & MASK` passes as it reads.
+pub(crate) fn boolean(value: MimiBool32) -> bool {
+    value != MIMI_FALSE
 }
 
 /// An error if any of `values` (named `what`) is NaN or an infinity: a

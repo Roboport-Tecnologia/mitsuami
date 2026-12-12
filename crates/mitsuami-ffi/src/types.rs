@@ -4,7 +4,8 @@
 use super::*;
 
 /// A boolean, 32 bits as Vulkan's and OpenXR's are, so bindings don't
-/// guess C's `bool`: `MIMI_TRUE` or `MIMI_FALSE`, nothing else.
+/// guess C's `bool`. 0 is false and any other value true, as in C's own
+/// tests; the library only ever writes `MIMI_TRUE` or `MIMI_FALSE`.
 pub type MimiBool32 = u32;
 pub const MIMI_TRUE: MimiBool32 = 1;
 pub const MIMI_FALSE: MimiBool32 = 0;

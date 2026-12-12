@@ -47,9 +47,8 @@ pub struct MimiInstanceCreateInfo {
     pub enabledExtensionCount: u32,
     /// @len enabledExtensionCount
     pub enabledExtensionNames: *const *const c_char,
-    /// Hears every event while `mimiRunInstance` runs. Required for now:
-    /// without one the instance would be in embedding mode, which isn't
-    /// available yet (`MIMI_ERROR_FEATURE_UNSUPPORTED`).
+    /// Hears every event, as it happens: required. Events reach the app
+    /// only this way, in every mode.
     pub pfnEventCallback: PFN_mimiEventCallback,
     /// Passed to `pfnEventCallback`.
     pub userData: *mut c_void,
@@ -167,7 +166,7 @@ pub unsafe extern "C" fn mimiEnumerateInstanceExtensionProperties(
 /// valid for a write.
 ///
 /// @thread any
-/// @errors VALIDATION_FAILURE API_VERSION_UNSUPPORTED EXTENSION_NOT_PRESENT FEATURE_UNSUPPORTED LIMIT_REACHED RUNTIME_FAILURE
+/// @errors VALIDATION_FAILURE API_VERSION_UNSUPPORTED EXTENSION_NOT_PRESENT LIMIT_REACHED RUNTIME_FAILURE
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiCreateInstance(
     createInfo: *const MimiInstanceCreateInfo,
@@ -207,10 +206,7 @@ pub unsafe extern "C" fn mimiCreateInstance(
             return Err(Error::new(MIMI_ERROR_EXTENSION_NOT_PRESENT, format!("there's no extension {name}")));
         }
         if info.pfnEventCallback.is_none() {
-            return Err(Error::new(
-                MIMI_ERROR_FEATURE_UNSUPPORTED,
-                "pfnEventCallback is NULL, which would be embedding mode: that isn't available yet",
-            ));
+            return Err(Error::invalid("createInfo.pfnEventCallback is NULL: every event comes through it"));
         }
         let mut shared = SHARED.lock().map_err(|_| Error::new(MIMI_ERROR_RUNTIME_FAILURE, "poisoned"))?;
         if shared.is_some() {

@@ -7,10 +7,8 @@ use super::*;
 /// `MIMI_FAILED(r)` test them; the debug messenger says why one failed.
 pub type MimiResult = i32;
 pub const MIMI_SUCCESS: MimiResult = 0;
-/// `mimiPollEvent` found no event waiting.
-pub const MIMI_EVENT_UNAVAILABLE: MimiResult = 1;
-/// `mimiWaitEvents` waited its whole timeout.
-pub const MIMI_TIMEOUT_EXPIRED: MimiResult = 2;
+/// `mimiPumpEvents` waited its whole timeout and nothing happened.
+pub const MIMI_TIMEOUT_EXPIRED: MimiResult = 1;
 /// An argument is wrong: a NULL that can't be, a struct of the wrong type,
 /// a value out of its range, a string that isn't UTF-8.
 pub const MIMI_ERROR_VALIDATION_FAILURE: MimiResult = -1;
@@ -46,7 +44,6 @@ pub const MIMI_MAX_RESULT_STRING_SIZE: usize = 64;
 fn result_name(value: MimiResult) -> Option<&'static str> {
     Some(match value {
         MIMI_SUCCESS => "MIMI_SUCCESS",
-        MIMI_EVENT_UNAVAILABLE => "MIMI_EVENT_UNAVAILABLE",
         MIMI_TIMEOUT_EXPIRED => "MIMI_TIMEOUT_EXPIRED",
         MIMI_ERROR_VALIDATION_FAILURE => "MIMI_ERROR_VALIDATION_FAILURE",
         MIMI_ERROR_RUNTIME_FAILURE => "MIMI_ERROR_RUNTIME_FAILURE",

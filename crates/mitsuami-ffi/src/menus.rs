@@ -136,7 +136,7 @@ pub(crate) unsafe fn entries(items: *const MimiMenuItem, count: u32) -> Result<V
                     && item.shortcut.alt == MIMI_FALSE;
                 let shortcut =
                     if none { None } else { Some(props::shortcut(&item.shortcut, &format!("{what}.shortcut"))?) };
-                let enabled = !boolean(item.disabled, &format!("{what}.disabled"))?;
+                let enabled = !boolean(item.disabled);
                 let data = MenuItemData { id: item.id, title, shortcut, enabled, check, role };
                 stack.last_mut().expect("the top").1.push(MenuEntry::Item(data));
             }

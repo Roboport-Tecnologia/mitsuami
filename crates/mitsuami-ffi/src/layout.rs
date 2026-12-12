@@ -280,7 +280,7 @@ pub(crate) unsafe fn read(info: *const MimiLayoutInfo, what: &str) -> Result<Lay
         changes.push(Box::new(move |s| s.flex_direction = direction));
     }
     if on(MIMI_LAYOUT_WRAP_BIT) {
-        let wrap = boolean(l.wrap, &format!("{what}.wrap"))?;
+        let wrap = boolean(l.wrap);
         changes.push(Box::new(move |s| s.flex_wrap = wrap));
     }
     if on(MIMI_LAYOUT_GAP_BIT) {
@@ -376,7 +376,7 @@ pub(crate) unsafe fn read(info: *const MimiLayoutInfo, what: &str) -> Result<Lay
         }));
     }
     if on(MIMI_LAYOUT_HIDDEN_BIT) {
-        let hidden = boolean(l.hidden, &format!("{what}.hidden"))?;
+        let hidden = boolean(l.hidden);
         changes.push(Box::new(move |s| s.hidden = hidden));
     }
     Ok(Layout(changes))

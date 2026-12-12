@@ -27,10 +27,12 @@ shared library for CMake, Meson, pkg-config and make.
   `MimiDebugMessengerCreateInfo` on the instance's create info; without one,
   warnings and errors go to stderr.
 - **Nothing the app passes is undefined behaviour.** A NULL that can't be,
-  a struct of the wrong `type`, an enum value out of range, a `MimiBool32`
-  that isn't `MIMI_TRUE` or `MIMI_FALSE`, a string that isn't UTF-8, a
-  destroyed or made-up handle, a call on the wrong thread: each is an error
-  code and a message.
+  a struct of the wrong `type`, an enum value out of range, a string that
+  isn't UTF-8, a destroyed or made-up handle, a call on the wrong thread:
+  each is an error code and a message.
+- **Booleans** are `MimiBool32`: 0 is false and any other value true, as in
+  C's own tests, so `flags & MASK` passes as it reads. The library only
+  writes `MIMI_TRUE` or `MIMI_FALSE`.
 - **Structs** start with `type` (`MIMI_TYPE_*`) and `next`. Chain the
   structs a call takes on `next`; a struct it doesn't take is an error.
   Write them with designated initializers: fields left out are zero, and

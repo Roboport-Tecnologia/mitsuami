@@ -335,7 +335,7 @@ pub unsafe extern "C" fn mimiShowAlert(instance: MimiInstance, alertInfo: *const
         let mut destructive = None;
         for (i, button) in buttons.iter().enumerate() {
             alert.buttons.push(unsafe { text(button.title, &format!("alertInfo.buttons[{i}].title"))? });
-            if boolean(button.destructive, &format!("alertInfo.buttons[{i}].destructive"))? {
+            if boolean(button.destructive) {
                 if destructive.is_some() {
                     return Err(Error::invalid("more than one of alertInfo.buttons is destructive"));
                 }

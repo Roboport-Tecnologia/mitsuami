@@ -28,7 +28,7 @@
 #define MIMI_DEFINE_HANDLE(object) typedef uint64_t object;
 #endif</type>
         <type category="define">#define <name>MIMI_NULL_HANDLE</name> 0</type>
-        <type category="basetype">typedef <type>uint32_t</type> <name>MimiBool32</name>;<comment>A boolean, 32 bits as Vulkan's and OpenXR's are, so bindings don't guess C's `bool`: `MIMI_TRUE` or `MIMI_FALSE`, nothing else.</comment></type>
+        <type category="basetype">typedef <type>uint32_t</type> <name>MimiBool32</name>;<comment>A boolean, 32 bits as Vulkan's and OpenXR's are, so bindings don't guess C's `bool`. 0 is false and any other value true, as in C's own tests; the library only ever writes `MIMI_TRUE` or `MIMI_FALSE`.</comment></type>
         <type category="basetype">typedef <type>uint64_t</type> <name>MimiVersion</name>;<comment>A version: `MIMI_MAKE_VERSION(major, minor, patch)`.</comment></type>
         <type category="basetype">typedef <type>uint64_t</type> <name>MimiFlags64</name>;<comment></comment></type>
         <type category="bitmask" bitvalues="MimiInstanceCreateFlagBits">typedef <type>MimiFlags64</type> <name>MimiInstanceCreateFlags</name>;<comment>How the instance starts.</comment></type>
@@ -447,7 +447,7 @@
             <member optional="true" len="null-terminated">const <type>char</type>* <name>iconFile</name><comment>Its icon, an image file. NULL: none.</comment></member>
             <member><type>uint32_t</type> <name>enabledExtensionCount</name></member>
             <member len="enabledExtensionCount">const <type>char</type>* const* <name>enabledExtensionNames</name></member>
-            <member><type>PFN_mimiEventCallback</type> <name>pfnEventCallback</name><comment>Hears every event while `mimiRunInstance` runs. Required for now: without one the instance would be in embedding mode, which isn't available yet (`MIMI_ERROR_FEATURE_UNSUPPORTED`).</comment></member>
+            <member><type>PFN_mimiEventCallback</type> <name>pfnEventCallback</name><comment>Hears every event, as it happens: required. Events reach the app only this way, in every mode.</comment></member>
             <member optional="true"><type>void</type>* <name>userData</name><comment>Passed to `pfnEventCallback`.</comment></member>
         </type>
         <type category="struct" name="MimiDebugMessengerCallbackData" returnedonly="true">
@@ -1087,8 +1087,7 @@
     </enums>
     <enums name="MimiResult" type="enum" comment="What a call did. `MIMI_SUCCESS` and the positive codes succeeded; the negative ones failed and changed nothing. `MIMI_SUCCEEDED(r)` and `MIMI_FAILED(r)` test them; the debug messenger says why one failed.">
         <enum value="0" name="MIMI_SUCCESS" comment=""/>
-        <enum value="1" name="MIMI_EVENT_UNAVAILABLE" comment="`mimiPollEvent` found no event waiting."/>
-        <enum value="2" name="MIMI_TIMEOUT_EXPIRED" comment="`mimiWaitEvents` waited its whole timeout."/>
+        <enum value="1" name="MIMI_TIMEOUT_EXPIRED" comment="`mimiPumpEvents` waited its whole timeout and nothing happened."/>
         <enum value="-1" name="MIMI_ERROR_VALIDATION_FAILURE" comment="An argument is wrong: a NULL that can't be, a struct of the wrong type, a value out of its range, a string that isn't UTF-8."/>
         <enum value="-2" name="MIMI_ERROR_RUNTIME_FAILURE" comment="Something went wrong inside the library or the platform."/>
         <enum value="-3" name="MIMI_ERROR_HANDLE_INVALID" comment="A handle is `MIMI_NULL_HANDLE`, or names something destroyed."/>
@@ -1237,7 +1236,7 @@
 
 `propertyCountOutput` is valid for a write; `properties` holds `propertyCapacityInput` structs, their `type` set.</comment>
         </command>
-        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_API_VERSION_UNSUPPORTED,MIMI_ERROR_EXTENSION_NOT_PRESENT,MIMI_ERROR_FEATURE_UNSUPPORTED,MIMI_ERROR_LIMIT_REACHED,MIMI_ERROR_RUNTIME_FAILURE" thread="any">
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_API_VERSION_UNSUPPORTED,MIMI_ERROR_EXTENSION_NOT_PRESENT,MIMI_ERROR_LIMIT_REACHED,MIMI_ERROR_RUNTIME_FAILURE" thread="any">
             <proto><type>MimiResult</type> <name>mimiCreateInstance</name></proto>
             <param>const <type>MimiInstanceCreateInfo</type>* <name>createInfo</name></param>
             <param><type>MimiInstance</type>* <name>instance</name></param>

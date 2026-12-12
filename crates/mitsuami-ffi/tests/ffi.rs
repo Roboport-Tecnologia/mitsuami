@@ -426,7 +426,8 @@ async fn making_an_instance_checks_what_it_is_given(app: TestApp) {
     assert_eq!(unsafe { mimiCreateInstance(&info, &mut instance) }, MIMI_ERROR_VALIDATION_FAILURE);
     let mut info = create_info(&messenger);
     info.pfnEventCallback = None;
-    assert_eq!(unsafe { mimiCreateInstance(&info, &mut instance) }, MIMI_ERROR_FEATURE_UNSUPPORTED);
+    assert_eq!(unsafe { mimiCreateInstance(&info, &mut instance) }, MIMI_ERROR_VALIDATION_FAILURE);
+    assert!(last_message().contains("pfnEventCallback is NULL"));
     // A messenger with nothing to call.
     let mut silent = crate::messenger();
     silent.pfnUserCallback = None;
@@ -613,8 +614,11 @@ async fn properties_reach_the_node_and_bad_values_are_refused(app: TestApp) {
 
     assert_eq!(mimiSetBoolProperty(text, MIMI_BOOL_PROPERTY_ITALIC, MIMI_TRUE), MIMI_SUCCESS);
     assert!(props(text).contains(&Prop::Italic(true)));
-    assert_eq!(mimiSetBoolProperty(text, MIMI_BOOL_PROPERTY_ITALIC, 2), MIMI_ERROR_VALIDATION_FAILURE);
-    assert!(last_message().contains("MIMI_TRUE or MIMI_FALSE"));
+    // Any value but 0 is true, as in C's own tests: `flags & MASK` reads so.
+    assert_eq!(mimiSetBoolProperty(text, MIMI_BOOL_PROPERTY_ITALIC, MIMI_FALSE), MIMI_SUCCESS);
+    assert!(props(text).contains(&Prop::Italic(false)));
+    assert_eq!(mimiSetBoolProperty(text, MIMI_BOOL_PROPERTY_ITALIC, 0x40), MIMI_SUCCESS);
+    assert!(props(text).contains(&Prop::Italic(true)));
     assert_eq!(mimiSetBoolProperty(text, 0, MIMI_TRUE), MIMI_ERROR_VALIDATION_FAILURE);
     // A window's state is a window's.
     assert_eq!(mimiSetBoolProperty(text, MIMI_BOOL_PROPERTY_FULL_SCREEN, MIMI_TRUE), MIMI_ERROR_VALIDATION_FAILURE);

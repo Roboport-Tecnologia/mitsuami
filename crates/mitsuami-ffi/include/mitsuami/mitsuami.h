@@ -51,7 +51,8 @@ extern "C" {
 
 /**
  * A boolean, 32 bits as Vulkan's and OpenXR's are, so bindings don't
- * guess C's `bool`: `MIMI_TRUE` or `MIMI_FALSE`, nothing else.
+ * guess C's `bool`. 0 is false and any other value true, as in C's own
+ * tests; the library only ever writes `MIMI_TRUE` or `MIMI_FALSE`.
  */
 typedef uint32_t MimiBool32;
 
@@ -1124,13 +1125,9 @@ typedef enum MimiLaunchTarget {
 typedef enum MimiResult {
     MIMI_SUCCESS = 0,
     /**
-     * `mimiPollEvent` found no event waiting.
+     * `mimiPumpEvents` waited its whole timeout and nothing happened.
      */
-    MIMI_EVENT_UNAVAILABLE = 1,
-    /**
-     * `mimiWaitEvents` waited its whole timeout.
-     */
-    MIMI_TIMEOUT_EXPIRED = 2,
+    MIMI_TIMEOUT_EXPIRED = 1,
     /**
      * An argument is wrong: a NULL that can't be, a struct of the wrong type,
      * a value out of its range, a string that isn't UTF-8.
@@ -2157,9 +2154,8 @@ struct MimiInstanceCreateInfo {
     uint32_t enabledExtensionCount;
     const char *const *enabledExtensionNames;
     /**
-     * Hears every event while `mimiRunInstance` runs. Required for now:
-     * without one the instance would be in embedding mode, which isn't
-     * available yet (`MIMI_ERROR_FEATURE_UNSUPPORTED`).
+     * Hears every event, as it happens: required. Events reach the app
+     * only this way, in every mode.
      */
     PFN_mimiEventCallback pfnEventCallback;
     /**

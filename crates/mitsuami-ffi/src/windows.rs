@@ -200,7 +200,7 @@ pub extern "C" fn mimiSetWindowMinSize(window: MimiNode, minSize: MimiExtent2Df)
 pub extern "C" fn mimiSetWindowFrame(window: MimiNode, frame: MimiRect2Df, hasPosition: MimiBool32) -> MimiResult {
     api("mimiSetWindowFrame", || {
         let (ui, id) = self::window(window, "window")?;
-        let has_position = boolean(hasPosition, "hasPosition")?;
+        let has_position = boolean(hasPosition);
         let (at, size) = (frame.offset, frame.extent);
         finite("frame", &[at.x as f64, at.y as f64, size.width as f64, size.height as f64])?;
         if !(size.width > 0.0 && size.height > 0.0) {

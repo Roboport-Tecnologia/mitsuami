@@ -493,7 +493,7 @@ pub unsafe extern "C" fn mimiSetTextProperty(
 pub extern "C" fn mimiSetBoolProperty(node: MimiNode, property: MimiBoolProperty, value: MimiBool32) -> MimiResult {
     api("mimiSetBoolProperty", || {
         let (ui, id) = crate::node(node)?;
-        let value = boolean(value, "value")?;
+        let value = boolean(value);
         let prop = match property {
             MIMI_BOOL_PROPERTY_ENABLED => Prop::Enabled(value),
             MIMI_BOOL_PROPERTY_CHECKED => Prop::Checked(value),
@@ -910,12 +910,12 @@ pub(crate) fn shortcut(s: &MimiShortcut, what: &str) -> Result<Shortcut> {
         ),
         other => return Err(unknown(&format!("{what}.key"), other, "MimiKey")),
     };
-    let primary = boolean(s.primary, &format!("{what}.primary"))?;
+    let primary = boolean(s.primary);
     let mut shortcut = if primary { Shortcut::primary(key) } else { Shortcut::new(key) };
-    if boolean(s.shift, &format!("{what}.shift"))? {
+    if boolean(s.shift) {
         shortcut = shortcut.shift();
     }
-    if boolean(s.alt, &format!("{what}.alt"))? {
+    if boolean(s.alt) {
         shortcut = shortcut.alt();
     }
     Ok(shortcut)
