@@ -59,8 +59,11 @@ pub fn attach(ui: &Ui) {
 }
 
 fn ui() -> Result<Ui, String> {
-    UI.with(|u| u.borrow().as_ref().and_then(WeakUi::upgrade))
-        .ok_or_else(|| "no Ui: call from mitsuami_run's setup".to_string())
+    UI.with(|u| u.borrow().as_ref().and_then(WeakUi::upgrade)).ok_or_else(|| {
+        "no Ui on this thread: call from the UI thread (mitsuami_run's setup, an event, a timer or a \
+             posted callback), or post with mitsuami_post"
+            .to_string()
+    })
 }
 
 /// Disposes `owner`, and forgets what this ABI keeps for the node, when the

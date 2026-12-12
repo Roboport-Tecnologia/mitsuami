@@ -3066,3 +3066,17 @@ async fn every_role_number_reads_out_as_the_role_it_names(app: TestApp) {
         assert_eq!(read.as_deref(), Some(name.as_str()), "role {number}");
     }
 }
+
+/// Called from another thread, a call fails and says where to call from;
+/// it changes nothing on the UI thread.
+#[mitsuami_test::test]
+async fn calls_from_another_thread_fail_and_say_why(app: TestApp) {
+    attach(app.ui());
+    let (node, error) =
+        std::thread::spawn(|| (mitsuami_create(MitsuamiKind::Text as u32), last_error())).join().unwrap();
+    assert_eq!(node, 0);
+    assert!(error.starts_with("no Ui on this thread"), "{error}");
+    assert!(error.contains("mitsuami_post"), "{error}");
+    // The UI thread is as it was.
+    assert_ne!(create(MitsuamiKind::Text), 0);
+}
