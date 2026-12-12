@@ -2540,7 +2540,6 @@ async fn timers_fire_until_destroyed_and_posts_come_back(app: TestApp) {
     };
     let once = timer(100, 0, c"once");
     let every = timer(40, MIMI_TIMER_CREATE_REPEAT_BIT, c"every");
-    // A repeating timer's next interval starts when it fires.
     for _ in 0..3 {
         app.advance(std::time::Duration::from_millis(40)).await;
     }
@@ -2559,10 +2558,23 @@ async fn timers_fire_until_destroyed_and_posts_come_back(app: TestApp) {
         intervalMilliseconds: 0,
         userData: std::ptr::null_mut(),
     };
-    let mut timer = MimiTimer(0);
-    assert_eq!(unsafe { mimiCreateTimer(instance.0, &spinning, &mut timer) }, MIMI_ERROR_VALIDATION_FAILURE);
+    let mut refused = MimiTimer(0);
+    assert_eq!(unsafe { mimiCreateTimer(instance.0, &spinning, &mut refused) }, MIMI_ERROR_VALIDATION_FAILURE);
     app.advance(std::time::Duration::from_millis(200)).await;
     assert!(heard().is_empty());
+
+    // A repeating timer keeps its rate when it's woken late: it fires 3
+    // times in 120 ms of 40 ms intervals woken every 30, where intervals
+    // timed from each late wake would fire twice. One that falls further
+    // behind fires once, not for every interval missed.
+    let every = timer(40, MIMI_TIMER_CREATE_REPEAT_BIT, c"every");
+    for _ in 0..4 {
+        app.advance(std::time::Duration::from_millis(30)).await;
+    }
+    assert_eq!(heard(), ["timer every"; 3]);
+    app.advance(std::time::Duration::from_millis(400)).await;
+    assert_eq!(heard(), ["timer every"]);
+    assert_eq!(mimiDestroyTimer(every), MIMI_SUCCESS);
 
     // From another thread, back on the instance's.
     let handle = instance.0;

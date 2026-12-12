@@ -394,6 +394,19 @@ impl Ui {
         Sleep::new(self.clone(), duration)
     }
 
+    /// The time on this `Ui`'s clock, from an arbitrary start: what
+    /// [`sleep_until`](Self::sleep_until) takes.
+    pub fn now(&self) -> std::time::Duration {
+        self.executor.now()
+    }
+
+    /// A future that completes once this `Ui`'s clock reaches `deadline`
+    /// (see [`now`](Self::now)): a schedule that doesn't drift, as each
+    /// wait doesn't start late with the wake that ended the last.
+    pub fn sleep_until(&self, deadline: std::time::Duration) -> Sleep {
+        Sleep::until(self.clone(), deadline)
+    }
+
     /// Replaces the clock timers use (tests install a [`ManualClock`](crate::task::ManualClock)).
     pub fn set_clock(&self, clock: Rc<dyn Clock>) {
         self.executor.set_clock(clock);

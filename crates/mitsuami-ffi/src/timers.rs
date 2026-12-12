@@ -2,6 +2,7 @@
 
 use std::sync::atomic::Ordering;
 use std::task::Poll;
+use std::time::Duration;
 
 use super::*;
 
@@ -61,15 +62,17 @@ pub unsafe extern "C" fn mimiCreateTimer(
                 "createInfo.intervalMilliseconds is 0 for a repeating timer, which would fire every turn: 1 or more",
             ));
         }
-        let every = std::time::Duration::from_millis(u64::from(info.intervalMilliseconds));
+        let every = Duration::from_millis(u64::from(info.intervalMilliseconds));
         let user = info.userData as usize;
         let id = next_handle();
         let clock = ui.clone();
-        let mut next = ui.sleep(every);
+        // Deadlines a whole interval apart, so a repeating timer keeps its
+        // rate: waits measured from each wake would add its lateness.
+        let mut deadline = ui.now().saturating_add(every);
         let task = ui.spawn_local(async move {
             loop {
-                next.await;
-                next = clock.sleep(every);
+                clock.sleep_until(deadline).await;
+                deadline = next_deadline(deadline, every, clock.now());
                 events::emit(&MimiEventDataTimerFired {
                     r#type: MIMI_TYPE_EVENT_DATA_TIMER_FIRED,
                     next: std::ptr::null(),
@@ -85,6 +88,21 @@ pub unsafe extern "C" fn mimiCreateTimer(
         *out = MimiTimer(id);
         Ok(())
     })
+}
+
+/// The deadline after `last`, a whole number of `every`s later: the first
+/// after `now`, so a timer that fell behind (a long callback, a suspended
+/// machine) fires once and then keeps its rate, rather than firing for each
+/// interval it missed.
+fn next_deadline(last: Duration, every: Duration, now: Duration) -> Duration {
+    let next = last.saturating_add(every);
+    // A timer that fires once may wait 0: it has no next.
+    if next > now || every.is_zero() {
+        return next;
+    }
+    let behind = (now - next).as_nanos() / every.as_nanos();
+    let skip = u32::try_from(behind + 1).unwrap_or(u32::MAX);
+    next.saturating_add(every.saturating_mul(skip))
 }
 
 /// Stops a timer and lets go of it. `MIMI_NULL_HANDLE` does nothing.
@@ -142,13 +160,14 @@ pub extern "C" fn mimiPostEvent(instance: MimiInstance, userData: *mut c_void) -
                     ));
                 }
             }
+            // Checked under the queue's lock, which the run's end takes to
+            // set `ENDED`: a post it accepts is in the queue the end drains.
+            let mut posted =
+                POSTED.lock().map_err(|_| Error::new(MIMI_ERROR_RUNTIME_FAILURE, "internal", "poisoned"))?;
             if ENDED.load(Ordering::Acquire) == instance.0 {
                 return Err(Error::new(MIMI_ERROR_CALL_ORDER_INVALID, "run-ended", "the instance's run has ended"));
             }
-            POSTED
-                .lock()
-                .map_err(|_| Error::new(MIMI_ERROR_RUNTIME_FAILURE, "internal", "poisoned"))?
-                .push_back((instance.0, userData as usize));
+            posted.push_back((instance.0, userData as usize));
         }
         if let Some(waker) = WAKER.lock().ok().and_then(|w| w.clone()) {
             waker.wake();
@@ -158,14 +177,25 @@ pub extern "C" fn mimiPostEvent(instance: MimiInstance, userData: *mut c_void) -
 }
 
 /// The instance whose run has ended, if one has: posts to it are refused.
-pub(crate) static ENDED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static ENDED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Refuses posts to `instance` from now on, and delivers those it took.
+pub(crate) fn end_posts(instance: u64) {
+    let posted = POSTED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    ENDED.store(instance, Ordering::Release);
+    drop(posted);
+    deliver_posted(instance);
+}
 
 /// Delivers what was posted to `instance`; what was posted to earlier
 /// instances is dropped.
+///
+/// It takes what's there now, at once: what's posted while it delivers
+/// waits for the next turn, so threads posting faster than the app handles
+/// them don't keep the instance's thread from the rest of its work.
 pub(crate) fn deliver_posted(instance: u64) {
-    loop {
-        let next = POSTED.lock().ok().and_then(|mut p| p.pop_front());
-        let Some((to, user)) = next else { break };
+    let batch = POSTED.lock().map(|mut p| std::mem::take(&mut *p)).unwrap_or_default();
+    for (to, user) in batch {
         if to == instance {
             events::emit(&MimiEventDataPosted {
                 r#type: MIMI_TYPE_EVENT_DATA_POSTED,

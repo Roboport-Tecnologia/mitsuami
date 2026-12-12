@@ -112,7 +112,10 @@ pub(crate) const COMMANDS: &[(&str, &str, Takes)] = &[
 
 /// What `command`'s `param` takes.
 pub(crate) fn takes(command: &str, param: &str) -> Option<Takes> {
-    COMMANDS.iter().find(|(c, p, _)| *c == command && *p == param).map(|(.., t)| *t)
+    // Looked up on every call that takes a node: hashed, not scanned.
+    static BY_NAME: std::sync::LazyLock<HashMap<(&str, &str), Takes>> =
+        std::sync::LazyLock::new(|| COMMANDS.iter().map(|(c, p, t)| ((*c, *p), *t)).collect());
+    BY_NAME.get(&(command, param)).copied()
 }
 
 /// `handle`, as `command`'s `param`: a node that exists, of a kind it

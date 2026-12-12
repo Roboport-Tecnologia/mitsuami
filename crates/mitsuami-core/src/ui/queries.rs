@@ -32,6 +32,19 @@ impl Ui {
         self.inner.borrow().nodes.get(&id).map(|n| n.children.clone()).unwrap_or_default()
     }
 
+    /// Calls `f` with the children of `id` (none if it doesn't exist),
+    /// without copying them. `f` may query the `Ui` but not change it.
+    pub fn with_children<R>(&self, id: NodeId, f: impl FnOnce(&[NodeId]) -> R) -> R {
+        let inner = self.inner.borrow();
+        f(inner.nodes.get(&id).map_or(&[], |n| &n.children))
+    }
+
+    /// The role the app gave `id` for assistive technology, in place of its
+    /// kind's, if it gave one.
+    pub fn a11y_role(&self, id: NodeId) -> Option<crate::a11y::Role> {
+        self.inner.borrow().nodes.get(&id).and_then(|n| n.a11y.role)
+    }
+
     pub fn native_children(&self, id: NodeId) -> Vec<NodeId> {
         self.inner.borrow().nodes.get(&id).map(|n| n.native_children.clone()).unwrap_or_default()
     }

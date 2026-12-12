@@ -79,12 +79,14 @@ impl TreeData {
     /// with everything under them.
     fn set(&mut self, parent: Option<u64>, items: &[(u64, bool)]) {
         let new: Vec<u64> = items.iter().map(|(key, _)| *key).collect();
+        let keys: HashSet<u64> = new.iter().copied().collect();
+        // The other parents rows move from: each loses them in one pass.
+        let mut moved_from: HashSet<Option<u64>> = HashSet::new();
         for (key, opens) in items {
             if let Some(old) = self.parent.insert(*key, parent)
                 && old != parent
-                && let Some(siblings) = self.children.get_mut(&old)
             {
-                siblings.retain(|k| k != key);
+                moved_from.insert(old);
             }
             if *opens {
                 self.opens.insert(*key);
@@ -92,9 +94,14 @@ impl TreeData {
                 self.opens.remove(key);
             }
         }
-        let old = self.children.insert(parent, new.clone()).unwrap_or_default();
+        for old in moved_from {
+            if let Some(siblings) = self.children.get_mut(&old) {
+                siblings.retain(|k| !keys.contains(k));
+            }
+        }
+        let old = self.children.insert(parent, new).unwrap_or_default();
         let mut gone: Vec<u64> =
-            old.into_iter().filter(|k| !new.contains(k) && self.parent.get(k) == Some(&parent)).collect();
+            old.into_iter().filter(|k| !keys.contains(k) && self.parent.get(k) == Some(&parent)).collect();
         while let Some(key) = gone.pop() {
             self.parent.remove(&key);
             self.opens.remove(&key);
@@ -276,30 +283,32 @@ unsafe fn items(items: *const MimiTreeItem, count: u32) -> Result<Vec<(u64, bool
 fn set_children(tree: MimiNode, parent: Option<u64>, items: Vec<(u64, bool)>) -> Result<()> {
     rows::not_building()?;
     with_tree(tree, |state| {
-        let mut data = state.data.get_untracked();
-        if let Some(parent) = parent {
-            if !data.parent.contains_key(&parent) {
-                return Err(Error::of("parent", "unknown", format!("row {parent} isn't one of the tree's")));
-            }
-            if !data.opens.contains(&parent) {
-                return Err(Error::of(
-                    "parent",
-                    "opens",
-                    format!("row {parent} doesn't open: give it MIMI_TREE_ITEM_OPENS_BIT"),
-                ));
-            }
-            if let Some((key, _)) = items.iter().find(|(key, _)| data.is_under(parent, *key)) {
-                return Err(Error::of(
-                    "items",
-                    "cycle",
-                    format!("row {key} would go inside itself, under row {parent}"),
-                ));
-            }
-        }
-        data.set(parent, &items);
-        state.data.set(data);
+        // Checked, then changed in place: copying every row to change one
+        // parent's would make a big tree slow to fill as it opens.
+        state.data.with_untracked(|data| check_children(data, parent, &items))?;
+        state.data.update(|data| data.set(parent, &items));
         Ok(())
     })
+}
+
+/// An error unless `items` can be `parent`'s children in `data`.
+fn check_children(data: &TreeData, parent: Option<u64>, items: &[(u64, bool)]) -> Result<()> {
+    if let Some(parent) = parent {
+        if !data.parent.contains_key(&parent) {
+            return Err(Error::of("parent", "unknown", format!("row {parent} isn't one of the tree's")));
+        }
+        if !data.opens.contains(&parent) {
+            return Err(Error::of(
+                "parent",
+                "opens",
+                format!("row {parent} doesn't open: give it MIMI_TREE_ITEM_OPENS_BIT"),
+            ));
+        }
+        if let Some((key, _)) = items.iter().find(|(key, _)| data.is_under(parent, *key)) {
+            return Err(Error::of("items", "cycle", format!("row {key} would go inside itself, under row {parent}")));
+        }
+    }
+    Ok(())
 }
 
 /// Sets a tree's top rows, in order. A key that was under another row

@@ -3,7 +3,9 @@
 
 use std::task::Poll;
 
-use mitsuami::core::{Color, EventValue, Prop, UiEvent};
+use std::collections::HashSet;
+
+use mitsuami::core::{Color, EventValue, Prop, UiEvent, WidgetKind};
 
 use super::*;
 
@@ -816,8 +818,7 @@ pub(crate) fn end() {
     requests::cancel_all();
     timers::stop_all();
     let instance = SHARED.lock().ok().and_then(|s| s.as_ref().map(|s| s.instance)).unwrap_or(0);
-    timers::ENDED.store(instance, std::sync::atomic::Ordering::Release);
-    timers::deliver_posted(instance);
+    timers::end_posts(instance);
     warn_left_out();
     STATE.with(|s| {
         if let Some(s) = s.borrow_mut().as_mut() {
@@ -868,10 +869,39 @@ pub(crate) fn check_names() {
     let Ok(ui) = ui() else { return };
     let ids: Vec<u64> =
         STATE.with(|s| s.borrow_mut().as_mut().map(|s| std::mem::take(&mut s.unnamed_check))).unwrap_or_default();
+    // Only what reads as a button or an image needs a name. Reading names
+    // takes a window's whole accessibility tree, so it's read only for
+    // them: not for every row a log or a chat adds.
+    let nameable = |role: Role| matches!(role, Role::Button | Role::ToggleButton | Role::MenuButton | Role::Image);
+    let ids: HashSet<u64> = ids
+        .into_iter()
+        .filter(|id| {
+            let id = NodeId::from_raw(*id);
+            match ui.a11y_role(id) {
+                Some(role) => nameable(role),
+                None => ui.kind(id).is_some_and(|kind| {
+                    matches!(
+                        kind,
+                        WidgetKind::Button
+                            | WidgetKind::ToggleButton
+                            | WidgetKind::MenuButton
+                            | WidgetKind::SplitButton
+                            | WidgetKind::Image
+                            | WidgetKind::Icon
+                            | WidgetKind::FileIcon
+                            | WidgetKind::GpuSurface
+                            // Custom widgets bring their own role.
+                            | WidgetKind::Custom(_)
+                            | WidgetKind::Native
+                    )
+                }),
+            }
+        })
+        .collect();
     let mut windows: Vec<NodeId> = ids.iter().filter_map(|id| ui.window_of(NodeId::from_raw(*id))).collect();
     windows.sort_unstable();
     windows.dedup();
-    fn walk(node: &A11yNode, ids: &[u64], found: &mut Vec<(u64, Role)>) {
+    fn walk(node: &A11yNode, ids: &HashSet<u64>, found: &mut Vec<(u64, Role)>) {
         let named = node.name.as_deref().is_some_and(|n| !n.trim().is_empty());
         let nameable = matches!(node.role, Role::Button | Role::ToggleButton | Role::MenuButton | Role::Image);
         if nameable && !named && ids.contains(&node.id.raw()) {

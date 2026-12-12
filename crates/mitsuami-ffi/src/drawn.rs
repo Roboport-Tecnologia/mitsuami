@@ -502,7 +502,10 @@ pub unsafe extern "C" fn mimiCanvasDrawPath(
             for (i, e) in elements.iter().enumerate() {
                 let p = |n: usize| -> Result<Point> {
                     let at = e.points[n];
-                    finite(&format!("elements[{i}].points"), &[f64::from(at.x), f64::from(at.y)])?;
+                    // Named only when it fails: a path may have many points.
+                    if !(at.x.is_finite() && at.y.is_finite()) {
+                        finite(&format!("elements[{i}].points"), &[f64::from(at.x), f64::from(at.y)])?;
+                    }
                     Ok(Point::new(at.x, at.y))
                 };
                 path = match e.verb {

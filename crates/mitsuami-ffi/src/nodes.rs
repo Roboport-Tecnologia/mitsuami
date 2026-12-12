@@ -1,5 +1,7 @@
 //! Nodes: made by kind, put in the tree, destroyed.
 
+use std::collections::HashSet;
+
 use mitsuami::core::style::Display;
 use mitsuami::core::{Align, FlexDirection, Prop, ScrollAxes, WidgetKind};
 
@@ -425,12 +427,38 @@ fn rank(kind: WidgetKind) -> u8 {
     }
 }
 
-/// An error unless `child` can go in `parent` beside `siblings` (its other
-/// children, and those going in with it): only containers hold nodes, a
-/// scroll view one, a tab view page containers, a window its content,
-/// toolbar items and one sidebar; no node goes inside itself, and windows
-/// go in nothing.
-fn check_place(ui: &Ui, parent: NodeId, child: NodeId, siblings: &[NodeId]) -> Result<()> {
+/// What a node going in a parent would be beside: what [`check_kinds`]
+/// needs of its siblings, so a check doesn't copy them.
+#[derive(Clone, Copy, Default)]
+struct Beside {
+    /// Any node.
+    any: bool,
+    /// A sidebar.
+    sidebar: bool,
+}
+
+impl Beside {
+    /// The children of `parent` but `except`.
+    fn children(ui: &Ui, parent: NodeId, except: Option<NodeId>) -> Beside {
+        let is_sidebar = |c: &NodeId| ui.kind(*c) == Some(WidgetKind::Sidebar);
+        ui.with_children(parent, |children| {
+            // A sidebar goes last (see `rank`).
+            let last = children.iter().rev().find(|c| Some(**c) != except);
+            Beside { any: last.is_some(), sidebar: last.is_some_and(is_sidebar) }
+        })
+    }
+
+    /// These and `kind`.
+    fn and(self, kind: WidgetKind) -> Beside {
+        Beside { any: true, sidebar: self.sidebar || kind == WidgetKind::Sidebar }
+    }
+}
+
+/// An error unless `child` can go in `parent` beside its other children
+/// and those going in with it: only containers hold nodes, a scroll view
+/// one, a tab view page containers, a window its content, toolbar items
+/// and one sidebar; no node goes inside itself, and windows go in nothing.
+fn check_place(ui: &Ui, parent: NodeId, child: NodeId, beside: Beside) -> Result<()> {
     let mut up = Some(parent);
     while let Some(at) = up {
         if at == child {
@@ -439,7 +467,7 @@ fn check_place(ui: &Ui, parent: NodeId, child: NodeId, siblings: &[NodeId]) -> R
         up = ui.parent(at);
     }
     let child_kind = ui.kind(child).expect("checked to exist");
-    check_kinds(ui, parent, child_kind, siblings).map_err(|(check, fault)| {
+    check_kinds(ui, parent, child_kind, beside).map_err(|(check, fault)| {
         Error::invalid(check, format!("{fault} (node {} in node {})", child.raw(), parent.raw()))
     })
 }
@@ -451,28 +479,27 @@ pub(crate) fn new_parent(ui: &Ui, parent: MimiNode, kind: WidgetKind) -> Result<
         return Ok(None);
     }
     let (_, parent) = crate::node(parent)?;
-    check_kinds(ui, parent, kind, &ui.children(parent)).map_err(|(check, fault)| {
+    check_kinds(ui, parent, kind, Beside::children(ui, parent, None)).map_err(|(check, fault)| {
         Error::of("createInfo.parent", check, format!("createInfo.parent: {fault} (node {})", parent.raw()))
     })?;
     Ok(Some(parent))
 }
 
-/// Why a node of `child_kind` can't go in `parent` beside `siblings`, if it
+/// Why a node of `child_kind` can't go in `parent` beside others, if it
 /// can't (see [`check_place`]).
 fn check_kinds(
     ui: &Ui,
     parent: NodeId,
     child_kind: WidgetKind,
-    siblings: &[NodeId],
+    beside: Beside,
 ) -> std::result::Result<(), (&'static str, String)> {
-    let kind = |id: NodeId| ui.kind(id).expect("checked to exist");
-    let parent_kind = kind(parent);
+    let parent_kind = ui.kind(parent).expect("checked to exist");
     if !parent_kind.is_container() {
         return Err(("parent-kind", format!("a {parent_kind:?} holds no nodes")));
     }
     let fault = match (parent_kind, child_kind) {
         (_, WidgetKind::Window) => Some(("window", "a window goes in no node")),
-        (WidgetKind::ScrollView, _) if !siblings.is_empty() => {
+        (WidgetKind::ScrollView, _) if beside.any => {
             Some(("scroll-view-one", "a scroll view holds one node: append to the content mimiCreateScrollView gave"))
         }
         (WidgetKind::Tabs, kind) if kind != WidgetKind::Container => {
@@ -484,7 +511,7 @@ fn check_kinds(
         (WidgetKind::Window, WidgetKind::Popover) => {
             Some(("popover-in-window", "a popover goes in a container, not a window"))
         }
-        (WidgetKind::Window, WidgetKind::Sidebar) if siblings.iter().any(|c| kind(*c) == WidgetKind::Sidebar) => {
+        (WidgetKind::Window, WidgetKind::Sidebar) if beside.sidebar => {
             Some(("one-sidebar", "a window has one sidebar"))
         }
         _ => None,
@@ -525,10 +552,17 @@ pub(crate) fn in_window(ui: &Ui, node: NodeId) {
 /// [`rank`]), clamped; `None` last.
 pub(crate) fn place(ui: &Ui, parent: NodeId, child: NodeId, index: Option<usize>) {
     let child_rank = ui.kind(child).map_or(0, rank);
-    let siblings: Vec<NodeId> = ui.children(parent).into_iter().filter(|c| *c != child).collect();
-    let rank_of = |c: &NodeId| ui.kind(*c).map_or(0, rank);
-    let first = siblings.iter().filter(|c| rank_of(c) < child_rank).count();
-    let last = siblings.iter().filter(|c| rank_of(c) <= child_rank).count();
+    // Children are in rank order, and the higher ranks are few and last:
+    // counting from the ends costs little for the common case, content
+    // appended to a container of content.
+    let (first, last) = ui.with_children(parent, |children| {
+        let rank_of = |c: &NodeId| ui.kind(*c).map_or(0, rank);
+        let siblings = || children.iter().filter(|c| **c != child);
+        let count = siblings().count();
+        let first = siblings().take_while(|c| rank_of(c) < child_rank).count();
+        let after = siblings().rev().take_while(|c| rank_of(c) > child_rank).count();
+        (first, count - after)
+    });
     let index = index.map_or(last, |i| i.clamp(first, last));
     let before = ui.parent(child);
     ui.insert_child(parent, child, Some(index));
@@ -560,15 +594,21 @@ pub unsafe extern "C" fn mimiAppendChildren(
         kinds::node("mimiAppendChildren", "parent", parent)?;
         let (ui, parent) = crate::node(parent)?;
         let handles = unsafe { array(children, childCount, "children")? };
-        let mut going: Vec<NodeId> = Vec::new();
+        let mut going: Vec<NodeId> = Vec::with_capacity(handles.len());
+        let mut seen: HashSet<NodeId> = HashSet::with_capacity(handles.len());
+        // Those going in so far, beside the parent's children: each check
+        // is about the same, however many there are.
+        let mut with_going = Beside::default();
         for &handle in handles {
             let (_, child) = crate::node(handle)?;
-            if going.contains(&child) {
+            if !seen.insert(child) {
                 return Err(Error::of("children", "twice", format!("node {} is in children twice", child.raw())));
             }
-            let mut siblings: Vec<NodeId> = ui.children(parent).into_iter().filter(|c| *c != child).collect();
-            siblings.extend(going.iter().copied());
-            check_place(&ui, parent, child, &siblings)?;
+            let mut beside = Beside::children(&ui, parent, Some(child));
+            beside.any |= with_going.any;
+            beside.sidebar |= with_going.sidebar;
+            check_place(&ui, parent, child, beside)?;
+            with_going = with_going.and(ui.kind(child).expect("checked to exist"));
             going.push(child);
         }
         for child in going {
@@ -589,8 +629,7 @@ pub extern "C" fn mimiInsertChild(parent: MimiNode, child: MimiNode, index: u32)
         kinds::node("mimiInsertChild", "child", child)?;
         let (ui, parent) = crate::node(parent)?;
         let (_, child) = crate::node(child)?;
-        let siblings: Vec<NodeId> = ui.children(parent).into_iter().filter(|c| *c != child).collect();
-        check_place(&ui, parent, child, &siblings)?;
+        check_place(&ui, parent, child, Beside::children(&ui, parent, Some(child)))?;
         place(&ui, parent, child, Some(index as usize));
         Ok(())
     })

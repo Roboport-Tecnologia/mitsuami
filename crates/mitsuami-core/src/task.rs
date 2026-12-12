@@ -407,6 +407,10 @@ impl Sleep {
     pub(crate) fn new(ui: Ui, duration: Duration) -> Sleep {
         // Saturating: `Duration::MAX`, sleeping for good, would overflow.
         let deadline = ui.executor().now().saturating_add(duration);
+        Sleep::until(ui, deadline)
+    }
+
+    pub(crate) fn until(ui: Ui, deadline: Duration) -> Sleep {
         Sleep { ui, deadline, timer: None }
     }
 }
