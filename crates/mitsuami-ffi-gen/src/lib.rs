@@ -27,9 +27,10 @@
 //! header leaves out: a command's `@errors` (required for every command
 //! that returns a `MimiResult`; `node` stands for the five every call on a
 //! node can return) and `@successes`, `@thread any`, `@param <name>
-//! optional|len=<param>|array=<constant>`; a member's `@optional` and
-//! `@len <member>`; a struct's `@extends <struct>` and `@returnedonly`; a
-//! handle's `@parent`. Strings (`const char *`) are always optional and
+//! optional|len=<param>|array=<constant>|made=<command>.<output>`; a
+//! member's `@optional`, `@len <member>` and `@mask <bit>`; an enum
+//! property's `@enum <enum>`; a struct's `@extends <struct>` and
+//! `@returnedonly`; a handle's `@parent`. Strings (`const char *`) are always optional and
 //! NUL-terminated, as `next` and `userData` are always optional.
 //!
 //! cbindgen derives a header from the same source on its own: the test
@@ -455,6 +456,9 @@ struct Param {
     optional: bool,
     len: Option<String>,
     array: Option<String>,
+    /// For a node that only one create call makes: that call and its
+    /// output, `mimiCreateTextAreaROP.column`.
+    made: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -834,6 +838,28 @@ impl Api {
                         p.name
                     );
                 }
+                // A node one create call makes: a MimiNode, and that call's
+                // MimiNode output, in this API or its base.
+                if let Some(made) = &p.made {
+                    let at = format!("{}'s {} made={made}", c.name, p.name);
+                    assert!(p.ty.base == "MimiNode" && p.ty.consts.is_empty(), "{at}: it isn't a MimiNode");
+                    let (command, output) = made.split_once('.').unwrap_or_else(|| panic!("{at}: not command.output"));
+                    let maker = self
+                        .commands
+                        .iter()
+                        .chain(base.into_iter().flat_map(|b| &b.commands))
+                        .find(|o| o.name == command)
+                        .unwrap_or_else(|| panic!("{at}: no command {command}"));
+                    let out = maker
+                        .params
+                        .iter()
+                        .find(|o| o.name == output)
+                        .unwrap_or_else(|| panic!("{at}: {command} has no {output}"));
+                    assert!(
+                        out.ty.base == "MimiNode" && out.ty.consts == [false],
+                        "{at}: {output} isn't a node it makes"
+                    );
+                }
             }
         }
         let handles: Vec<&String> =
@@ -893,7 +919,8 @@ fn apply_params(name: &str, doc: &Doc, params: &mut [Param]) {
                 None if word == "optional" => p.optional = true,
                 Some(("len", len)) => p.len = Some(len.to_string()),
                 Some(("array", size)) => p.array = Some(size.to_string()),
-                _ => panic!("{name}: @param {param} {word}: optional, len=… or array=…"),
+                Some(("made", made)) => p.made = Some(made.to_string()),
+                _ => panic!("{name}: @param {param} {word}: optional, len=…, array=… or made=…"),
             }
         }
     }
@@ -904,7 +931,7 @@ fn params_of<'a>(inputs: impl Iterator<Item = (String, &'a syn::Type)>) -> Vec<P
         .map(|(name, ty)| {
             let ty = ctype(ty);
             let optional = is_string(&ty) || name.ends_with("userData") || name.ends_with("UserData");
-            Param { name, ty, optional, len: None, array: None }
+            Param { name, ty, optional, len: None, array: None, made: None }
         })
         .collect()
 }
@@ -1407,7 +1434,8 @@ fn registry(api: &Api, reservations: &Reservations) -> String {
          takes them (all: every kind). A node kind says the command that makes it in create, and \
          the text property its create info's text sets in text. An enum property says the enum its \
          values are in enum, and a member of a struct with a mask the bit of it that applies the \
-         member in mask.</comment>"
+         member in mask. A command's node parameter that only one create call makes says that call \
+         and its output in made (mimiCreateTextAreaROP.column).</comment>"
     );
     x.push_str("    <tags>\n");
     for (tag, author, contact) in &reservations.tags {
@@ -1644,6 +1672,9 @@ fn api_enums_and_commands(api: &Api, x: &mut String) {
                 let _ = write!(attrs, " len=\"{len}\"");
             } else if is_string(&p.ty) {
                 attrs.push_str(" len=\"null-terminated\"");
+            }
+            if let Some(made) = &p.made {
+                let _ = write!(attrs, " made=\"{made}\"");
             }
             let _ = writeln!(x, "            <param{attrs}>{}</param>", xml_decl(&p.ty, &p.name, p.array.as_deref()));
         }
