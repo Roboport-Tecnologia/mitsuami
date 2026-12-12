@@ -197,6 +197,12 @@ impl GtkHandle {
         };
         for header in headers {
             let Some(bounds) = header.parent().and_then(|p| header.compute_bounds(&p)) else { continue };
+            // One GTK hasn't placed yet (just moved into a sidebar's
+            // toolbar) gets its place at its first frame: allocated at no
+            // size, its parts went to negative ones.
+            if bounds.width() <= 0.0 || bounds.height() <= 0.0 {
+                continue;
+            }
             header.measure(gtk::Orientation::Horizontal, -1);
             let transform = gsk::Transform::new().translate(&graphene::Point::new(bounds.x(), bounds.y()));
             header.allocate(bounds.width().round() as i32, bounds.height().round() as i32, -1, Some(transform));
