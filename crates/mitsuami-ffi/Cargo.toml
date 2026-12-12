@@ -41,5 +41,9 @@ name = "embedded"
 harness = false
 
 [[test]]
+name = "runs"
+harness = false
+
+[[test]]
 name = "header"
 harness = false

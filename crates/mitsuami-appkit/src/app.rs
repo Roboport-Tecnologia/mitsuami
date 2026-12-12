@@ -214,6 +214,7 @@ pub fn run_with(info: AppInfo, options: RunOptions, setup: impl FnOnce(&Ui)) {
         app.activate();
     }
     app.run();
+    ui.close_windows();
 }
 
 /// Starts the app on the main run loop as the host turns it: `NSApp.run`

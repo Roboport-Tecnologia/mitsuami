@@ -53,10 +53,7 @@ impl Embedded {
 
 impl Drop for Embedded {
     fn drop(&mut self) {
-        for window in self.ui.windows() {
-            self.ui.destroy(window);
-        }
-        self.ui.tick();
+        self.ui.close_windows();
         for on_drop in std::mem::take(&mut self.on_drop) {
             on_drop();
         }

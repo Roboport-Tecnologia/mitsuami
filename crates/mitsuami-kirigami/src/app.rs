@@ -82,7 +82,7 @@ pub fn run_with(info: AppInfo, options: RunOptions, setup: impl FnOnce(&Ui)) {
             }
         }
     }
-    let (ui, handle, _tick, running) = start_ui(info, Rc::new(ffi::quit));
+    let Started { ui, handle, running, .. } = start_ui(info, Rc::new(ffi::quit));
     // The session ending (logging out) is the app's Quit, as the drawer's
     // is, and runs now: the answer is due before the signal returns. A
     // window left open keeps the session. Inside a tick (Qt's loop turned
@@ -107,6 +107,7 @@ pub fn run_with(info: AppInfo, options: RunOptions, setup: impl FnOnce(&Ui)) {
     if !ui.should_end() {
         ffi::exec();
     }
+    ui.close_windows();
     running.set(false);
 }
 
@@ -126,7 +127,7 @@ pub fn start(info: AppInfo, setup: impl FnOnce(&Ui), ended: impl Fn() + 'static)
             ended();
         }
     };
-    let (ui, _, tick, running) = start_ui(info, Rc::new(ended));
+    let Started { ui, tick, running, .. } = start_ui(info, Rc::new(ended));
     setup(&ui);
     // The first turn is the host loop's.
     ffi::wake();
@@ -149,7 +150,7 @@ thread_local! {
 /// starting share. `ended` is called when the app is done. Gives the
 /// tick, for a pump to run when Qt didn't wait, and whether the app runs:
 /// its ticks stop once that's false (Qt keeps calling them).
-fn start_ui(info: AppInfo, ended: Rc<dyn Fn()>) -> (Ui, KirigamiHandle, Rc<dyn Fn()>, Rc<Cell<bool>>) {
+fn start_ui(info: AppInfo, ended: Rc<dyn Fn()>) -> Started {
     let backend = KirigamiBackend::new(BackendOptions::default());
     let handle = backend.handle();
     let ui = Ui::new(backend);
@@ -202,7 +203,17 @@ fn start_ui(info: AppInfo, ended: Rc<dyn Fn()>) -> (Ui, KirigamiHandle, Rc<dyn F
             }
         });
     }
-    (ui, handle, tick, running)
+    Started { ui, handle, tick, running }
+}
+
+/// A `Ui` started on Qt ([`start_ui`]).
+struct Started {
+    ui: Ui,
+    handle: KirigamiHandle,
+    /// Its tick, for a pump to run when Qt didn't wait.
+    tick: Rc<dyn Fn()>,
+    /// Whether the app runs: its ticks stop once it's false.
+    running: Rc<Cell<bool>>,
 }
 
 /// A new directory of this process's own, only it can read, for files Qt

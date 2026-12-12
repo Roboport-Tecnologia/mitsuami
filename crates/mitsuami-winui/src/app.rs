@@ -153,6 +153,7 @@ pub fn run_with(info: AppInfo, options: RunOptions, setup: impl FnOnce(&Ui)) {
     crate::instance::disconnect();
     crate::tray::shutdown();
     // Close everything while XAML is still running.
+    ui.close_windows();
     drop(ui);
     runtime::pump();
 }

@@ -145,6 +145,17 @@ impl Ui {
     /// commit itself produced new events (e.g. a window resize) or new sizes
     /// views watch, until idle. Backends call this from their run loop,
     /// before it goes to sleep.
+    /// Closes every window left, and ticks once so they go: what a run
+    /// does when its loop is done, and an [`Embedded`](crate::Embedded)
+    /// when it's dropped, so nothing of the app runs after it (a drawing,
+    /// a row built).
+    pub fn close_windows(&self) {
+        for window in self.windows() {
+            self.destroy(window);
+        }
+        self.tick();
+    }
+
     /// Whether a [`tick`](Ui::tick) now would do anything: events or
     /// menu choices waiting, tasks ready, a timer due, or a change to
     /// commit. A loop turned from outside asks, to tell whether something

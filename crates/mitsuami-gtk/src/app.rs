@@ -96,6 +96,7 @@ pub fn run_with(info: AppInfo, options: RunOptions, setup: impl FnOnce(&Ui)) {
     if !ui.should_end() {
         main_loop.run();
     }
+    ui.close_windows();
     SCHEDULE_TICK.with(|s| s.borrow_mut().take());
 }
 

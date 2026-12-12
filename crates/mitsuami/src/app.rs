@@ -164,7 +164,8 @@ impl App {
             "mitsuami: App::single_instance needs App::id, which is how a later launch finds the first"
         );
         let options = self.options.clone();
-        let (info, setup) = self.into_setup(Rc::default());
+        let scope: Rc<Cell<Option<(Owner, Ui)>>> = Rc::default();
+        let (info, setup) = self.into_setup(scope.clone());
         #[cfg(target_os = "macos")]
         mitsuami_appkit::run_with(info, options, setup);
         #[cfg(all(target_os = "linux", feature = "kde"))]
@@ -179,6 +180,14 @@ impl App {
         {
             let _ = (info, options, setup);
             panic!("mitsuami: no native backend for this platform");
+        }
+        // The app's scope holds its `Ui`: the run's over, and it goes, with
+        // whatever the platform still held of it. The `Ui` goes last, after
+        // the scope, not from inside its disposal: its own reactive state
+        // goes with it.
+        if let Some((scope, ui)) = scope.take() {
+            scope.dispose();
+            drop(ui);
         }
     }
 
@@ -198,7 +207,7 @@ impl App {
             !self.options.single_instance,
             "mitsuami: App::single_instance is for App::run: a started app's instance is its host's"
         );
-        let scope: Rc<Cell<Option<Owner>>> = Rc::default();
+        let scope: Rc<Cell<Option<(Owner, Ui)>>> = Rc::default();
         let (info, setup) = self.into_setup(scope.clone());
         let started: Option<Embedded>;
         #[cfg(target_os = "macos")]
@@ -221,16 +230,17 @@ impl App {
         let mut started = started?;
         // The app's scope, which holds its `Ui` and its stores, goes with it.
         started.also_on_drop(move || {
-            if let Some(scope) = scope.take() {
+            if let Some((scope, ui)) = scope.take() {
                 scope.dispose();
+                drop(ui);
             }
         });
         Some(started)
     }
 
     /// The app's info, and what makes its windows once a backend has a
-    /// `Ui`, keeping the app's scope in `scope`.
-    fn into_setup(self, scope: Rc<Cell<Option<Owner>>>) -> (AppInfo, impl FnOnce(&Ui)) {
+    /// `Ui`, keeping the app's scope in `scope`, with the `Ui`.
+    fn into_setup(self, scope: Rc<Cell<Option<(Owner, Ui)>>>) -> (AppInfo, impl FnOnce(&Ui)) {
         let (info, locales, windows, setups) = (self.info, self.locales, self.windows, self.setups);
         let runs_without_windows = self.runs_without_windows;
         let setup = move |ui: &Ui| {
@@ -247,7 +257,7 @@ impl App {
                 provide(ui.clone());
                 provide_stores();
             });
-            scope.set(Some(app));
+            scope.set(Some((app, ui.clone())));
             for window in windows {
                 match window {
                     Startup::Spec(spec) => open(ui, app, spec),
