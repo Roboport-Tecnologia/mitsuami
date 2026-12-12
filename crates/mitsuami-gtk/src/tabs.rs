@@ -34,6 +34,10 @@ pub(crate) struct Tabs {
     selected: Cell<Option<usize>>,
     /// Where the core put each page, until the view has placed it.
     origins: RefCell<HashMap<gtk::Widget, Point>>,
+    /// Pages taken out during a view stack's transition, with their page
+    /// objects: unmapping the view (its node destroyed) ends the transition,
+    /// which reads them, and freed they crashed. Let go once none runs.
+    removed: RefCell<Vec<glib::Object>>,
 }
 
 impl Tabs {
@@ -55,6 +59,7 @@ impl Tabs {
             icons: RefCell::default(),
             selected: Cell::new(None),
             origins: RefCell::default(),
+            removed: RefCell::default(),
         }
     }
 
@@ -176,7 +181,13 @@ impl Tabs {
     pub(crate) fn remove(&self, host: &gtk::Widget) {
         let Some(wrapper) = host.parent() else { return };
         host.unparent();
-        self.view.borrow().remove(&wrapper);
+        let view = self.view.borrow();
+        // Kept only while a transition may read them.
+        if !view.transitioning() {
+            self.removed.borrow_mut().clear();
+        }
+        let page = view.remove(&wrapper);
+        self.removed.borrow_mut().extend(page.into_iter().chain([wrapper.upcast()]));
         // It goes back to its place in its next parent.
         if let Some(origin) = self.origins.borrow_mut().remove(host)
             && let Some(frame) = self.frames.borrow_mut().get_mut(host)
@@ -344,17 +355,36 @@ impl View {
         }
     }
 
-    fn remove(&self, wrapper: &gtk::Widget) {
+    /// Whether a view stack is between pages. Read by name: the property
+    /// is libadwaita 1.7's, newer than the version this builds against,
+    /// and older ones have no transitions to wait for.
+    fn transitioning(&self) -> bool {
+        match self {
+            View::Switcher { stack, .. } => {
+                stack.find_property("transition-running").is_some() && stack.property::<bool>("transition-running")
+            }
+            View::Notebook(_) => false,
+        }
+    }
+
+    /// Takes a page out. A view stack's page object comes back: a transition
+    /// still running reads it when it ends (libadwaita 1.10), and the
+    /// switcher held its last reference, so the caller keeps it.
+    fn remove(&self, wrapper: &gtk::Widget) -> Option<glib::Object> {
         match self {
             View::Switcher { stack, .. } => {
                 if wrapper.parent().as_ref() == Some(stack.upcast_ref()) {
+                    let page = stack.page(wrapper);
                     stack.remove(wrapper);
+                    return Some(page.upcast());
                 }
+                None
             }
             View::Notebook(notebook) => {
                 if let Some(index) = notebook.page_num(wrapper) {
                     notebook.remove_page(Some(index));
                 }
+                None
             }
         }
     }
