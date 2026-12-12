@@ -15,7 +15,8 @@
 //! [`extension_api`]: it checks the extension is enabled, turns errors and
 //! panics into a `MimiResult` and a message, and traces the call. Its
 //! values (structure types, events, node kinds, result codes) are in the
-//! thousand its number reserves in `registry/reservations.toml`.
+//! thousand its number reserves in `registry/reservations.toml`, its node
+//! events at offsets 101 to 199, as the core's are numbered.
 
 use std::ffi::{c_char, c_void};
 

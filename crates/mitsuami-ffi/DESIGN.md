@@ -266,7 +266,11 @@ typedef struct MimiEventDataNodeHeader {
 `mimiGetEventNode(event, &header)` gives it, or `MIMI_NULL_HANDLE` in an
 event that isn't about a node. So an app, or a binding, that keeps an
 object per widget in `userData` sends every event to its object without a
-case per event type, and only the object switches on `type`.
+case per event type, and only the object switches on `type`. It knows a
+node event by its number: in the core's range and in each extension's
+thousand (§10), node events are 101 to 199 and only they, which the
+generator checks, so it needs no table and finds an extension's events
+as it finds the core's.
 
 Some events ask for an answer, which the app gives by a call before the
 callback returns: `MIMI_TYPE_EVENT_DATA_MENU_OPENING` is answered with
@@ -462,7 +466,8 @@ library at run time take every function from it.
 kinds and the values it adds to the core's enums mustn't meet another's.
 As in Vulkan, each extension has a number `n`, from 1, and its values are
 `1000000000 + (n - 1) * 1000 + offset` (negated for error codes), a
-thousand each; the core's own values stay below.
+thousand each; the core's own values stay below. Its node events take
+offsets 101 to 199, as the core's do (§7).
 
 Tags and numbers are reserved in `registry/reservations.toml`, the one
 file of the registry written by hand (`mimi.xml` is generated, so it

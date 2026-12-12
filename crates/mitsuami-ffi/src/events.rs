@@ -40,10 +40,16 @@ pub struct MimiEventDataNodeHeader {
     pub nodeUserData: *mut c_void,
 }
 
-/// The node events' numbers: each starts as `MimiEventDataNodeHeader`
-/// does. The instance's are 100, and the others' from 200; the registry
-/// test checks every event against its range.
-pub(crate) const NODE_EVENTS: std::ops::RangeInclusive<MimiStructureType> = 101..=199;
+/// Whether an event is about a node, and so starts as
+/// `MimiEventDataNodeHeader` does: by its number, in the core's range or
+/// an extension's thousand, node events are 101 to 199 and only they (the
+/// instance's are 100, the others' from 200). The generator checks every
+/// event, the core's and each extension's, against it.
+pub(crate) fn is_node_event(ty: MimiStructureType) -> bool {
+    const EXTENSIONS: MimiStructureType = 1_000_000_000;
+    let offset = if ty >= EXTENSIONS { (ty - EXTENSIONS) % 1000 } else { ty };
+    (101..=199).contains(&offset)
+}
 
 /// The node an event is about, with its `userData`, as `header`: for any
 /// event, so an app or binding needn't know which events name a node.
@@ -65,7 +71,7 @@ pub unsafe extern "C" fn mimiGetEventNode(
     api("mimiGetEventNode", &[], || {
         let out = unsafe { out_ref(header, "header")? };
         let event = unsafe { event.as_ref() }.ok_or_else(|| Error::of("event", "null", "event is NULL"))?;
-        let (node, nodeUserData) = if NODE_EVENTS.contains(&event.r#type) {
+        let (node, nodeUserData) = if is_node_event(event.r#type) {
             let start = unsafe { &*(event as *const MimiEventDataBaseHeader as *const MimiEventDataNodeHeader) };
             (start.node, start.nodeUserData)
         } else {
@@ -590,10 +596,8 @@ fn trace_event(event: *const MimiEventDataBaseHeader) {
     }
     let ty = unsafe { (*event).r#type };
     let name = structure_type_name(ty).map_or_else(|| ty.to_string(), str::to_string);
-    let node = NODE_EVENTS
-        .contains(&ty)
-        .then(|| unsafe { (*(event as *const MimiEventDataNodeHeader)).node.0 })
-        .filter(|n| *n != 0);
+    let node =
+        is_node_event(ty).then(|| unsafe { (*(event as *const MimiEventDataNodeHeader)).node.0 }).filter(|n| *n != 0);
     let text = match node {
         Some(node) => format!("{name} for node {node}"),
         None => name,

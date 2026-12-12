@@ -1144,6 +1144,24 @@ async fn every_node_event_gives_its_node(_app: TestApp) {
             assert_eq!((header.node, header.nodeUserData), (MimiNode::NULL, std::ptr::null_mut()), "{name}");
         }
     }
+    // An extension's node events are 101 to 199 in its thousand, as the
+    // core's are in its range: extension 3's, and the events around them.
+    let extension = 1_000_000_000 + 2 * 1000;
+    for (offset, about_a_node) in [(100, false), (101, true), (150, true), (199, true), (200, false), (1, false)] {
+        let ty = extension + offset;
+        let event =
+            MimiEventDataNodeHeader { r#type: ty, next: std::ptr::null(), node: MimiNode(42), nodeUserData: user };
+        let mut header = MimiEventDataNodeHeader {
+            r#type: 0,
+            next: std::ptr::null(),
+            node: MimiNode(7),
+            nodeUserData: std::ptr::null_mut(),
+        };
+        let base = &event as *const MimiEventDataNodeHeader as *const MimiEventDataBaseHeader;
+        assert_eq!(unsafe { mimiGetEventNode(base, &mut header) }, MIMI_SUCCESS, "{ty}");
+        let expected = if about_a_node { (MimiNode(42), user) } else { (MimiNode::NULL, std::ptr::null_mut()) };
+        assert_eq!((header.r#type, header.node, header.nodeUserData), (ty, expected.0, expected.1), "{ty}");
+    }
     let mut header = std::mem::MaybeUninit::<MimiEventDataNodeHeader>::uninit();
     assert_eq!(unsafe { mimiGetEventNode(std::ptr::null(), header.as_mut_ptr()) }, MIMI_ERROR_VALIDATION_FAILURE);
 }

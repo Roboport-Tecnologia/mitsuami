@@ -758,20 +758,20 @@ impl Api {
                 }
             }
         }
-        // The core's node events are numbered 101 to 199, and only they:
-        // the library finds an event's node by its number.
-        if base.is_none() {
-            for s in &self.structs {
-                let (Some(value), Some(parent)) = (&s.type_value, event_parent(s)) else { continue };
-                let n = types.iter().find(|(name, _)| name == value).expect("a type value").1;
-                let about_a_node = parent == "MimiEventDataNodeHeader";
-                assert_eq!(
-                    (101..=199).contains(&n),
-                    about_a_node,
-                    "{} is {n}: node events, and only they, are 101 to 199",
-                    s.name
-                );
-            }
+        // Node events are numbered 101 to 199 in their range, the core's or
+        // an extension's thousand, and only they: the library finds an
+        // event's node by its number.
+        for s in &self.structs {
+            let (Some(value), Some(parent)) = (&s.type_value, event_parent(s)) else { continue };
+            let n = types.iter().find(|(name, _)| name == value).expect("a type value").1;
+            let offset = if n >= EXTENSION_BASE { (n - EXTENSION_BASE) % 1000 } else { n };
+            let about_a_node = parent == "MimiEventDataNodeHeader";
+            assert_eq!(
+                (101..=199).contains(&offset),
+                about_a_node,
+                "{} is {n}: node events, and only they, are 101 to 199 in their range",
+                s.name
+            );
         }
         for c in &self.commands {
             if c.ret.as_ref().is_some_and(|r| r.base == "MimiResult") {
