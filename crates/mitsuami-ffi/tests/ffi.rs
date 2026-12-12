@@ -3747,3 +3747,46 @@ async fn a_draw_callback_cant_change_the_tree(app: TestApp) {
     );
     assert_eq!(frame_of(drawn)[3], 20.0);
 }
+
+/// Releases a row by destroying it, and notes it on another node.
+extern "C" fn release_and_destroy(user: *mut c_void, _list: u32, row: u32) {
+    let note = user as usize as u32;
+    let text = "released";
+    let ok = mitsuami_destroy(row)
+        && unsafe { mitsuami_set_text(note, MitsuamiTextProp::Text as u32, text.as_ptr(), text.len()) };
+    HEARD.with(|h| h.borrow_mut().push(format!("release {ok} {}", if ok { String::new() } else { last_error() })));
+}
+
+/// A release callback can destroy the row it's given and change other
+/// nodes, as a C app frees what it made.
+#[mitsuami_test::test]
+async fn release_callbacks_can_destroy_their_rows(app: TestApp) {
+    attach(app.ui());
+    heard();
+    let note = create(MitsuamiKind::Text);
+    let list = mitsuami_create_list(MitsuamiListCallbacks {
+        build_row,
+        release_row: release_and_destroy,
+        selection_changed,
+        activated,
+        user: note as usize as *mut c_void,
+        moves: 0,
+        moved,
+        still: 1,
+    });
+    assert!(mitsuami_set_size(list, px(200.0), px(200.0)));
+    let keys = strs(&["a", "b", "c"]);
+    assert!(unsafe { mitsuami_list_set_keys(list, keys.as_ptr(), keys.len()) });
+    let column = create(MitsuamiKind::Container);
+    assert!(mitsuami_append_child(column, list));
+    assert!(mitsuami_append_child(column, note));
+    app.mount(move || Adopt(column));
+    app.settle().await;
+    let fewer = strs(&["a"]);
+    assert!(unsafe { mitsuami_list_set_keys(list, fewer.as_ptr(), fewer.len()) });
+    app.settle().await;
+    assert_eq!(heard(), ["release true ", "release true "]);
+    assert!(mitsuami_destroy(list));
+    app.settle().await;
+    assert_eq!(heard(), ["release true "]);
+}
