@@ -488,6 +488,31 @@ fn unknown(what: &str, value: i32, enum_name: &str) -> Error {
     Error::of(what, "enum", format!("{what} is {value}, which isn't a {enum_name}"))
 }
 
+/// The prop a text property sets: `None` for those that aren't props
+/// (accessibility, the test id), which any node takes.
+pub(crate) fn text_prop(property: MimiTextProperty, value: String) -> Result<Option<Prop>> {
+    Ok(Some(match property {
+        MIMI_TEXT_PROPERTY_TEXT => Prop::Text(value),
+        MIMI_TEXT_PROPERTY_LABEL => Prop::Label(value),
+        MIMI_TEXT_PROPERTY_TITLE => Prop::Title(value),
+        MIMI_TEXT_PROPERTY_VALUE => Prop::Value(value),
+        MIMI_TEXT_PROPERTY_PLACEHOLDER => Prop::Placeholder(value),
+        MIMI_TEXT_PROPERTY_TOOLTIP => Prop::Tooltip(value),
+        MIMI_TEXT_PROPERTY_ICON => Prop::Icon(value),
+        MIMI_TEXT_PROPERTY_ERROR => Prop::Error((!value.is_empty()).then_some(value)),
+        MIMI_TEXT_PROPERTY_FILE => Prop::File(value.into()),
+        MIMI_TEXT_PROPERTY_IMAGE_FILE if value.is_empty() => {
+            return Err(Error::of("value", "empty", "an image's file is empty: give a path"));
+        }
+        MIMI_TEXT_PROPERTY_IMAGE_FILE => Prop::Image(ImageSource::File(value.into())),
+        MIMI_TEXT_PROPERTY_TEST_ID => return Ok(None),
+        MIMI_TEXT_PROPERTY_A11Y_LABEL => return Ok(None),
+        MIMI_TEXT_PROPERTY_A11Y_DESCRIPTION => return Ok(None),
+        MIMI_TEXT_PROPERTY_A11Y_VALUE => return Ok(None),
+        other => return Err(unknown("property", other, "MimiTextProperty")),
+    }))
+}
+
 /// Sets one of a node's texts.
 ///
 /// # Safety
@@ -503,41 +528,76 @@ pub unsafe extern "C" fn mimiSetTextProperty(
     api("mimiSetTextProperty", &[("node", node.0)], || {
         let (ui, id) = crate::node(node)?;
         let value = unsafe { text(value, "value")? };
-        let prop = match property {
-            MIMI_TEXT_PROPERTY_TEXT => Prop::Text(value),
-            MIMI_TEXT_PROPERTY_LABEL => Prop::Label(value),
-            MIMI_TEXT_PROPERTY_TITLE => Prop::Title(value),
-            MIMI_TEXT_PROPERTY_VALUE => Prop::Value(value),
-            MIMI_TEXT_PROPERTY_PLACEHOLDER => Prop::Placeholder(value),
-            MIMI_TEXT_PROPERTY_TOOLTIP => Prop::Tooltip(value),
-            MIMI_TEXT_PROPERTY_ICON => Prop::Icon(value),
-            MIMI_TEXT_PROPERTY_ERROR => Prop::Error((!value.is_empty()).then_some(value)),
-            MIMI_TEXT_PROPERTY_FILE => Prop::File(value.into()),
-            MIMI_TEXT_PROPERTY_IMAGE_FILE if value.is_empty() => {
-                return Err(Error::of("value", "empty", "an image's file is empty: give a path"));
+        let Some(prop) = text_prop(property, value.clone())? else {
+            match property {
+                MIMI_TEXT_PROPERTY_TEST_ID => {
+                    ui.set_test_id(id, value);
+                    return Ok(());
+                }
+                MIMI_TEXT_PROPERTY_A11Y_LABEL => {
+                    ui.update_a11y(id, |a11y| a11y.label = (!value.is_empty()).then_some(value));
+                    return Ok(());
+                }
+                MIMI_TEXT_PROPERTY_A11Y_DESCRIPTION => {
+                    ui.update_a11y(id, |a11y| a11y.description = (!value.is_empty()).then_some(value));
+                    return Ok(());
+                }
+                MIMI_TEXT_PROPERTY_A11Y_VALUE => {
+                    ui.update_a11y(id, |a11y| a11y.value = (!value.is_empty()).then_some(value));
+                    return Ok(());
+                }
+                _ => unreachable!("text_prop knows its properties"),
             }
-            MIMI_TEXT_PROPERTY_IMAGE_FILE => Prop::Image(ImageSource::File(value.into())),
-            MIMI_TEXT_PROPERTY_TEST_ID => {
-                ui.set_test_id(id, value);
-                return Ok(());
-            }
-            MIMI_TEXT_PROPERTY_A11Y_LABEL => {
-                ui.update_a11y(id, |a11y| a11y.label = (!value.is_empty()).then_some(value));
-                return Ok(());
-            }
-            MIMI_TEXT_PROPERTY_A11Y_DESCRIPTION => {
-                ui.update_a11y(id, |a11y| a11y.description = (!value.is_empty()).then_some(value));
-                return Ok(());
-            }
-            MIMI_TEXT_PROPERTY_A11Y_VALUE => {
-                ui.update_a11y(id, |a11y| a11y.value = (!value.is_empty()).then_some(value));
-                return Ok(());
-            }
-            other => return Err(unknown("property", other, "MimiTextProperty")),
         };
         crate::set_prop(&ui, id, prop)?;
         Ok(())
     })
+}
+
+/// The prop a bool property sets: `None` for those that aren't props
+/// (accessibility, size reports, menus built as they open).
+pub(crate) fn bool_prop(property: MimiBoolProperty, value: bool) -> Result<Option<Prop>> {
+    Ok(Some(match property {
+        MIMI_BOOL_PROPERTY_ENABLED => Prop::Enabled(value),
+        MIMI_BOOL_PROPERTY_CHECKED => Prop::Checked(value),
+        MIMI_BOOL_PROPERTY_TABS_CLOSABLE => Prop::TabsClosable(value),
+        MIMI_BOOL_PROPERTY_TABS_REORDERABLE => Prop::TabsReorderable(value),
+        MIMI_BOOL_PROPERTY_NEW_TAB_BUTTON => Prop::NewTabButton(value),
+        MIMI_BOOL_PROPERTY_ICON_ONLY => Prop::IconOnly(value),
+        MIMI_BOOL_PROPERTY_HEADER => Prop::Header(value),
+        MIMI_BOOL_PROPERTY_CLICKABLE => Prop::Click(value),
+        MIMI_BOOL_PROPERTY_SIDEBAR_PANE => Prop::SidebarPane(value),
+        MIMI_BOOL_PROPERTY_SELECTABLE => Prop::Selectable(value),
+        MIMI_BOOL_PROPERTY_POPOVER_SHOWN => Prop::PopoverShown(value),
+        MIMI_BOOL_PROPERTY_SEARCH_ON_RETURN => Prop::SearchOnReturn(value),
+        MIMI_BOOL_PROPERTY_CLICK_THROUGH => Prop::ClickThrough(value),
+        MIMI_BOOL_PROPERTY_READ_ONLY => Prop::ReadOnly(value),
+        MIMI_BOOL_PROPERTY_LINE_WRAP => Prop::LineWrap(value),
+        MIMI_BOOL_PROPERTY_FOLLOWS_END => Prop::FollowsEnd(value),
+        MIMI_BOOL_PROPERTY_REPORTS_HOVER => Prop::Hover(value),
+        MIMI_BOOL_PROPERTY_SIDEBAR_SHOWN => Prop::SidebarShown(value),
+        MIMI_BOOL_PROPERTY_MIXED => Prop::Mixed(value),
+        MIMI_BOOL_PROPERTY_WRAP_AROUND => Prop::WrapAround(value),
+        MIMI_BOOL_PROPERTY_ITALIC => Prop::Italic(value),
+        MIMI_BOOL_PROPERTY_RUNNING => Prop::Running(value),
+        MIMI_BOOL_PROPERTY_SCROLL_BARS => Prop::ScrollBars(value),
+        MIMI_BOOL_PROPERTY_DOUBLE_CLICKABLE => Prop::DoubleClick(value),
+        MIMI_BOOL_PROPERTY_THUMBNAIL => Prop::Thumbnail(value),
+        MIMI_BOOL_PROPERTY_TAKES_INPUT => Prop::TakesInput(value),
+        MIMI_BOOL_PROPERTY_POINTER_LOCK => Prop::PointerLock(value),
+        MIMI_BOOL_PROPERTY_KEYBOARD_GRAB => Prop::KeyboardGrab(value),
+        MIMI_BOOL_PROPERTY_TEXT_INPUT => Prop::TextInput(value),
+        MIMI_BOOL_PROPERTY_INPUT_METHOD => Prop::InputMethod(value),
+        MIMI_BOOL_PROPERTY_TRANSPARENT => Prop::Transparent(value),
+        MIMI_BOOL_PROPERTY_FULL_SCREEN => Prop::FullScreen(value),
+        MIMI_BOOL_PROPERTY_MAXIMIZED => Prop::Maximized(value),
+        MIMI_BOOL_PROPERTY_RESIZABLE => Prop::Resizable(value),
+        MIMI_BOOL_PROPERTY_A11Y_HIDDEN => return Ok(None),
+        MIMI_BOOL_PROPERTY_REPORTS_SIZE => return Ok(None),
+        MIMI_BOOL_PROPERTY_BUILDS_CONTEXT_MENU => return Ok(None),
+        MIMI_BOOL_PROPERTY_BUILDS_BUTTON_MENU => return Ok(None),
+        other => return Err(unknown("property", other, "MimiBoolProperty")),
+    }))
 }
 
 /// Sets one of a node's flags.
@@ -548,59 +608,46 @@ pub extern "C" fn mimiSetBoolProperty(node: MimiNode, property: MimiBoolProperty
     api("mimiSetBoolProperty", &[("node", node.0)], || {
         let (ui, id) = crate::node(node)?;
         let value = boolean(value);
-        let prop = match property {
-            MIMI_BOOL_PROPERTY_ENABLED => Prop::Enabled(value),
-            MIMI_BOOL_PROPERTY_CHECKED => Prop::Checked(value),
-            MIMI_BOOL_PROPERTY_TABS_CLOSABLE => Prop::TabsClosable(value),
-            MIMI_BOOL_PROPERTY_TABS_REORDERABLE => Prop::TabsReorderable(value),
-            MIMI_BOOL_PROPERTY_NEW_TAB_BUTTON => Prop::NewTabButton(value),
-            MIMI_BOOL_PROPERTY_ICON_ONLY => Prop::IconOnly(value),
-            MIMI_BOOL_PROPERTY_HEADER => Prop::Header(value),
-            MIMI_BOOL_PROPERTY_CLICKABLE => Prop::Click(value),
-            MIMI_BOOL_PROPERTY_SIDEBAR_PANE => Prop::SidebarPane(value),
-            MIMI_BOOL_PROPERTY_SELECTABLE => Prop::Selectable(value),
-            MIMI_BOOL_PROPERTY_POPOVER_SHOWN => Prop::PopoverShown(value),
-            MIMI_BOOL_PROPERTY_SEARCH_ON_RETURN => Prop::SearchOnReturn(value),
-            MIMI_BOOL_PROPERTY_CLICK_THROUGH => Prop::ClickThrough(value),
-            MIMI_BOOL_PROPERTY_READ_ONLY => Prop::ReadOnly(value),
-            MIMI_BOOL_PROPERTY_LINE_WRAP => Prop::LineWrap(value),
-            MIMI_BOOL_PROPERTY_FOLLOWS_END => Prop::FollowsEnd(value),
-            MIMI_BOOL_PROPERTY_REPORTS_HOVER => Prop::Hover(value),
-            MIMI_BOOL_PROPERTY_SIDEBAR_SHOWN => Prop::SidebarShown(value),
-            MIMI_BOOL_PROPERTY_MIXED => Prop::Mixed(value),
-            MIMI_BOOL_PROPERTY_WRAP_AROUND => Prop::WrapAround(value),
-            MIMI_BOOL_PROPERTY_ITALIC => Prop::Italic(value),
-            MIMI_BOOL_PROPERTY_RUNNING => Prop::Running(value),
-            MIMI_BOOL_PROPERTY_SCROLL_BARS => Prop::ScrollBars(value),
-            MIMI_BOOL_PROPERTY_DOUBLE_CLICKABLE => Prop::DoubleClick(value),
-            MIMI_BOOL_PROPERTY_THUMBNAIL => Prop::Thumbnail(value),
-            MIMI_BOOL_PROPERTY_TAKES_INPUT => Prop::TakesInput(value),
-            MIMI_BOOL_PROPERTY_POINTER_LOCK => Prop::PointerLock(value),
-            MIMI_BOOL_PROPERTY_KEYBOARD_GRAB => Prop::KeyboardGrab(value),
-            MIMI_BOOL_PROPERTY_TEXT_INPUT => Prop::TextInput(value),
-            MIMI_BOOL_PROPERTY_INPUT_METHOD => Prop::InputMethod(value),
-            MIMI_BOOL_PROPERTY_TRANSPARENT => Prop::Transparent(value),
-            MIMI_BOOL_PROPERTY_FULL_SCREEN => Prop::FullScreen(value),
-            MIMI_BOOL_PROPERTY_MAXIMIZED => Prop::Maximized(value),
-            MIMI_BOOL_PROPERTY_RESIZABLE => Prop::Resizable(value),
-            MIMI_BOOL_PROPERTY_A11Y_HIDDEN => {
-                ui.update_a11y(id, |a11y| a11y.hidden = value);
-                return Ok(());
+        let Some(prop) = bool_prop(property, value)? else {
+            match property {
+                MIMI_BOOL_PROPERTY_A11Y_HIDDEN => {
+                    ui.update_a11y(id, |a11y| a11y.hidden = value);
+                    return Ok(());
+                }
+                MIMI_BOOL_PROPERTY_REPORTS_SIZE => {
+                    menus::reports_size(&ui, id, value);
+                    return Ok(());
+                }
+                MIMI_BOOL_PROPERTY_BUILDS_CONTEXT_MENU => {
+                    return menus::builds(&ui, id, MIMI_MENU_TARGET_CONTEXT_MENU, value);
+                }
+                MIMI_BOOL_PROPERTY_BUILDS_BUTTON_MENU => {
+                    return menus::builds(&ui, id, MIMI_MENU_TARGET_BUTTON_MENU, value);
+                }
+                _ => unreachable!("bool_prop knows its properties"),
             }
-            MIMI_BOOL_PROPERTY_REPORTS_SIZE => {
-                menus::reports_size(&ui, id, value);
-                return Ok(());
-            }
-            MIMI_BOOL_PROPERTY_BUILDS_CONTEXT_MENU => {
-                return menus::builds(&ui, id, MIMI_MENU_TARGET_CONTEXT_MENU, value);
-            }
-            MIMI_BOOL_PROPERTY_BUILDS_BUTTON_MENU => {
-                return menus::builds(&ui, id, MIMI_MENU_TARGET_BUTTON_MENU, value);
-            }
-            other => return Err(unknown("property", other, "MimiBoolProperty")),
         };
         crate::set_prop(&ui, id, prop)?;
         Ok(())
+    })
+}
+
+/// The prop a number property sets.
+pub(crate) fn number_prop(property: MimiNumberProperty, value: f64) -> Result<Prop> {
+    Ok(match property {
+        // Not known yet: NaN or negative, an indeterminate bar.
+        MIMI_NUMBER_PROPERTY_PROGRESS => Prop::Progress((value >= 0.0).then(|| value.min(1.0))),
+        _ if !value.is_finite() => {
+            return Err(Error::of("value", "finite", format!("value is {value}: this property takes a finite number")));
+        }
+        MIMI_NUMBER_PROPERTY_VALUE => Prop::Number(value),
+        MIMI_NUMBER_PROPERTY_ICON_SIZE if value > 0.0 => Prop::IconSize(value as f32),
+        MIMI_NUMBER_PROPERTY_MAX_LINES if value >= 0.0 => Prop::MaxLines((value >= 1.0).then_some(value as u32)),
+        MIMI_NUMBER_PROPERTY_LINES if value >= 1.0 => Prop::Lines(value as u32),
+        MIMI_NUMBER_PROPERTY_ICON_SIZE | MIMI_NUMBER_PROPERTY_MAX_LINES | MIMI_NUMBER_PROPERTY_LINES => {
+            return Err(Error::of("value", "range", format!("value is {value}, out of the property's range")));
+        }
+        other => return Err(unknown("property", other, "MimiNumberProperty")),
     })
 }
 
@@ -611,25 +658,7 @@ pub extern "C" fn mimiSetBoolProperty(node: MimiNode, property: MimiBoolProperty
 pub extern "C" fn mimiSetNumberProperty(node: MimiNode, property: MimiNumberProperty, value: f64) -> MimiResult {
     api("mimiSetNumberProperty", &[("node", node.0)], || {
         let (ui, id) = crate::node(node)?;
-        let prop = match property {
-            // Not known yet: NaN or negative, an indeterminate bar.
-            MIMI_NUMBER_PROPERTY_PROGRESS => Prop::Progress((value >= 0.0).then(|| value.min(1.0))),
-            _ if !value.is_finite() => {
-                return Err(Error::of(
-                    "value",
-                    "finite",
-                    format!("value is {value}: this property takes a finite number"),
-                ));
-            }
-            MIMI_NUMBER_PROPERTY_VALUE => Prop::Number(value),
-            MIMI_NUMBER_PROPERTY_ICON_SIZE if value > 0.0 => Prop::IconSize(value as f32),
-            MIMI_NUMBER_PROPERTY_MAX_LINES if value >= 0.0 => Prop::MaxLines((value >= 1.0).then_some(value as u32)),
-            MIMI_NUMBER_PROPERTY_LINES if value >= 1.0 => Prop::Lines(value as u32),
-            MIMI_NUMBER_PROPERTY_ICON_SIZE | MIMI_NUMBER_PROPERTY_MAX_LINES | MIMI_NUMBER_PROPERTY_LINES => {
-                return Err(Error::of("value", "range", format!("value is {value}, out of the property's range")));
-            }
-            other => return Err(unknown("property", other, "MimiNumberProperty")),
-        };
+        let prop = number_prop(property, value)?;
         crate::set_prop(&ui, id, prop)?;
         Ok(())
     })
@@ -658,6 +687,145 @@ pub extern "C" fn mimiSetNumberRange(node: MimiNode, min: f64, max: f64, step: f
     })
 }
 
+/// What an enum property sets: a prop, or a node's style.
+pub(crate) enum EnumTarget {
+    Prop(Prop),
+    Align(TextAlign),
+    Direction(TextDirection),
+}
+
+/// What an enum property sets, for `value` of the enum it names.
+pub(crate) fn enum_target(property: MimiEnumProperty, value: i32) -> Result<EnumTarget> {
+    macro_rules! pick {
+        ($name:literal; $($value:ident => $out:expr),* $(,)?) => {
+            match value {
+                $($value => $out,)*
+                other => return Err(unknown("value", other, $name)),
+            }
+        };
+    }
+    Ok(EnumTarget::Prop(match property {
+        MIMI_ENUM_PROPERTY_TEXT_STYLE => Prop::TextStyle(pick!("MimiTextStyle";
+            MIMI_TEXT_STYLE_BODY => TextStyle::Body,
+            MIMI_TEXT_STYLE_LARGE_TITLE => TextStyle::LargeTitle,
+            MIMI_TEXT_STYLE_TITLE => TextStyle::Title,
+            MIMI_TEXT_STYLE_HEADLINE => TextStyle::Headline,
+            MIMI_TEXT_STYLE_CALLOUT => TextStyle::Callout,
+            MIMI_TEXT_STYLE_CAPTION => TextStyle::Caption,
+            MIMI_TEXT_STYLE_MONOSPACE => TextStyle::Monospace,
+        )),
+        MIMI_ENUM_PROPERTY_FONT_WEIGHT => Prop::FontWeight(pick!("MimiFontWeight";
+            MIMI_FONT_WEIGHT_REGULAR => mitsuami::core::FontWeight::Regular,
+            MIMI_FONT_WEIGHT_MEDIUM => mitsuami::core::FontWeight::Medium,
+            MIMI_FONT_WEIGHT_SEMIBOLD => mitsuami::core::FontWeight::Semibold,
+            MIMI_FONT_WEIGHT_BOLD => mitsuami::core::FontWeight::Bold,
+        )),
+        // Style, which the core resolves against the direction.
+        MIMI_ENUM_PROPERTY_TEXT_ALIGN => {
+            let align = pick!("MimiTextAlign";
+                MIMI_TEXT_ALIGN_START => TextAlign::Start,
+                MIMI_TEXT_ALIGN_CENTER => TextAlign::Center,
+                MIMI_TEXT_ALIGN_END => TextAlign::End,
+            );
+            return Ok(EnumTarget::Align(align));
+        }
+        MIMI_ENUM_PROPERTY_TEXT_DIRECTION => {
+            let direction = pick!("MimiTextDirection";
+                MIMI_TEXT_DIRECTION_INHERIT => TextDirection::Inherit,
+                MIMI_TEXT_DIRECTION_LTR => TextDirection::Ltr,
+                MIMI_TEXT_DIRECTION_RTL => TextDirection::Rtl,
+            );
+            return Ok(EnumTarget::Direction(direction));
+        }
+        MIMI_ENUM_PROPERTY_TRUNCATION => Prop::Truncation(pick!("MimiTruncation";
+            MIMI_TRUNCATION_END => Truncation::End,
+            MIMI_TRUNCATION_START => Truncation::Start,
+            MIMI_TRUNCATION_MIDDLE => Truncation::Middle,
+        )),
+        MIMI_ENUM_PROPERTY_BUTTON_ROLE => Prop::ButtonRole(pick!("MimiButtonRole";
+            MIMI_BUTTON_ROLE_NORMAL => ButtonRole::Normal,
+            MIMI_BUTTON_ROLE_DEFAULT => ButtonRole::Default,
+            MIMI_BUTTON_ROLE_CANCEL => ButtonRole::Cancel,
+            MIMI_BUTTON_ROLE_DESTRUCTIVE => ButtonRole::Destructive,
+        )),
+        MIMI_ENUM_PROPERTY_BUTTON_STYLE => Prop::ButtonStyle(pick!("MimiButtonStyle";
+            MIMI_BUTTON_STYLE_AUTOMATIC => ButtonStyle::Automatic,
+            MIMI_BUTTON_STYLE_BORDERED => ButtonStyle::Bordered,
+            MIMI_BUTTON_STYLE_BORDERLESS => ButtonStyle::Borderless,
+            MIMI_BUTTON_STYLE_PROMINENT => ButtonStyle::Prominent,
+        )),
+        MIMI_ENUM_PROPERTY_INPUT_PURPOSE => Prop::InputPurpose(pick!("MimiInputPurpose";
+            MIMI_INPUT_PURPOSE_TEXT => InputPurpose::Text,
+            MIMI_INPUT_PURPOSE_EMAIL => InputPurpose::Email,
+            MIMI_INPUT_PURPOSE_URL => InputPurpose::Url,
+            MIMI_INPUT_PURPOSE_PHONE => InputPurpose::Phone,
+        )),
+        MIMI_ENUM_PROPERTY_ORIENTATION => Prop::Orientation(pick!("MimiOrientation";
+            MIMI_ORIENTATION_HORIZONTAL => mitsuami::core::Orientation::Horizontal,
+            MIMI_ORIENTATION_VERTICAL => mitsuami::core::Orientation::Vertical,
+        )),
+        MIMI_ENUM_PROPERTY_TABS_STYLE => Prop::TabsStyle(pick!("MimiTabsStyle";
+            MIMI_TABS_STYLE_AUTOMATIC => mitsuami::core::TabsStyle::Automatic,
+            MIMI_TABS_STYLE_TAB_BAR => mitsuami::core::TabsStyle::TabBar,
+            MIMI_TABS_STYLE_NAVIGATION => mitsuami::core::TabsStyle::Navigation,
+        )),
+        MIMI_ENUM_PROPERTY_DOCUMENT_TABS_STYLE => Prop::DocumentTabsStyle(pick!("MimiDocumentTabsStyle";
+            MIMI_DOCUMENT_TABS_STYLE_AUTOMATIC => DocumentTabsStyle::Automatic,
+            MIMI_DOCUMENT_TABS_STYLE_STRIP => DocumentTabsStyle::Strip,
+            MIMI_DOCUMENT_TABS_STYLE_WINDOW => DocumentTabsStyle::Window,
+            MIMI_DOCUMENT_TABS_STYLE_TITLE_ROW => DocumentTabsStyle::TitleRow,
+        )),
+        MIMI_ENUM_PROPERTY_HEADER_EDGE => Prop::HeaderEdge(pick!("MimiHeaderEdge";
+            MIMI_HEADER_EDGE_AUTOMATIC => HeaderEdge::Automatic,
+            MIMI_HEADER_EDGE_SOFT => HeaderEdge::Soft,
+            MIMI_HEADER_EDGE_HARD => HeaderEdge::Hard,
+        )),
+        MIMI_ENUM_PROPERTY_SELECTION_MODE => Prop::SelectionMode(pick!("MimiSelectionMode";
+            MIMI_SELECTION_MODE_NONE => SelectionMode::None,
+            MIMI_SELECTION_MODE_SINGLE => SelectionMode::Single,
+            MIMI_SELECTION_MODE_MULTIPLE => SelectionMode::Multiple,
+        )),
+        MIMI_ENUM_PROPERTY_LIST_STYLE => Prop::ListStyle(pick!("MimiListStyle";
+            MIMI_LIST_STYLE_AUTOMATIC => ListStyle::Automatic,
+            MIMI_LIST_STYLE_PLAIN => ListStyle::Plain,
+            MIMI_LIST_STYLE_FRAMED => ListStyle::Framed,
+        )),
+        MIMI_ENUM_PROPERTY_FILE_LOOKUP => Prop::FileLookup(pick!("MimiFileLookup";
+            MIMI_FILE_LOOKUP_DISK => FileLookup::Disk,
+            MIMI_FILE_LOOKUP_FILE_NAME => FileLookup::FileName,
+            MIMI_FILE_LOOKUP_FOLDER => FileLookup::Folder,
+        )),
+        MIMI_ENUM_PROPERTY_IMAGE_FIT => Prop::ImageFit(pick!("MimiImageFit";
+            MIMI_IMAGE_FIT_CONTAIN => ImageFit::Contain,
+            MIMI_IMAGE_FIT_STRETCH => ImageFit::Stretch,
+        )),
+        MIMI_ENUM_PROPERTY_CURSOR => {
+            use mitsuami::core::{Cursor, SystemCursor as S};
+            Prop::Cursor(pick!("MimiCursor";
+                MIMI_CURSOR_DEFAULT => Cursor::Default,
+                MIMI_CURSOR_HIDDEN => Cursor::Hidden,
+                MIMI_CURSOR_TEXT => Cursor::System(S::Text),
+                MIMI_CURSOR_WAIT => Cursor::System(S::Wait),
+                MIMI_CURSOR_PROGRESS => Cursor::System(S::Progress),
+                MIMI_CURSOR_POINTER => Cursor::System(S::Pointer),
+                MIMI_CURSOR_CROSSHAIR => Cursor::System(S::Crosshair),
+                MIMI_CURSOR_NOT_ALLOWED => Cursor::System(S::NotAllowed),
+                MIMI_CURSOR_HELP => Cursor::System(S::Help),
+                MIMI_CURSOR_MOVE => Cursor::System(S::Move),
+                MIMI_CURSOR_RESIZE_NORTH_SOUTH => Cursor::System(S::ResizeNorthSouth),
+                MIMI_CURSOR_RESIZE_EAST_WEST => Cursor::System(S::ResizeEastWest),
+                MIMI_CURSOR_RESIZE_NORTH_WEST_SOUTH_EAST => Cursor::System(S::ResizeNorthWestSouthEast),
+                MIMI_CURSOR_RESIZE_NORTH_EAST_SOUTH_WEST => Cursor::System(S::ResizeNorthEastSouthWest),
+            ))
+        }
+        MIMI_ENUM_PROPERTY_PLACEMENT => Prop::Placement(pick!("MimiPlacement";
+            MIMI_PLACEMENT_SYSTEM => mitsuami::core::Placement::System,
+            MIMI_PLACEMENT_CENTERED => mitsuami::core::Placement::Centred,
+        )),
+        other => return Err(unknown("property", other, "MimiEnumProperty")),
+    }))
+}
+
 /// Sets one of a node's choices: `value` is of the enum `property` names.
 ///
 /// @errors node
@@ -665,135 +833,17 @@ pub extern "C" fn mimiSetNumberRange(node: MimiNode, min: f64, max: f64, step: f
 pub extern "C" fn mimiSetEnumProperty(node: MimiNode, property: MimiEnumProperty, value: i32) -> MimiResult {
     api("mimiSetEnumProperty", &[("node", node.0)], || {
         let (ui, id) = crate::node(node)?;
-        macro_rules! pick {
-            ($name:literal; $($value:ident => $out:expr),* $(,)?) => {
-                match value {
-                    $($value => $out,)*
-                    other => return Err(unknown("value", other, $name)),
-                }
-            };
-        }
-        let prop = match property {
-            MIMI_ENUM_PROPERTY_TEXT_STYLE => Prop::TextStyle(pick!("MimiTextStyle";
-                MIMI_TEXT_STYLE_BODY => TextStyle::Body,
-                MIMI_TEXT_STYLE_LARGE_TITLE => TextStyle::LargeTitle,
-                MIMI_TEXT_STYLE_TITLE => TextStyle::Title,
-                MIMI_TEXT_STYLE_HEADLINE => TextStyle::Headline,
-                MIMI_TEXT_STYLE_CALLOUT => TextStyle::Callout,
-                MIMI_TEXT_STYLE_CAPTION => TextStyle::Caption,
-                MIMI_TEXT_STYLE_MONOSPACE => TextStyle::Monospace,
-            )),
-            MIMI_ENUM_PROPERTY_FONT_WEIGHT => Prop::FontWeight(pick!("MimiFontWeight";
-                MIMI_FONT_WEIGHT_REGULAR => mitsuami::core::FontWeight::Regular,
-                MIMI_FONT_WEIGHT_MEDIUM => mitsuami::core::FontWeight::Medium,
-                MIMI_FONT_WEIGHT_SEMIBOLD => mitsuami::core::FontWeight::Semibold,
-                MIMI_FONT_WEIGHT_BOLD => mitsuami::core::FontWeight::Bold,
-            )),
+        let prop = match enum_target(property, value)? {
+            EnumTarget::Prop(prop) => prop,
             // Style, which the core resolves against the direction.
-            MIMI_ENUM_PROPERTY_TEXT_ALIGN => {
-                let align = pick!("MimiTextAlign";
-                    MIMI_TEXT_ALIGN_START => TextAlign::Start,
-                    MIMI_TEXT_ALIGN_CENTER => TextAlign::Center,
-                    MIMI_TEXT_ALIGN_END => TextAlign::End,
-                );
+            EnumTarget::Align(align) => {
                 ui.update_style(id, |s| s.text_align = Some(align));
                 return Ok(());
             }
-            MIMI_ENUM_PROPERTY_TEXT_DIRECTION => {
-                let direction = pick!("MimiTextDirection";
-                    MIMI_TEXT_DIRECTION_INHERIT => TextDirection::Inherit,
-                    MIMI_TEXT_DIRECTION_LTR => TextDirection::Ltr,
-                    MIMI_TEXT_DIRECTION_RTL => TextDirection::Rtl,
-                );
+            EnumTarget::Direction(direction) => {
                 ui.update_style(id, |s| s.direction = direction);
                 return Ok(());
             }
-            MIMI_ENUM_PROPERTY_TRUNCATION => Prop::Truncation(pick!("MimiTruncation";
-                MIMI_TRUNCATION_END => Truncation::End,
-                MIMI_TRUNCATION_START => Truncation::Start,
-                MIMI_TRUNCATION_MIDDLE => Truncation::Middle,
-            )),
-            MIMI_ENUM_PROPERTY_BUTTON_ROLE => Prop::ButtonRole(pick!("MimiButtonRole";
-                MIMI_BUTTON_ROLE_NORMAL => ButtonRole::Normal,
-                MIMI_BUTTON_ROLE_DEFAULT => ButtonRole::Default,
-                MIMI_BUTTON_ROLE_CANCEL => ButtonRole::Cancel,
-                MIMI_BUTTON_ROLE_DESTRUCTIVE => ButtonRole::Destructive,
-            )),
-            MIMI_ENUM_PROPERTY_BUTTON_STYLE => Prop::ButtonStyle(pick!("MimiButtonStyle";
-                MIMI_BUTTON_STYLE_AUTOMATIC => ButtonStyle::Automatic,
-                MIMI_BUTTON_STYLE_BORDERED => ButtonStyle::Bordered,
-                MIMI_BUTTON_STYLE_BORDERLESS => ButtonStyle::Borderless,
-                MIMI_BUTTON_STYLE_PROMINENT => ButtonStyle::Prominent,
-            )),
-            MIMI_ENUM_PROPERTY_INPUT_PURPOSE => Prop::InputPurpose(pick!("MimiInputPurpose";
-                MIMI_INPUT_PURPOSE_TEXT => InputPurpose::Text,
-                MIMI_INPUT_PURPOSE_EMAIL => InputPurpose::Email,
-                MIMI_INPUT_PURPOSE_URL => InputPurpose::Url,
-                MIMI_INPUT_PURPOSE_PHONE => InputPurpose::Phone,
-            )),
-            MIMI_ENUM_PROPERTY_ORIENTATION => Prop::Orientation(pick!("MimiOrientation";
-                MIMI_ORIENTATION_HORIZONTAL => mitsuami::core::Orientation::Horizontal,
-                MIMI_ORIENTATION_VERTICAL => mitsuami::core::Orientation::Vertical,
-            )),
-            MIMI_ENUM_PROPERTY_TABS_STYLE => Prop::TabsStyle(pick!("MimiTabsStyle";
-                MIMI_TABS_STYLE_AUTOMATIC => mitsuami::core::TabsStyle::Automatic,
-                MIMI_TABS_STYLE_TAB_BAR => mitsuami::core::TabsStyle::TabBar,
-                MIMI_TABS_STYLE_NAVIGATION => mitsuami::core::TabsStyle::Navigation,
-            )),
-            MIMI_ENUM_PROPERTY_DOCUMENT_TABS_STYLE => Prop::DocumentTabsStyle(pick!("MimiDocumentTabsStyle";
-                MIMI_DOCUMENT_TABS_STYLE_AUTOMATIC => DocumentTabsStyle::Automatic,
-                MIMI_DOCUMENT_TABS_STYLE_STRIP => DocumentTabsStyle::Strip,
-                MIMI_DOCUMENT_TABS_STYLE_WINDOW => DocumentTabsStyle::Window,
-                MIMI_DOCUMENT_TABS_STYLE_TITLE_ROW => DocumentTabsStyle::TitleRow,
-            )),
-            MIMI_ENUM_PROPERTY_HEADER_EDGE => Prop::HeaderEdge(pick!("MimiHeaderEdge";
-                MIMI_HEADER_EDGE_AUTOMATIC => HeaderEdge::Automatic,
-                MIMI_HEADER_EDGE_SOFT => HeaderEdge::Soft,
-                MIMI_HEADER_EDGE_HARD => HeaderEdge::Hard,
-            )),
-            MIMI_ENUM_PROPERTY_SELECTION_MODE => Prop::SelectionMode(pick!("MimiSelectionMode";
-                MIMI_SELECTION_MODE_NONE => SelectionMode::None,
-                MIMI_SELECTION_MODE_SINGLE => SelectionMode::Single,
-                MIMI_SELECTION_MODE_MULTIPLE => SelectionMode::Multiple,
-            )),
-            MIMI_ENUM_PROPERTY_LIST_STYLE => Prop::ListStyle(pick!("MimiListStyle";
-                MIMI_LIST_STYLE_AUTOMATIC => ListStyle::Automatic,
-                MIMI_LIST_STYLE_PLAIN => ListStyle::Plain,
-                MIMI_LIST_STYLE_FRAMED => ListStyle::Framed,
-            )),
-            MIMI_ENUM_PROPERTY_FILE_LOOKUP => Prop::FileLookup(pick!("MimiFileLookup";
-                MIMI_FILE_LOOKUP_DISK => FileLookup::Disk,
-                MIMI_FILE_LOOKUP_FILE_NAME => FileLookup::FileName,
-                MIMI_FILE_LOOKUP_FOLDER => FileLookup::Folder,
-            )),
-            MIMI_ENUM_PROPERTY_IMAGE_FIT => Prop::ImageFit(pick!("MimiImageFit";
-                MIMI_IMAGE_FIT_CONTAIN => ImageFit::Contain,
-                MIMI_IMAGE_FIT_STRETCH => ImageFit::Stretch,
-            )),
-            MIMI_ENUM_PROPERTY_CURSOR => {
-                use mitsuami::core::{Cursor, SystemCursor as S};
-                Prop::Cursor(pick!("MimiCursor";
-                    MIMI_CURSOR_DEFAULT => Cursor::Default,
-                    MIMI_CURSOR_HIDDEN => Cursor::Hidden,
-                    MIMI_CURSOR_TEXT => Cursor::System(S::Text),
-                    MIMI_CURSOR_WAIT => Cursor::System(S::Wait),
-                    MIMI_CURSOR_PROGRESS => Cursor::System(S::Progress),
-                    MIMI_CURSOR_POINTER => Cursor::System(S::Pointer),
-                    MIMI_CURSOR_CROSSHAIR => Cursor::System(S::Crosshair),
-                    MIMI_CURSOR_NOT_ALLOWED => Cursor::System(S::NotAllowed),
-                    MIMI_CURSOR_HELP => Cursor::System(S::Help),
-                    MIMI_CURSOR_MOVE => Cursor::System(S::Move),
-                    MIMI_CURSOR_RESIZE_NORTH_SOUTH => Cursor::System(S::ResizeNorthSouth),
-                    MIMI_CURSOR_RESIZE_EAST_WEST => Cursor::System(S::ResizeEastWest),
-                    MIMI_CURSOR_RESIZE_NORTH_WEST_SOUTH_EAST => Cursor::System(S::ResizeNorthWestSouthEast),
-                    MIMI_CURSOR_RESIZE_NORTH_EAST_SOUTH_WEST => Cursor::System(S::ResizeNorthEastSouthWest),
-                ))
-            }
-            MIMI_ENUM_PROPERTY_PLACEMENT => Prop::Placement(pick!("MimiPlacement";
-                MIMI_PLACEMENT_SYSTEM => mitsuami::core::Placement::System,
-                MIMI_PLACEMENT_CENTERED => mitsuami::core::Placement::Centred,
-            )),
-            other => return Err(unknown("property", other, "MimiEnumProperty")),
         };
         crate::set_prop(&ui, id, prop)?;
         Ok(())
@@ -818,6 +868,24 @@ pub(crate) fn color(c: MimiColor, what: &str) -> Result<Color> {
     })
 }
 
+/// The prop a colour property sets.
+pub(crate) fn color_prop(property: MimiColorProperty, value: Color) -> Result<Prop> {
+    Ok(match property {
+        MIMI_COLOR_PROPERTY_TEXT => Prop::TextColor(value),
+        MIMI_COLOR_PROPERTY_COLOR_WELL => match value {
+            Color::Rgba(r, g, b, _) => Prop::ColorValue(Color::Rgba(r, g, b, 255)),
+            _ => {
+                return Err(Error::of(
+                    "value.semantic",
+                    "color-well",
+                    "a colour well's colour is fixed: MIMI_SEMANTIC_COLOR_NONE",
+                ));
+            }
+        },
+        other => return Err(unknown("property", other, "MimiColorProperty")),
+    })
+}
+
 /// Sets one of a node's colours.
 ///
 /// @errors node
@@ -826,20 +894,7 @@ pub extern "C" fn mimiSetColorProperty(node: MimiNode, property: MimiColorProper
     api("mimiSetColorProperty", &[("node", node.0)], || {
         let (ui, id) = crate::node(node)?;
         let value = color(value, "value")?;
-        let prop = match property {
-            MIMI_COLOR_PROPERTY_TEXT => Prop::TextColor(value),
-            MIMI_COLOR_PROPERTY_COLOR_WELL => match value {
-                Color::Rgba(r, g, b, _) => Prop::ColorValue(Color::Rgba(r, g, b, 255)),
-                _ => {
-                    return Err(Error::of(
-                        "value.semantic",
-                        "color-well",
-                        "a colour well's colour is fixed: MIMI_SEMANTIC_COLOR_NONE",
-                    ));
-                }
-            },
-            other => return Err(unknown("property", other, "MimiColorProperty")),
-        };
+        let prop = color_prop(property, value)?;
         crate::set_prop(&ui, id, prop)?;
         Ok(())
     })
@@ -849,6 +904,17 @@ pub extern "C" fn mimiSetColorProperty(node: MimiNode, property: MimiColorProper
 /// `values` points to `count` strings.
 unsafe fn strings(values: *const *const c_char, count: u32, what: &str) -> Result<Vec<String>> {
     unsafe { array(values, count, what)? }.iter().map(|&s| unsafe { text(s, &format!("one of {what}")) }).collect()
+}
+
+/// The prop a strings property sets: `None` for tab titles, which the
+/// library keeps (`Prop::TabTitles`' kinds take them).
+pub(crate) fn strings_prop(property: MimiStringsProperty, values: Vec<String>) -> Result<Option<Prop>> {
+    Ok(Some(match property {
+        MIMI_STRINGS_PROPERTY_TAB_TITLES => return Ok(None),
+        MIMI_STRINGS_PROPERTY_OPTIONS => Prop::Options(values),
+        MIMI_STRINGS_PROPERTY_TAB_ICONS => Prop::TabIcons(values),
+        other => return Err(unknown("property", other, "MimiStringsProperty")),
+    }))
 }
 
 /// Sets one of a node's lists of strings.
@@ -868,8 +934,11 @@ pub unsafe extern "C" fn mimiSetStringsProperty(
     api("mimiSetStringsProperty", &[("node", node.0)], || {
         let (ui, id) = crate::node(node)?;
         let values = unsafe { strings(values, valueCount, "values")? };
-        let prop = match property {
-            MIMI_STRINGS_PROPERTY_TAB_TITLES => {
+        let Some(prop) = strings_prop(property, values.clone())? else {
+            // Tab views keep the app's titles, and show those their pages
+            // reach.
+            check_prop(&ui, id, &Prop::TabTitles(Vec::new()))?;
+            {
                 STATE.with(|s| {
                     if let Some(s) = s.borrow_mut().as_mut() {
                         s.tab_titles.insert(id.raw(), values);
@@ -878,9 +947,6 @@ pub unsafe extern "C" fn mimiSetStringsProperty(
                 sync_tabs(&ui, id);
                 return Ok(());
             }
-            MIMI_STRINGS_PROPERTY_OPTIONS => Prop::Options(values),
-            MIMI_STRINGS_PROPERTY_TAB_ICONS => Prop::TabIcons(values),
-            other => return Err(unknown("property", other, "MimiStringsProperty")),
         };
         crate::set_prop(&ui, id, prop)?;
         Ok(())

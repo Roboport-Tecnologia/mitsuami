@@ -811,6 +811,13 @@ async fn properties_reach_the_node_and_bad_values_are_refused(app: TestApp) {
     assert!(last_message().contains("is a Text, which doesn't take FullScreen [MIMI-SetBoolProperty-property-kind]"));
     assert_eq!(mimiSetBoolProperty(text, MIMI_BOOL_PROPERTY_CHECKED, MIMI_TRUE), MIMI_ERROR_VALIDATION_FAILURE);
     assert!(last_message().contains("doesn't take Checked"));
+    // Tab titles too, which the library keeps for tab views.
+    let titles = [c"One".as_ptr()];
+    assert_eq!(
+        unsafe { mimiSetStringsProperty(text, MIMI_STRINGS_PROPERTY_TAB_TITLES, 1, titles.as_ptr()) },
+        MIMI_ERROR_VALIDATION_FAILURE
+    );
+    assert!(last_message().contains("doesn't take TabTitles"));
     assert!(!props(text).iter().any(|p| matches!(p, Prop::Checked(_))));
     let split = make(&instance, MIMI_NODE_KIND_SPLIT_BUTTON, c"Save", c"split");
     assert_eq!(
