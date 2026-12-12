@@ -1,435 +1,527 @@
-//! Events.
+//! Events: what happens, delivered to the instance's callback as a struct
+//! whose `type` says which.
+
+use std::task::Poll;
+
+use mitsuami::core::{Color, EventValue, Prop, UiEvent};
 
 use super::*;
 
-#[repr(u32)]
-pub enum MitsuamiEventKind {
-    Click = 0,
-    /// The user changed the value; `value` has it.
-    Changed = 1,
-    /// Return in a text field.
-    Submit = 2,
-    FocusIn = 3,
-    FocusOut = 4,
-    /// The user asked to close a window, which then closes.
-    CloseRequested = 5,
-    /// A search field searches, when its platform does: `value` has the
-    /// text.
-    Search = 6,
-    /// The user asked to close a document tab: `index` is which. It stays
-    /// until the app takes it away.
-    TabCloseRequested = 7,
-    /// The user moved a document tab from `index` to `to`. It's shown there
-    /// already, and the titles and chosen index follow.
-    TabMoved = 8,
-    /// The user asked for a new document tab.
-    NewTabRequested = 9,
-    /// The user chose a context menu's item: `index` is its id.
-    ContextMenuItem = 10,
-    /// Files a node takes are over it (`flag`), or have left.
-    DropHover = 11,
-    /// Files were dropped on a node that takes them: `text` has their
-    /// paths, each ended by a NUL.
-    FilesDropped = 12,
-    /// The primary button went down (`flag`) or up on a drawn widget, at
-    /// `x`, `y` in its coordinates.
-    Pointer = 13,
-    /// Assistive technology (or a test) acted on a drawn widget: `index`
-    /// is the `MitsuamiDrawnAction` bit, `text` a value it set.
-    A11yAction = 14,
-    /// The user chose a menu button's item: `index` is its id.
-    MenuItem = 15,
-    /// The user dismissed a popover (a click outside, Escape): `flag` is
-    /// false.
-    PopoverShownChanged = 16,
-    /// The user picked a search field's suggestion: `index` is which.
-    SuggestionChosen = 17,
-    /// A key the node takes (`mitsuami_set_keys`) was pressed: `index` is
-    /// its place in the list the app gave.
-    Key = 18,
-    /// The pointer came over a container that reports it (`flag`), or
-    /// left.
-    Hover = 19,
-    /// The user showed or hid a sidebar (`flag`), the platform's way: its
-    /// toggle, its divider dragged away.
-    SidebarShownChanged = 20,
-    /// The user activated a sidebar's item (a double-click, Return), after
-    /// choosing it: `index` is which, counting across sections.
-    SidebarItemActivated = 21,
-    /// A scroll view's offset changed, by the user or `mitsuami_scroll_to`:
-    /// `x` and `y` are where its content is scrolled to.
-    Scrolled = 22,
-    /// A container that reports it (`DoubleClick`) was double-clicked.
-    DoubleClick = 23,
-    /// A window's content was resized, by the user or the platform: `x` and
-    /// `y` are its new width and height, in points.
-    WindowResized = 24,
-    /// A window became the active one, taking keys (`flag`), or stopped
-    /// being it.
-    WindowActiveChanged = 25,
-    /// The user put a window in full screen (`flag`) or took it out, or the
-    /// platform did; not reported for the app's own `FullScreen`.
-    FullScreenChanged = 26,
-    /// The user maximized a window (`flag`) or restored it, or the platform
-    /// did; not reported for the app's own `Maximized`.
-    MaximizedChanged = 27,
-    /// A GPU surface's native surface exists: `index` is its handle, for
-    /// `mitsuami_surface_handles` and `mitsuami_surface_size` from any
-    /// thread, until `mitsuami_surface_release`. Reported once, before any
-    /// `SurfaceResized`.
-    SurfaceReady = 28,
-    /// A GPU surface's size in pixels changed (`x` by `y`), or its scale
-    /// (`number`, pixels to a point).
-    SurfaceResized = 29,
-    /// Keys or the pointer on a GPU surface that takes input:
-    /// `surface_input` has them.
-    SurfaceInput = 30,
-    /// The platform ended a GPU surface's pointer lock, or couldn't make
-    /// it.
-    PointerLockEnded = 31,
-    /// The platform ended a GPU surface's keyboard grab, or couldn't make
-    /// it.
-    KeyboardGrabEnded = 32,
-    /// A window's restored frame changed, as it showed or as the user moved
-    /// or resized it: `mitsuami_window_frame` has it.
-    FrameChanged = 33,
-}
-
-#[repr(u32)]
-pub enum MitsuamiValueKind {
-    None = 0,
-    Text = 1,
-    Bool = 2,
-    Number = 3,
-    Index = 4,
-    /// A colour well's colour, as `0xRRGGBB` in `index`.
-    Color = 5,
-}
-
-/// An event, with the value that came with it in the field its
-/// `value_kind` names.
+/// What every event starts with: switch on `type`, then cast to the event's
+/// own struct (`MIMI_TYPE_EVENT_DATA_CLICKED`: `MimiEventDataClicked`).
 #[repr(C)]
-pub struct MitsuamiEvent {
-    pub kind: u32,
-    pub value_kind: u32,
-    pub text: *const u8,
-    pub text_len: usize,
-    pub flag: bool,
-    pub number: f64,
-    pub index: u64,
-    /// Where a moved tab went.
-    pub to: u64,
-    /// Where a pointer event was, in the node's coordinates.
-    pub x: f32,
-    pub y: f32,
-    /// A `SurfaceInput` event's input; null otherwise.
-    pub surface_input: *const MitsuamiSurfaceInput,
+pub struct MimiEventDataBaseHeader {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
 }
 
-/// Keys or the pointer on a GPU surface that takes input (`TakesInput`).
-/// `kind` says which, and which fields it fills:
-/// - 0 `Key`: `code` (the W3C UI Events name of the key's place, `KeyW`,
-///   whatever the layout), `native` (the platform's code), `pressed`,
-///   `repeat`, `modifiers`, `text` (what it typed, on a surface that takes
-///   text; empty otherwise) and `unmodified` (the character it types with
-///   no modifiers, 0 for none);
-/// - 1 `Text`: `text` an input method committed;
-/// - 2 `Preedit`: `text`, an input method's composition in progress, and
-///   `cursor` its caret in bytes (negative: none); empty when it ends;
-/// - 3 `DeleteSurrounding`: `before` and `after` the caret, in characters;
-/// - 4 `PointerMoved`: `x`, `y` in points from the surface's top left,
-///   and `modifiers`;
-/// - 5 `PointerLeft`;
-/// - 6 `Button`: `button` (`Primary`, `Secondary`, `Middle`, `Back`,
-///   `Forward`, 0 to 4, or 100 plus the platform's number), `pressed`,
-///   `x`, `y` and `modifiers`;
-/// - 7 `Scroll`: `x`, `y`, in wheel notches when `lines`, else points;
-///   positive towards the end; and `modifiers`;
-/// - 8 `Motion`: `x`, `y`, how far the locked pointer moved, in points;
-/// - 9 `RawMotion`: `x`, `y`, the same in the mouse's own counts.
-///
-/// `modifiers` are bits: Shift 1, Control 2, Alt 4, Meta (Command, Super) 8.
+/// The instance has started: make the windows. The first event.
 #[repr(C)]
-pub struct MitsuamiSurfaceInput {
-    pub kind: u32,
-    pub code: MitsuamiStr,
-    pub native: u32,
-    pub pressed: bool,
-    pub repeat: bool,
-    pub modifiers: u32,
-    pub text: MitsuamiStr,
-    pub unmodified: u32,
-    pub cursor: isize,
-    pub before: usize,
-    pub after: usize,
-    pub button: u32,
-    pub lines: bool,
-    pub x: f32,
-    pub y: f32,
+pub struct MimiEventDataInstanceReady {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub instance: MimiInstance,
 }
 
-pub(crate) fn modifier_bits(m: &mitsuami::core::Modifiers) -> u32 {
-    u32::from(m.shift) | u32::from(m.control) << 1 | u32::from(m.alt) << 2 | u32::from(m.meta) << 3
+// Each event about a node starts with the node and the app's data for
+// it. Written out, not made by a macro, so cbindgen sees them.
+
+/// A node is gone: destroyed by the app, with its parent, or with the
+/// instance. The last event that names it: free its `nodeUserData`
+/// here. It comes after the call or the turn that destroyed it.
+#[repr(C)]
+pub struct MimiEventDataNodeDestroyed {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub node: MimiNode,
+    /// The `userData` the node was made with.
+    pub nodeUserData: *mut c_void,
 }
 
-/// The C ABI's form of a surface's input; its strings borrow `input`.
-pub(crate) fn surface_input(input: &mitsuami::core::SurfaceInput) -> MitsuamiSurfaceInput {
-    use mitsuami::core::{MouseButton, ScrollDelta, SurfaceInput};
-    let none = MitsuamiStr { ptr: std::ptr::null(), len: 0 };
-    let text = |t: &str| MitsuamiStr { ptr: t.as_ptr(), len: t.len() };
-    let mut out = MitsuamiSurfaceInput {
-        kind: 0,
-        code: none,
-        native: 0,
-        pressed: false,
-        repeat: false,
-        modifiers: 0,
-        text: none,
-        unmodified: 0,
-        cursor: -1,
-        before: 0,
-        after: 0,
-        button: 0,
-        lines: false,
-        x: 0.0,
-        y: 0.0,
-    };
-    match input {
-        SurfaceInput::Key { code, native, pressed, repeat, modifiers, text: typed, unmodified } => {
-            out.code = text(code.name());
-            (out.native, out.pressed, out.repeat) = (*native, *pressed, *repeat);
-            out.modifiers = modifier_bits(modifiers);
-            out.text = typed.as_deref().map_or(none, text);
-            out.unmodified = unmodified.map_or(0, u32::from);
-        }
-        SurfaceInput::Text(committed) => (out.kind, out.text) = (1, text(committed)),
-        SurfaceInput::Preedit { text: composing, cursor } => {
-            (out.kind, out.text) = (2, text(composing));
-            out.cursor = cursor.map_or(-1, |c| c as isize);
-        }
-        SurfaceInput::DeleteSurrounding { before, after } => (out.kind, out.before, out.after) = (3, *before, *after),
-        SurfaceInput::PointerMoved { position, modifiers } => {
-            (out.kind, out.x, out.y, out.modifiers) = (4, position.x, position.y, modifier_bits(modifiers));
-        }
-        SurfaceInput::PointerLeft => out.kind = 5,
-        SurfaceInput::Button { button, pressed, position, modifiers } => {
-            out.kind = 6;
-            out.button = match button {
-                MouseButton::Primary => 0,
-                MouseButton::Secondary => 1,
-                MouseButton::Middle => 2,
-                MouseButton::Back => 3,
-                MouseButton::Forward => 4,
-                MouseButton::Other(n) => 100 + u32::from(*n),
-                _ => 99,
-            };
-            (out.pressed, out.x, out.y, out.modifiers) = (*pressed, position.x, position.y, modifier_bits(modifiers));
-        }
-        SurfaceInput::Scroll { delta, modifiers } => {
-            out.kind = 7;
-            (out.lines, out.x, out.y) = match delta {
-                ScrollDelta::Lines { x, y } => (true, *x, *y),
-                ScrollDelta::Points { x, y } => (false, *x, *y),
-            };
-            out.modifiers = modifier_bits(modifiers);
-        }
-        SurfaceInput::Motion { dx, dy } => (out.kind, out.x, out.y) = (8, *dx, *dy),
-        SurfaceInput::RawMotion { dx, dy } => (out.kind, out.x, out.y) = (9, *dx, *dy),
-        _ => out.kind = 99,
+/// A button, a toggle button or a container that reports clicks
+/// (`MIMI_BOOL_PROPERTY_CLICKABLE`) was clicked.
+#[repr(C)]
+pub struct MimiEventDataClicked {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub node: MimiNode,
+    /// The `userData` the node was made with.
+    pub nodeUserData: *mut c_void,
+}
+
+/// A container that reports it (`MIMI_BOOL_PROPERTY_DOUBLE_CLICKABLE`)
+/// was double-clicked.
+#[repr(C)]
+pub struct MimiEventDataDoubleClicked {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub node: MimiNode,
+    /// The `userData` the node was made with.
+    pub nodeUserData: *mut c_void,
+}
+
+/// The user changed a text field's text.
+#[repr(C)]
+pub struct MimiEventDataTextChanged {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub node: MimiNode,
+    /// The `userData` the node was made with.
+    pub nodeUserData: *mut c_void,
+    pub text: *const c_char,
+}
+
+/// The user turned a checkbox, a switch or a toggle button on or off.
+#[repr(C)]
+pub struct MimiEventDataToggled {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub node: MimiNode,
+    /// The `userData` the node was made with.
+    pub nodeUserData: *mut c_void,
+    pub checked: MimiBool32,
+}
+
+/// The user changed a slider's or a number field's value.
+#[repr(C)]
+pub struct MimiEventDataNumberChanged {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub node: MimiNode,
+    /// The `userData` the node was made with.
+    pub nodeUserData: *mut c_void,
+    pub value: f64,
+}
+
+/// The user chose an option of a drop-down or a radio group, a tab, or
+/// a document tab: `index` is which.
+#[repr(C)]
+pub struct MimiEventDataSelectionChanged {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub node: MimiNode,
+    /// The `userData` the node was made with.
+    pub nodeUserData: *mut c_void,
+    pub index: u32,
+}
+
+/// The user chose a colour in a colour well.
+#[repr(C)]
+pub struct MimiEventDataColorChanged {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub node: MimiNode,
+    /// The `userData` the node was made with.
+    pub nodeUserData: *mut c_void,
+    pub color: MimiColor,
+}
+
+/// Return in a text field.
+#[repr(C)]
+pub struct MimiEventDataSubmitted {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub node: MimiNode,
+    /// The `userData` the node was made with.
+    pub nodeUserData: *mut c_void,
+}
+
+/// A search field searches, when its platform does: `text` is what for.
+#[repr(C)]
+pub struct MimiEventDataSearched {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub node: MimiNode,
+    /// The `userData` the node was made with.
+    pub nodeUserData: *mut c_void,
+    pub text: *const c_char,
+}
+
+/// The user picked a search field's suggestion: `index` is which.
+#[repr(C)]
+pub struct MimiEventDataSuggestionChosen {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub node: MimiNode,
+    /// The `userData` the node was made with.
+    pub nodeUserData: *mut c_void,
+    pub index: u32,
+}
+
+/// The node took the keyboard focus, or lost it.
+#[repr(C)]
+pub struct MimiEventDataFocusChanged {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub node: MimiNode,
+    /// The `userData` the node was made with.
+    pub nodeUserData: *mut c_void,
+    pub focused: MimiBool32,
+}
+
+/// The pointer came over a container that reports it
+/// (`MIMI_BOOL_PROPERTY_REPORTS_HOVER`), or left.
+#[repr(C)]
+pub struct MimiEventDataHoverChanged {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub node: MimiNode,
+    /// The `userData` the node was made with.
+    pub nodeUserData: *mut c_void,
+    pub hovered: MimiBool32,
+}
+
+/// A key the node takes (`mimiSetKeys`) was pressed: `index` is its
+/// place in the list the app gave.
+#[repr(C)]
+pub struct MimiEventDataKeyPressed {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub node: MimiNode,
+    /// The `userData` the node was made with.
+    pub nodeUserData: *mut c_void,
+    pub index: u32,
+}
+
+/// A scroll view's offset changed, by the user or `mimiScrollTo`.
+#[repr(C)]
+pub struct MimiEventDataScrolled {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub node: MimiNode,
+    /// The `userData` the node was made with.
+    pub nodeUserData: *mut c_void,
+    pub offset: MimiOffset2Df,
+}
+
+/// The user dismissed a popover (a click outside it, Escape), or it
+/// showed.
+#[repr(C)]
+pub struct MimiEventDataPopoverShownChanged {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub node: MimiNode,
+    /// The `userData` the node was made with.
+    pub nodeUserData: *mut c_void,
+    pub shown: MimiBool32,
+}
+
+/// The user asked to close a document tab: `index` is which. It stays
+/// until the app takes it away.
+#[repr(C)]
+pub struct MimiEventDataTabCloseRequested {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub node: MimiNode,
+    /// The `userData` the node was made with.
+    pub nodeUserData: *mut c_void,
+    pub index: u32,
+}
+
+/// The user moved a document tab from `fromIndex` to `toIndex`. It's
+/// shown there already, and the titles and the chosen tab follow.
+#[repr(C)]
+pub struct MimiEventDataTabMoved {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub node: MimiNode,
+    /// The `userData` the node was made with.
+    pub nodeUserData: *mut c_void,
+    pub fromIndex: u32,
+    pub toIndex: u32,
+}
+
+/// The user asked for a new document tab.
+#[repr(C)]
+pub struct MimiEventDataNewTabRequested {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub node: MimiNode,
+    /// The `userData` the node was made with.
+    pub nodeUserData: *mut c_void,
+}
+
+/// The user asked to close a window: its close button, Escape on a
+/// modal one, quitting. It stays until the app destroys it, unless it
+/// was made with `MIMI_WINDOW_CREATE_DESTROY_ON_CLOSE_BIT`.
+#[repr(C)]
+pub struct MimiEventDataWindowCloseRequested {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub node: MimiNode,
+    /// The `userData` the node was made with.
+    pub nodeUserData: *mut c_void,
+}
+
+/// A window's content was resized, by the user or the platform.
+#[repr(C)]
+pub struct MimiEventDataWindowResized {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub node: MimiNode,
+    /// The `userData` the node was made with.
+    pub nodeUserData: *mut c_void,
+    pub size: MimiExtent2Df,
+}
+
+/// A window became the active one, taking keys, or stopped being it.
+#[repr(C)]
+pub struct MimiEventDataWindowActiveChanged {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub node: MimiNode,
+    /// The `userData` the node was made with.
+    pub nodeUserData: *mut c_void,
+    pub active: MimiBool32,
+}
+
+/// The user or the platform put a window in full screen or took it
+/// out; not sent for the app's own `MIMI_BOOL_PROPERTY_FULL_SCREEN`.
+#[repr(C)]
+pub struct MimiEventDataWindowFullScreenChanged {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub node: MimiNode,
+    /// The `userData` the node was made with.
+    pub nodeUserData: *mut c_void,
+    pub fullScreen: MimiBool32,
+}
+
+/// The user or the platform maximized a window or restored it; not sent
+/// for the app's own `MIMI_BOOL_PROPERTY_MAXIMIZED`.
+#[repr(C)]
+pub struct MimiEventDataWindowMaximizedChanged {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub node: MimiNode,
+    /// The `userData` the node was made with.
+    pub nodeUserData: *mut c_void,
+    pub maximized: MimiBool32,
+}
+
+/// A window's restored frame changed, as it showed or as the user moved
+/// or resized it: what `mimiGetWindowFrame` gives.
+#[repr(C)]
+pub struct MimiEventDataWindowFrameChanged {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub node: MimiNode,
+    /// The `userData` the node was made with.
+    pub nodeUserData: *mut c_void,
+    pub frame: MimiRect2Df,
+    pub hasPosition: MimiBool32,
+}
+
+/// Calls the instance's callback with `event`, a struct that starts with
+/// `type` and `next`.
+pub(crate) fn emit<T>(event: &T) {
+    let callback = STATE.with(|s| s.borrow().as_ref().map(|s| (s.callback, s.user)));
+    if let Some((Some(callback), user)) = callback {
+        unsafe { callback((event as *const T).cast(), user as *mut c_void) };
     }
-    out
 }
 
-/// Calls `callback(user, node, event)` for each event on the node that the
-/// C ABI knows. `user` is the caller's, kept as long as the node.
-#[unsafe(no_mangle)]
-pub extern "C" fn mitsuami_on_event(
-    id: u32,
-    callback: extern "C" fn(*mut c_void, u32, *const MitsuamiEvent),
-    user: *mut c_void,
-) -> bool {
-    let user = user as usize;
-    guard(|| {
-        ui()?.on_event(node(id), move |event| {
-            let kind = match event {
-                UiEvent::Click => MitsuamiEventKind::Click,
-                UiEvent::Changed(_) => MitsuamiEventKind::Changed,
-                UiEvent::Submit => MitsuamiEventKind::Submit,
-                UiEvent::FocusIn => MitsuamiEventKind::FocusIn,
-                UiEvent::FocusOut => MitsuamiEventKind::FocusOut,
-                UiEvent::WindowCloseRequested => MitsuamiEventKind::CloseRequested,
-                UiEvent::Search(_) => MitsuamiEventKind::Search,
-                UiEvent::TabCloseRequested(_) => MitsuamiEventKind::TabCloseRequested,
-                UiEvent::TabMoved { .. } => MitsuamiEventKind::TabMoved,
-                UiEvent::NewTabRequested => MitsuamiEventKind::NewTabRequested,
-                UiEvent::ContextMenuItem(_) => MitsuamiEventKind::ContextMenuItem,
-                UiEvent::MenuItem(_) => MitsuamiEventKind::MenuItem,
-                UiEvent::PopoverShownChanged(_) => MitsuamiEventKind::PopoverShownChanged,
-                UiEvent::SuggestionChosen(_) => MitsuamiEventKind::SuggestionChosen,
-                UiEvent::Key(_) => MitsuamiEventKind::Key,
-                UiEvent::DropHover(_) => MitsuamiEventKind::DropHover,
-                UiEvent::Hover(_) => MitsuamiEventKind::Hover,
-                UiEvent::SidebarShownChanged(_) => MitsuamiEventKind::SidebarShownChanged,
-                UiEvent::SidebarItemActivated(_) => MitsuamiEventKind::SidebarItemActivated,
-                UiEvent::Scrolled(_) => MitsuamiEventKind::Scrolled,
-                UiEvent::DoubleClick => MitsuamiEventKind::DoubleClick,
-                UiEvent::WindowResized(_) => MitsuamiEventKind::WindowResized,
-                UiEvent::WindowActiveChanged(_) => MitsuamiEventKind::WindowActiveChanged,
-                UiEvent::FullScreenChanged(_) => MitsuamiEventKind::FullScreenChanged,
-                UiEvent::MaximizedChanged(_) => MitsuamiEventKind::MaximizedChanged,
-                UiEvent::SurfaceReady(_) => MitsuamiEventKind::SurfaceReady,
-                UiEvent::SurfaceResized(_) => MitsuamiEventKind::SurfaceResized,
-                UiEvent::SurfaceInput(_) => MitsuamiEventKind::SurfaceInput,
-                UiEvent::PointerLockEnded => MitsuamiEventKind::PointerLockEnded,
-                UiEvent::KeyboardGrabEnded => MitsuamiEventKind::KeyboardGrabEnded,
-                UiEvent::FrameChanged(_) => MitsuamiEventKind::FrameChanged,
-                UiEvent::FilesDropped(_) => MitsuamiEventKind::FilesDropped,
-                UiEvent::Pointer(_) => MitsuamiEventKind::Pointer,
-                UiEvent::Custom(value) if value.downcast_ref::<DrawnAction>().is_some() => {
-                    MitsuamiEventKind::A11yAction
-                }
-                _ => return,
-            };
-            let mut out = MitsuamiEvent {
-                kind: kind as u32,
-                value_kind: MitsuamiValueKind::None as u32,
-                text: std::ptr::null(),
-                text_len: 0,
-                flag: false,
-                number: 0.0,
-                index: 0,
-                to: 0,
-                x: 0.0,
-                y: 0.0,
-                surface_input: std::ptr::null(),
-            };
-            // Lives until the callback returns, as `out` points to it.
-            let input = match event {
-                UiEvent::SurfaceInput(input) => Some(surface_input(input)),
-                _ => None,
-            };
-            if let Some(input) = &input {
-                out.surface_input = input;
-            }
-            // Lives until the callback returns, as `out` borrows it.
-            let mut paths = String::new();
-            match event {
-                UiEvent::ContextMenuItem(id) | UiEvent::MenuItem(id) => {
-                    out.value_kind = MitsuamiValueKind::Index as u32;
-                    out.index = u64::from(*id);
-                }
-                UiEvent::PopoverShownChanged(shown) => {
-                    out.value_kind = MitsuamiValueKind::Bool as u32;
-                    out.flag = *shown;
-                }
-                UiEvent::DropHover(over) | UiEvent::Hover(over) | UiEvent::SidebarShownChanged(over) => {
-                    out.value_kind = MitsuamiValueKind::Bool as u32;
-                    out.flag = *over;
-                }
-                UiEvent::FilesDropped(dropped) => {
-                    for path in dropped {
-                        paths.push_str(&path.to_string_lossy());
-                        paths.push('\0');
-                    }
-                    out.value_kind = MitsuamiValueKind::Text as u32;
-                    out.text = paths.as_ptr();
-                    out.text_len = paths.len();
-                }
-                UiEvent::SuggestionChosen(index) | UiEvent::SidebarItemActivated(index) => {
-                    out.value_kind = MitsuamiValueKind::Index as u32;
-                    out.index = *index as u64;
-                }
-                UiEvent::Key(shortcut) => {
-                    let keys = ui().ok().and_then(|ui| {
-                        ui.props(node(id)).into_iter().find_map(|p| match p {
-                            Prop::Keys(keys) => Some(keys),
-                            _ => None,
-                        })
-                    });
-                    out.value_kind = MitsuamiValueKind::Index as u32;
-                    out.index = keys.and_then(|k| k.iter().position(|s| s == shortcut)).unwrap_or(0) as u64;
-                }
-                UiEvent::TabCloseRequested(index) => {
-                    out.value_kind = MitsuamiValueKind::Index as u32;
-                    out.index = *index as u64;
-                }
-                UiEvent::TabMoved { from, to } => {
-                    out.value_kind = MitsuamiValueKind::Index as u32;
-                    out.index = *from as u64;
-                    out.to = *to as u64;
-                }
-                UiEvent::Scrolled(at) => (out.x, out.y) = (at.x, at.y),
-                UiEvent::WindowResized(size) => (out.x, out.y) = (size.width, size.height),
-                UiEvent::SurfaceReady(handle) => {
-                    out.value_kind = MitsuamiValueKind::Index as u32;
-                    out.index = keep_surface(handle.clone());
-                }
-                UiEvent::SurfaceResized(size) => {
-                    out.value_kind = MitsuamiValueKind::Number as u32;
-                    (out.x, out.y, out.number) = (size.width as f32, size.height as f32, f64::from(size.scale));
-                }
-                UiEvent::WindowActiveChanged(on) | UiEvent::FullScreenChanged(on) | UiEvent::MaximizedChanged(on) => {
-                    out.value_kind = MitsuamiValueKind::Bool as u32;
-                    out.flag = *on;
-                }
-                UiEvent::Pointer(pointer) => {
-                    out.value_kind = MitsuamiValueKind::Bool as u32;
-                    out.flag = pointer.kind == PointerKind::Down;
-                    (out.x, out.y) = (pointer.position.x, pointer.position.y);
-                }
-                UiEvent::Custom(value) => {
-                    let DrawnAction(action) = value.downcast_ref::<DrawnAction>().unwrap();
-                    out.value_kind = MitsuamiValueKind::Index as u32;
-                    out.index = u64::from(action_bit(action));
-                    if let A11yAction::SetValue(text) = action {
-                        out.value_kind = MitsuamiValueKind::Text as u32;
-                        out.text = text.as_ptr();
-                        out.text_len = text.len();
-                    }
-                }
-                _ => {}
-            }
-            if let UiEvent::Search(text) = event {
-                out.value_kind = MitsuamiValueKind::Text as u32;
-                out.text = text.as_ptr();
-                out.text_len = text.len();
-            }
-            if let UiEvent::Changed(value) = event {
-                match value {
-                    EventValue::Text(text) => {
-                        out.value_kind = MitsuamiValueKind::Text as u32;
-                        out.text = text.as_ptr();
-                        out.text_len = text.len();
-                    }
-                    EventValue::Bool(b) => {
-                        out.value_kind = MitsuamiValueKind::Bool as u32;
-                        out.flag = *b;
-                    }
-                    EventValue::Number(n) => {
-                        out.value_kind = MitsuamiValueKind::Number as u32;
-                        out.number = *n;
-                    }
-                    EventValue::Index(i) => {
-                        out.value_kind = MitsuamiValueKind::Index as u32;
-                        out.index = *i as u64;
-                    }
-                    EventValue::Color(Color::Rgba(r, g, b, _)) => {
-                        out.value_kind = MitsuamiValueKind::Color as u32;
-                        out.index = u64::from_be_bytes([0, 0, 0, 0, 0, *r, *g, *b]);
-                    }
-                    _ => {}
-                }
-            }
-            if guard(|| {
-                callback(user as *mut c_void, id, &out);
-                Ok(())
-            })
-            .is_none()
+fn flag(on: bool) -> MimiBool32 {
+    if on { MIMI_TRUE } else { MIMI_FALSE }
+}
+
+/// Starts delivering a node's events, with `user` as its `nodeUserData`,
+/// and its `NODE_DESTROYED` when it goes.
+pub(crate) fn watch(ui: &Ui, id: NodeId, user: *mut c_void) {
+    STATE.with(|s| {
+        if let Some(s) = s.borrow_mut().as_mut() {
+            s.nodes.insert(id.raw(), user as usize);
+        }
+    });
+    let gone = Gone(id.raw());
+    ui.on_event(id, move |event| {
+        let _ = &gone;
+        deliver(id, event);
+    });
+}
+
+/// Kept by a node's handler, which the core drops with the node: then its
+/// `NODE_DESTROYED` waits for the core's turn to end.
+struct Gone(u64);
+
+impl Drop for Gone {
+    fn drop(&mut self) {
+        let id = self.0;
+        let _ = STATE.try_with(|s| {
+            if let Ok(mut s) = s.try_borrow_mut()
+                && let Some(s) = s.as_mut()
+                && s.nodes.contains_key(&id)
             {
-                eprintln!("mitsuami: an event callback panicked");
+                s.destroyed.push_back(id);
+                if let Some(waker) = s.waker.take() {
+                    waker.wake();
+                }
             }
         });
-        Ok(())
+    }
+}
+
+/// Delivers the `NODE_DESTROYED` events waiting, forgetting those nodes.
+pub(crate) fn deliver_destroyed() {
+    loop {
+        let next = STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            let s = s.as_mut()?;
+            let id = s.destroyed.pop_front()?;
+            s.tab_titles.remove(&id);
+            Some((id, s.nodes.remove(&id).unwrap_or(0)))
+        });
+        let Some((id, user)) = next else { break };
+        windows::forget(id);
+        emit(&MimiEventDataNodeDestroyed {
+            r#type: MIMI_TYPE_EVENT_DATA_NODE_DESTROYED,
+            next: std::ptr::null(),
+            node: MimiNode(id),
+            nodeUserData: user as *mut c_void,
+        });
+    }
+}
+
+/// The run is over: the instance lets go of its `Ui` (which the platform
+/// may keep), so later calls fail, and every node still alive is gone to
+/// the app: each sends `NODE_DESTROYED`, newest first, so a node's
+/// children come before it.
+pub(crate) fn end() {
+    STATE.with(|s| {
+        if let Some(s) = s.borrow_mut().as_mut() {
+            s.ui = None;
+            let mut left: Vec<u64> = s.nodes.keys().copied().filter(|id| !s.destroyed.contains(id)).collect();
+            left.sort_unstable_by(|a, b| b.cmp(a));
+            s.destroyed.extend(left);
+        }
+    });
+    deliver_destroyed();
+}
+
+/// A task on the `Ui` that delivers `NODE_DESTROYED` events when the turn
+/// that destroyed their nodes is over. It ends with the instance.
+pub(crate) async fn destroyed_task() {
+    std::future::poll_fn(|cx| {
+        let alive = STATE.with(|s| match s.borrow_mut().as_mut() {
+            Some(s) => {
+                s.waker = Some(cx.waker().clone());
+                true
+            }
+            None => false,
+        });
+        if !alive {
+            return Poll::Ready(());
+        }
+        deliver_destroyed();
+        Poll::Pending
     })
-    .is_some()
+    .await
+}
+
+/// Sends the event for `event` on node `id`, if the API has one.
+fn deliver(id: NodeId, event: &UiEvent) {
+    let node = MimiNode(id.raw());
+    let nodeUserData = user_data(id);
+    let next = std::ptr::null();
+    macro_rules! send {
+        ($name:ident, $tag:ident $(, $field:ident: $value:expr)*) => {
+            emit(&$name { r#type: $tag, next, node, nodeUserData $(, $field: $value)* })
+        };
+    }
+    match event {
+        UiEvent::Click => send!(MimiEventDataClicked, MIMI_TYPE_EVENT_DATA_CLICKED),
+        UiEvent::DoubleClick => send!(MimiEventDataDoubleClicked, MIMI_TYPE_EVENT_DATA_DOUBLE_CLICKED),
+        UiEvent::Changed(EventValue::Text(text)) => {
+            let text = c_string(text);
+            send!(MimiEventDataTextChanged, MIMI_TYPE_EVENT_DATA_TEXT_CHANGED, text: text.as_ptr())
+        }
+        UiEvent::Changed(EventValue::Bool(on)) => {
+            send!(MimiEventDataToggled, MIMI_TYPE_EVENT_DATA_TOGGLED, checked: flag(*on))
+        }
+        UiEvent::Changed(EventValue::Number(value)) => {
+            send!(MimiEventDataNumberChanged, MIMI_TYPE_EVENT_DATA_NUMBER_CHANGED, value: *value)
+        }
+        UiEvent::Changed(EventValue::Index(index)) => {
+            let index = u32::try_from(*index).unwrap_or(u32::MAX);
+            send!(MimiEventDataSelectionChanged, MIMI_TYPE_EVENT_DATA_SELECTION_CHANGED, index: index)
+        }
+        UiEvent::Changed(EventValue::Color(Color::Rgba(r, g, b, a))) => {
+            let color = MimiColor { semantic: MIMI_SEMANTIC_COLOR_NONE, r: *r, g: *g, b: *b, a: *a };
+            send!(MimiEventDataColorChanged, MIMI_TYPE_EVENT_DATA_COLOR_CHANGED, color: color)
+        }
+        UiEvent::Submit => send!(MimiEventDataSubmitted, MIMI_TYPE_EVENT_DATA_SUBMITTED),
+        UiEvent::Search(text) => {
+            let text = c_string(text);
+            send!(MimiEventDataSearched, MIMI_TYPE_EVENT_DATA_SEARCHED, text: text.as_ptr())
+        }
+        UiEvent::SuggestionChosen(index) => {
+            let index = u32::try_from(*index).unwrap_or(u32::MAX);
+            send!(MimiEventDataSuggestionChosen, MIMI_TYPE_EVENT_DATA_SUGGESTION_CHOSEN, index: index)
+        }
+        UiEvent::FocusIn | UiEvent::FocusOut => {
+            let focused = flag(*event == UiEvent::FocusIn);
+            send!(MimiEventDataFocusChanged, MIMI_TYPE_EVENT_DATA_FOCUS_CHANGED, focused: focused)
+        }
+        UiEvent::Hover(over) => {
+            send!(MimiEventDataHoverChanged, MIMI_TYPE_EVENT_DATA_HOVER_CHANGED, hovered: flag(*over))
+        }
+        UiEvent::Key(shortcut) => {
+            let keys = ui().ok().and_then(|ui| {
+                ui.props(id).into_iter().find_map(|p| match p {
+                    Prop::Keys(keys) => Some(keys),
+                    _ => None,
+                })
+            });
+            let Some(index) = keys.and_then(|k| k.iter().position(|s| s == shortcut)) else { return };
+            send!(MimiEventDataKeyPressed, MIMI_TYPE_EVENT_DATA_KEY_PRESSED, index: index as u32)
+        }
+        UiEvent::Scrolled(at) => {
+            let offset = MimiOffset2Df { x: at.x, y: at.y };
+            send!(MimiEventDataScrolled, MIMI_TYPE_EVENT_DATA_SCROLLED, offset: offset)
+        }
+        UiEvent::PopoverShownChanged(shown) => {
+            send!(MimiEventDataPopoverShownChanged, MIMI_TYPE_EVENT_DATA_POPOVER_SHOWN_CHANGED, shown: flag(*shown))
+        }
+        UiEvent::TabCloseRequested(index) => {
+            let index = u32::try_from(*index).unwrap_or(u32::MAX);
+            send!(MimiEventDataTabCloseRequested, MIMI_TYPE_EVENT_DATA_TAB_CLOSE_REQUESTED, index: index)
+        }
+        UiEvent::TabMoved { from, to } => send!(
+            MimiEventDataTabMoved,
+            MIMI_TYPE_EVENT_DATA_TAB_MOVED,
+            fromIndex: u32::try_from(*from).unwrap_or(u32::MAX),
+            toIndex: u32::try_from(*to).unwrap_or(u32::MAX)
+        ),
+        UiEvent::NewTabRequested => send!(MimiEventDataNewTabRequested, MIMI_TYPE_EVENT_DATA_NEW_TAB_REQUESTED),
+        UiEvent::WindowCloseRequested => {
+            send!(MimiEventDataWindowCloseRequested, MIMI_TYPE_EVENT_DATA_WINDOW_CLOSE_REQUESTED);
+            windows::closed(id);
+        }
+        UiEvent::WindowResized(size) => {
+            send!(MimiEventDataWindowResized, MIMI_TYPE_EVENT_DATA_WINDOW_RESIZED, size: (*size).into())
+        }
+        UiEvent::WindowActiveChanged(on) => {
+            send!(MimiEventDataWindowActiveChanged, MIMI_TYPE_EVENT_DATA_WINDOW_ACTIVE_CHANGED, active: flag(*on))
+        }
+        UiEvent::FullScreenChanged(on) => send!(
+            MimiEventDataWindowFullScreenChanged,
+            MIMI_TYPE_EVENT_DATA_WINDOW_FULL_SCREEN_CHANGED,
+            fullScreen: flag(*on)
+        ),
+        UiEvent::MaximizedChanged(on) => send!(
+            MimiEventDataWindowMaximizedChanged,
+            MIMI_TYPE_EVENT_DATA_WINDOW_MAXIMIZED_CHANGED,
+            maximized: flag(*on)
+        ),
+        UiEvent::FrameChanged(frame) => {
+            let (frame, has_position) = windows::frame_of(frame);
+            send!(
+                MimiEventDataWindowFrameChanged,
+                MIMI_TYPE_EVENT_DATA_WINDOW_FRAME_CHANGED,
+                frame: frame,
+                hasPosition: flag(has_position)
+            )
+        }
+        _ => {}
+    }
 }

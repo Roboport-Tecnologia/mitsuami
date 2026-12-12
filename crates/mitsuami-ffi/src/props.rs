@@ -1,1059 +1,977 @@
-//! Props.
+//! Properties: a node's text, flags, numbers, choices, colours, strings and
+//! keys, set by kind of value.
+
+use mitsuami::core::services::Shortcut;
+use mitsuami::core::style::TextDirection;
+use mitsuami::core::{
+    ButtonRole, ButtonStyle, Color, DocumentTabsStyle, FileLookup, HeaderEdge, ImageFit, InputPurpose, Key, ListStyle,
+    Prop, Role, SelectionMode, TextAlign, TextStyle, Truncation, WidgetKind,
+};
 
 use super::*;
 
-#[repr(u32)]
-pub enum MitsuamiTextProp {
-    /// A `Text`'s text.
-    Text = 0,
-    /// A button's caption, a checkbox's or a switch's label.
-    Label = 1,
-    /// A window's title.
-    Title = 2,
-    /// A text field's text.
-    Value = 3,
-    Placeholder = 4,
-    /// The name assistive technology reads.
-    A11yLabel = 5,
-    /// What the platform shows by the pointer when it rests on a control.
-    Tooltip = 6,
-    /// An icon's name in the platform's own set: an SF Symbol, a themed
-    /// icon, a Segoe Fluent Icons glyph.
-    Icon = 7,
-    /// What tests find the node by (`by_test_id`).
-    TestId = 8,
-    /// What's wrong with a text field's text; empty: nothing.
-    Error = 9,
-    /// The file or folder a file icon shows the icon of.
-    File = 10,
-    /// More about the node, read after its name: what a field is for.
-    A11yDescription = 11,
-    /// Its value as read out ("3 of 5", "50%"), for a control composed of
-    /// others; empty: the widget's own.
-    A11yValue = 12,
-}
+/// A node's text that `mimiSetTextProperty` sets.
+pub type MimiTextProperty = i32;
+/// A text's text.
+pub const MIMI_TEXT_PROPERTY_TEXT: MimiTextProperty = 1;
+/// A button's caption; a checkbox's, a switch's or a toolbar item's label.
+pub const MIMI_TEXT_PROPERTY_LABEL: MimiTextProperty = 2;
+/// A window's or a group's title.
+pub const MIMI_TEXT_PROPERTY_TITLE: MimiTextProperty = 3;
+/// A text field's text.
+pub const MIMI_TEXT_PROPERTY_VALUE: MimiTextProperty = 4;
+/// What a text field shows while it's empty.
+pub const MIMI_TEXT_PROPERTY_PLACEHOLDER: MimiTextProperty = 5;
+/// What the platform shows by the pointer when it rests on a control.
+pub const MIMI_TEXT_PROPERTY_TOOLTIP: MimiTextProperty = 6;
+/// An icon's name in the platform's own set: an SF Symbol, a themed icon,
+/// a Segoe Fluent Icons glyph.
+pub const MIMI_TEXT_PROPERTY_ICON: MimiTextProperty = 7;
+/// What's wrong with a text field's text; empty: nothing.
+pub const MIMI_TEXT_PROPERTY_ERROR: MimiTextProperty = 8;
+/// The file or folder a file icon shows the icon of.
+pub const MIMI_TEXT_PROPERTY_FILE: MimiTextProperty = 9;
+/// What tests find the node by.
+pub const MIMI_TEXT_PROPERTY_TEST_ID: MimiTextProperty = 10;
+/// The name assistive technology reads.
+pub const MIMI_TEXT_PROPERTY_A11Y_LABEL: MimiTextProperty = 11;
+/// More about the node, read after its name: what a field is for.
+pub const MIMI_TEXT_PROPERTY_A11Y_DESCRIPTION: MimiTextProperty = 12;
+/// Its value as read out ("3 of 5", "50%"), for a control composed of
+/// others; empty: the widget's own.
+pub const MIMI_TEXT_PROPERTY_A11Y_VALUE: MimiTextProperty = 13;
 
-/// Sets one of a node's `MitsuamiTextProp`s.
-///
-/// # Safety
-/// The value is as [`string`] says.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn mitsuami_set_text(id: u32, prop: u32, value: *const u8, len: usize) -> bool {
-    guard(|| {
-        let ui = ui()?;
-        let value = unsafe { string(value, len)? };
-        let prop = match prop {
-            0 => Prop::Text(value),
-            1 => Prop::Label(value),
-            2 => Prop::Title(value),
-            3 => Prop::Value(value),
-            4 => Prop::Placeholder(value),
-            6 => Prop::Tooltip(value),
-            7 => Prop::Icon(value),
-            9 => Prop::Error((!value.is_empty()).then_some(value)),
-            10 => Prop::File(value.into()),
-            8 => {
-                ui.set_test_id(node(id), value);
-                return Ok(());
-            }
-            5 => {
-                ui.update_a11y(node(id), |a11y| a11y.label = Some(value));
-                return Ok(());
-            }
-            11 => {
-                ui.update_a11y(node(id), |a11y| a11y.description = (!value.is_empty()).then_some(value));
-                return Ok(());
-            }
-            12 => {
-                ui.update_a11y(node(id), |a11y| a11y.value = (!value.is_empty()).then_some(value));
-                return Ok(());
-            }
-            _ => return Err(format!("unknown text prop {prop}")),
-        };
-        ui.set_prop(node(id), prop);
-        Ok(())
-    })
-    .is_some()
-}
+/// A node's flag that `mimiSetBoolProperty` sets.
+pub type MimiBoolProperty = i32;
+/// It takes input (nodes are enabled unless set false).
+pub const MIMI_BOOL_PROPERTY_ENABLED: MimiBoolProperty = 1;
+/// A checkbox, a switch or a toggle button is on.
+pub const MIMI_BOOL_PROPERTY_CHECKED: MimiBoolProperty = 2;
+/// Document tabs' close buttons (and the platform's close keys).
+pub const MIMI_BOOL_PROPERTY_TABS_CLOSABLE: MimiBoolProperty = 3;
+/// Document tabs the user can drag to another place.
+pub const MIMI_BOOL_PROPERTY_TABS_REORDERABLE: MimiBoolProperty = 4;
+/// Document tabs' new-tab button.
+pub const MIMI_BOOL_PROPERTY_NEW_TAB_BUTTON: MimiBoolProperty = 5;
+/// A button shows only its icon; its caption stays its name.
+pub const MIMI_BOOL_PROPERTY_ICON_ONLY: MimiBoolProperty = 6;
+/// A container that's its window's header: on macOS a strip in the title
+/// bar, under the title, spanning the window; elsewhere the content's top.
+pub const MIMI_BOOL_PROPERTY_HEADER: MimiBoolProperty = 7;
+/// A container reports `MIMI_TYPE_EVENT_DATA_CLICKED` when it, or a label
+/// or icon inside it, is clicked (a control inside keeps its clicks).
+/// Pointers only.
+pub const MIMI_BOOL_PROPERTY_CLICKABLE: MimiBoolProperty = 8;
+/// A container that's a pane down its window's side that navigates: on
+/// WinUI under tabs in the title bar, on the chosen tab's layer.
+pub const MIMI_BOOL_PROPERTY_SIDEBAR_PANE: MimiBoolProperty = 9;
+/// A text the user can select and copy. Set it before the text is in a
+/// window: a platform may not change it afterwards.
+pub const MIMI_BOOL_PROPERTY_SELECTABLE: MimiBoolProperty = 10;
+/// A popover is shown by its parent.
+pub const MIMI_BOOL_PROPERTY_POPOVER_SHOWN: MimiBoolProperty = 11;
+/// A search field searches on Return (and when cleared), not as the user
+/// types.
+pub const MIMI_BOOL_PROPERTY_SEARCH_ON_RETURN: MimiBoolProperty = 12;
+/// A container the pointer passes through, with everything in it, to
+/// what's under it.
+pub const MIMI_BOOL_PROPERTY_CLICK_THROUGH: MimiBoolProperty = 13;
+/// A text field or text area shows its text, which can be selected, but
+/// not edited.
+pub const MIMI_BOOL_PROPERTY_READ_ONLY: MimiBoolProperty = 14;
+/// A text area's lines wrap to its width (they do unless set false).
+pub const MIMI_BOOL_PROPERTY_LINE_WRAP: MimiBoolProperty = 15;
+/// A text area keeps its end in view as its text is set: a log.
+pub const MIMI_BOOL_PROPERTY_FOLLOWS_END: MimiBoolProperty = 16;
+/// A container reports the pointer coming over it, or anything inside it,
+/// and leaving (`MIMI_TYPE_EVENT_DATA_HOVER_CHANGED`).
+pub const MIMI_BOOL_PROPERTY_REPORTS_HOVER: MimiBoolProperty = 17;
+/// A sidebar is shown beside the window's content, or hidden, as the
+/// platform hides one.
+pub const MIMI_BOOL_PROPERTY_SIDEBAR_SHOWN: MimiBoolProperty = 18;
+/// A checkbox shows the mixed state (some of what it stands for is on),
+/// over `CHECKED`. A click leaves it wherever the platform lands; the app
+/// clears it then.
+pub const MIMI_BOOL_PROPERTY_MIXED: MimiBoolProperty = 19;
+/// A number field goes from its maximum to its minimum when stepped past
+/// it, and back.
+pub const MIMI_BOOL_PROPERTY_WRAP_AROUND: MimiBoolProperty = 20;
+/// A text in italics.
+pub const MIMI_BOOL_PROPERTY_ITALIC: MimiBoolProperty = 21;
+/// A spinner spins. Stopped, it shows nothing but keeps its place.
+pub const MIMI_BOOL_PROPERTY_RUNNING: MimiBoolProperty = 22;
+/// A scroll view shows its scroll bars, as the platform shows them (it does
+/// unless set false). Without them it still scrolls.
+pub const MIMI_BOOL_PROPERTY_SCROLL_BARS: MimiBoolProperty = 23;
+/// A container reports `MIMI_TYPE_EVENT_DATA_DOUBLE_CLICKED` when it, or a
+/// label inside it, is double-clicked. Pointers only.
+pub const MIMI_BOOL_PROPERTY_DOUBLE_CLICKABLE: MimiBoolProperty = 24;
+/// A file icon shows a preview of what's in the file, where the platform
+/// makes one.
+pub const MIMI_BOOL_PROPERTY_THUMBNAIL: MimiBoolProperty = 25;
+/// A window fills its screen, the platform's own way.
+pub const MIMI_BOOL_PROPERTY_FULL_SCREEN: MimiBoolProperty = 26;
+/// A window fills its screen's work area, as the platform's maximize (on
+/// macOS, zoom) does.
+pub const MIMI_BOOL_PROPERTY_MAXIMIZED: MimiBoolProperty = 27;
+/// The user can resize a window (they can unless set false).
+pub const MIMI_BOOL_PROPERTY_RESIZABLE: MimiBoolProperty = 28;
+/// Leaves the node, and what's in it, out of what assistive technology
+/// reads: decoration, or the parts of a control composed of others.
+pub const MIMI_BOOL_PROPERTY_A11Y_HIDDEN: MimiBoolProperty = 29;
 
-#[repr(u32)]
-pub enum MitsuamiBoolProp {
-    Enabled = 0,
-    Checked = 1,
-    /// Document tabs' close buttons (and the platform's close keys).
-    TabsClosable = 2,
-    /// Document tabs the user can drag to another place.
-    TabsReorderable = 3,
-    /// Document tabs' new-tab button.
-    NewTabButton = 4,
-    /// A button shows only its icon; its caption stays its name.
-    IconOnly = 5,
-    /// A container that's its window's header: on macOS a strip in the
-    /// title bar, under the title, spanning the window; elsewhere the
-    /// content's top, as it is.
-    Header = 6,
-    /// A container reports `Click` when it, or a label or icon inside it,
-    /// is clicked (a control inside keeps its clicks): a header opening its
-    /// section. Pointers only.
-    Clickable = 7,
-    /// A container that's a pane down its window's side that navigates:
-    /// on WinUI under tabs in the title bar, on the chosen tab's layer.
-    SidebarPane = 8,
-    /// A text the user can select and copy. Set before it's in a window:
-    /// a platform may not change it afterwards (Qt's is another item).
-    Selectable = 9,
-    /// A popover is shown by its parent.
-    PopoverShown = 10,
-    /// A search field searches on Return (and when cleared), not as the
-    /// user types.
-    SearchOnReturn = 11,
-    /// A container the pointer passes through, with everything in it, to
-    /// what's under it.
-    ClickThrough = 12,
-    /// A text field or text area shows its text, which can be selected,
-    /// but not edited.
-    ReadOnly = 13,
-    /// A text area's lines wrap to its width (they do unless set false).
-    LineWrap = 14,
-    /// A text area keeps its end in view as its text is set, while it's
-    /// there: a log.
-    FollowsEnd = 15,
-    /// A container reports the pointer coming over it, or anything inside
-    /// it, and leaving (`Hover`): a row's buttons that show on hover.
-    Hover = 16,
-    /// A sidebar is shown beside the window's content, or hidden, as the
-    /// platform hides one. The user can change it too
-    /// (`SidebarShownChanged`). Where the platform's sidebar can't be
-    /// hidden in a wide window (GTK), it's the page shown in a narrow one.
-    SidebarShown = 17,
-    /// A checkbox shows the mixed state (some of what it stands for is on),
-    /// over `Checked`. A click leaves it wherever the platform lands, and
-    /// reports `Changed`; the app clears it then.
-    Mixed = 18,
-    /// A number field goes from its maximum to its minimum when stepped
-    /// past it, and back.
-    WrapAround = 19,
-    /// A text in italics.
-    Italic = 20,
-    /// A spinner spins. Stopped, it shows nothing but keeps its place.
-    Running = 21,
-    /// A scroll view shows its scroll bars, as the platform shows them (it
-    /// does unless set false). Without them it still scrolls.
-    ScrollBars = 22,
-    /// A container reports `DoubleClick` when it, or a label inside it, is
-    /// double-clicked (a control inside keeps its clicks): a name renamed
-    /// in place. Pointers only.
-    DoubleClick = 23,
-    /// A file icon shows a preview of what's in the file (a picture, a
-    /// PDF), where the platform makes one, and its icon elsewhere.
-    Thumbnail = 24,
-    /// A window fills its screen, the platform's own way (a Space of its
-    /// own on macOS). The user can change it too (`FullScreenChanged`).
-    FullScreen = 25,
-    /// A window fills its screen's working area, as the platform's maximize
-    /// (on macOS, zoom) does. The user can change it too
-    /// (`MaximizedChanged`).
-    Maximized = 26,
-    /// The user can resize a window (they can unless set false).
-    Resizable = 27,
-    /// A GPU surface takes keys and the pointer (`SurfaceInput`): it takes
-    /// focus from a click and from Tab.
-    TakesInput = 28,
-    /// A GPU surface holds the pointer, hidden, its moves reported as
-    /// `Motion`, while its window is the active one (`PointerLockEnded`).
-    PointerLock = 29,
-    /// A GPU surface takes every key while it has focus, the system's
-    /// shortcuts too where the platform lets it (`KeyboardGrabEnded`).
-    KeyboardGrab = 30,
-    /// A GPU surface that takes input takes text too: its keys report what
-    /// they type, and input methods are on while it has focus.
-    TextInput = 31,
-    /// The platform's input methods are on while a GPU surface takes text
-    /// (they are unless set false).
-    InputMethod = 32,
-    /// A GPU surface lets the window's backdrop show where what the app
-    /// presents isn't opaque.
-    Transparent = 33,
-    /// Leaves the node, and what's in it, out of what assistive technology
-    /// reads: decoration, or the parts of a control composed of others.
-    A11yHidden = 34,
-}
+/// A node's number that `mimiSetNumberProperty` sets.
+pub type MimiNumberProperty = i32;
+/// A progress bar's, a slider's or a number field's value; a split's first
+/// pane's length, in points.
+pub const MIMI_NUMBER_PROPERTY_VALUE: MimiNumberProperty = 1;
+/// An icon's size, in points.
+pub const MIMI_NUMBER_PROPERTY_ICON_SIZE: MimiNumberProperty = 2;
+/// A text's most lines, the last cut off with the platform's ellipsis; 0
+/// shows them all.
+pub const MIMI_NUMBER_PROPERTY_MAX_LINES: MimiNumberProperty = 3;
+/// How many lines tall a text area is at its natural size; it scrolls past
+/// them.
+pub const MIMI_NUMBER_PROPERTY_LINES: MimiNumberProperty = 4;
+/// How far along a progress bar is, from 0 to 1 (clamped); NaN or a
+/// negative value: not known, an indeterminate bar the platform animates.
+pub const MIMI_NUMBER_PROPERTY_PROGRESS: MimiNumberProperty = 5;
 
-/// Sets one of a node's `MitsuamiBoolProp`s.
-#[unsafe(no_mangle)]
-pub extern "C" fn mitsuami_set_bool(id: u32, prop: u32, value: bool) -> bool {
-    guard(|| {
-        // A window's state, and a GPU surface's input: theirs alone.
-        match prop {
-            25..=27 => only(id, WidgetKind::Window, "window")?,
-            28..=33 => only(id, WidgetKind::GpuSurface, "GPU surface")?,
-            _ => {}
-        }
-        if prop == 34 {
-            ui()?.update_a11y(node(id), |a11y| a11y.hidden = value);
-            return Ok(());
-        }
-        let prop = match prop {
-            0 => Prop::Enabled(value),
-            1 => Prop::Checked(value),
-            2 => Prop::TabsClosable(value),
-            3 => Prop::TabsReorderable(value),
-            4 => Prop::NewTabButton(value),
-            5 => Prop::IconOnly(value),
-            6 => Prop::Header(value),
-            7 => Prop::Click(value),
-            8 => Prop::SidebarPane(value),
-            9 => Prop::Selectable(value),
-            10 => Prop::PopoverShown(value),
-            11 => Prop::SearchOnReturn(value),
-            12 => Prop::ClickThrough(value),
-            13 => Prop::ReadOnly(value),
-            14 => Prop::LineWrap(value),
-            15 => Prop::FollowsEnd(value),
-            16 => Prop::Hover(value),
-            17 => Prop::SidebarShown(value),
-            18 => Prop::Mixed(value),
-            19 => Prop::WrapAround(value),
-            20 => Prop::Italic(value),
-            21 => Prop::Running(value),
-            22 => Prop::ScrollBars(value),
-            23 => Prop::DoubleClick(value),
-            24 => Prop::Thumbnail(value),
-            25 => Prop::FullScreen(value),
-            26 => Prop::Maximized(value),
-            27 => Prop::Resizable(value),
-            28 => Prop::TakesInput(value),
-            29 => Prop::PointerLock(value),
-            30 => Prop::KeyboardGrab(value),
-            31 => Prop::TextInput(value),
-            32 => Prop::InputMethod(value),
-            33 => Prop::Transparent(value),
-            _ => return Err(format!("unknown bool prop {prop}")),
-        };
-        ui()?.set_prop(node(id), prop);
-        Ok(())
-    })
-    .is_some()
-}
+/// A node's choice that `mimiSetEnumProperty` sets: its value is of the
+/// enum each names.
+pub type MimiEnumProperty = i32;
+/// A `MimiTextStyle`.
+pub const MIMI_ENUM_PROPERTY_TEXT_STYLE: MimiEnumProperty = 1;
+/// A `MimiFontWeight`.
+pub const MIMI_ENUM_PROPERTY_FONT_WEIGHT: MimiEnumProperty = 2;
+/// A `MimiTextAlign`.
+pub const MIMI_ENUM_PROPERTY_TEXT_ALIGN: MimiEnumProperty = 3;
+/// A `MimiTextDirection`.
+pub const MIMI_ENUM_PROPERTY_TEXT_DIRECTION: MimiEnumProperty = 4;
+/// A `MimiTruncation`.
+pub const MIMI_ENUM_PROPERTY_TRUNCATION: MimiEnumProperty = 5;
+/// A `MimiButtonRole`.
+pub const MIMI_ENUM_PROPERTY_BUTTON_ROLE: MimiEnumProperty = 6;
+/// A `MimiButtonStyle`.
+pub const MIMI_ENUM_PROPERTY_BUTTON_STYLE: MimiEnumProperty = 7;
+/// A `MimiInputPurpose`.
+pub const MIMI_ENUM_PROPERTY_INPUT_PURPOSE: MimiEnumProperty = 8;
+/// A `MimiOrientation`.
+pub const MIMI_ENUM_PROPERTY_ORIENTATION: MimiEnumProperty = 9;
+/// A `MimiTabsStyle`.
+pub const MIMI_ENUM_PROPERTY_TABS_STYLE: MimiEnumProperty = 10;
+/// A `MimiDocumentTabsStyle`.
+pub const MIMI_ENUM_PROPERTY_DOCUMENT_TABS_STYLE: MimiEnumProperty = 11;
+/// A `MimiHeaderEdge`.
+pub const MIMI_ENUM_PROPERTY_HEADER_EDGE: MimiEnumProperty = 12;
+/// A `MimiSelectionMode`.
+pub const MIMI_ENUM_PROPERTY_SELECTION_MODE: MimiEnumProperty = 13;
+/// A `MimiListStyle`.
+pub const MIMI_ENUM_PROPERTY_LIST_STYLE: MimiEnumProperty = 14;
+/// A `MimiFileLookup`.
+pub const MIMI_ENUM_PROPERTY_FILE_LOOKUP: MimiEnumProperty = 15;
+/// A `MimiImageFit`.
+pub const MIMI_ENUM_PROPERTY_IMAGE_FIT: MimiEnumProperty = 16;
+/// A `MimiPlacement`: windows only.
+pub const MIMI_ENUM_PROPERTY_PLACEMENT: MimiEnumProperty = 17;
 
-#[repr(u32)]
-pub enum MitsuamiNumberProp {
-    /// A progress bar's, a slider's or a number field's value; a split's
-    /// first pane's length, in points.
-    Number = 0,
-    /// A list's guess at its rows' height, for rows not built yet.
-    EstimatedRowHeight = 1,
-    /// An icon's size, in points.
-    IconSize = 2,
-    /// A text's most lines, the last cut off with the platform's ellipsis;
-    /// 0 shows them all.
-    MaxLines = 3,
-    /// How many lines tall a text area is at its natural size; it scrolls
-    /// past them.
-    Lines = 4,
-    /// How far along a progress bar is, from 0 to 1 (clamped); NaN or a
-    /// negative value: not known, an indeterminate bar the platform
-    /// animates.
-    Progress = 5,
-}
+/// A text's style, from the platform's type scale.
+pub type MimiTextStyle = i32;
+pub const MIMI_TEXT_STYLE_BODY: MimiTextStyle = 0;
+pub const MIMI_TEXT_STYLE_LARGE_TITLE: MimiTextStyle = 1;
+pub const MIMI_TEXT_STYLE_TITLE: MimiTextStyle = 2;
+pub const MIMI_TEXT_STYLE_HEADLINE: MimiTextStyle = 3;
+pub const MIMI_TEXT_STYLE_CALLOUT: MimiTextStyle = 4;
+pub const MIMI_TEXT_STYLE_CAPTION: MimiTextStyle = 5;
+pub const MIMI_TEXT_STYLE_MONOSPACE: MimiTextStyle = 6;
 
-/// Sets one of a node's `MitsuamiNumberProp`s.
-#[unsafe(no_mangle)]
-pub extern "C" fn mitsuami_set_number(id: u32, prop: u32, value: f64) -> bool {
-    guard(|| {
-        // NaN means something only to a progress bar (indeterminate).
-        if !value.is_finite() && prop != MitsuamiNumberProp::Progress as u32 {
-            return Err(format!("number prop {prop} takes a finite number, not {value}"));
-        }
-        let prop = match prop {
-            0 => Prop::Number(value),
-            1 => Prop::EstimatedRowHeight(value as f32),
-            2 => Prop::IconSize(value as f32),
-            3 => Prop::MaxLines((value >= 1.0).then_some(value as u32)),
-            4 if value >= 1.0 => Prop::Lines(value as u32),
-            5 => Prop::Progress((value >= 0.0).then(|| value.min(1.0))),
-            _ => return Err(format!("unknown number prop {prop}")),
-        };
-        ui()?.set_prop(node(id), prop);
-        Ok(())
-    })
-    .is_some()
-}
+pub type MimiFontWeight = i32;
+pub const MIMI_FONT_WEIGHT_REGULAR: MimiFontWeight = 0;
+pub const MIMI_FONT_WEIGHT_MEDIUM: MimiFontWeight = 1;
+pub const MIMI_FONT_WEIGHT_SEMIBOLD: MimiFontWeight = 2;
+pub const MIMI_FONT_WEIGHT_BOLD: MimiFontWeight = 3;
 
-/// An entry of a context menu, in a flat list: submenus are a
-/// `SubmenuStart` (its title) and the entries up to their `SubmenuEnd`.
+/// Where a text's lines go, by its direction.
+pub type MimiTextAlign = i32;
+pub const MIMI_TEXT_ALIGN_START: MimiTextAlign = 0;
+pub const MIMI_TEXT_ALIGN_CENTER: MimiTextAlign = 1;
+pub const MIMI_TEXT_ALIGN_END: MimiTextAlign = 2;
+
+/// Which way text runs, and so where `start` and `end` are.
+pub type MimiTextDirection = i32;
+/// Its container's, and at the top, the app's language's.
+pub const MIMI_TEXT_DIRECTION_INHERIT: MimiTextDirection = 0;
+pub const MIMI_TEXT_DIRECTION_LTR: MimiTextDirection = 1;
+pub const MIMI_TEXT_DIRECTION_RTL: MimiTextDirection = 2;
+
+/// Where a text too long for its room is cut, with the platform's ellipsis.
+pub type MimiTruncation = i32;
+pub const MIMI_TRUNCATION_END: MimiTruncation = 0;
+pub const MIMI_TRUNCATION_START: MimiTruncation = 1;
+pub const MIMI_TRUNCATION_MIDDLE: MimiTruncation = 2;
+
+/// What a button does in its window.
+pub type MimiButtonRole = i32;
+pub const MIMI_BUTTON_ROLE_NORMAL: MimiButtonRole = 0;
+/// Return presses it.
+pub const MIMI_BUTTON_ROLE_DEFAULT: MimiButtonRole = 1;
+/// Escape presses it.
+pub const MIMI_BUTTON_ROLE_CANCEL: MimiButtonRole = 2;
+/// It deletes or discards: the platform marks it so.
+pub const MIMI_BUTTON_ROLE_DESTRUCTIVE: MimiButtonRole = 3;
+
+pub type MimiButtonStyle = i32;
+pub const MIMI_BUTTON_STYLE_AUTOMATIC: MimiButtonStyle = 0;
+pub const MIMI_BUTTON_STYLE_BORDERED: MimiButtonStyle = 1;
+pub const MIMI_BUTTON_STYLE_BORDERLESS: MimiButtonStyle = 2;
+pub const MIMI_BUTTON_STYLE_PROMINENT: MimiButtonStyle = 3;
+
+/// What a text field is for, so the platform offers the right keyboard and
+/// autofill.
+pub type MimiInputPurpose = i32;
+pub const MIMI_INPUT_PURPOSE_TEXT: MimiInputPurpose = 0;
+pub const MIMI_INPUT_PURPOSE_EMAIL: MimiInputPurpose = 1;
+pub const MIMI_INPUT_PURPOSE_URL: MimiInputPurpose = 2;
+pub const MIMI_INPUT_PURPOSE_PHONE: MimiInputPurpose = 3;
+
+/// A split's, a slider's or a separator's direction.
+pub type MimiOrientation = i32;
+pub const MIMI_ORIENTATION_HORIZONTAL: MimiOrientation = 0;
+pub const MIMI_ORIENTATION_VERTICAL: MimiOrientation = 1;
+
+pub type MimiTabsStyle = i32;
+pub const MIMI_TABS_STYLE_AUTOMATIC: MimiTabsStyle = 0;
+pub const MIMI_TABS_STYLE_TAB_BAR: MimiTabsStyle = 1;
+pub const MIMI_TABS_STYLE_NAVIGATION: MimiTabsStyle = 2;
+
+pub type MimiDocumentTabsStyle = i32;
+pub const MIMI_DOCUMENT_TABS_STYLE_AUTOMATIC: MimiDocumentTabsStyle = 0;
+pub const MIMI_DOCUMENT_TABS_STYLE_STRIP: MimiDocumentTabsStyle = 1;
+pub const MIMI_DOCUMENT_TABS_STYLE_WINDOW: MimiDocumentTabsStyle = 2;
+pub const MIMI_DOCUMENT_TABS_STYLE_TITLE_ROW: MimiDocumentTabsStyle = 3;
+
+/// The line under a window's header.
+pub type MimiHeaderEdge = i32;
+pub const MIMI_HEADER_EDGE_AUTOMATIC: MimiHeaderEdge = 0;
+pub const MIMI_HEADER_EDGE_SOFT: MimiHeaderEdge = 1;
+pub const MIMI_HEADER_EDGE_HARD: MimiHeaderEdge = 2;
+
+pub type MimiSelectionMode = i32;
+pub const MIMI_SELECTION_MODE_NONE: MimiSelectionMode = 0;
+pub const MIMI_SELECTION_MODE_SINGLE: MimiSelectionMode = 1;
+pub const MIMI_SELECTION_MODE_MULTIPLE: MimiSelectionMode = 2;
+
+pub type MimiListStyle = i32;
+pub const MIMI_LIST_STYLE_AUTOMATIC: MimiListStyle = 0;
+pub const MIMI_LIST_STYLE_PLAIN: MimiListStyle = 1;
+pub const MIMI_LIST_STYLE_FRAMED: MimiListStyle = 2;
+
+/// Where a file icon's icon comes from.
+pub type MimiFileLookup = i32;
+/// The file itself, on disk.
+pub const MIMI_FILE_LOOKUP_DISK: MimiFileLookup = 0;
+/// Its name's extension: for files that aren't there.
+pub const MIMI_FILE_LOOKUP_FILE_NAME: MimiFileLookup = 1;
+/// A folder's icon.
+pub const MIMI_FILE_LOOKUP_FOLDER: MimiFileLookup = 2;
+
+/// How an image fills its box.
+pub type MimiImageFit = i32;
+/// Whole, its aspect kept.
+pub const MIMI_IMAGE_FIT_CONTAIN: MimiImageFit = 0;
+pub const MIMI_IMAGE_FIT_STRETCH: MimiImageFit = 1;
+
+/// Where a window first shows.
+pub type MimiPlacement = i32;
+/// Where the platform puts new windows.
+pub const MIMI_PLACEMENT_SYSTEM: MimiPlacement = 0;
+pub const MIMI_PLACEMENT_CENTERED: MimiPlacement = 1;
+
+/// A node's colour that `mimiSetColorProperty` sets.
+pub type MimiColorProperty = i32;
+/// A text's or an icon's colour; an icon in full colour keeps its own.
+pub const MIMI_COLOR_PROPERTY_TEXT: MimiColorProperty = 1;
+/// A colour well's colour: fixed, its alpha ignored.
+pub const MIMI_COLOR_PROPERTY_COLOR_WELL: MimiColorProperty = 2;
+
+/// One of the platform's own colours, which follow dark mode, high
+/// contrast and the accent.
+pub type MimiSemanticColor = i32;
+/// Not one: the colour's fixed `r`, `g`, `b`, `a`.
+pub const MIMI_SEMANTIC_COLOR_NONE: MimiSemanticColor = 0;
+pub const MIMI_SEMANTIC_COLOR_LABEL: MimiSemanticColor = 1;
+pub const MIMI_SEMANTIC_COLOR_SECONDARY_LABEL: MimiSemanticColor = 2;
+pub const MIMI_SEMANTIC_COLOR_PLACEHOLDER: MimiSemanticColor = 3;
+pub const MIMI_SEMANTIC_COLOR_ACCENT: MimiSemanticColor = 4;
+/// Text and icons on the accent colour.
+pub const MIMI_SEMANTIC_COLOR_ON_ACCENT: MimiSemanticColor = 5;
+pub const MIMI_SEMANTIC_COLOR_SEPARATOR: MimiSemanticColor = 6;
+pub const MIMI_SEMANTIC_COLOR_CONTROL_BACKGROUND: MimiSemanticColor = 7;
+pub const MIMI_SEMANTIC_COLOR_WINDOW_BACKGROUND: MimiSemanticColor = 8;
+pub const MIMI_SEMANTIC_COLOR_ERROR: MimiSemanticColor = 9;
+pub const MIMI_SEMANTIC_COLOR_WARNING: MimiSemanticColor = 10;
+pub const MIMI_SEMANTIC_COLOR_SUCCESS: MimiSemanticColor = 11;
+
+/// A colour: one of the platform's (`semantic`), or a fixed one.
 #[repr(C)]
-// Fields from widest to narrowest, so entries carry next to no padding.
-pub struct MitsuamiMenuEntry {
-    pub title: MitsuamiStr,
-    /// `Item`, `Separator`, `SubmenuStart`, `SubmenuEnd`: 0 to 3.
-    pub kind: u32,
-    /// An item's, unique in the menu: what choosing it reports.
-    pub id: u32,
-    /// None, a check box's (off, on) or a radio item's (off, on): 0 to 4.
-    pub check: u32,
-    /// An item every app has, which a platform may move to a place of its
-    /// own (macOS's app menu): `None`, `About`, `Settings`, `Quit`, 0 to 3.
-    /// Menu bars only.
-    pub role: u32,
-    /// The item's shortcut, shown in the menu, if `has_shortcut`; in a
-    /// menu bar it also chooses the item.
-    pub shortcut: MitsuamiShortcut,
-    pub enabled: bool,
-    pub has_shortcut: bool,
-}
-
-/// The node's context menu, shown on the platform's own gestures; no
-/// entries: none. Choosing an item reports `ContextMenuItem` on the node.
-///
-/// # Safety
-/// `entries` points to `count` entries, their titles as [`string`] says.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn mitsuami_set_context_menu(id: u32, entries: *const MitsuamiMenuEntry, count: usize) -> bool {
-    guard(|| {
-        let menu = unsafe { menu_entries(entries, count)? };
-        ui()?.set_prop(node(id), Prop::ContextMenu(menu));
-        Ok(())
-    })
-    .is_some()
-}
-
-/// Builds the node's context menu as the platform opens it, for a menu
-/// that depends on what's selected or under the pointer then (a table's
-/// rows): `build(user, node)` calls `mitsuami_set_context_menu` on the
-/// node, and that's the menu shown. It's called from the platform's own
-/// event (a right-click), outside any other call. Null: the menu is the
-/// one set, as before.
-#[unsafe(no_mangle)]
-pub extern "C" fn mitsuami_set_context_menu_on_open(
-    id: u32,
-    build: Option<extern "C" fn(*mut c_void, u32)>,
-    user: *mut c_void,
-) -> bool {
-    set_menu_on_open(
-        id,
-        build,
-        user,
-        "context menu",
-        |props| mitsuami::core::find_prop!(props, ContextMenu),
-        Prop::ContextMenuOnOpen,
-    )
-}
-
-/// Builds a menu button's menu as the platform opens it, as
-/// [`mitsuami_set_context_menu_on_open`] does a context menu:
-/// `build(user, node)` calls `mitsuami_set_menu` on the node.
-#[unsafe(no_mangle)]
-pub extern "C" fn mitsuami_set_menu_on_open(
-    id: u32,
-    build: Option<extern "C" fn(*mut c_void, u32)>,
-    user: *mut c_void,
-) -> bool {
-    set_menu_on_open(
-        id,
-        build,
-        user,
-        "menu button's menu",
-        |props| mitsuami::core::find_prop!(props, Menu),
-        Prop::MenuOnOpen,
-    )
-}
-
-pub(crate) fn set_menu_on_open(
-    id: u32,
-    build: Option<extern "C" fn(*mut c_void, u32)>,
-    user: *mut c_void,
-    what: &'static str,
-    menu: fn(Vec<Prop>) -> Option<Vec<MenuEntry>>,
-    prop: fn(Option<MenuOnOpen>) -> Prop,
-) -> bool {
-    let user = user as usize;
-    guard(|| {
-        let ui = ui()?;
-        let weak = ui.downgrade();
-        let on_open = build.map(|build| {
-            MenuOnOpen::new(move || {
-                if guard(|| {
-                    build(user as *mut c_void, id);
-                    Ok(())
-                })
-                .is_none()
-                {
-                    eprintln!("mitsuami: a {what}'s build callback panicked");
-                }
-                let props = weak.upgrade().map(|ui| ui.props(node(id))).unwrap_or_default();
-                menu(props).unwrap_or_default()
-            })
-        });
-        ui.set_prop(node(id), prop(on_open));
-        Ok(())
-    })
-    .is_some()
-}
-
-/// A menu button's or split button's menu, as a context menu's entries. Choosing an item
-/// reports `MenuItem` on the node.
-///
-/// # Safety
-/// As [`mitsuami_set_context_menu`]'s.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn mitsuami_set_menu(id: u32, entries: *const MitsuamiMenuEntry, count: usize) -> bool {
-    guard(|| {
-        let menu = unsafe { menu_entries(entries, count)? };
-        ui()?.set_prop(node(id), Prop::Menu(menu));
-        Ok(())
-    })
-    .is_some()
-}
-
-/// # Safety
-/// As [`mitsuami_set_context_menu`]'s.
-pub(crate) unsafe fn menu_entries(entries: *const MitsuamiMenuEntry, count: usize) -> Result<Vec<MenuEntry>, String> {
-    let entries = if count == 0 { &[][..] } else { unsafe { std::slice::from_raw_parts(entries, count) } };
-    // Each open submenu: its title and entries so far.
-    let mut stack: Vec<(String, Vec<MenuEntry>)> = vec![(String::new(), Vec::new())];
-    for entry in entries {
-        let title = unsafe { string(entry.title.ptr, entry.title.len)? };
-        match entry.kind {
-            0 => {
-                let check = match entry.check {
-                    0 => MenuCheck::None,
-                    1 | 2 => MenuCheck::Check(entry.check == 2),
-                    3 | 4 => MenuCheck::Radio(entry.check == 4),
-                    other => return Err(format!("bad menu check {other}")),
-                };
-                let role = match entry.role {
-                    0 => MenuRole::None,
-                    1 => MenuRole::About,
-                    2 => MenuRole::Settings,
-                    3 => MenuRole::Quit,
-                    other => return Err(format!("bad menu role {other}")),
-                };
-                let item = MenuItemData {
-                    id: entry.id,
-                    title,
-                    shortcut: if entry.has_shortcut { Some(shortcut(&entry.shortcut)?) } else { None },
-                    enabled: entry.enabled,
-                    check,
-                    role,
-                };
-                stack.last_mut().unwrap().1.push(MenuEntry::Item(item));
-            }
-            1 => stack.last_mut().unwrap().1.push(MenuEntry::Separator),
-            2 => stack.push((title, Vec::new())),
-            3 if stack.len() > 1 => {
-                let (title, entries) = stack.pop().unwrap();
-                stack.last_mut().unwrap().1.push(MenuEntry::Submenu(MenuData { title, entries }));
-            }
-            other => return Err(format!("bad menu entry kind {other}")),
-        }
-    }
-    if stack.len() != 1 {
-        return Err("a submenu isn't ended".to_string());
-    }
-    Ok(stack.pop().unwrap().1)
-}
-
-/// The app's menu bar: its menus are the top-level submenus of `entries`
-/// (each a `SubmenuStart`, its entries, a `SubmenuEnd`). The platform
-/// shows it as its menu bar (macOS's, with the roles' items in the app
-/// menu) or as it shows an app's menus; `chosen(user, id)` gets the item
-/// chosen, by a click or its shortcut. Set again to change it.
-///
-/// # Safety
-/// As [`mitsuami_set_menu`] says.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn mitsuami_set_menu_bar(
-    entries: *const MitsuamiMenuEntry,
-    count: usize,
-    chosen: extern "C" fn(*mut c_void, u32),
-    user: *mut c_void,
-) -> bool {
-    let user = user as usize;
-    guard(|| {
-        let bar = unsafe { menu_bar_of(entries, count, chosen, user)? };
-        ui()?.set_menu(bar);
-        Ok(())
-    })
-    .is_some()
-}
-
-/// A window's own menus, as [`mitsuami_set_menu_bar`]'s: shown with the
-/// app's, and only in that window where each window has its menus
-/// (Windows, GNOME, KDE); on macOS in the bar while it's the main window.
-/// Set again to change them.
-///
-/// # Safety
-/// As [`mitsuami_set_menu`] says.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn mitsuami_set_window_menu_bar(
-    window: u32,
-    entries: *const MitsuamiMenuEntry,
-    count: usize,
-    chosen: extern "C" fn(*mut c_void, u32),
-    user: *mut c_void,
-) -> bool {
-    let user = user as usize;
-    guard(|| {
-        let bar = unsafe { menu_bar_of(entries, count, chosen, user)? };
-        ui()?.set_window_menu(node(window), bar);
-        Ok(())
-    })
-    .is_some()
-}
-
-/// A menu bar of `entries`' top-level submenus.
-///
-/// # Safety
-/// As [`mitsuami_set_menu`] says.
-pub(crate) unsafe fn menu_bar_of(
-    entries: *const MitsuamiMenuEntry,
-    count: usize,
-    chosen: extern "C" fn(*mut c_void, u32),
-    user: usize,
-) -> Result<MenuBar, String> {
-    let mut bar = MenuBar::new();
-    for entry in unsafe { menu_entries(entries, count)? } {
-        let MenuEntry::Submenu(menu) = entry else {
-            return Err("a menu bar holds menus".to_string());
-        };
-        bar = bar.menu(menu_of(menu, chosen, user));
-    }
-    Ok(bar)
-}
-
-/// A menu's data as the menu builder takes it, each item reporting its id.
-pub(crate) fn menu_of(data: MenuData, chosen: extern "C" fn(*mut c_void, u32), user: usize) -> Menu {
-    let mut menu = Menu::new(data.title);
-    for entry in data.entries {
-        menu = match entry {
-            MenuEntry::Item(item) => {
-                let id = item.id;
-                let mut built = MenuItem::new(item.title)
-                    .shortcut(item.shortcut)
-                    .enabled(item.enabled)
-                    .role(item.role)
-                    .on_select(move || chosen(user as *mut c_void, id));
-                if let MenuCheck::Check(on) | MenuCheck::Radio(on) = item.check {
-                    built = built.checked(on);
-                }
-                menu.item(built)
-            }
-            MenuEntry::Separator => menu.separator(),
-            MenuEntry::Submenu(sub) => menu.submenu(menu_of(sub, chosen, user)),
-        };
-    }
-    menu
-}
-
-/// Lets a container take files and folders dropped on it from the
-/// platform's file manager: `folders`, and files with these extensions
-/// (without the dot), or any file if `any_file`. Nothing taken: none.
-/// It reports `DropHover` and `FilesDropped`.
-///
-/// # Safety
-/// `extensions` points to `count` strings.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn mitsuami_set_file_drop(
-    id: u32,
-    folders: bool,
-    any_file: bool,
-    extensions: *const MitsuamiStr,
-    count: usize,
-) -> bool {
-    guard(|| {
-        let extensions = unsafe { strings(extensions, count)? };
-        let drop = match (folders, any_file, extensions.is_empty()) {
-            (false, false, true) => None,
-            (_, true, _) => Some(FileDrop { extensions: None, folders }),
-            (_, false, _) => Some(FileDrop { extensions: Some(extensions), folders }),
-        };
-        ui()?.set_prop(node(id), Prop::FileDrop(drop));
-        Ok(())
-    })
-    .is_some()
-}
-
-#[repr(u32)]
-pub enum MitsuamiColorProp {
-    /// A text's or an icon's colour; an icon in full colour keeps its own.
-    TextColor = 0,
-    /// A colour well's colour: fixed, its alpha ignored.
-    ColorValue = 1,
-}
-
-/// Sets a colour: `semantic` is one of the platform's own, which follow
-/// dark mode, high contrast and the accent (`Label`, `SecondaryLabel`,
-/// `Accent`, `Separator`, `ControlBackground`, `WindowBackground`, `Error`,
-/// `Warning`, `Success`: 0 to 8; `Placeholder`: 10; `OnAccent`: 11), or 9 for the fixed
-/// `r`, `g`, `b`, `a`.
-#[unsafe(no_mangle)]
-pub extern "C" fn mitsuami_set_color(id: u32, prop: u32, semantic: u32, r: u8, g: u8, b: u8, a: u8) -> bool {
-    guard(|| {
-        let color = color(MitsuamiColor { semantic, r, g, b, a })?;
-        let prop = match prop {
-            0 => Prop::TextColor(color),
-            1 => match color {
-                Color::Rgba(r, g, b, _) => Prop::ColorValue(Color::rgb(r, g, b)),
-                _ => return Err("a colour well's colour is fixed (semantic 9)".into()),
-            },
-            _ => return Err(format!("unknown colour prop {prop}")),
-        };
-        ui()?.set_prop(node(id), prop);
-        Ok(())
-    })
-    .is_some()
-}
-
-/// A colour as for [`mitsuami_set_color`]: `semantic`, or 9 for the fixed
-/// `r`, `g`, `b`, `a`.
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct MitsuamiColor {
-    pub semantic: u32,
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct MimiColor {
+    pub semantic: MimiSemanticColor,
     pub r: u8,
     pub g: u8,
     pub b: u8,
     pub a: u8,
 }
 
-pub(crate) fn color(c: MitsuamiColor) -> Result<Color, String> {
-    Ok(match c.semantic {
-        0 => Color::Label,
-        1 => Color::SecondaryLabel,
-        2 => Color::Accent,
-        3 => Color::Separator,
-        4 => Color::ControlBackground,
-        5 => Color::WindowBackground,
-        6 => Color::Error,
-        7 => Color::Warning,
-        8 => Color::Success,
-        9 => Color::Rgba(c.r, c.g, c.b, c.a),
-        10 => Color::Placeholder,
-        11 => Color::OnAccent,
-        other => return Err(format!("bad colour {other}")),
+/// A node's list of strings that `mimiSetStringsProperty` sets.
+pub type MimiStringsProperty = i32;
+/// A tab view's or document tabs' titles, in order: one per page for a tab
+/// view (those past its pages wait for theirs).
+pub const MIMI_STRINGS_PROPERTY_TAB_TITLES: MimiStringsProperty = 1;
+/// A drop-down's or radio group's options, in order.
+pub const MIMI_STRINGS_PROPERTY_OPTIONS: MimiStringsProperty = 2;
+/// A tab view's icons, a name in the platform's own set per tab, in order
+/// (an empty one: none), where the platform's tabs show one.
+pub const MIMI_STRINGS_PROPERTY_TAB_ICONS: MimiStringsProperty = 3;
+
+/// A node's index that `mimiSetIndexProperty` sets.
+pub type MimiIndexProperty = i32;
+/// The chosen option, tab or document tab.
+pub const MIMI_INDEX_PROPERTY_SELECTED: MimiIndexProperty = 1;
+
+/// A key on the keyboard, for shortcuts.
+pub type MimiKey = i32;
+/// The key that types `MimiShortcut.character`.
+pub const MIMI_KEY_CHARACTER: MimiKey = 0;
+pub const MIMI_KEY_ENTER: MimiKey = 1;
+pub const MIMI_KEY_ESCAPE: MimiKey = 2;
+pub const MIMI_KEY_TAB: MimiKey = 3;
+/// The key that deletes backwards: Delete (⌫) on Apple keyboards.
+pub const MIMI_KEY_BACKSPACE: MimiKey = 4;
+/// The key that deletes forwards.
+pub const MIMI_KEY_DELETE: MimiKey = 5;
+pub const MIMI_KEY_UP: MimiKey = 6;
+pub const MIMI_KEY_DOWN: MimiKey = 7;
+pub const MIMI_KEY_LEFT: MimiKey = 8;
+pub const MIMI_KEY_RIGHT: MimiKey = 9;
+pub const MIMI_KEY_HOME: MimiKey = 10;
+pub const MIMI_KEY_END: MimiKey = 11;
+pub const MIMI_KEY_PAGE_UP: MimiKey = 12;
+pub const MIMI_KEY_PAGE_DOWN: MimiKey = 13;
+/// A function key: `MimiShortcut.character` is its number (1 for F1).
+pub const MIMI_KEY_FUNCTION: MimiKey = 14;
+
+/// A key and its modifiers.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct MimiShortcut {
+    pub key: MimiKey,
+    /// The character, for `MIMI_KEY_CHARACTER` (a Unicode code point); the
+    /// number, for `MIMI_KEY_FUNCTION`.
+    pub character: u32,
+    /// ⌘ on macOS, Ctrl elsewhere.
+    pub primary: MimiBool32,
+    pub shift: MimiBool32,
+    pub alt: MimiBool32,
+}
+
+/// What a node is to assistive technology, for `mimiSetA11yRole`: a
+/// container composed of other controls can read out as one control.
+pub type MimiA11yRole = i32;
+/// The widget's own.
+pub const MIMI_A11Y_ROLE_DEFAULT: MimiA11yRole = 0;
+/// Nothing: read out as part of what's around it.
+pub const MIMI_A11Y_ROLE_NONE: MimiA11yRole = 1;
+pub const MIMI_A11Y_ROLE_WINDOW: MimiA11yRole = 2;
+pub const MIMI_A11Y_ROLE_GROUP: MimiA11yRole = 3;
+pub const MIMI_A11Y_ROLE_STATIC_TEXT: MimiA11yRole = 4;
+pub const MIMI_A11Y_ROLE_HEADING: MimiA11yRole = 5;
+pub const MIMI_A11Y_ROLE_BUTTON: MimiA11yRole = 6;
+pub const MIMI_A11Y_ROLE_TOGGLE_BUTTON: MimiA11yRole = 7;
+pub const MIMI_A11Y_ROLE_MENU_BUTTON: MimiA11yRole = 8;
+pub const MIMI_A11Y_ROLE_TEXT_FIELD: MimiA11yRole = 9;
+pub const MIMI_A11Y_ROLE_SEARCH_FIELD: MimiA11yRole = 10;
+pub const MIMI_A11Y_ROLE_TEXT_AREA: MimiA11yRole = 11;
+pub const MIMI_A11Y_ROLE_CHECKBOX: MimiA11yRole = 12;
+pub const MIMI_A11Y_ROLE_SWITCH: MimiA11yRole = 13;
+pub const MIMI_A11Y_ROLE_RADIO_GROUP: MimiA11yRole = 14;
+pub const MIMI_A11Y_ROLE_RADIO_BUTTON: MimiA11yRole = 15;
+pub const MIMI_A11Y_ROLE_COMBO_BOX: MimiA11yRole = 16;
+pub const MIMI_A11Y_ROLE_PROGRESS_BAR: MimiA11yRole = 17;
+pub const MIMI_A11Y_ROLE_IMAGE: MimiA11yRole = 18;
+pub const MIMI_A11Y_ROLE_SEPARATOR: MimiA11yRole = 19;
+pub const MIMI_A11Y_ROLE_SLIDER: MimiA11yRole = 20;
+pub const MIMI_A11Y_ROLE_SPIN_BUTTON: MimiA11yRole = 21;
+pub const MIMI_A11Y_ROLE_COLOR_WELL: MimiA11yRole = 22;
+pub const MIMI_A11Y_ROLE_LIST: MimiA11yRole = 23;
+pub const MIMI_A11Y_ROLE_LIST_ITEM: MimiA11yRole = 24;
+pub const MIMI_A11Y_ROLE_TABLE: MimiA11yRole = 25;
+pub const MIMI_A11Y_ROLE_COLUMN_HEADER: MimiA11yRole = 26;
+pub const MIMI_A11Y_ROLE_ROW: MimiA11yRole = 27;
+pub const MIMI_A11Y_ROLE_CELL: MimiA11yRole = 28;
+pub const MIMI_A11Y_ROLE_TREE: MimiA11yRole = 29;
+pub const MIMI_A11Y_ROLE_TREE_ITEM: MimiA11yRole = 30;
+pub const MIMI_A11Y_ROLE_SCROLL_AREA: MimiA11yRole = 31;
+pub const MIMI_A11Y_ROLE_TAB_GROUP: MimiA11yRole = 32;
+pub const MIMI_A11Y_ROLE_TAB: MimiA11yRole = 33;
+pub const MIMI_A11Y_ROLE_TAB_LIST: MimiA11yRole = 34;
+
+/// An error unless the node is a `kind`: for properties only it takes.
+fn only(ui: &Ui, id: NodeId, kind: WidgetKind, name: &str) -> Result<()> {
+    match ui.kind(id) {
+        Some(k) if k == kind => Ok(()),
+        k => Err(Error::invalid(format!("node {} is a {k:?}, and only a {name} takes that property", id.raw()))),
+    }
+}
+
+fn unknown(what: &str, value: i32, enum_name: &str) -> Error {
+    Error::invalid(format!("{what} is {value}, which isn't a {enum_name}"))
+}
+
+/// Sets one of a node's texts.
+///
+/// # Safety
+/// `value` is null or a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiSetTextProperty(
+    node: MimiNode,
+    property: MimiTextProperty,
+    value: *const c_char,
+) -> MimiResult {
+    api("mimiSetTextProperty", || {
+        let (ui, id) = crate::node(node)?;
+        let value = unsafe { text(value, "value")? };
+        let prop = match property {
+            MIMI_TEXT_PROPERTY_TEXT => Prop::Text(value),
+            MIMI_TEXT_PROPERTY_LABEL => Prop::Label(value),
+            MIMI_TEXT_PROPERTY_TITLE => Prop::Title(value),
+            MIMI_TEXT_PROPERTY_VALUE => Prop::Value(value),
+            MIMI_TEXT_PROPERTY_PLACEHOLDER => Prop::Placeholder(value),
+            MIMI_TEXT_PROPERTY_TOOLTIP => Prop::Tooltip(value),
+            MIMI_TEXT_PROPERTY_ICON => Prop::Icon(value),
+            MIMI_TEXT_PROPERTY_ERROR => Prop::Error((!value.is_empty()).then_some(value)),
+            MIMI_TEXT_PROPERTY_FILE => Prop::File(value.into()),
+            MIMI_TEXT_PROPERTY_TEST_ID => {
+                ui.set_test_id(id, value);
+                return Ok(());
+            }
+            MIMI_TEXT_PROPERTY_A11Y_LABEL => {
+                ui.update_a11y(id, |a11y| a11y.label = (!value.is_empty()).then_some(value));
+                return Ok(());
+            }
+            MIMI_TEXT_PROPERTY_A11Y_DESCRIPTION => {
+                ui.update_a11y(id, |a11y| a11y.description = (!value.is_empty()).then_some(value));
+                return Ok(());
+            }
+            MIMI_TEXT_PROPERTY_A11Y_VALUE => {
+                ui.update_a11y(id, |a11y| a11y.value = (!value.is_empty()).then_some(value));
+                return Ok(());
+            }
+            other => return Err(unknown("property", other, "MimiTextProperty")),
+        };
+        ui.set_prop(id, prop);
+        Ok(())
     })
 }
 
-#[repr(u32)]
-pub enum MitsuamiStringsProp {
-    /// Tabs' or document tabs' titles, in order.
-    TabTitles = 0,
-    /// A drop-down's options, in order.
-    Options = 1,
-    /// Tabs' icons, a name in the platform's own set per tab, in order (an
-    /// empty one: none), where the platform's tabs show one.
-    TabIcons = 2,
+/// Sets one of a node's flags.
+#[unsafe(no_mangle)]
+pub extern "C" fn mimiSetBoolProperty(node: MimiNode, property: MimiBoolProperty, value: MimiBool32) -> MimiResult {
+    api("mimiSetBoolProperty", || {
+        let (ui, id) = crate::node(node)?;
+        let value = boolean(value, "value")?;
+        let prop = match property {
+            MIMI_BOOL_PROPERTY_ENABLED => Prop::Enabled(value),
+            MIMI_BOOL_PROPERTY_CHECKED => Prop::Checked(value),
+            MIMI_BOOL_PROPERTY_TABS_CLOSABLE => Prop::TabsClosable(value),
+            MIMI_BOOL_PROPERTY_TABS_REORDERABLE => Prop::TabsReorderable(value),
+            MIMI_BOOL_PROPERTY_NEW_TAB_BUTTON => Prop::NewTabButton(value),
+            MIMI_BOOL_PROPERTY_ICON_ONLY => Prop::IconOnly(value),
+            MIMI_BOOL_PROPERTY_HEADER => Prop::Header(value),
+            MIMI_BOOL_PROPERTY_CLICKABLE => Prop::Click(value),
+            MIMI_BOOL_PROPERTY_SIDEBAR_PANE => Prop::SidebarPane(value),
+            MIMI_BOOL_PROPERTY_SELECTABLE => Prop::Selectable(value),
+            MIMI_BOOL_PROPERTY_POPOVER_SHOWN => Prop::PopoverShown(value),
+            MIMI_BOOL_PROPERTY_SEARCH_ON_RETURN => Prop::SearchOnReturn(value),
+            MIMI_BOOL_PROPERTY_CLICK_THROUGH => Prop::ClickThrough(value),
+            MIMI_BOOL_PROPERTY_READ_ONLY => Prop::ReadOnly(value),
+            MIMI_BOOL_PROPERTY_LINE_WRAP => Prop::LineWrap(value),
+            MIMI_BOOL_PROPERTY_FOLLOWS_END => Prop::FollowsEnd(value),
+            MIMI_BOOL_PROPERTY_REPORTS_HOVER => Prop::Hover(value),
+            MIMI_BOOL_PROPERTY_SIDEBAR_SHOWN => Prop::SidebarShown(value),
+            MIMI_BOOL_PROPERTY_MIXED => Prop::Mixed(value),
+            MIMI_BOOL_PROPERTY_WRAP_AROUND => Prop::WrapAround(value),
+            MIMI_BOOL_PROPERTY_ITALIC => Prop::Italic(value),
+            MIMI_BOOL_PROPERTY_RUNNING => Prop::Running(value),
+            MIMI_BOOL_PROPERTY_SCROLL_BARS => Prop::ScrollBars(value),
+            MIMI_BOOL_PROPERTY_DOUBLE_CLICKABLE => Prop::DoubleClick(value),
+            MIMI_BOOL_PROPERTY_THUMBNAIL => Prop::Thumbnail(value),
+            MIMI_BOOL_PROPERTY_FULL_SCREEN => {
+                only(&ui, id, WidgetKind::Window, "window")?;
+                Prop::FullScreen(value)
+            }
+            MIMI_BOOL_PROPERTY_MAXIMIZED => {
+                only(&ui, id, WidgetKind::Window, "window")?;
+                Prop::Maximized(value)
+            }
+            MIMI_BOOL_PROPERTY_RESIZABLE => {
+                only(&ui, id, WidgetKind::Window, "window")?;
+                Prop::Resizable(value)
+            }
+            MIMI_BOOL_PROPERTY_A11Y_HIDDEN => {
+                ui.update_a11y(id, |a11y| a11y.hidden = value);
+                return Ok(());
+            }
+            other => return Err(unknown("property", other, "MimiBoolProperty")),
+        };
+        ui.set_prop(id, prop);
+        Ok(())
+    })
+}
+
+/// Sets one of a node's numbers.
+#[unsafe(no_mangle)]
+pub extern "C" fn mimiSetNumberProperty(node: MimiNode, property: MimiNumberProperty, value: f64) -> MimiResult {
+    api("mimiSetNumberProperty", || {
+        let (ui, id) = crate::node(node)?;
+        let prop = match property {
+            // Not known yet: NaN or negative, an indeterminate bar.
+            MIMI_NUMBER_PROPERTY_PROGRESS => Prop::Progress((value >= 0.0).then(|| value.min(1.0))),
+            _ if !value.is_finite() => {
+                return Err(Error::invalid(format!("value is {value}: this property takes a finite number")));
+            }
+            MIMI_NUMBER_PROPERTY_VALUE => Prop::Number(value),
+            MIMI_NUMBER_PROPERTY_ICON_SIZE if value > 0.0 => Prop::IconSize(value as f32),
+            MIMI_NUMBER_PROPERTY_MAX_LINES if value >= 0.0 => Prop::MaxLines((value >= 1.0).then_some(value as u32)),
+            MIMI_NUMBER_PROPERTY_LINES if value >= 1.0 => Prop::Lines(value as u32),
+            MIMI_NUMBER_PROPERTY_ICON_SIZE | MIMI_NUMBER_PROPERTY_MAX_LINES | MIMI_NUMBER_PROPERTY_LINES => {
+                return Err(Error::invalid(format!("value is {value}, out of the property's range")));
+            }
+            other => return Err(unknown("property", other, "MimiNumberProperty")),
+        };
+        ui.set_prop(id, prop);
+        Ok(())
+    })
+}
+
+/// A slider's or number field's range, and its step (0: the platform's).
+/// Set it before its value, which it clamps.
+#[unsafe(no_mangle)]
+pub extern "C" fn mimiSetNumberRange(node: MimiNode, min: f64, max: f64, step: f64) -> MimiResult {
+    api("mimiSetNumberRange", || {
+        let (ui, id) = crate::node(node)?;
+        finite("the range", &[min, max, step])?;
+        if min > max {
+            return Err(Error::invalid(format!("the range {min} to {max} is empty")));
+        }
+        if step < 0.0 {
+            return Err(Error::invalid(format!("step is {step}")));
+        }
+        ui.set_prop(id, Prop::Range { min, max });
+        ui.set_prop(id, Prop::Step((step > 0.0).then_some(step)));
+        Ok(())
+    })
+}
+
+/// Sets one of a node's choices: `value` is of the enum `property` names.
+#[unsafe(no_mangle)]
+pub extern "C" fn mimiSetEnumProperty(node: MimiNode, property: MimiEnumProperty, value: i32) -> MimiResult {
+    api("mimiSetEnumProperty", || {
+        let (ui, id) = crate::node(node)?;
+        macro_rules! pick {
+            ($name:literal; $($value:ident => $out:expr),* $(,)?) => {
+                match value {
+                    $($value => $out,)*
+                    other => return Err(unknown("value", other, $name)),
+                }
+            };
+        }
+        let prop = match property {
+            MIMI_ENUM_PROPERTY_TEXT_STYLE => Prop::TextStyle(pick!("MimiTextStyle";
+                MIMI_TEXT_STYLE_BODY => TextStyle::Body,
+                MIMI_TEXT_STYLE_LARGE_TITLE => TextStyle::LargeTitle,
+                MIMI_TEXT_STYLE_TITLE => TextStyle::Title,
+                MIMI_TEXT_STYLE_HEADLINE => TextStyle::Headline,
+                MIMI_TEXT_STYLE_CALLOUT => TextStyle::Callout,
+                MIMI_TEXT_STYLE_CAPTION => TextStyle::Caption,
+                MIMI_TEXT_STYLE_MONOSPACE => TextStyle::Monospace,
+            )),
+            MIMI_ENUM_PROPERTY_FONT_WEIGHT => Prop::FontWeight(pick!("MimiFontWeight";
+                MIMI_FONT_WEIGHT_REGULAR => mitsuami::core::FontWeight::Regular,
+                MIMI_FONT_WEIGHT_MEDIUM => mitsuami::core::FontWeight::Medium,
+                MIMI_FONT_WEIGHT_SEMIBOLD => mitsuami::core::FontWeight::Semibold,
+                MIMI_FONT_WEIGHT_BOLD => mitsuami::core::FontWeight::Bold,
+            )),
+            // Style, which the core resolves against the direction.
+            MIMI_ENUM_PROPERTY_TEXT_ALIGN => {
+                let align = pick!("MimiTextAlign";
+                    MIMI_TEXT_ALIGN_START => TextAlign::Start,
+                    MIMI_TEXT_ALIGN_CENTER => TextAlign::Center,
+                    MIMI_TEXT_ALIGN_END => TextAlign::End,
+                );
+                ui.update_style(id, |s| s.text_align = Some(align));
+                return Ok(());
+            }
+            MIMI_ENUM_PROPERTY_TEXT_DIRECTION => {
+                let direction = pick!("MimiTextDirection";
+                    MIMI_TEXT_DIRECTION_INHERIT => TextDirection::Inherit,
+                    MIMI_TEXT_DIRECTION_LTR => TextDirection::Ltr,
+                    MIMI_TEXT_DIRECTION_RTL => TextDirection::Rtl,
+                );
+                ui.update_style(id, |s| s.direction = direction);
+                return Ok(());
+            }
+            MIMI_ENUM_PROPERTY_TRUNCATION => Prop::Truncation(pick!("MimiTruncation";
+                MIMI_TRUNCATION_END => Truncation::End,
+                MIMI_TRUNCATION_START => Truncation::Start,
+                MIMI_TRUNCATION_MIDDLE => Truncation::Middle,
+            )),
+            MIMI_ENUM_PROPERTY_BUTTON_ROLE => Prop::ButtonRole(pick!("MimiButtonRole";
+                MIMI_BUTTON_ROLE_NORMAL => ButtonRole::Normal,
+                MIMI_BUTTON_ROLE_DEFAULT => ButtonRole::Default,
+                MIMI_BUTTON_ROLE_CANCEL => ButtonRole::Cancel,
+                MIMI_BUTTON_ROLE_DESTRUCTIVE => ButtonRole::Destructive,
+            )),
+            MIMI_ENUM_PROPERTY_BUTTON_STYLE => Prop::ButtonStyle(pick!("MimiButtonStyle";
+                MIMI_BUTTON_STYLE_AUTOMATIC => ButtonStyle::Automatic,
+                MIMI_BUTTON_STYLE_BORDERED => ButtonStyle::Bordered,
+                MIMI_BUTTON_STYLE_BORDERLESS => ButtonStyle::Borderless,
+                MIMI_BUTTON_STYLE_PROMINENT => ButtonStyle::Prominent,
+            )),
+            MIMI_ENUM_PROPERTY_INPUT_PURPOSE => Prop::InputPurpose(pick!("MimiInputPurpose";
+                MIMI_INPUT_PURPOSE_TEXT => InputPurpose::Text,
+                MIMI_INPUT_PURPOSE_EMAIL => InputPurpose::Email,
+                MIMI_INPUT_PURPOSE_URL => InputPurpose::Url,
+                MIMI_INPUT_PURPOSE_PHONE => InputPurpose::Phone,
+            )),
+            MIMI_ENUM_PROPERTY_ORIENTATION => Prop::Orientation(pick!("MimiOrientation";
+                MIMI_ORIENTATION_HORIZONTAL => mitsuami::core::Orientation::Horizontal,
+                MIMI_ORIENTATION_VERTICAL => mitsuami::core::Orientation::Vertical,
+            )),
+            MIMI_ENUM_PROPERTY_TABS_STYLE => Prop::TabsStyle(pick!("MimiTabsStyle";
+                MIMI_TABS_STYLE_AUTOMATIC => mitsuami::core::TabsStyle::Automatic,
+                MIMI_TABS_STYLE_TAB_BAR => mitsuami::core::TabsStyle::TabBar,
+                MIMI_TABS_STYLE_NAVIGATION => mitsuami::core::TabsStyle::Navigation,
+            )),
+            MIMI_ENUM_PROPERTY_DOCUMENT_TABS_STYLE => Prop::DocumentTabsStyle(pick!("MimiDocumentTabsStyle";
+                MIMI_DOCUMENT_TABS_STYLE_AUTOMATIC => DocumentTabsStyle::Automatic,
+                MIMI_DOCUMENT_TABS_STYLE_STRIP => DocumentTabsStyle::Strip,
+                MIMI_DOCUMENT_TABS_STYLE_WINDOW => DocumentTabsStyle::Window,
+                MIMI_DOCUMENT_TABS_STYLE_TITLE_ROW => DocumentTabsStyle::TitleRow,
+            )),
+            MIMI_ENUM_PROPERTY_HEADER_EDGE => Prop::HeaderEdge(pick!("MimiHeaderEdge";
+                MIMI_HEADER_EDGE_AUTOMATIC => HeaderEdge::Automatic,
+                MIMI_HEADER_EDGE_SOFT => HeaderEdge::Soft,
+                MIMI_HEADER_EDGE_HARD => HeaderEdge::Hard,
+            )),
+            MIMI_ENUM_PROPERTY_SELECTION_MODE => Prop::SelectionMode(pick!("MimiSelectionMode";
+                MIMI_SELECTION_MODE_NONE => SelectionMode::None,
+                MIMI_SELECTION_MODE_SINGLE => SelectionMode::Single,
+                MIMI_SELECTION_MODE_MULTIPLE => SelectionMode::Multiple,
+            )),
+            MIMI_ENUM_PROPERTY_LIST_STYLE => Prop::ListStyle(pick!("MimiListStyle";
+                MIMI_LIST_STYLE_AUTOMATIC => ListStyle::Automatic,
+                MIMI_LIST_STYLE_PLAIN => ListStyle::Plain,
+                MIMI_LIST_STYLE_FRAMED => ListStyle::Framed,
+            )),
+            MIMI_ENUM_PROPERTY_FILE_LOOKUP => Prop::FileLookup(pick!("MimiFileLookup";
+                MIMI_FILE_LOOKUP_DISK => FileLookup::Disk,
+                MIMI_FILE_LOOKUP_FILE_NAME => FileLookup::FileName,
+                MIMI_FILE_LOOKUP_FOLDER => FileLookup::Folder,
+            )),
+            MIMI_ENUM_PROPERTY_IMAGE_FIT => Prop::ImageFit(pick!("MimiImageFit";
+                MIMI_IMAGE_FIT_CONTAIN => ImageFit::Contain,
+                MIMI_IMAGE_FIT_STRETCH => ImageFit::Stretch,
+            )),
+            MIMI_ENUM_PROPERTY_PLACEMENT => {
+                only(&ui, id, WidgetKind::Window, "window")?;
+                Prop::Placement(pick!("MimiPlacement";
+                    MIMI_PLACEMENT_SYSTEM => mitsuami::core::Placement::System,
+                    MIMI_PLACEMENT_CENTERED => mitsuami::core::Placement::Centred,
+                ))
+            }
+            other => return Err(unknown("property", other, "MimiEnumProperty")),
+        };
+        ui.set_prop(id, prop);
+        Ok(())
+    })
+}
+
+pub(crate) fn color(c: MimiColor, what: &str) -> Result<Color> {
+    Ok(match c.semantic {
+        MIMI_SEMANTIC_COLOR_NONE => Color::Rgba(c.r, c.g, c.b, c.a),
+        MIMI_SEMANTIC_COLOR_LABEL => Color::Label,
+        MIMI_SEMANTIC_COLOR_SECONDARY_LABEL => Color::SecondaryLabel,
+        MIMI_SEMANTIC_COLOR_PLACEHOLDER => Color::Placeholder,
+        MIMI_SEMANTIC_COLOR_ACCENT => Color::Accent,
+        MIMI_SEMANTIC_COLOR_ON_ACCENT => Color::OnAccent,
+        MIMI_SEMANTIC_COLOR_SEPARATOR => Color::Separator,
+        MIMI_SEMANTIC_COLOR_CONTROL_BACKGROUND => Color::ControlBackground,
+        MIMI_SEMANTIC_COLOR_WINDOW_BACKGROUND => Color::WindowBackground,
+        MIMI_SEMANTIC_COLOR_ERROR => Color::Error,
+        MIMI_SEMANTIC_COLOR_WARNING => Color::Warning,
+        MIMI_SEMANTIC_COLOR_SUCCESS => Color::Success,
+        other => return Err(unknown(&format!("{what}.semantic"), other, "MimiSemanticColor")),
+    })
+}
+
+/// Sets one of a node's colours.
+#[unsafe(no_mangle)]
+pub extern "C" fn mimiSetColorProperty(node: MimiNode, property: MimiColorProperty, value: MimiColor) -> MimiResult {
+    api("mimiSetColorProperty", || {
+        let (ui, id) = crate::node(node)?;
+        let value = color(value, "value")?;
+        let prop = match property {
+            MIMI_COLOR_PROPERTY_TEXT => Prop::TextColor(value),
+            MIMI_COLOR_PROPERTY_COLOR_WELL => match value {
+                Color::Rgba(r, g, b, _) => Prop::ColorValue(Color::Rgba(r, g, b, 255)),
+                _ => return Err(Error::invalid("a colour well's colour is fixed: MIMI_SEMANTIC_COLOR_NONE")),
+            },
+            other => return Err(unknown("property", other, "MimiColorProperty")),
+        };
+        ui.set_prop(id, prop);
+        Ok(())
+    })
 }
 
 /// # Safety
 /// `values` points to `count` strings.
+unsafe fn strings(values: *const *const c_char, count: u32, what: &str) -> Result<Vec<String>> {
+    unsafe { array(values, count, what)? }.iter().map(|&s| unsafe { text(s, &format!("one of {what}")) }).collect()
+}
+
+/// Sets one of a node's lists of strings.
+///
+/// # Safety
+/// `values` points to `valueCount` strings.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mitsuami_set_strings(id: u32, prop: u32, values: *const MitsuamiStr, count: usize) -> bool {
-    guard(|| {
-        let values = unsafe { strings(values, count)? };
-        let prop = match prop {
-            0 => {
-                let ui = ui()?;
-                TAB_TITLES.with(|t| t.borrow_mut().insert(id, values));
+pub unsafe extern "C" fn mimiSetStringsProperty(
+    node: MimiNode,
+    property: MimiStringsProperty,
+    valueCount: u32,
+    values: *const *const c_char,
+) -> MimiResult {
+    api("mimiSetStringsProperty", || {
+        let (ui, id) = crate::node(node)?;
+        let values = unsafe { strings(values, valueCount, "values")? };
+        let prop = match property {
+            MIMI_STRINGS_PROPERTY_TAB_TITLES => {
+                STATE.with(|s| {
+                    if let Some(s) = s.borrow_mut().as_mut() {
+                        s.tab_titles.insert(id.raw(), values);
+                    }
+                });
                 sync_tabs(&ui, id);
                 return Ok(());
             }
-            1 => Prop::Options(values),
-            2 => Prop::TabIcons(values),
-            _ => return Err(format!("unknown strings prop {prop}")),
+            MIMI_STRINGS_PROPERTY_OPTIONS => Prop::Options(values),
+            MIMI_STRINGS_PROPERTY_TAB_ICONS => Prop::TabIcons(values),
+            other => return Err(unknown("property", other, "MimiStringsProperty")),
         };
-        ui()?.set_prop(node(id), prop);
+        ui.set_prop(id, prop);
         Ok(())
     })
-    .is_some()
 }
 
-/// What a search field suggests for its text: `count` titles, and as many
-/// details (an empty one is none), shown under it as its platform shows a
-/// field's suggestions. None: no list. Picking one reports
-/// `SuggestionChosen` with its index.
+/// Sets one of a node's indexes; -1 is none.
+#[unsafe(no_mangle)]
+pub extern "C" fn mimiSetIndexProperty(node: MimiNode, property: MimiIndexProperty, index: i32) -> MimiResult {
+    api("mimiSetIndexProperty", || {
+        let (ui, id) = crate::node(node)?;
+        let index = match index {
+            -1 => None,
+            i if i >= 0 => Some(i as usize),
+            other => return Err(Error::invalid(format!("index is {other}: an index or -1"))),
+        };
+        // A sidebar's selection is one of its items, or none.
+        if ui.kind(id) == Some(WidgetKind::Sidebar)
+            && let Some(i) = index.filter(|i| *i >= sidebar_items(&ui, id))
+        {
+            return Err(Error::invalid(format!("index {i} is past the sidebar's {} items", sidebar_items(&ui, id))));
+        }
+        match property {
+            MIMI_INDEX_PROPERTY_SELECTED => ui.set_prop(id, Prop::SelectedIndex(index)),
+            other => return Err(unknown("property", other, "MimiIndexProperty")),
+        }
+        sync_tabs(&ui, id);
+        Ok(())
+    })
+}
+
+/// How many items a sidebar's sections hold.
+pub(crate) fn sidebar_items(ui: &Ui, id: NodeId) -> usize {
+    ui.props(id)
+        .iter()
+        .find_map(|p| match p {
+            Prop::Sections(sections) => Some(sections.iter().map(|s| s.items.len()).sum()),
+            _ => None,
+        })
+        .unwrap_or(0)
+}
+
+/// What a search field suggests for its text: titles, and as many details
+/// (NULL, or a NULL or empty one, for none), shown under it as its platform
+/// shows a field's suggestions. None: no list. Picking one sends
+/// `MIMI_TYPE_EVENT_DATA_SUGGESTION_CHOSEN`.
 ///
 /// # Safety
-/// `titles` and `details` each point to `count` strings.
+/// `titles` points to `count` strings, and `details` is null or does too.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mitsuami_set_suggestions(
-    id: u32,
-    titles: *const MitsuamiStr,
-    details: *const MitsuamiStr,
-    count: usize,
-) -> bool {
-    guard(|| {
-        let titles = unsafe { strings(titles, count)? };
-        let details = unsafe { strings(details, count)? };
+pub unsafe extern "C" fn mimiSetSuggestions(
+    node: MimiNode,
+    count: u32,
+    titles: *const *const c_char,
+    details: *const *const c_char,
+) -> MimiResult {
+    api("mimiSetSuggestions", || {
+        let (ui, id) = crate::node(node)?;
+        let titles = unsafe { strings(titles, count, "titles")? };
+        let details = if details.is_null() {
+            vec![String::new(); titles.len()]
+        } else {
+            unsafe { strings(details, count, "details")? }
+        };
         let list = titles
             .into_iter()
             .zip(details)
             .map(|(title, detail)| mitsuami::core::Suggestion { title, detail: (!detail.is_empty()).then_some(detail) })
             .collect();
-        ui()?.set_prop(node(id), Prop::Suggestions(list));
+        ui.set_prop(id, Prop::Suggestions(list));
         Ok(())
     })
-    .is_some()
 }
 
-#[repr(u32)]
-pub enum MitsuamiIndexProp {
-    /// The chosen document tab, option, item or tab.
-    SelectedIndex = 0,
+pub(crate) fn shortcut(s: &MimiShortcut, what: &str) -> Result<Shortcut> {
+    let key = match s.key {
+        MIMI_KEY_CHARACTER => Key::Char(
+            char::from_u32(s.character)
+                .filter(|c| !c.is_control())
+                .ok_or_else(|| Error::invalid(format!("{what}.character is {}, not a character", s.character)))?,
+        ),
+        MIMI_KEY_ENTER => Key::Enter,
+        MIMI_KEY_ESCAPE => Key::Escape,
+        MIMI_KEY_TAB => Key::Tab,
+        MIMI_KEY_BACKSPACE => Key::Backspace,
+        MIMI_KEY_DELETE => Key::Delete,
+        MIMI_KEY_UP => Key::Up,
+        MIMI_KEY_DOWN => Key::Down,
+        MIMI_KEY_LEFT => Key::Left,
+        MIMI_KEY_RIGHT => Key::Right,
+        MIMI_KEY_HOME => Key::Home,
+        MIMI_KEY_END => Key::End,
+        MIMI_KEY_PAGE_UP => Key::PageUp,
+        MIMI_KEY_PAGE_DOWN => Key::PageDown,
+        MIMI_KEY_FUNCTION => Key::F(
+            u8::try_from(s.character)
+                .ok()
+                .filter(|n| (1..=24).contains(n))
+                .ok_or_else(|| Error::invalid(format!("{what}.character is {}: F1 to F24", s.character)))?,
+        ),
+        other => return Err(unknown(&format!("{what}.key"), other, "MimiKey")),
+    };
+    let primary = boolean(s.primary, &format!("{what}.primary"))?;
+    let mut shortcut = if primary { Shortcut::primary(key) } else { Shortcut::new(key) };
+    if boolean(s.shift, &format!("{what}.shift"))? {
+        shortcut = shortcut.shift();
+    }
+    if boolean(s.alt, &format!("{what}.alt"))? {
+        shortcut = shortcut.alt();
+    }
+    Ok(shortcut)
 }
 
-/// Sets an index; a negative one is none.
+/// The keys a container takes while it, or a control in it, has keyboard
+/// focus and the focused control doesn't use them: each sends
+/// `MIMI_TYPE_EVENT_DATA_KEY_PRESSED` with its index here. On a text field
+/// or search field, the keys it takes before its own editing (the arrows,
+/// Return, Escape). None: it takes none.
+///
+/// # Safety
+/// `keys` points to `keyCount` shortcuts.
 #[unsafe(no_mangle)]
-pub extern "C" fn mitsuami_set_index(id: u32, prop: u32, index: isize) -> bool {
-    guard(|| {
-        let index = usize::try_from(index).ok();
-        let prop = match prop {
-            0 => Prop::SelectedIndex(index),
-            _ => return Err(format!("unknown index prop {prop}")),
-        };
-        let ui = ui()?;
-        // A sidebar's selection is one of its items, or none.
-        if ui.kind(node(id)) == Some(WidgetKind::Sidebar)
-            && let Some(i) = index.filter(|i| *i >= sidebar_items(&ui, id))
-        {
-            return Err(format!("item {i} isn't in sidebar {id}'s {} items", sidebar_items(&ui, id)));
-        }
-        ui.set_prop(node(id), prop);
-        sync_tabs(&ui, id);
+pub unsafe extern "C" fn mimiSetKeys(node: MimiNode, keyCount: u32, keys: *const MimiShortcut) -> MimiResult {
+    api("mimiSetKeys", || {
+        let (ui, id) = crate::node(node)?;
+        let keys = unsafe { array(keys, keyCount, "keys")? }
+            .iter()
+            .enumerate()
+            .map(|(i, k)| shortcut(k, &format!("keys[{i}]")))
+            .collect::<Result<Vec<_>>>()?;
+        ui.set_prop(id, Prop::Keys(keys));
         Ok(())
     })
-    .is_some()
 }
 
-#[repr(u32)]
-pub enum MitsuamiEnumProp {
-    /// `LargeTitle`, `Title`, `Headline`, `Body`, `Callout`, `Caption`,
-    /// `Monospace`: 0 to 6.
-    TextStyle = 0,
-    /// `Normal`, `Default`, `Cancel`, `Destructive`: 0 to 3.
-    ButtonRole = 1,
-    /// `Automatic`, `Bordered`, `Borderless`, `Prominent`: 0 to 3.
-    ButtonStyle = 2,
-    /// A list's: `None`, `Single`, `Multiple`, 0 to 2.
-    SelectionMode = 3,
-    /// A list's: `Automatic`, `Plain`, `Framed`, 0 to 2.
-    ListStyle = 4,
-    /// Document tabs': `Automatic`, `Strip`, `Window`, `TitleRow`, 0 to 3.
-    DocumentTabsStyle = 5,
-    /// How a header meets what scrolls under it: `Automatic`, `Soft`,
-    /// `Hard`, 0 to 2 (macOS 26.1 and later).
-    HeaderEdge = 6,
-    /// A split's: `Horizontal` (side by side), `Vertical`, 0 to 1.
-    Orientation = 7,
-    /// A text's, over its style's: `Regular`, `Medium`, `Semibold`,
-    /// `Bold`, 0 to 3.
-    FontWeight = 8,
-    /// Tabs', where the platform has more than one way to show them:
-    /// `Automatic`, `TabBar`, `Navigation`, 0 to 2.
-    TabsStyle = 9,
-    /// Where a file icon gets its icon: `Disk`, `FileName`, `Folder`, 0
-    /// to 2. By name, nothing is read.
-    FileLookup = 10,
-    /// Where a text cut off at its line limit (`MaxLines`) puts its
-    /// ellipsis: `Start`, `Middle`, `End`, 0 to 2.
-    Truncation = 11,
-    /// Where a text's lines go across its frame: `Start`, `Center`, `End`,
-    /// 0 to 2, the start and end following its direction.
-    TextAlign = 12,
-    /// Which way a node and what's in it run: `Inherit` (its parent's, or
-    /// the app's language's), `LeftToRight`, `RightToLeft`, 0 to 2.
-    Direction = 13,
-    /// What a text field is for, which the platform uses to pick an
-    /// on-screen keyboard and to offer autofill: `Text`, `Email`, `Url`,
-    /// `Phone`, 0 to 3.
-    InputPurpose = 14,
-    /// How an image fills a frame of another shape: `Contain` (as large as
-    /// fits, keeping its proportions), `Stretch` (the whole frame), 0 to 1.
-    ImageFit = 15,
-    /// The pointer's cursor over a GPU surface: `Default`, `Hidden`, then
-    /// the platform's own `Text`, `Wait`, `Progress`, `Pointer`,
-    /// `Crosshair`, `NotAllowed`, `Help`, `Move`, `ResizeNorthSouth`,
-    /// `ResizeEastWest`, `ResizeNorthWestSouthEast`,
-    /// `ResizeNorthEastSouthWest`: 0 to 13. An image of the app's is
-    /// `mitsuami_set_cursor_image`.
-    Cursor = 16,
-    /// Where a window opens: `System` (where the platform puts it),
-    /// `Centred` on its screen's work area, 0 to 1. Where the platform
-    /// places windows itself (Wayland), it still does.
-    Placement = 17,
-}
-
-/// Sets one of a node's `MitsuamiEnumProp`s to one of that prop's
-/// values, as its enum numbers them.
+/// Makes the node read out as `role` to assistive technology, in place of
+/// what its widget is; `MIMI_A11Y_ROLE_DEFAULT` goes back to the widget's.
 #[unsafe(no_mangle)]
-pub extern "C" fn mitsuami_set_enum(id: u32, prop: u32, value: u32) -> bool {
-    guard(|| {
-        match prop {
-            16 => only(id, WidgetKind::GpuSurface, "GPU surface")?,
-            17 => only(id, WidgetKind::Window, "window")?,
-            _ => {}
-        }
-        let bad = || format!("bad value {value} for enum prop {prop}");
-        let prop = match prop {
-            0 => Prop::TextStyle(match value {
-                0 => TextStyle::LargeTitle,
-                1 => TextStyle::Title,
-                2 => TextStyle::Headline,
-                3 => TextStyle::Body,
-                4 => TextStyle::Callout,
-                5 => TextStyle::Caption,
-                6 => TextStyle::Monospace,
-                _ => return Err(bad()),
-            }),
-            1 => Prop::ButtonRole(match value {
-                0 => ButtonRole::Normal,
-                1 => ButtonRole::Default,
-                2 => ButtonRole::Cancel,
-                3 => ButtonRole::Destructive,
-                _ => return Err(bad()),
-            }),
-            2 => Prop::ButtonStyle(match value {
-                0 => ButtonStyle::Automatic,
-                1 => ButtonStyle::Bordered,
-                2 => ButtonStyle::Borderless,
-                3 => ButtonStyle::Prominent,
-                _ => return Err(bad()),
-            }),
-            3 => Prop::SelectionMode(match value {
-                0 => SelectionMode::None,
-                1 => SelectionMode::Single,
-                2 => SelectionMode::Multiple,
-                _ => return Err(bad()),
-            }),
-            4 => Prop::ListStyle(match value {
-                0 => ListStyle::Automatic,
-                1 => ListStyle::Plain,
-                2 => ListStyle::Framed,
-                _ => return Err(bad()),
-            }),
-            5 => Prop::DocumentTabsStyle(match value {
-                0 => DocumentTabsStyle::Automatic,
-                1 => DocumentTabsStyle::Strip,
-                2 => DocumentTabsStyle::Window,
-                3 => DocumentTabsStyle::TitleRow,
-                _ => return Err(bad()),
-            }),
-            6 => Prop::HeaderEdge(match value {
-                0 => HeaderEdge::Automatic,
-                1 => HeaderEdge::Soft,
-                2 => HeaderEdge::Hard,
-                _ => return Err(bad()),
-            }),
-            7 => Prop::Orientation(match value {
-                0 => mitsuami::core::Orientation::Horizontal,
-                1 => mitsuami::core::Orientation::Vertical,
-                _ => return Err(bad()),
-            }),
-            8 => Prop::FontWeight(match value {
-                0 => mitsuami::core::FontWeight::Regular,
-                1 => mitsuami::core::FontWeight::Medium,
-                2 => mitsuami::core::FontWeight::Semibold,
-                3 => mitsuami::core::FontWeight::Bold,
-                _ => return Err(bad()),
-            }),
-            9 => Prop::TabsStyle(match value {
-                0 => mitsuami::core::TabsStyle::Automatic,
-                1 => mitsuami::core::TabsStyle::TabBar,
-                2 => mitsuami::core::TabsStyle::Navigation,
-                _ => return Err(bad()),
-            }),
-            10 => Prop::FileLookup(match value {
-                0 => FileLookup::Disk,
-                1 => FileLookup::FileName,
-                2 => FileLookup::Folder,
-                _ => return Err(bad()),
-            }),
-            11 => Prop::Truncation(match value {
-                0 => Truncation::Start,
-                1 => Truncation::Middle,
-                2 => Truncation::End,
-                _ => return Err(bad()),
-            }),
-            14 => Prop::InputPurpose(match value {
-                0 => InputPurpose::Text,
-                1 => InputPurpose::Email,
-                2 => InputPurpose::Url,
-                3 => InputPurpose::Phone,
-                _ => return Err(bad()),
-            }),
-            16 => {
-                use mitsuami::core::{Cursor, SystemCursor as S};
-                const SYSTEM: [S; 12] = [
-                    S::Text,
-                    S::Wait,
-                    S::Progress,
-                    S::Pointer,
-                    S::Crosshair,
-                    S::NotAllowed,
-                    S::Help,
-                    S::Move,
-                    S::ResizeNorthSouth,
-                    S::ResizeEastWest,
-                    S::ResizeNorthWestSouthEast,
-                    S::ResizeNorthEastSouthWest,
-                ];
-                Prop::Cursor(match value {
-                    0 => Cursor::Default,
-                    1 => Cursor::Hidden,
-                    n => Cursor::System(*SYSTEM.get(n as usize - 2).ok_or_else(bad)?),
-                })
-            }
-            17 => Prop::Placement(match value {
-                0 => mitsuami::core::Placement::System,
-                1 => mitsuami::core::Placement::Centred,
-                _ => return Err(bad()),
-            }),
-            15 => Prop::ImageFit(match value {
-                0 => ImageFit::Contain,
-                1 => ImageFit::Stretch,
-                _ => return Err(bad()),
-            }),
-            // Style, which the core resolves against the direction.
-            12 => {
-                let align = match value {
-                    0 => TextAlign::Start,
-                    1 => TextAlign::Center,
-                    2 => TextAlign::End,
-                    _ => return Err(bad()),
-                };
-                ui()?.update_style(node(id), |s| s.text_align = Some(align));
-                return Ok(());
-            }
-            13 => {
-                let direction = match value {
-                    0 => TextDirection::Inherit,
-                    1 => TextDirection::Ltr,
-                    2 => TextDirection::Rtl,
-                    _ => return Err(bad()),
-                };
-                ui()?.update_style(node(id), |s| s.direction = direction);
-                return Ok(());
-            }
-            _ => return Err(format!("unknown enum prop {prop}")),
-        };
-        ui()?.set_prop(node(id), prop);
-        Ok(())
-    })
-    .is_some()
-}
-
-/// What a node is to assistive technology, for `mitsuami_set_a11y_role`:
-/// a container composed of other controls can read out as one control.
-#[repr(u32)]
-pub enum MitsuamiRole {
-    None = 0,
-    Window = 1,
-    Group = 2,
-    StaticText = 3,
-    Heading = 4,
-    Button = 5,
-    ToggleButton = 6,
-    MenuButton = 7,
-    TextField = 8,
-    SearchField = 9,
-    TextArea = 10,
-    Checkbox = 11,
-    Switch = 12,
-    RadioGroup = 13,
-    RadioButton = 14,
-    ComboBox = 15,
-    ProgressBar = 16,
-    Image = 17,
-    Separator = 18,
-    Slider = 19,
-    SpinButton = 20,
-    ColorWell = 21,
-    List = 22,
-    ListItem = 23,
-    Table = 24,
-    ColumnHeader = 25,
-    Row = 26,
-    Cell = 27,
-    Tree = 28,
-    TreeItem = 29,
-    ScrollArea = 30,
-    TabGroup = 31,
-    Tab = 32,
-    TabList = 33,
-}
-
-/// Makes the node read out as `role` (a `MitsuamiRole`) to assistive
-/// technology, in place of what its widget is; negative goes back to the
-/// widget's own.
-#[unsafe(no_mangle)]
-pub extern "C" fn mitsuami_set_a11y_role(id: u32, role: i32) -> bool {
-    guard(|| {
+pub extern "C" fn mimiSetA11yRole(node: MimiNode, role: MimiA11yRole) -> MimiResult {
+    api("mimiSetA11yRole", || {
+        let (ui, id) = crate::node(node)?;
+        const ROLES: [Role; 34] = [
+            Role::None,
+            Role::Window,
+            Role::Group,
+            Role::StaticText,
+            Role::Heading,
+            Role::Button,
+            Role::ToggleButton,
+            Role::MenuButton,
+            Role::TextField,
+            Role::SearchField,
+            Role::TextArea,
+            Role::Checkbox,
+            Role::Switch,
+            Role::RadioGroup,
+            Role::RadioButton,
+            Role::ComboBox,
+            Role::ProgressBar,
+            Role::Image,
+            Role::Separator,
+            Role::Slider,
+            Role::SpinButton,
+            Role::ColorWell,
+            Role::List,
+            Role::ListItem,
+            Role::Table,
+            Role::ColumnHeader,
+            Role::Row,
+            Role::Cell,
+            Role::Tree,
+            Role::TreeItem,
+            Role::ScrollArea,
+            Role::TabGroup,
+            Role::Tab,
+            Role::TabList,
+        ];
         let role = match role {
-            r if r < 0 => None,
-            r => Some(role_of(r as u32)?),
+            MIMI_A11Y_ROLE_DEFAULT => None,
+            r => Some(
+                *usize::try_from(r - MIMI_A11Y_ROLE_NONE)
+                    .ok()
+                    .and_then(|i| ROLES.get(i))
+                    .ok_or_else(|| unknown("role", r, "MimiA11yRole"))?,
+            ),
         };
-        ui()?.update_a11y(node(id), |a11y| a11y.role = role);
+        ui.update_a11y(id, |a11y| a11y.role = role);
         Ok(())
-    })
-    .is_some()
-}
-
-fn role_of(role: u32) -> Result<Role, String> {
-    Ok(match role {
-        0 => Role::None,
-        1 => Role::Window,
-        2 => Role::Group,
-        3 => Role::StaticText,
-        4 => Role::Heading,
-        5 => Role::Button,
-        6 => Role::ToggleButton,
-        7 => Role::MenuButton,
-        8 => Role::TextField,
-        9 => Role::SearchField,
-        10 => Role::TextArea,
-        11 => Role::Checkbox,
-        12 => Role::Switch,
-        13 => Role::RadioGroup,
-        14 => Role::RadioButton,
-        15 => Role::ComboBox,
-        16 => Role::ProgressBar,
-        17 => Role::Image,
-        18 => Role::Separator,
-        19 => Role::Slider,
-        20 => Role::SpinButton,
-        21 => Role::ColorWell,
-        22 => Role::List,
-        23 => Role::ListItem,
-        24 => Role::Table,
-        25 => Role::ColumnHeader,
-        26 => Role::Row,
-        27 => Role::Cell,
-        28 => Role::Tree,
-        29 => Role::TreeItem,
-        30 => Role::ScrollArea,
-        31 => Role::TabGroup,
-        32 => Role::Tab,
-        33 => Role::TabList,
-        _ => return Err(format!("unknown role {role}")),
     })
 }
 
 /// Names the node by another's text, as a label beside a field does: what
-/// assistive technology reads as its name. 0 takes it away.
+/// assistive technology reads as its name. `MIMI_NULL_HANDLE` takes it
+/// away.
 #[unsafe(no_mangle)]
-pub extern "C" fn mitsuami_set_a11y_labelled_by(id: u32, label: u32) -> bool {
-    guard(|| {
-        ui()?.update_a11y(node(id), |a11y| a11y.labelled_by = (label != 0).then(|| node(label)));
+pub extern "C" fn mimiSetA11yLabelledBy(node: MimiNode, label: MimiNode) -> MimiResult {
+    api("mimiSetA11yLabelledBy", || {
+        let (ui, id) = crate::node(node)?;
+        let label = if label.0 == 0 { None } else { Some(crate::node(label)?.1) };
+        if label == Some(id) {
+            return Err(Error::invalid("a node can't be labelled by itself"));
+        }
+        ui.update_a11y(id, |a11y| a11y.labelled_by = label);
         Ok(())
     })
-    .is_some()
-}
-
-thread_local! {
-    /// The titles the app gave each tab view, as it gave them: what's sent
-    /// is fitted to its pages (`sync_tabs`).
-    static TAB_TITLES: RefCell<HashMap<u32, Vec<String>>> = RefCell::default();
 }
 
 /// Keeps a tab view's titles one per page and its shown page one of them,
@@ -1062,15 +980,16 @@ thread_local! {
 /// without one has an empty title. With pages, one shows (the first if
 /// the chosen one isn't there); without, none. Document tabs have no
 /// pages: their titles are their tabs. Does nothing to other nodes.
-pub(crate) fn sync_tabs(ui: &Ui, id: u32) {
-    let kind = ui.kind(node(id));
+pub(crate) fn sync_tabs(ui: &Ui, id: NodeId) {
+    let kind = ui.kind(id);
     if !matches!(kind, Some(WidgetKind::Tabs | WidgetKind::DocumentTabs)) {
         return;
     }
-    let given = TAB_TITLES.with(|t| t.borrow().get(&id).cloned()).unwrap_or_default();
+    let given =
+        STATE.with(|s| s.borrow().as_ref().and_then(|s| s.tab_titles.get(&id.raw()).cloned())).unwrap_or_default();
     let (titles, count) = match kind {
         Some(WidgetKind::Tabs) => {
-            let pages = ui.children(node(id)).len();
+            let pages = ui.children(id).len();
             let mut titles = given;
             titles.resize(pages, String::new());
             (titles, pages)
@@ -1080,27 +999,13 @@ pub(crate) fn sync_tabs(ui: &Ui, id: u32) {
             (given, count)
         }
     };
-    let chosen = ui.props(node(id)).iter().find_map(|p| match p {
+    let chosen = ui.props(id).iter().find_map(|p| match p {
         Prop::SelectedIndex(i) => Some(*i),
         _ => None,
     });
     let shown = chosen.flatten().filter(|i| *i < count).or((count > 0).then_some(0));
-    ui.set_prop(node(id), Prop::TabTitles(titles));
+    ui.set_prop(id, Prop::TabTitles(titles));
     if chosen != Some(shown) {
-        ui.set_prop(node(id), Prop::SelectedIndex(shown));
-    }
-}
-
-/// Forgets a tab view's titles when it goes.
-pub(crate) fn forget_tabs(id: u32) {
-    TAB_TITLES.with(|t| t.borrow_mut().remove(&id));
-}
-
-/// An error unless node `id` is of `kind`: for props only it takes.
-pub(crate) fn only(id: u32, kind: WidgetKind, name: &str) -> Result<(), String> {
-    match ui()?.kind(node(id)) {
-        Some(k) if k == kind => Ok(()),
-        Some(k) => Err(format!("node {id} is a {k:?}, and only a {name} takes that prop")),
-        None => Err(format!("no node {id}")),
+        ui.set_prop(id, Prop::SelectedIndex(shown));
     }
 }

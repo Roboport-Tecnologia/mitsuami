@@ -1,166 +1,151 @@
-//! Windows brought forward and centred, focus and tab order, scrolling a
-//! node into view, and what the tree holds.
+//! Focus, the Tab order, scrolling, and what shows.
+
+use mitsuami::core::{Point, WidgetKind};
 
 use super::*;
 
-/// The node's error when it doesn't exist: other calls would do nothing.
-fn existing(ui: &Ui, id: u32) -> Result<NodeId, String> {
-    let id = node(id);
-    if ui.exists(id) { Ok(id) } else { Err(format!("no node {}", id.raw32())) }
+/// Distances in from each side of a box, in points, by where text starts
+/// and ends.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct MimiInsets {
+    pub top: f32,
+    pub end: f32,
+    pub bottom: f32,
+    pub start: f32,
 }
 
-/// Brings the window `id` is in (or the window `id` is) forward, at the
-/// next commit.
+/// Gives a control keyboard focus, as a click or Tab would: a form's field
+/// left empty, say. Done at the end of the turn.
 #[unsafe(no_mangle)]
-pub extern "C" fn mitsuami_present(id: u32) -> bool {
-    guard(|| {
-        let ui = ui()?;
-        ui.present(existing(&ui, id)?);
+pub extern "C" fn mimiFocusNode(node: MimiNode) -> MimiResult {
+    api("mimiFocusNode", || {
+        let (ui, id) = crate::node(node)?;
+        ui.focus(id);
         Ok(())
     })
-    .is_some()
 }
 
-/// Centres a window on its screen's work area, as `Placement` centred does
-/// when it opens. Where the platform places windows itself (Wayland, GTK),
-/// it stays where it is.
-#[unsafe(no_mangle)]
-pub extern "C" fn mitsuami_centre_window(window: u32) -> bool {
-    guard(|| {
-        let ui = ui()?;
-        ui.centre_window(existing(&ui, window)?);
-        Ok(())
-    })
-    .is_some()
-}
-
-/// The size, in points, of the work area (the screen less its bars and
-/// docks) of the screen `window` is on, or with 0 the one a new window
-/// opens on, into `size` (width, height). False if the platform can't
-/// tell.
+/// The control with keyboard focus in a window, or `MIMI_NULL_HANDLE`.
 ///
 /// # Safety
-/// `size` points to two floats.
+/// `focused` is valid for a write.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mitsuami_work_area(window: u32, size: *mut f32) -> bool {
-    guard(|| {
-        let ui = ui()?;
-        let window = (window != 0).then(|| node(window));
-        let area = ui.work_area(window).ok_or("the platform can't tell the work area")?;
-        unsafe {
-            *size = area.width;
-            *size.add(1) = area.height;
-        }
+pub unsafe extern "C" fn mimiGetFocusedNode(window: MimiNode, focused: *mut MimiNode) -> MimiResult {
+    api("mimiGetFocusedNode", || {
+        let out = unsafe { out_ref(focused, "focused")? };
+        let (ui, id) = windows::window(window, "window")?;
+        *out = ui.focused(id).map_or(MimiNode::NULL, MimiNode::from);
         Ok(())
     })
-    .is_some()
 }
 
-/// The control with keyboard focus in `window`; 0 if none.
+/// Focuses a text field or text area and selects its text from `start` to
+/// `end`, counted in characters as people see them (grapheme clusters);
+/// past its end is cut to it, so `UINT32_MAX` selects to the end. Other
+/// controls are only focused. What's typed then replaces the selection.
+/// Done at the end of the turn, so a field just made takes it once it
+/// shows.
 #[unsafe(no_mangle)]
-pub extern "C" fn mitsuami_focused(window: u32) -> u32 {
-    guard(|| {
-        let ui = ui()?;
-        Ok(ui.focused(existing(&ui, window)?).map_or(0, |id| id.raw32()))
+pub extern "C" fn mimiSelectText(node: MimiNode, start: u32, end: u32) -> MimiResult {
+    api("mimiSelectText", || {
+        let (ui, id) = crate::node(node)?;
+        if start > end {
+            return Err(Error::invalid(format!("start {start} is past end {end}")));
+        }
+        ui.select_text(id, start as usize..end as usize);
+        Ok(())
     })
-    .unwrap_or(0)
 }
 
 /// Moves a control ahead in the Tab order: controls with a tab index come
-/// first, lowest first, then the rest in tree order. A negative `index`
-/// takes it out again.
+/// first, lowest first, then the rest in tree order. -1 takes it out again.
 #[unsafe(no_mangle)]
-pub extern "C" fn mitsuami_set_tab_index(id: u32, index: i32) -> bool {
-    guard(|| {
-        let ui = ui()?;
-        ui.set_tab_index(existing(&ui, id)?, u32::try_from(index).ok());
+pub extern "C" fn mimiSetTabIndex(node: MimiNode, tabIndex: i32) -> MimiResult {
+    api("mimiSetTabIndex", || {
+        let (ui, id) = crate::node(node)?;
+        let index = match tabIndex {
+            -1 => None,
+            i if i >= 0 => Some(i as u32),
+            other => return Err(Error::invalid(format!("tabIndex is {other}: 0 or more, or -1"))),
+        };
+        ui.set_tab_index(id, index);
         Ok(())
     })
-    .is_some()
 }
 
-/// Scrolls every enclosing scroll view, list and table just enough to
-/// show the node.
+/// Scrolls every scroll view, list and table around the node just enough
+/// to show it.
 #[unsafe(no_mangle)]
-pub extern "C" fn mitsuami_scroll_into_view(id: u32) -> bool {
-    guard(|| {
-        let ui = ui()?;
-        ui.scroll_into_view(existing(&ui, id)?);
+pub extern "C" fn mimiScrollIntoView(node: MimiNode) -> MimiResult {
+    api("mimiScrollIntoView", || {
+        let (ui, id) = crate::node(node)?;
+        ui.scroll_into_view(id);
         Ok(())
     })
-    .is_some()
 }
 
-/// A scroll view's, list's or table's scroll offset, into `offset` (x, y).
-/// False for other nodes.
+/// Scrolls a scroll view to this offset of its content, in points, clamped
+/// to its content as laid out: past the end is the end.
+#[unsafe(no_mangle)]
+pub extern "C" fn mimiScrollTo(scrollView: MimiNode, offset: MimiOffset2Df) -> MimiResult {
+    api("mimiScrollTo", || {
+        let (ui, id) = crate::node(scrollView)?;
+        finite("offset", &[offset.x as f64, offset.y as f64])?;
+        if ui.kind(id) != Some(WidgetKind::ScrollView) {
+            return Err(Error::invalid(format!("node {} isn't a scroll view", id.raw())));
+        }
+        ui.scroll_to(id, Point::new(offset.x, offset.y));
+        Ok(())
+    })
+}
+
+/// A scroll view's, list's or table's scroll offset, in points.
 ///
 /// # Safety
-/// `offset` points to two floats.
+/// `offset` is valid for a write.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mitsuami_scroll_offset(id: u32, offset: *mut f32) -> bool {
-    guard(|| {
-        let ui = ui()?;
+pub unsafe extern "C" fn mimiGetScrollOffset(node: MimiNode, offset: *mut MimiOffset2Df) -> MimiResult {
+    api("mimiGetScrollOffset", || {
+        let out = unsafe { out_ref(offset, "offset")? };
+        let (ui, id) = crate::node(node)?;
         let at = ui
-            .scroll_offset(existing(&ui, id)?)
-            .ok_or_else(|| format!("node {id} isn't a scroll view, list or table"))?;
-        unsafe {
-            *offset = at.x;
-            *offset.add(1) = at.y;
-        }
+            .scroll_offset(id)
+            .ok_or_else(|| Error::invalid(format!("node {} isn't a scroll view, list or table", id.raw())))?;
+        *out = MimiOffset2Df { x: at.x, y: at.y };
         Ok(())
     })
-    .is_some()
 }
 
-/// The part of the node that shows, in window coordinates, into `rect`
-/// (x, y, width, height): its frame clipped by every enclosing scroll
-/// view and by the window. False if none of it shows.
+/// The part of a node that shows, in its window's coordinates: its frame
+/// clipped by every scroll view around it and by the window. An empty
+/// rectangle if none of it shows.
 ///
 /// # Safety
-/// `rect` points to four floats.
+/// `rect` is valid for a write.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mitsuami_visible_rect(id: u32, rect: *mut f32) -> bool {
-    guard(|| {
-        let ui = ui()?;
-        let shown = ui.visible_rect(existing(&ui, id)?).ok_or_else(|| format!("none of node {id} shows"))?;
-        unsafe {
-            *rect = shown.origin.x;
-            *rect.add(1) = shown.origin.y;
-            *rect.add(2) = shown.size.width;
-            *rect.add(3) = shown.size.height;
-        }
+pub unsafe extern "C" fn mimiGetVisibleRect(node: MimiNode, rect: *mut MimiRect2Df) -> MimiResult {
+    api("mimiGetVisibleRect", || {
+        let out = unsafe { out_ref(rect, "rect")? };
+        let (ui, id) = crate::node(node)?;
+        *out = ui.visible_rect(id).map(MimiRect2Df::from).unwrap_or_default();
         Ok(())
     })
-    .is_some()
 }
 
-/// Whether node `id` exists: made, and not destroyed.
-#[unsafe(no_mangle)]
-pub extern "C" fn mitsuami_exists(id: u32) -> bool {
-    guard(|| Ok(ui()?.exists(node(id)))).unwrap_or(false)
-}
-
-/// The node's parent; 0 for a window, a node in no tree, or no node.
-#[unsafe(no_mangle)]
-pub extern "C" fn mitsuami_parent(id: u32) -> u32 {
-    guard(|| Ok(ui()?.parent(node(id)).map_or(0, |p| p.raw32()))).unwrap_or(0)
-}
-
-/// The node's children, in order: up to `capacity` of them into
-/// `children`. Returns how many it has, which may be more: call again with
-/// room for them all.
+/// Where a text area's first line starts on this platform, in points from
+/// its edges: what a hint laid over it lines up with, where the platform's
+/// text area shows no placeholder.
 ///
 /// # Safety
-/// `children` points to room for `capacity` ids, or is null with 0.
+/// `insets` is valid for a write.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mitsuami_children(id: u32, children: *mut u32, capacity: usize) -> usize {
-    guard(|| {
-        let ui = ui()?;
-        let all = ui.children(existing(&ui, id)?);
-        for (i, child) in all.iter().take(capacity).enumerate() {
-            unsafe { *children.add(i) = child.raw32() };
-        }
-        Ok(all.len())
+pub unsafe extern "C" fn mimiGetTextAreaInsets(instance: MimiInstance, insets: *mut MimiInsets) -> MimiResult {
+    api("mimiGetTextAreaInsets", || {
+        let out = unsafe { out_ref(insets, "insets")? };
+        let ui = nodes::instance_ui(instance)?;
+        let i = ui.metrics().text_area_insets;
+        *out = MimiInsets { top: i.top, end: i.right, bottom: i.bottom, start: i.left };
+        Ok(())
     })
-    .unwrap_or(0)
 }

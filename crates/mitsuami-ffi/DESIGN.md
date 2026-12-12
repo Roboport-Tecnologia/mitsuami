@@ -104,8 +104,13 @@ MimiWindowCreateInfo info = {
 };
 ```
 
-Fields the app leaves zero mean the default, always: every enum's 0 is its
-default, and every size or count 0 is "unset".
+Fields the app leaves zero mean the default: every value enum's 0 is its
+default (a text style's is `BODY`, a truncation's `END`), and every count
+0 is none. Enums that pick something (a node kind, a property) start at 1,
+so a field left out fails instead of meaning the first one. Where a zero
+can't be a default, a mask says which fields to read: `MimiLayoutInfo`'s
+shrink starts at 1, as flexbox's does, and a layout change sets only the
+fields its mask names.
 
 ## 5. Results and messages
 
@@ -246,9 +251,10 @@ only `mimiCanvas*`), and other calls fail with
 MimiResult mimiCreateNode(MimiInstance instance, const MimiNodeCreateInfo *info, MimiNode *node);
 ```
 
-`MimiNodeCreateInfo` has the kind, the `userData`, and the props a node of
-that kind is usually made with, so most nodes take one call: a button's
-label, a text's text, a container's direction and gap. Lists, tables,
+`MimiNodeCreateInfo` has the kind, the `userData`, and `text`: a text's
+text, a button's label, a field's value, a group's title, an icon's name
+(an error for kinds without one). A `MimiLayoutInfo` chained on `next`
+lays it out from the start, so most nodes take one call. Lists, tables,
 trees, drawn widgets, scroll views, windows and native views have their
 own create calls, as their create infos carry callbacks.
 
@@ -256,15 +262,19 @@ Props keep today's typed setters, since a UI changes props one at a time:
 `mimiSetTextProperty(node, MIMI_TEXT_PROPERTY_LABEL, "Save")`,
 `mimiSetBoolProperty`, `mimiSetNumberProperty`, `mimiSetEnumProperty`,
 `mimiSetIndexProperty`, `mimiSetColorProperty`, `mimiSetStringsProperty`, each
-taking its typed enum. Getting a prop back is `mimiGet*Property`.
+taking its typed enum. An enum property's value is of the enum the
+property names (`MIMI_ENUM_PROPERTY_BUTTON_ROLE` takes a `MimiButtonRole`),
+passed as an `int32_t`. There are no getters: what the user changes comes
+as events, and what the app set it knows.
 
-Layout is one struct: `mimiSetLayout(node, const MimiLayoutInfo *)` sets what
-the app fills in (direction, gap, padding, margin, size, grow, alignment,
-grid tracks), with `mask` bits saying which, so a node's whole layout is
-one call and changing one field is a short one. Lengths are
-`MimiLength { MimiLengthUnit unit; float value; }` with `MIMI_LENGTH_PX(v)`,
-`MIMI_LENGTH_SPACING(token)`, `MIMI_LENGTH_PERCENT(v)`, `MIMI_LENGTH_FR(v)`
-macros. Sizes and rects that come back are `MimiExtent2Df`, `MimiOffset2Df` and
+Layout is one struct: `mimiSetLayout(node, const MimiLayoutInfo *)` sets the
+fields its `mask` names (direction, wrapping, gaps, padding, margins,
+sizes, basis, grow, shrink, alignment, position, grid tracks, hidden) and
+leaves the rest, so a node's whole layout is one call and changing one
+field is a short one; fields the mask leaves out aren't read. Lengths are
+`MimiLength { MimiLengthUnit unit; float value; }`, made by the header's
+inline `mimiLengthPoints`, `mimiLengthSpacing`, `mimiLengthPercent` and
+`mimiLengthFr` (C++ has no compound literals, so not macros). Sizes and rects that come back are `MimiExtent2Df`, `MimiOffset2Df` and
 `MimiRect2Df`, as OpenXR names them.
 
 Children: `mimiAppendChildren(parent, count, children)` (one or many),
@@ -310,37 +320,17 @@ A call on another thread fails with `MIMI_ERROR_WRONG_THREAD`.
 
 ## 12. What it looks like
 
-Today's README example, the counter, in this API:
+The counter, a window with a button that counts its clicks, is
+`examples/counter.c`, and the README shows it. Its event callback:
 
 ```c
-#include <stdio.h>
-#include <mitsuami/mitsuami.h>
-
-typedef struct App { MimiNode label; unsigned clicks; } App;
-
-static void on_event(void *userData, const MimiEventDataBaseHeader *event)
+static void on_event(const MimiEventDataBaseHeader *event, void *userData)
 {
     App *app = userData;
     switch (event->type) {
-    case MIMI_TYPE_EVENT_DATA_INSTANCE_READY: {
-        MimiInstance instance = ((const MimiEventDataInstanceReady *)event)->instance;
-        MimiNode window, column, button;
-        mimiCreateWindow(instance, &(MimiWindowCreateInfo){
-            .type = MIMI_TYPE_WINDOW_CREATE_INFO, .title = "Counter", .size = {320, 0},
-            .sizing = MIMI_WINDOW_SIZING_FIT_CONTENT_HEIGHT}, &window);
-        mimiCreateNode(instance, &(MimiNodeCreateInfo){
-            .type = MIMI_TYPE_NODE_CREATE_INFO, .kind = MIMI_NODE_KIND_CONTAINER, /* a column */
-            .gap = MIMI_SPACING_MD, .padding = MIMI_SPACING_LG}, &column);
-        mimiCreateNode(instance, &(MimiNodeCreateInfo){
-            .type = MIMI_TYPE_NODE_CREATE_INFO, .kind = MIMI_NODE_KIND_TEXT,
-            .text = "Not clicked yet"}, &app->label);
-        mimiCreateNode(instance, &(MimiNodeCreateInfo){
-            .type = MIMI_TYPE_NODE_CREATE_INFO, .kind = MIMI_NODE_KIND_BUTTON,
-            .text = "Click me"}, &button);
-        mimiAppendChildren(column, 2, (MimiNode[]){app->label, button});
-        mimiAppendChildren(window, 1, &column);
+    case MIMI_TYPE_EVENT_DATA_INSTANCE_READY:
+        build(app);
         break;
-    }
     case MIMI_TYPE_EVENT_DATA_CLICKED: {
         char text[32];
         snprintf(text, sizeof text, "Clicked %u times", ++app->clicks);
@@ -351,30 +341,10 @@ static void on_event(void *userData, const MimiEventDataBaseHeader *event)
         break;
     }
 }
-
-int main(void)
-{
-    App app = {0};
-    MimiInstance instance;
-    MimiResult result = mimiCreateInstance(&(MimiInstanceCreateInfo){
-        .type = MIMI_TYPE_INSTANCE_CREATE_INFO,
-        .applicationInfo = {.id = "com.example.Counter", .name = "Counter",
-                            .apiVersion = MIMI_CURRENT_API_VERSION},
-        .pfnEventCallback = on_event, .userData = &app}, &instance);
-    if (MIMI_SUCCEEDED(result))
-        result = mimiRunInstance(instance);
-    mimiDestroyInstance(instance);
-    if (MIMI_FAILED(result)) {
-        char name[MIMI_MAX_RESULT_STRING_SIZE];
-        mimiResultToString(result, name);
-        fprintf(stderr, "mitsuami: %s\n", name);
-        return 1;
-    }
-    return 0;
-}
 ```
 
-No globals, no casts to `uint8_t *`, no lengths, and the errors are codes.
+The callback takes `userData` last, as Vulkan's callbacks do. No globals,
+no casts to `uint8_t *`, no lengths, and the errors are codes.
 
 ## 13. What changes in the core (mitsuami 3.0)
 
@@ -397,13 +367,14 @@ ones, in the same header, until phase 4 covers everything they do; then
 mitsuami-extras and the C showcase move to the new API and the old one is
 removed. Nothing is released, so nothing is deprecated first.
 
-1. **Foundations.** Naming, handles, `MimiResult`, the messenger, structs
-   with `type`/`next`, versions, the instance in run mode, events through
-   the callback, nodes, props, layout, children, two-call strings. 64-bit
-   ids in the core.
+1. **Foundations** (done, 2026-12-12). Naming, handles, `MimiResult`, the
+   messenger, structs with `type`/`next`, versions, the instance in run
+   mode, events through the callback, nodes, properties, layout, children,
+   windows, focus and scrolling. 64-bit ids in the core.
 2. **Services as requests.** Alerts, dialogs, clipboard, launch, trash,
-   notifications, captures, timers, posting, translations, the tray, menus.
+   notifications, captures, timers, posting, translations (the two-call
+   strings), the tray, menus, file drops.
 3. **Callback objects.** Lists, tables, trees, drawn widgets, sidebars,
-   GPU surfaces.
+   images and vector icons, GPU surfaces and their cursors.
 4. **Extensions.** `MIMI_EXT_extras`, the platform ones, `mimiGetInstanceProcAddr`.
 5. **Embedding mode.** `mimiPollEvent`/`mimiWaitEvents`, backend by backend.

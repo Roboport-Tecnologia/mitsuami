@@ -1,0 +1,141 @@
+//! The API's basic types: handles, booleans, versions, structure types,
+//! geometry.
+
+use super::*;
+
+/// A boolean, 32 bits as Vulkan's and OpenXR's are, so bindings don't
+/// guess C's `bool`: `MIMI_TRUE` or `MIMI_FALSE`, nothing else.
+pub type MimiBool32 = u32;
+pub const MIMI_TRUE: MimiBool32 = 1;
+pub const MIMI_FALSE: MimiBool32 = 0;
+
+/// A version: `MIMI_MAKE_VERSION(major, minor, patch)`.
+pub type MimiVersion = u64;
+
+pub type MimiFlags64 = u64;
+
+/// Splits a [`MimiVersion`]: (major, minor, patch).
+pub(crate) fn version_parts(v: MimiVersion) -> (u64, u64, u64) {
+    (v >> 48, (v >> 32) & 0xffff, v & 0xffff_ffff)
+}
+
+pub(crate) const fn make_version(major: u64, minor: u64, patch: u64) -> MimiVersion {
+    (major << 48) | (minor << 32) | patch
+}
+
+/// The API this library has. Its header says the same in
+/// `MIMI_CURRENT_API_VERSION`.
+pub(crate) const API_VERSION: MimiVersion = make_version(1, 0, 0);
+
+/// The instance: the app. `MIMI_DEFINE_HANDLE` in the header, so each
+/// handle type is its own pointer type on 64-bit targets; under it is an
+/// id, never an address.
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct MimiInstance(pub u64);
+
+/// A node: a widget or a window. Its id is never reused, so a destroyed
+/// node's handle is `MIMI_ERROR_HANDLE_INVALID`, never another node.
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct MimiNode(pub u64);
+
+impl MimiNode {
+    pub const NULL: MimiNode = MimiNode(0);
+
+    pub fn id(self) -> NodeId {
+        NodeId::from_raw(self.0)
+    }
+}
+
+impl From<NodeId> for MimiNode {
+    fn from(id: NodeId) -> MimiNode {
+        MimiNode(id.raw())
+    }
+}
+
+/// What a struct is: every struct the app and the library exchange starts
+/// with its type and a `next` pointer for structs chained on it.
+pub type MimiStructureType = i32;
+pub const MIMI_TYPE_UNKNOWN: MimiStructureType = 0;
+pub const MIMI_TYPE_INSTANCE_CREATE_INFO: MimiStructureType = 1;
+pub const MIMI_TYPE_DEBUG_MESSENGER_CREATE_INFO: MimiStructureType = 2;
+pub const MIMI_TYPE_DEBUG_MESSENGER_CALLBACK_DATA: MimiStructureType = 3;
+pub const MIMI_TYPE_EXTENSION_PROPERTIES: MimiStructureType = 4;
+pub const MIMI_TYPE_NODE_CREATE_INFO: MimiStructureType = 10;
+pub const MIMI_TYPE_WINDOW_CREATE_INFO: MimiStructureType = 11;
+pub const MIMI_TYPE_SCROLL_VIEW_CREATE_INFO: MimiStructureType = 12;
+pub const MIMI_TYPE_LAYOUT_INFO: MimiStructureType = 13;
+pub const MIMI_TYPE_EVENT_DATA_INSTANCE_READY: MimiStructureType = 100;
+pub const MIMI_TYPE_EVENT_DATA_NODE_DESTROYED: MimiStructureType = 101;
+pub const MIMI_TYPE_EVENT_DATA_CLICKED: MimiStructureType = 102;
+pub const MIMI_TYPE_EVENT_DATA_DOUBLE_CLICKED: MimiStructureType = 103;
+pub const MIMI_TYPE_EVENT_DATA_TEXT_CHANGED: MimiStructureType = 104;
+pub const MIMI_TYPE_EVENT_DATA_TOGGLED: MimiStructureType = 105;
+pub const MIMI_TYPE_EVENT_DATA_NUMBER_CHANGED: MimiStructureType = 106;
+pub const MIMI_TYPE_EVENT_DATA_SELECTION_CHANGED: MimiStructureType = 107;
+pub const MIMI_TYPE_EVENT_DATA_COLOR_CHANGED: MimiStructureType = 108;
+pub const MIMI_TYPE_EVENT_DATA_SUBMITTED: MimiStructureType = 109;
+pub const MIMI_TYPE_EVENT_DATA_SEARCHED: MimiStructureType = 110;
+pub const MIMI_TYPE_EVENT_DATA_SUGGESTION_CHOSEN: MimiStructureType = 111;
+pub const MIMI_TYPE_EVENT_DATA_FOCUS_CHANGED: MimiStructureType = 112;
+pub const MIMI_TYPE_EVENT_DATA_HOVER_CHANGED: MimiStructureType = 113;
+pub const MIMI_TYPE_EVENT_DATA_KEY_PRESSED: MimiStructureType = 114;
+pub const MIMI_TYPE_EVENT_DATA_SCROLLED: MimiStructureType = 115;
+pub const MIMI_TYPE_EVENT_DATA_POPOVER_SHOWN_CHANGED: MimiStructureType = 116;
+pub const MIMI_TYPE_EVENT_DATA_TAB_CLOSE_REQUESTED: MimiStructureType = 117;
+pub const MIMI_TYPE_EVENT_DATA_TAB_MOVED: MimiStructureType = 118;
+pub const MIMI_TYPE_EVENT_DATA_NEW_TAB_REQUESTED: MimiStructureType = 119;
+pub const MIMI_TYPE_EVENT_DATA_WINDOW_CLOSE_REQUESTED: MimiStructureType = 120;
+pub const MIMI_TYPE_EVENT_DATA_WINDOW_RESIZED: MimiStructureType = 121;
+pub const MIMI_TYPE_EVENT_DATA_WINDOW_ACTIVE_CHANGED: MimiStructureType = 122;
+pub const MIMI_TYPE_EVENT_DATA_WINDOW_FULL_SCREEN_CHANGED: MimiStructureType = 123;
+pub const MIMI_TYPE_EVENT_DATA_WINDOW_MAXIMIZED_CHANGED: MimiStructureType = 124;
+pub const MIMI_TYPE_EVENT_DATA_WINDOW_FRAME_CHANGED: MimiStructureType = 125;
+
+/// What every struct the app passes in starts with: for walking `next`
+/// chains.
+#[repr(C)]
+pub struct MimiBaseInStructure {
+    pub r#type: MimiStructureType,
+    pub next: *const MimiBaseInStructure,
+}
+
+/// A size, in points.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct MimiExtent2Df {
+    pub width: f32,
+    pub height: f32,
+}
+
+/// A position, in points.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct MimiOffset2Df {
+    pub x: f32,
+    pub y: f32,
+}
+
+/// A rectangle, in points.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct MimiRect2Df {
+    pub offset: MimiOffset2Df,
+    pub extent: MimiExtent2Df,
+}
+
+impl From<mitsuami::core::Rect> for MimiRect2Df {
+    fn from(r: mitsuami::core::Rect) -> MimiRect2Df {
+        MimiRect2Df {
+            offset: MimiOffset2Df { x: r.origin.x, y: r.origin.y },
+            extent: MimiExtent2Df { width: r.size.width, height: r.size.height },
+        }
+    }
+}
+
+impl From<mitsuami::core::Size> for MimiExtent2Df {
+    fn from(s: mitsuami::core::Size) -> MimiExtent2Df {
+        MimiExtent2Df { width: s.width, height: s.height }
+    }
+}

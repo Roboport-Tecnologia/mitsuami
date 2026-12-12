@@ -1,379 +1,385 @@
-//! mitsuami over a C ABI, for bindings to other languages. It drives the
-//! core's [`Ui`] directly: create a node of a kind, set its props and
-//! style, put it in the tree, hear its events.
-//! mitsuami's builder API (generics, closures, `view!`) can't cross a C
-//! ABI, and the widgets are thin wrappers over these calls anyway.
+//! mitsuami's C API: `mimi*` functions, `Mimi*` types and `MIMI_*`
+//! constants, designed after Vulkan's and OpenXR's (`DESIGN.md`). It drives
+//! the core's [`Ui`] directly: an instance runs the app, nodes are made and
+//! changed through typed handles, and what happens comes back as events
+//! carrying the app's own user data.
 //!
-//! - Every function runs on the UI thread, in `mitsuami_run`'s setup, an
-//!   event or a posted callback, except `mitsuami_post`, which any thread
-//!   may call.
-//! - Strings are UTF-8, as a pointer and a length. Strings given to a
-//!   callback live until it returns.
-//! - A node is its id's number. The core never reuses one, so a stale node
-//!   is never another node; calls on a destroyed one do nothing.
-//! - Nothing panics across the boundary: a call that fails returns false
-//!   (or a node of 0), and `mitsuami_last_error` says why.
+//! Every call that can fail returns a `MimiResult` and changes nothing when
+//! it fails; why goes to the debug messenger. Nothing panics across the
+//! boundary, and no argument the app passes is undefined behaviour: null
+//! pointers, wrong struct types, destroyed handles, other threads and bad
+//! enum values are all errors.
 
-use std::cell::{Cell, RefCell};
+// The C names: mimiCreateNode, PFN_mimiEventCallback, userData.
+#![allow(non_snake_case, non_camel_case_types)]
+
+use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
-use std::ffi::c_void;
+use std::ffi::{CStr, c_char, c_void};
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::rc::Rc;
 use std::sync::Mutex;
-use std::task::{Poll, Waker};
+use std::task::Waker;
+use std::thread::ThreadId;
 
-use mitsuami::App;
-use mitsuami::core::draw::Path;
-use mitsuami::core::services::{
-    Alert, AlertStyle, FileFilter, Launch, Menu, MenuBar, MenuCheck, MenuData, MenuEntry, MenuItem, MenuItemData,
-    MenuOnOpen, MenuRole, OpenFile, SaveFile, ServiceError, Shortcut,
-};
-use mitsuami::core::style::{Display, Edges, Position, TextDirection, Track};
-use mitsuami::core::{
-    A11yAction, A11yProps, Align, ButtonRole, ButtonStyle, Canvas, Color, Custom, CustomWidget, DocumentTabsStyle,
-    Drawn, EventValue, FileDrop, FileLookup, FlexDirection, HeaderEdge, ImageFit, ImageSource, InputPurpose, Justify,
-    Key, Length, List, ListHandle, ListStyle, MeasureRequest, Modality, NodeId, PathStep, Pixels, PlatformMetrics,
-    Point, PointerKind, Prop, Rect, Render, Renderer, Role, RowDrop, RowMoves, ScrollAxes, SelectionMode, Shape,
-    SidebarItemData, SidebarSectionData, Size, Sort, SortOrder, Spacing, Table, TableColumn, TextAlign, TextStyle,
-    Tree, Truncation, Ui, UiEvent, VectorIcon, View, WeakUi, WidgetKind, WindowSize,
-};
-use mitsuami::reactive::{Owner, Signal, on_cleanup, signal, watch};
+use mitsuami::core::{NodeId, Ui, WeakUi};
 
-thread_local! {
-    /// Whether a drawn widget's draw callback is running.
-    pub(crate) static DRAWING: Cell<bool> = const { Cell::new(false) };
-
-    /// Weak: the app or host owns its `Ui`, which mustn't outlive the
-    /// platform (see [`free_with_node`]).
-    static UI: RefCell<Option<WeakUi>> = const { RefCell::new(None) };
-    static LISTS: RefCell<HashMap<u32, ListState>> = RefCell::new(HashMap::new());
-    /// Trees' nodes and open rows; their selection and scope are in `LISTS`.
-    static TREES: RefCell<HashMap<u32, TreeState>> = RefCell::new(HashMap::new());
-    static DRAWN: RefCell<HashMap<u32, DrawnState>> = RefCell::new(HashMap::new());
-    static LAST_ERROR: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
-}
-
-/// Makes `ui` the one these functions drive, and starts taking posted
-/// callbacks on it. `mitsuami_run` calls it; tests and hosts that make
-/// their own `Ui` call it themselves.
-pub fn attach(ui: &Ui) {
-    UI.with(|u| *u.borrow_mut() = Some(ui.downgrade()));
-    ui.spawn_local(take_posted());
-}
-
-fn ui() -> Result<Ui, String> {
-    UI.with(|u| u.borrow().as_ref().and_then(WeakUi::upgrade)).ok_or_else(|| {
-        "no Ui on this thread: call from the UI thread (mitsuami_run's setup, an event, a timer or a \
-             posted callback), or post with mitsuami_post"
-            .to_string()
-    })
-}
-
-/// Disposes `owner`, and forgets what this ABI keeps for the node, when the
-/// node goes: destroyed, with its parent or with its `Ui`. Kept by a handler
-/// that does nothing, as the core keeps a node's scope. A scope left over
-/// would be dropped with the thread's locals, after the platform is gone,
-/// which WinUI fails fast on.
-fn free_with_node(ui: &Ui, id: NodeId, owner: Owner) {
-    struct Free(u32, Owner);
-    impl Drop for Free {
-        fn drop(&mut self) {
-            let id = self.0;
-            let list = LISTS.try_with(|l| l.borrow_mut().remove(&id));
-            let tree = TREES.try_with(|t| t.borrow_mut().remove(&id));
-            let drawn = DRAWN.try_with(|d| d.borrow_mut().remove(&id));
-            drop((list, tree, drawn));
-            self.1.dispose();
-        }
-    }
-    let free = Free(id.raw32(), owner);
-    ui.on_event(id, move |_| {
-        let _ = &free;
-    });
-}
-
-/// Runs `f`, turning an error or a panic into `None` and the last error.
-fn guard<T>(f: impl FnOnce() -> Result<T, String>) -> Option<T> {
-    // A drawn widget's draw callback runs while the core lays out and the
-    // platform draws: a call that reached the core from there would panic
-    // inside its reactive runtime, which doesn't come back from that.
-    if DRAWING.with(Cell::get) {
-        LAST_ERROR.with(|e| {
-            *e.borrow_mut() =
-                b"called from a draw callback, which calls only mitsuami_canvas_* functions: change the tree after it returns"
-                    .to_vec()
-        });
-        return None;
-    }
-    canvas_guard(f)
-}
-
-/// [`guard`] for the canvas functions, which a draw callback calls.
-fn canvas_guard<T>(f: impl FnOnce() -> Result<T, String>) -> Option<T> {
-    let error = match catch_unwind(AssertUnwindSafe(f)) {
-        Ok(Ok(value)) => return Some(value),
-        Ok(Err(error)) => error,
-        Err(panic) => panic
-            .downcast_ref::<&str>()
-            .map(|s| s.to_string())
-            .or_else(|| panic.downcast_ref::<String>().cloned())
-            .unwrap_or_else(|| "panic".to_string()),
-    };
-    LAST_ERROR.with(|e| *e.borrow_mut() = error.into_bytes());
-    None
-}
-
-/// # Safety
-/// `ptr` points to `len` bytes, or is null with `len` 0.
-unsafe fn string(ptr: *const u8, len: usize) -> Result<String, String> {
-    if ptr.is_null() {
-        return if len == 0 { Ok(String::new()) } else { Err("null string".to_string()) };
-    }
-    let bytes = unsafe { std::slice::from_raw_parts(ptr, len) };
-    String::from_utf8(bytes.to_vec()).map_err(|_| "string isn't UTF-8".to_string())
-}
-
-fn node(id: u32) -> NodeId {
-    NodeId::from_raw(id.into())
-}
-
-/// A node's id as the `mitsuami_*` functions give it. The core's ids are 64
-/// bits; these functions keep 32 until the `mimi*` API replaces them, and
-/// fail (the panic becomes their error) rather than give another node's id.
-trait Raw32 {
-    fn raw32(self) -> u32;
-}
-
-impl Raw32 for NodeId {
-    fn raw32(self) -> u32 {
-        u32::try_from(self.raw()).expect("a node id past 32 bits: use the mimi API")
-    }
-}
-
-/// For crates that add widgets of their own to this C ABI, built into the
-/// same library (mitsuami-extras' ABI): two copies of mitsuami in one
-/// process would be two cores. They build their widgets with mitsuami's
-/// builder API, in a scope this ABI disposes with the node.
-pub mod extend {
-    use mitsuami::core::Ui;
-    use mitsuami::reactive::Owner;
-
-    use super::MitsuamiStr;
-
-    /// The `Ui` this ABI drives.
-    pub fn ui() -> Result<Ui, String> {
-        super::ui()
-    }
-
-    /// Runs `f`, turning an error or a panic into `None` and this ABI's
-    /// last error.
-    pub fn guard<T>(f: impl FnOnce() -> Result<T, String>) -> Option<T> {
-        super::guard(f)
-    }
-
-    /// A string the caller passed.
-    ///
-    /// # Safety
-    /// `s` points to `len` bytes, or is null with `len` 0.
-    pub unsafe fn string(s: MitsuamiStr) -> Result<String, String> {
-        unsafe { super::string(s.ptr, s.len) }
-    }
-
-    /// Keeps `owner` until the node `id` is destroyed (with its parent
-    /// too), then disposes it.
-    pub fn keep(id: u32, owner: Owner) {
-        match super::ui() {
-            Ok(ui) => super::free_with_node(&ui, super::node(id), owner),
-            Err(_) => owner.dispose(),
-        }
-    }
-}
-
-/// mitsuami-ffi's version, as a NUL-terminated string that lives as long as
-/// the library: for an app to check the library it runs with.
-#[unsafe(no_mangle)]
-pub extern "C" fn mitsuami_version() -> *const std::ffi::c_char {
-    concat!(env!("CARGO_PKG_VERSION"), "\0").as_ptr().cast()
-}
-
-/// The last error on this thread, as UTF-8: its length, with `*ptr` set to
-/// its bytes, valid until the next call that fails.
-///
-/// # Safety
-/// `ptr` is valid for a write.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn mitsuami_last_error(ptr: *mut *const u8) -> usize {
-    LAST_ERROR.with(|e| {
-        let e = e.borrow();
-        unsafe { *ptr = e.as_ptr() };
-        e.len()
-    })
-}
-
-/// Runs the app until its last window closes, calling `setup(user)` once
-/// it has started, to open its windows. Call it on the main thread: AppKit
-/// runs only there.
-///
-/// # Safety
-/// The strings are as [`string`] says; `setup` is a valid function.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn mitsuami_run(
-    id: *const u8,
-    id_len: usize,
-    name: *const u8,
-    name_len: usize,
-    setup: extern "C" fn(*mut c_void),
-    user: *mut c_void,
-) -> bool {
-    let empty = MitsuamiStr { ptr: std::ptr::null(), len: 0 };
-    let options = MitsuamiAppOptions {
-        id: MitsuamiStr { ptr: id, len: id_len },
-        name: MitsuamiStr { ptr: name, len: name_len },
-        icon_name: empty,
-        icon_file: empty,
-        single_instance: false,
-        runs_without_windows: false,
-    };
-    unsafe { mitsuami_run_app(&options, setup, user) }
-}
-
-/// How the app runs, for `mitsuami_run_app`. Empty strings are unset.
-#[repr(C)]
-pub struct MitsuamiAppOptions {
-    /// Its id, reverse-DNS (`com.example.App`).
-    pub id: MitsuamiStr,
-    /// Its name, as the platform shows it.
-    pub name: MitsuamiStr,
-    /// Its icon in the user's icon theme, by name, as Linux apps give
-    /// theirs; `icon_file` where there's no theme.
-    pub icon_name: MitsuamiStr,
-    /// Its icon, an image file.
-    pub icon_file: MitsuamiStr,
-    /// One process per id and user session: launching it again hands the
-    /// launch to the running one (`mitsuami_on_reopen`), and the new one
-    /// ends.
-    pub single_instance: bool,
-    /// It keeps running while no window is open, until `mitsuami_quit`.
-    pub runs_without_windows: bool,
-}
-
-/// As [`mitsuami_run`], with the app's other options.
-///
-/// # Safety
-/// `options` points to options whose strings are as [`string`] says;
-/// `setup` is a valid function.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn mitsuami_run_app(
-    options: *const MitsuamiAppOptions,
-    setup: extern "C" fn(*mut c_void),
-    user: *mut c_void,
-) -> bool {
-    let user = user as usize;
-    guard(|| {
-        let options = unsafe { options.as_ref() }.ok_or("no options")?;
-        let text = |s: MitsuamiStr| unsafe { string(s.ptr, s.len) };
-        let (id, name) = (text(options.id)?, text(options.name)?);
-        let (icon_name, icon_file) = (text(options.icon_name)?, text(options.icon_file)?);
-        let mut app = App::new();
-        if !id.is_empty() {
-            app = app.id(id);
-        }
-        if !name.is_empty() {
-            app = app.name(name);
-        }
-        let file = (!icon_file.is_empty()).then(|| mitsuami::core::AppIcon::file(icon_file));
-        let icon = match (icon_name.is_empty(), file) {
-            (false, Some(file)) => Some(mitsuami::core::AppIcon::named(icon_name).image(file)),
-            (false, None) => Some(mitsuami::core::AppIcon::named(icon_name)),
-            (true, file) => file,
-        };
-        if let Some(icon) = icon {
-            app = app.icon(icon);
-        }
-        if options.single_instance {
-            app = app.single_instance();
-        }
-        if options.runs_without_windows {
-            app = app.runs_without_windows();
-        }
-        app.setup(move |ui| {
-            attach(ui);
-            setup(user as *mut c_void);
-        })
-        .run();
-        Ok(())
-    })
-    .is_some()
-}
-
-/// Ends the app once this turn is done, windows open or not.
-#[unsafe(no_mangle)]
-pub extern "C" fn mitsuami_quit() -> bool {
-    guard(|| {
-        ui()?.quit();
-        Ok(())
-    })
-    .is_some()
-}
-
-/// Where WinUI's windows show the app's menus: 0 a bar on its own row
-/// under the title bar (the default), 1 a bar in the title bar after the
-/// title, 2 a bar at the title bar's start, 3 a button at the title bar's
-/// start that opens them, beside document tabs there. Only WinUI has the
-/// choice; the others ignore it. Call it before `mitsuami_run`, on the
-/// thread that calls that.
-#[unsafe(no_mangle)]
-pub extern "C" fn mitsuami_set_menu_bar_place(place: u32) -> bool {
-    guard(|| {
-        if place > 3 {
-            return Err(format!("unknown menu bar place {place}"));
-        }
-        #[cfg(windows)]
-        mitsuami::winui::set_menu_bar_place(match place {
-            0 => mitsuami::winui::MenuBarPlace::BelowTitleBar,
-            1 => mitsuami::winui::MenuBarPlace::InTitleBar,
-            2 => mitsuami::winui::MenuBarPlace::InTitleBarStart,
-            _ => mitsuami::winui::MenuBarPlace::ButtonInTitleBar,
-        });
-        Ok(())
-    })
-    .is_some()
-}
-
-// The C ABI by area: each module's items are this crate's, as before.
-mod dialogs;
-mod drawn;
 mod events;
-mod l10n;
-mod lists;
-mod native;
+mod instance;
+mod layout;
 mod nodes;
-mod notifications;
-mod post;
 mod props;
 mod queries;
-mod sidebars;
-mod sizes;
-mod style;
-mod surfaces;
-mod tables;
-mod timers;
-mod trees;
-pub use dialogs::*;
-pub use drawn::*;
+mod result;
+mod types;
+mod windows;
+
 pub use events::*;
-pub use l10n::*;
-pub use lists::*;
-pub use native::*;
+pub use instance::*;
+pub use layout::*;
 pub use nodes::*;
-pub use notifications::*;
-pub use post::*;
 pub use props::*;
 pub use queries::*;
-pub use sidebars::*;
-pub use sizes::*;
-pub use style::*;
-pub use surfaces::*;
-pub use tables::*;
-pub use timers::*;
-pub use trees::*;
+pub use result::*;
+pub use types::*;
+pub use windows::*;
+
+/// Why a call failed: its result code and, for the messenger, a sentence.
+#[derive(Debug)]
+pub(crate) struct Error {
+    pub code: MimiResult,
+    pub message: String,
+}
+
+impl Error {
+    pub fn new(code: MimiResult, message: impl Into<String>) -> Error {
+        Error { code, message: message.into() }
+    }
+
+    /// An argument the call can't take: `MIMI_ERROR_VALIDATION_FAILURE`.
+    pub fn invalid(message: impl Into<String>) -> Error {
+        Error::new(MIMI_ERROR_VALIDATION_FAILURE, message)
+    }
+}
+
+impl From<String> for Error {
+    fn from(message: String) -> Error {
+        Error::invalid(message)
+    }
+}
+
+impl From<&str> for Error {
+    fn from(message: &str) -> Error {
+        Error::invalid(message)
+    }
+}
+
+pub(crate) type Result<T> = std::result::Result<T, Error>;
+
+/// What any thread may read: which instance there is, the thread it's
+/// used on, and where its messages go.
+pub(crate) struct Shared {
+    pub instance: u64,
+    pub thread: ThreadId,
+    pub messenger: Option<Messenger>,
+}
+
+pub(crate) static SHARED: Mutex<Option<Shared>> = Mutex::new(None);
+
+/// The app's debug messenger.
+#[derive(Clone, Copy)]
+pub(crate) struct Messenger {
+    pub severities: MimiDebugMessageSeverityFlags,
+    pub callback:
+        unsafe extern "C" fn(MimiDebugMessageSeverityFlags, *const MimiDebugMessengerCallbackData, *mut c_void),
+    pub user: usize,
+}
+
+/// What the instance keeps on its thread.
+pub(crate) struct State {
+    /// The `Ui` it drives, once running (or attached).
+    pub ui: Option<WeakUi>,
+    pub callback: PFN_mimiEventCallback,
+    pub user: usize,
+    /// The app's data for each node made through the API.
+    pub nodes: HashMap<u64, usize>,
+    /// `NODE_DESTROYED` events waiting for the core's turn to end, and the
+    /// task that delivers them.
+    pub destroyed: VecDeque<u64>,
+    pub waker: Option<Waker>,
+    /// Tab views' titles as the app gave them: the core's follow the pages.
+    pub tab_titles: HashMap<u64, Vec<String>>,
+    pub ran: bool,
+}
+
+thread_local! {
+    pub(crate) static STATE: RefCell<Option<State>> = const { RefCell::new(None) };
+}
+
+/// Runs `f` as the API function `name`: its error, or a panic, becomes a
+/// result code and a message to the messenger.
+pub(crate) fn api(name: &'static str, f: impl FnOnce() -> Result<()>) -> MimiResult {
+    api_to(None, name, f)
+}
+
+/// [`api`], telling `messenger` about a failure when there's no
+/// instance's to tell: `mimiCreateInstance`'s own.
+pub(crate) fn api_to(messenger: Option<Messenger>, name: &'static str, f: impl FnOnce() -> Result<()>) -> MimiResult {
+    let error = match catch_unwind(AssertUnwindSafe(f)) {
+        Ok(Ok(())) => return MIMI_SUCCESS,
+        Ok(Err(error)) => error,
+        Err(panic) => {
+            let text = panic
+                .downcast_ref::<&str>()
+                .map(|s| s.to_string())
+                .or_else(|| panic.downcast_ref::<String>().cloned())
+                .unwrap_or_else(|| "a panic".to_string());
+            Error::new(MIMI_ERROR_RUNTIME_FAILURE, format!("internal error: {text}"))
+        }
+    };
+    let messenger = messenger.or_else(|| SHARED.lock().ok().and_then(|s| s.as_ref().and_then(|s| s.messenger)));
+    report(messenger, MIMI_DEBUG_MESSAGE_SEVERITY_ERROR_BIT, name, error.code, &error.message);
+    error.code
+}
+
+/// Tells the messenger (or, without one, stderr) about a call.
+pub(crate) fn report(
+    messenger: Option<Messenger>,
+    severity: MimiDebugMessageSeverityFlags,
+    function: &str,
+    result: MimiResult,
+    message: &str,
+) {
+    match messenger {
+        Some(m) if m.severities & severity != 0 => {
+            let function = c_string(function);
+            let message = c_string(message);
+            let data = MimiDebugMessengerCallbackData {
+                r#type: MIMI_TYPE_DEBUG_MESSENGER_CALLBACK_DATA,
+                next: std::ptr::null(),
+                functionName: function.as_ptr(),
+                result,
+                message: message.as_ptr(),
+            };
+            unsafe { (m.callback)(severity, &data, m.user as *mut c_void) };
+        }
+        Some(_) => {}
+        None if severity >= MIMI_DEBUG_MESSAGE_SEVERITY_WARNING_BIT => eprintln!("mitsuami: {function}: {message}"),
+        None => {}
+    }
+}
+
+/// `text` as a C string, cut at a NUL in it.
+pub(crate) fn c_string(text: &str) -> std::ffi::CString {
+    let end = text.find('\0').unwrap_or(text.len());
+    std::ffi::CString::new(&text[..end]).expect("no NUL left")
+}
+
+/// An error unless this thread has the instance: the one calls are made on.
+pub(crate) fn on_instance_thread() -> Result<()> {
+    let ours = STATE.with(|s| s.borrow().is_some());
+    if ours {
+        return Ok(());
+    }
+    let exists = SHARED.lock().map(|s| s.is_some()).unwrap_or(false);
+    Err(if exists {
+        Error::new(MIMI_ERROR_WRONG_THREAD, "called on another thread than the instance's")
+    } else {
+        Error::new(MIMI_ERROR_CALL_ORDER_INVALID, "there's no instance: create one with mimiCreateInstance")
+    })
+}
+
+/// The `Ui` the instance drives, on its thread, once it's running.
+pub(crate) fn ui() -> Result<Ui> {
+    on_instance_thread()?;
+    let (ui, ran) = STATE.with(|s| {
+        let s = s.borrow();
+        let s = s.as_ref().expect("checked");
+        (s.ui.as_ref().and_then(WeakUi::upgrade), s.ran)
+    });
+    ui.ok_or_else(|| {
+        Error::new(
+            MIMI_ERROR_CALL_ORDER_INVALID,
+            if ran {
+                "the instance's run has ended"
+            } else {
+                "the instance isn't running: make nodes from MIMI_TYPE_EVENT_DATA_INSTANCE_READY on"
+            },
+        )
+    })
+}
+
+/// The node `handle` names, with its `Ui`: an error for the null handle and
+/// for nodes that are gone.
+pub(crate) fn node(handle: MimiNode) -> Result<(Ui, NodeId)> {
+    let ui = ui()?;
+    if handle.0 == 0 {
+        return Err(Error::new(MIMI_ERROR_HANDLE_INVALID, "a node is MIMI_NULL_HANDLE"));
+    }
+    let id = NodeId::from_raw(handle.0);
+    if !ui.exists(id) {
+        return Err(Error::new(
+            MIMI_ERROR_HANDLE_INVALID,
+            format!("node {} doesn't exist: it was destroyed", handle.0),
+        ));
+    }
+    Ok((ui, id))
+}
+
+/// A string the app passed: UTF-8 and NUL-terminated; null is empty.
+///
+/// # Safety
+/// `ptr` is null or points to a NUL-terminated string.
+pub(crate) unsafe fn text(ptr: *const c_char, what: &str) -> Result<String> {
+    if ptr.is_null() {
+        return Ok(String::new());
+    }
+    let bytes = unsafe { CStr::from_ptr(ptr) }.to_bytes();
+    std::str::from_utf8(bytes).map(str::to_owned).map_err(|_| Error::invalid(format!("{what} isn't UTF-8")))
+}
+
+/// An array the app passed: `count` items at `ptr`, which may be null only
+/// when `count` is 0.
+///
+/// # Safety
+/// `ptr` points to `count` items, or `count` is 0.
+pub(crate) unsafe fn array<'a, T>(ptr: *const T, count: u32, what: &str) -> Result<&'a [T]> {
+    if count == 0 {
+        return Ok(&[]);
+    }
+    if ptr.is_null() {
+        return Err(Error::invalid(format!("{what} is NULL with a count of {count}")));
+    }
+    Ok(unsafe { std::slice::from_raw_parts(ptr, count as usize) })
+}
+
+/// A `MimiBool32`, which is `MIMI_TRUE` or `MIMI_FALSE`.
+pub(crate) fn boolean(value: MimiBool32, what: &str) -> Result<bool> {
+    match value {
+        MIMI_FALSE => Ok(false),
+        MIMI_TRUE => Ok(true),
+        other => Err(Error::invalid(format!("{what} is {other}: a MimiBool32 is MIMI_TRUE or MIMI_FALSE"))),
+    }
+}
+
+/// An error if any of `values` (named `what`) is NaN or an infinity: a
+/// position or size that reaches the layout or the platform must be a
+/// number.
+pub(crate) fn finite(what: &str, values: &[f64]) -> Result<()> {
+    match values.iter().find(|v| !v.is_finite()) {
+        Some(v) => Err(Error::invalid(format!("{what} takes finite numbers, not {v}"))),
+        None => Ok(()),
+    }
+}
+
+/// A struct the app passes in, starting with `type` and `next`.
+pub(crate) trait InStructure {
+    const TYPE: MimiStructureType;
+    const NAME: &'static str;
+    fn header(&self) -> (MimiStructureType, *const c_void);
+}
+
+/// Implements [`InStructure`] for structs whose first fields are `type` and
+/// `next`.
+macro_rules! in_structure {
+    ($($ty:ident = $tag:ident),* $(,)?) => {$(
+        impl crate::InStructure for $ty {
+            const TYPE: MimiStructureType = $tag;
+            const NAME: &'static str = stringify!($tag);
+            fn header(&self) -> (MimiStructureType, *const std::ffi::c_void) {
+                (self.r#type, self.next as *const std::ffi::c_void)
+            }
+        }
+    )*};
+}
+pub(crate) use in_structure;
+
+/// The struct at `ptr`, checked: non-null, its `type` right, and nothing
+/// chained on `next` but `allowed` structs, which it returns.
+///
+/// # Safety
+/// `ptr` is null or points to a `T`, whose chain is of valid structs.
+pub(crate) unsafe fn input<'a, T: InStructure>(
+    ptr: *const T,
+    what: &str,
+    allowed: &[MimiStructureType],
+) -> Result<(&'a T, Vec<(MimiStructureType, *const c_void)>)> {
+    let value = unsafe { ptr.as_ref() }.ok_or_else(|| Error::invalid(format!("{what} is NULL")))?;
+    let (ty, next) = value.header();
+    if ty != T::TYPE {
+        return Err(Error::invalid(format!("{what}.type is {ty}, not {} ({})", T::NAME, T::TYPE)));
+    }
+    let chain = unsafe { chain(next, what, allowed)? };
+    Ok((value, chain))
+}
+
+/// The structs chained on `next`: each must be one of `allowed`, once.
+///
+/// # Safety
+/// `next` is null or points to a struct starting with `type` and `next`.
+pub(crate) unsafe fn chain(
+    mut next: *const c_void,
+    what: &str,
+    allowed: &[MimiStructureType],
+) -> Result<Vec<(MimiStructureType, *const c_void)>> {
+    let mut found: Vec<(MimiStructureType, *const c_void)> = Vec::new();
+    while !next.is_null() {
+        let header = unsafe { &*(next as *const MimiBaseInStructure) };
+        if !allowed.contains(&header.r#type) {
+            return Err(Error::invalid(format!(
+                "{what} has a struct of type {} chained on it, which it doesn't take",
+                header.r#type
+            )));
+        }
+        if found.iter().any(|(t, _)| *t == header.r#type) {
+            return Err(Error::invalid(format!("{what} has a struct of type {} chained twice", header.r#type)));
+        }
+        found.push((header.r#type, next));
+        next = header.next as *const c_void;
+    }
+    Ok(found)
+}
+
+/// The two-call idiom for arrays: `*count` gets how many there are; with a
+/// `capacity` that big, they're copied to `buffer`.
+///
+/// # Safety
+/// `count` is null or valid for a write; `buffer` is null or holds
+/// `capacity` items.
+pub(crate) unsafe fn write_array<T: Copy>(items: &[T], capacity: u32, count: *mut u32, buffer: *mut T) -> Result<()> {
+    let len = u32::try_from(items.len()).map_err(|_| Error::new(MIMI_ERROR_RUNTIME_FAILURE, "too many to count"))?;
+    let count = unsafe { count.as_mut() }.ok_or_else(|| Error::invalid("countOutput is NULL"))?;
+    *count = len;
+    if capacity == 0 {
+        return Ok(());
+    }
+    if capacity < len {
+        return Err(Error::new(
+            MIMI_ERROR_SIZE_INSUFFICIENT,
+            format!("capacityInput is {capacity}, and {len} are needed"),
+        ));
+    }
+    if buffer.is_null() {
+        return Err(Error::invalid(format!("the buffer is NULL with a capacityInput of {capacity}")));
+    }
+    unsafe { std::ptr::copy_nonoverlapping(items.as_ptr(), buffer, items.len()) };
+    Ok(())
+}
+
+/// The app's data for a node, null for nodes it didn't make.
+pub(crate) fn user_data(id: NodeId) -> *mut c_void {
+    STATE.with(|s| s.borrow().as_ref().and_then(|s| s.nodes.get(&id.raw()).copied()).unwrap_or(0)) as *mut c_void
+}
+
+/// An out pointer the app passed, checked before the call does anything.
+///
+/// # Safety
+/// `ptr` is null or valid for a write.
+pub(crate) unsafe fn out_ref<'a, T>(ptr: *mut T, what: &str) -> Result<&'a mut T> {
+    unsafe { ptr.as_mut() }.ok_or_else(|| Error::invalid(format!("{what} is NULL")))
+}
+
+/// For the tests, and for hosts that run their own `Ui`.
+#[doc(hidden)]
+pub mod host {
+    pub use crate::instance::attach;
+}

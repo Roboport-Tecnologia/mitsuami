@@ -1,141 +1,221 @@
-//! Making nodes, windows and the tree.
+//! Nodes: made by kind, put in the tree, destroyed.
+
+use mitsuami::core::style::Display;
+use mitsuami::core::{Align, FlexDirection, Prop, ScrollAxes, WidgetKind};
 
 use super::*;
 
-/// The widgets the C ABI makes so far.
-#[repr(u32)]
-#[derive(Clone, Copy)]
-pub enum MitsuamiKind {
-    Container = 0,
-    Text = 1,
-    Button = 2,
-    ToggleButton = 3,
-    Checkbox = 4,
-    Switch = 5,
-    TextInput = 6,
-    PasswordInput = 7,
-    SearchInput = 8,
-    TextArea = 9,
-    Separator = 10,
-    Spinner = 11,
-    Progress = 12,
-    /// Tabs for the documents an app has open, as data: the app shows the
-    /// chosen one itself.
-    DocumentTabs = 13,
-    /// The platform's drop-down: one of its options is always chosen.
-    Select = 14,
-    /// An icon: a name in the platform's own set, or the app's own.
-    Icon = 15,
-    /// Two panes, its two children, with a divider the user drags: the
-    /// first pane's length is its `Number`, reported as `Changed` when the
-    /// user moves it; a pane's least width (or height) stops it.
-    Split = 16,
-    /// The platform's tab view: its children are its pages, titled by its
-    /// `TabTitles`, the shown one its `SelectedIndex`, reported as
-    /// `Changed` when the user picks another.
-    Tabs = 17,
-    /// The platform's image view, showing pixels the app gives it
-    /// (`mitsuami_set_image`).
-    Image = 18,
-    /// The platform's button that opens a menu of actions
-    /// (`mitsuami_set_menu`), with a `Button`'s caption, icon and style.
-    MenuButton = 19,
-    /// The platform's popover, shown by its parent (a container) while
-    /// its `PopoverShown`; the user dismisses it (`PopoverShownChanged`).
-    Popover = 20,
-    /// The platform's radio buttons, one per option: its `Options`, the
-    /// chosen one its `SelectedIndex` (none when negative), reported as
-    /// `Changed` when the user picks another.
-    RadioGroup = 21,
-    /// The platform's button with a menu of other actions beside its own
-    /// (`mitsuami_set_menu`): a `Button`'s caption, icon, style and
-    /// `Click`.
-    SplitButton = 22,
-    /// The platform's slider: its `Number` in its range
-    /// (`mitsuami_set_range`), reported as `Changed` when the user moves it.
-    Slider = 23,
-    /// The platform's field for a whole number, with buttons that step it:
-    /// its `Number` in its range, reported as `Changed`.
-    NumberInput = 24,
-    /// The platform's colour well: its colour (`mitsuami_set_color`'s
-    /// `ColorValue`, fixed and opaque), reported as `Changed` with a
-    /// `Color` value when the user picks another.
-    ColorWell = 25,
-    /// A file's or folder's own icon, as the platform's file manager shows
-    /// it: its `File` (`mitsuami_set_text`), in a square of its
-    /// `IconSize`, 16 points unless set; by name (its `FileLookup`), the
-    /// icon of the name's type, or a plain folder's, with nothing read.
-    FileIcon = 26,
-    /// The window's sidebar, as macOS's System Settings and GNOME's
-    /// Settings have: append it to the window itself
-    /// (`mitsuami_append_child(window, sidebar)`), not to its content,
-    /// which is what's beside it. Its items are
-    /// `mitsuami_sidebar_set_sections`'s; the chosen one is its
-    /// `SelectedIndex`, counting across sections (none when negative),
-    /// reported as `Changed` when the user picks another. The platform
-    /// draws and sizes it, and collapses it in a narrow window.
-    Sidebar = 27,
-    /// The platform's box around related content, under a heading if its
-    /// `Title` isn't empty: a column of its children, as a container's.
-    Group = 28,
-    /// A host for one item of its window's toolbar, the bar across the top
-    /// that shows the window's title (the unified NSToolbar, GTK's header
-    /// bar, a CommandBar on WinUI, Kirigami's page toolbar): append what
-    /// it shows to it, and it to the window, after the content. What's in
-    /// it is laid out at its natural size; the platform places it, at the
-    /// bar's trailing end. Destroy it to take it away.
-    ToolbarItem = 29,
-    /// A native surface the app presents to with its own GPU API (Vulkan,
-    /// Metal, Direct3D, OpenGL), from any thread: it reports
-    /// `SurfaceReady` once the native surface exists, then its size in
-    /// pixels as `SurfaceResized`. See `mitsuami_surface_handles`.
-    GpuSurface = 30,
+/// What a node is.
+pub type MimiNodeKind = i32;
+/// A box that lays out its children: a column unless its layout says
+/// otherwise.
+pub const MIMI_NODE_KIND_CONTAINER: MimiNodeKind = 1;
+pub const MIMI_NODE_KIND_TEXT: MimiNodeKind = 2;
+pub const MIMI_NODE_KIND_BUTTON: MimiNodeKind = 3;
+pub const MIMI_NODE_KIND_TOGGLE_BUTTON: MimiNodeKind = 4;
+pub const MIMI_NODE_KIND_MENU_BUTTON: MimiNodeKind = 5;
+pub const MIMI_NODE_KIND_SPLIT_BUTTON: MimiNodeKind = 6;
+pub const MIMI_NODE_KIND_TEXT_INPUT: MimiNodeKind = 7;
+pub const MIMI_NODE_KIND_PASSWORD_INPUT: MimiNodeKind = 8;
+pub const MIMI_NODE_KIND_SEARCH_INPUT: MimiNodeKind = 9;
+pub const MIMI_NODE_KIND_TEXT_AREA: MimiNodeKind = 10;
+pub const MIMI_NODE_KIND_CHECKBOX: MimiNodeKind = 11;
+pub const MIMI_NODE_KIND_SWITCH: MimiNodeKind = 12;
+/// A drop-down: one of its options is always chosen.
+pub const MIMI_NODE_KIND_SELECT: MimiNodeKind = 13;
+pub const MIMI_NODE_KIND_RADIO_GROUP: MimiNodeKind = 14;
+pub const MIMI_NODE_KIND_SLIDER: MimiNodeKind = 15;
+pub const MIMI_NODE_KIND_NUMBER_INPUT: MimiNodeKind = 16;
+pub const MIMI_NODE_KIND_COLOR_WELL: MimiNodeKind = 17;
+pub const MIMI_NODE_KIND_PROGRESS: MimiNodeKind = 18;
+pub const MIMI_NODE_KIND_SPINNER: MimiNodeKind = 19;
+pub const MIMI_NODE_KIND_SEPARATOR: MimiNodeKind = 20;
+pub const MIMI_NODE_KIND_IMAGE: MimiNodeKind = 21;
+/// An icon from the platform's own set, by name, or a vector icon.
+pub const MIMI_NODE_KIND_ICON: MimiNodeKind = 22;
+/// A file's or folder's icon, as the platform's file manager shows it.
+pub const MIMI_NODE_KIND_FILE_ICON: MimiNodeKind = 23;
+/// A titled box around related controls: a column.
+pub const MIMI_NODE_KIND_GROUP: MimiNodeKind = 24;
+/// Two panes the user resizes.
+pub const MIMI_NODE_KIND_SPLIT: MimiNodeKind = 25;
+/// A tab view: each child container is a page.
+pub const MIMI_NODE_KIND_TABS: MimiNodeKind = 26;
+/// A document tab strip: its titles are its tabs.
+pub const MIMI_NODE_KIND_DOCUMENT_TABS: MimiNodeKind = 27;
+/// A container shown over the content, anchored to its parent.
+pub const MIMI_NODE_KIND_POPOVER: MimiNodeKind = 28;
+/// A container in a window's toolbar.
+pub const MIMI_NODE_KIND_TOOLBAR_ITEM: MimiNodeKind = 29;
+/// A window's sidebar.
+pub const MIMI_NODE_KIND_SIDEBAR: MimiNodeKind = 30;
+/// A surface the app draws on with its own GPU API.
+pub const MIMI_NODE_KIND_GPU_SURFACE: MimiNodeKind = 31;
+/// Made by `mimiCreateWindow`.
+pub const MIMI_NODE_KIND_WINDOW: MimiNodeKind = 32;
+/// Made by `mimiCreateScrollView`.
+pub const MIMI_NODE_KIND_SCROLL_VIEW: MimiNodeKind = 33;
+pub const MIMI_NODE_KIND_LIST: MimiNodeKind = 34;
+pub const MIMI_NODE_KIND_TABLE: MimiNodeKind = 35;
+pub const MIMI_NODE_KIND_TREE: MimiNodeKind = 36;
+/// A widget the app draws.
+pub const MIMI_NODE_KIND_DRAWN: MimiNodeKind = 37;
+/// A view the app made with the platform's own toolkit.
+pub const MIMI_NODE_KIND_NATIVE_VIEW: MimiNodeKind = 38;
+
+/// Every kind but drawn widgets', whose kind carries their name.
+const KINDS: [(MimiNodeKind, WidgetKind); 37] = [
+    (MIMI_NODE_KIND_CONTAINER, WidgetKind::Container),
+    (MIMI_NODE_KIND_TEXT, WidgetKind::Text),
+    (MIMI_NODE_KIND_BUTTON, WidgetKind::Button),
+    (MIMI_NODE_KIND_TOGGLE_BUTTON, WidgetKind::ToggleButton),
+    (MIMI_NODE_KIND_MENU_BUTTON, WidgetKind::MenuButton),
+    (MIMI_NODE_KIND_SPLIT_BUTTON, WidgetKind::SplitButton),
+    (MIMI_NODE_KIND_TEXT_INPUT, WidgetKind::TextInput),
+    (MIMI_NODE_KIND_PASSWORD_INPUT, WidgetKind::PasswordInput),
+    (MIMI_NODE_KIND_SEARCH_INPUT, WidgetKind::SearchInput),
+    (MIMI_NODE_KIND_TEXT_AREA, WidgetKind::TextArea),
+    (MIMI_NODE_KIND_CHECKBOX, WidgetKind::Checkbox),
+    (MIMI_NODE_KIND_SWITCH, WidgetKind::Switch),
+    (MIMI_NODE_KIND_SELECT, WidgetKind::Select),
+    (MIMI_NODE_KIND_RADIO_GROUP, WidgetKind::RadioGroup),
+    (MIMI_NODE_KIND_SLIDER, WidgetKind::Slider),
+    (MIMI_NODE_KIND_NUMBER_INPUT, WidgetKind::NumberInput),
+    (MIMI_NODE_KIND_COLOR_WELL, WidgetKind::ColorWell),
+    (MIMI_NODE_KIND_PROGRESS, WidgetKind::Progress),
+    (MIMI_NODE_KIND_SPINNER, WidgetKind::Spinner),
+    (MIMI_NODE_KIND_SEPARATOR, WidgetKind::Separator),
+    (MIMI_NODE_KIND_IMAGE, WidgetKind::Image),
+    (MIMI_NODE_KIND_ICON, WidgetKind::Icon),
+    (MIMI_NODE_KIND_FILE_ICON, WidgetKind::FileIcon),
+    (MIMI_NODE_KIND_GROUP, WidgetKind::Group),
+    (MIMI_NODE_KIND_SPLIT, WidgetKind::Split),
+    (MIMI_NODE_KIND_TABS, WidgetKind::Tabs),
+    (MIMI_NODE_KIND_DOCUMENT_TABS, WidgetKind::DocumentTabs),
+    (MIMI_NODE_KIND_POPOVER, WidgetKind::Popover),
+    (MIMI_NODE_KIND_TOOLBAR_ITEM, WidgetKind::ToolbarItem),
+    (MIMI_NODE_KIND_SIDEBAR, WidgetKind::Sidebar),
+    (MIMI_NODE_KIND_GPU_SURFACE, WidgetKind::GpuSurface),
+    (MIMI_NODE_KIND_WINDOW, WidgetKind::Window),
+    (MIMI_NODE_KIND_SCROLL_VIEW, WidgetKind::ScrollView),
+    (MIMI_NODE_KIND_LIST, WidgetKind::List),
+    (MIMI_NODE_KIND_TABLE, WidgetKind::Table),
+    (MIMI_NODE_KIND_TREE, WidgetKind::Tree),
+    (MIMI_NODE_KIND_NATIVE_VIEW, WidgetKind::Native),
+];
+
+pub(crate) fn kind_of(kind: WidgetKind) -> MimiNodeKind {
+    match kind {
+        WidgetKind::Custom(_) => MIMI_NODE_KIND_DRAWN,
+        kind => KINDS.iter().find(|(_, k)| *k == kind).map_or(0, |(n, _)| *n),
+    }
 }
 
-pub(crate) fn widget_kind(kind: u32) -> Result<WidgetKind, String> {
-    Ok(match kind {
-        0 => WidgetKind::Container,
-        1 => WidgetKind::Text,
-        2 => WidgetKind::Button,
-        3 => WidgetKind::ToggleButton,
-        4 => WidgetKind::Checkbox,
-        5 => WidgetKind::Switch,
-        6 => WidgetKind::TextInput,
-        7 => WidgetKind::PasswordInput,
-        8 => WidgetKind::SearchInput,
-        9 => WidgetKind::TextArea,
-        10 => WidgetKind::Separator,
-        11 => WidgetKind::Spinner,
-        12 => WidgetKind::Progress,
-        13 => WidgetKind::DocumentTabs,
-        14 => WidgetKind::Select,
-        15 => WidgetKind::Icon,
-        16 => WidgetKind::Split,
-        17 => WidgetKind::Tabs,
-        18 => WidgetKind::Image,
-        19 => WidgetKind::MenuButton,
-        20 => WidgetKind::Popover,
-        21 => WidgetKind::RadioGroup,
-        22 => WidgetKind::SplitButton,
-        23 => WidgetKind::Slider,
-        24 => WidgetKind::NumberInput,
-        25 => WidgetKind::ColorWell,
-        26 => WidgetKind::FileIcon,
-        27 => WidgetKind::Sidebar,
-        28 => WidgetKind::Group,
-        29 => WidgetKind::ToolbarItem,
-        30 => WidgetKind::GpuSurface,
-        _ => return Err(format!("unknown kind {kind}")),
-    })
+/// What `mimiCreateNode` makes. Chain a `MimiLayoutInfo` on `next` to lay it
+/// out from the start.
+#[repr(C)]
+pub struct MimiNodeCreateInfo {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub kind: MimiNodeKind,
+    /// Given back in its events.
+    pub userData: *mut c_void,
+    /// Its text, for kinds that have one: a text's text; a button's, a
+    /// checkbox's, a switch's or a toolbar item's label; a text field's
+    /// value; a group's title; an icon's name in the platform's set; a file
+    /// icon's file. NULL for other kinds.
+    pub text: *const c_char,
 }
 
-/// Makes a node of `kind` (a `MitsuamiKind`), in no tree yet; 0 if it
-/// fails.
+/// Which way a scroll view scrolls.
+pub type MimiScrollAxes = i32;
+pub const MIMI_SCROLL_AXES_VERTICAL: MimiScrollAxes = 0;
+pub const MIMI_SCROLL_AXES_HORIZONTAL: MimiScrollAxes = 1;
+pub const MIMI_SCROLL_AXES_BOTH: MimiScrollAxes = 2;
+
+/// What `mimiCreateScrollView` makes: the scroll view and its content.
+#[repr(C)]
+pub struct MimiScrollViewCreateInfo {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub axes: MimiScrollAxes,
+    /// Given back in the scroll view's events.
+    pub userData: *mut c_void,
+    /// Given back in its content's events.
+    pub contentUserData: *mut c_void,
+}
+
+in_structure!(
+    MimiNodeCreateInfo = MIMI_TYPE_NODE_CREATE_INFO,
+    MimiScrollViewCreateInfo = MIMI_TYPE_SCROLL_VIEW_CREATE_INFO,
+);
+
+/// The `Ui` of `instance`, checked to be the running instance.
+pub(crate) fn instance_ui(instance: MimiInstance) -> Result<Ui> {
+    instance::check(instance)?;
+    ui()
+}
+
+/// Makes a node, in no tree yet: append it to a window or a container.
+/// Windows, scroll views, lists, tables, trees, drawn widgets and native
+/// views have their own `mimiCreate*`.
+///
+/// # Safety
+/// `createInfo` points to a valid `MimiNodeCreateInfo` and its chain;
+/// `node` is valid for a write.
 #[unsafe(no_mangle)]
-pub extern "C" fn mitsuami_create(kind: u32) -> u32 {
-    guard(|| {
-        let (ui, kind) = (ui()?, widget_kind(kind)?);
-        let id = ui.create(kind, Vec::new());
+pub unsafe extern "C" fn mimiCreateNode(
+    instance: MimiInstance,
+    createInfo: *const MimiNodeCreateInfo,
+    node: *mut MimiNode,
+) -> MimiResult {
+    api("mimiCreateNode", || {
+        let out = unsafe { out_ref(node, "node")? };
+        let (info, chain) = unsafe { input(createInfo, "createInfo", &[MIMI_TYPE_LAYOUT_INFO])? };
+        let ui = instance_ui(instance)?;
+        if info.kind == MIMI_NODE_KIND_DRAWN {
+            return Err(Error::invalid("a drawn widget is made by its own mimiCreate* function"));
+        }
+        let kind =
+            KINDS.iter().find(|(n, _)| *n == info.kind).map(|(_, k)| *k).ok_or_else(|| {
+                Error::invalid(format!("createInfo.kind is {}, which isn't a MimiNodeKind", info.kind))
+            })?;
+        let own = match kind {
+            WidgetKind::Window => Some("mimiCreateWindow"),
+            WidgetKind::ScrollView => Some("mimiCreateScrollView"),
+            WidgetKind::List | WidgetKind::Table | WidgetKind::Tree | WidgetKind::Native => {
+                Some("its own mimiCreate* function")
+            }
+            _ => None,
+        };
+        if let Some(own) = own {
+            return Err(Error::invalid(format!("a {kind:?} is made by {own}")));
+        }
+        let text = unsafe { text(info.text, "createInfo.text")? };
+        let prop = match kind {
+            _ if text.is_empty() => None,
+            WidgetKind::Text => Some(Prop::Text(text)),
+            WidgetKind::Button
+            | WidgetKind::ToggleButton
+            | WidgetKind::MenuButton
+            | WidgetKind::SplitButton
+            | WidgetKind::Checkbox
+            | WidgetKind::Switch
+            | WidgetKind::ToolbarItem => Some(Prop::Label(text)),
+            WidgetKind::TextInput | WidgetKind::PasswordInput | WidgetKind::SearchInput | WidgetKind::TextArea => {
+                Some(Prop::Value(text))
+            }
+            WidgetKind::Group => Some(Prop::Title(text)),
+            WidgetKind::Icon => Some(Prop::Icon(text)),
+            WidgetKind::FileIcon => Some(Prop::File(text.into())),
+            _ => return Err(Error::invalid(format!("createInfo.text is set, and a {kind:?} has no text"))),
+        };
+        // The layout is checked before anything is made.
+        let layout = match chain.first() {
+            Some((_, ptr)) => Some(unsafe { layout::read(ptr.cast(), "the chained MimiLayoutInfo")? }),
+            None => None,
+        };
+        let id = ui.create(kind, prop.into_iter().collect());
         if kind == WidgetKind::Group {
             // A column, as the builder's Group is.
             ui.update_style(id, |s| {
@@ -143,29 +223,41 @@ pub extern "C" fn mitsuami_create(kind: u32) -> u32 {
                 s.flex_direction = FlexDirection::Column;
             });
         }
-        Ok(id.raw32())
+        if let Some(layout) = layout {
+            layout.apply(&ui, id);
+        }
+        events::watch(&ui, id, info.userData);
+        *out = id.into();
+        Ok(())
     })
-    .unwrap_or(0)
 }
 
-/// Makes a scroll view along `axes` (`Vertical`, `Horizontal`, `Both`: 0
-/// to 2) and the container it scrolls, which `*content` is set to: the
-/// caller adds to that. The content keeps its natural length along the
-/// scrolling axes and stretches across the other, a column unless it
-/// scrolls only sideways. 0 if it fails.
+/// Makes a scroll view along `axes` and the container it scrolls: append to
+/// `*content`. The content keeps its natural length along the scrolling
+/// axes and stretches across the other; it's a column unless it scrolls
+/// only sideways.
 ///
 /// # Safety
-/// `content` is valid for a write.
+/// `createInfo` points to a valid `MimiScrollViewCreateInfo`; `scrollView`
+/// and `content` are valid for writes.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mitsuami_create_scroll_view(axes: u32, content: *mut u32) -> u32 {
-    guard(|| {
-        let axes = match axes {
-            0 => ScrollAxes::Vertical,
-            1 => ScrollAxes::Horizontal,
-            2 => ScrollAxes::Both,
-            _ => return Err(format!("bad scroll axes {axes}")),
+pub unsafe extern "C" fn mimiCreateScrollView(
+    instance: MimiInstance,
+    createInfo: *const MimiScrollViewCreateInfo,
+    scrollView: *mut MimiNode,
+    content: *mut MimiNode,
+) -> MimiResult {
+    api("mimiCreateScrollView", || {
+        let scroll_out = unsafe { out_ref(scrollView, "scrollView")? };
+        let content_out = unsafe { out_ref(content, "content")? };
+        let (info, _) = unsafe { input(createInfo, "createInfo", &[])? };
+        let ui = instance_ui(instance)?;
+        let axes = match info.axes {
+            MIMI_SCROLL_AXES_VERTICAL => ScrollAxes::Vertical,
+            MIMI_SCROLL_AXES_HORIZONTAL => ScrollAxes::Horizontal,
+            MIMI_SCROLL_AXES_BOTH => ScrollAxes::Both,
+            other => return Err(Error::invalid(format!("createInfo.axes is {other}, which isn't a MimiScrollAxes"))),
         };
-        let ui = ui()?;
         let direction = if axes == ScrollAxes::Horizontal { FlexDirection::Row } else { FlexDirection::Column };
         let outer = ui.create(WidgetKind::ScrollView, vec![Prop::ScrollAxes(axes)]);
         ui.update_style(outer, |s| {
@@ -180,485 +272,32 @@ pub unsafe extern "C" fn mitsuami_create_scroll_view(axes: u32, content: *mut u3
             s.align_self = (axes == ScrollAxes::Both).then_some(Align::Start);
         });
         ui.append_child(outer, inner);
-        unsafe { *content = inner.raw32() };
-        Ok(outer.raw32())
-    })
-    .unwrap_or(0)
-}
-
-/// Where a text area's first line starts on this platform, into `out` (top,
-/// end, bottom, start, in points from its edges): what a hint laid over it
-/// lines up with, where the platform's text area shows no placeholder.
-///
-/// # Safety
-/// `out` holds four floats.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn mitsuami_text_area_insets(out: *mut f32) -> bool {
-    guard(|| {
-        let insets = ui()?.metrics().text_area_insets;
-        let values = [insets.top, insets.right, insets.bottom, insets.left];
-        unsafe { std::ptr::copy_nonoverlapping(values.as_ptr(), out, 4) };
+        events::watch(&ui, outer, info.userData);
+        events::watch(&ui, inner, info.contentUserData);
+        *scroll_out = outer.into();
+        *content_out = inner.into();
         Ok(())
     })
-    .is_some()
 }
 
-/// A slider's or number field's range, and its step (where `step` is
-/// positive; else the platform's default). Set it before its `Number`,
-/// which it clamps.
+/// Destroys a node and everything in it. Each sends
+/// `MIMI_TYPE_EVENT_DATA_NODE_DESTROYED` once the call returns.
+/// `MIMI_NULL_HANDLE` does nothing.
 #[unsafe(no_mangle)]
-pub extern "C" fn mitsuami_set_range(id: u32, min: f64, max: f64, step: f64) -> bool {
-    guard(|| {
-        finite("a range", &[min, max, step])?;
-        if min > max {
-            return Err(format!("an empty range {min}..{max}"));
-        }
-        let ui = ui()?;
-        ui.set_prop(node(id), Prop::Range { min, max });
-        if step > 0.0 {
-            ui.set_prop(node(id), Prop::Step(Some(step)));
-        }
-        Ok(())
-    })
-    .is_some()
-}
-
-/// Scrolls a scroll view to this offset of its content, in points,
-/// clamped to its content as laid out: past the end is the end. Call it
-/// once layout has run (`mitsuami_frame`).
-#[unsafe(no_mangle)]
-pub extern "C" fn mitsuami_scroll_to(id: u32, x: f32, y: f32) -> bool {
-    guard(|| {
-        finite("a scroll position", &[x as f64, y as f64])?;
-        let ui = ui()?;
-        if ui.kind(node(id)) != Some(WidgetKind::ScrollView) {
-            return Err(format!("node {id} isn't a scroll view"));
-        }
-        ui.scroll_to(node(id), Point::new(x, y));
-        Ok(())
-    })
-    .is_some()
-}
-
-thread_local! {
-    /// The windows whose app decides whether they close.
-    pub(crate) static ASKING: std::cell::RefCell<std::collections::HashSet<u32>> = Default::default();
-}
-
-/// Opens a window with `title` and a content size in points; a negative
-/// height follows the content's height, as a dialog's does. Closing it
-/// destroys it, unless `mitsuami_set_asks_before_closing` says the app decides;
-/// the app ends with its last window.
-///
-/// # Safety
-/// The title is as [`string`] says.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn mitsuami_create_window(title: *const u8, title_len: usize, width: f32, height: f32) -> u32 {
-    let mode = if height < 0.0 { MitsuamiWindowSize::FollowHeight } else { MitsuamiWindowSize::Fixed };
-    unsafe { mitsuami_create_window_sized(title, title_len, mode as u32, width, height) }
-}
-
-/// How a window's content size is given, for `mitsuami_create_window_sized`.
-#[repr(u32)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MitsuamiWindowSize {
-    /// `width` × `height`.
-    Fixed = 0,
-    /// `width`, and the content's height at its first layout, so the window
-    /// fits what each platform's controls add up to; an ordinary window
-    /// after that.
-    FitHeight = 1,
-    /// `width`, and the content's height as it changes: the user resizes
-    /// only its width (GTK: not at all).
-    FollowHeight = 2,
-    /// As `FollowHeight` until the user or `mitsuami_set_window_size`
-    /// changes its height.
-    FollowHeightUntilResized = 3,
-    /// `width` and `height` as fractions (`0.0`–`1.0`) of the work area of
-    /// the screen it opens on.
-    Screen = 4,
-}
-
-/// Opens a window as `mitsuami_create_window` does, sized as `mode` (a
-/// `MitsuamiWindowSize`) says; `height` is unused where the mode takes
-/// only a width.
-///
-/// # Safety
-/// The title is as [`string`] says.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn mitsuami_create_window_sized(
-    title: *const u8,
-    title_len: usize,
-    mode: u32,
-    width: f32,
-    height: f32,
-) -> u32 {
-    guard(|| {
-        finite("a window size", &[width as f64, height as f64])?;
-        let ui = ui()?;
-        let title = unsafe { string(title, title_len)? };
-        let size = match mode {
-            0 => WindowSize::Fixed(Size::new(width, height)),
-            1 => WindowSize::FitHeight(width),
-            2 => WindowSize::FollowHeight(width),
-            3 => WindowSize::FollowHeightUntilResized(width),
-            4 => WindowSize::Screen { width, height },
-            _ => return Err(format!("unknown window size {mode}")),
-        };
-        let window = ui.create_window(title, size);
-        let weak = ui.downgrade();
-        ui.on_event(window, move |event| {
-            if *event == UiEvent::WindowCloseRequested
-                && !ASKING.with(|asking| asking.borrow().contains(&window.raw32()))
-                && let Some(ui) = weak.upgrade()
-            {
-                ui.destroy(window);
-            }
-        });
-        Ok(window.raw32())
-    })
-    .unwrap_or(0)
-}
-
-/// Resizes a window's content, in points; a window that follows its
-/// content's height takes only the width. False if `window` isn't a
-/// window.
-#[unsafe(no_mangle)]
-pub extern "C" fn mitsuami_set_window_size(window: u32, width: f32, height: f32) -> bool {
-    guard(|| {
-        finite("a window size", &[width as f64, height as f64])?;
-        let ui = ui()?;
-        is_window(&ui, window)?;
-        ui.set_window_size(node(window), Size::new(width, height));
-        Ok(())
-    })
-    .is_some()
-}
-
-fn is_window(ui: &Ui, id: u32) -> Result<(), String> {
-    match ui.kind(node(id)) {
-        Some(WidgetKind::Window) => Ok(()),
-        _ => Err(format!("node {id} isn't a window")),
+pub extern "C" fn mimiDestroyNode(node: MimiNode) -> MimiResult {
+    if node.0 == 0 {
+        return MIMI_SUCCESS;
     }
-}
-
-/// A window's content size in points, into `size` (width, height). False
-/// if `window` isn't a window.
-///
-/// # Safety
-/// `size` points to two floats.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn mitsuami_window_size(window: u32, size: *mut f32) -> bool {
-    guard(|| {
-        let ui = ui()?;
-        is_window(&ui, window)?;
-        let now = ui.window_size(node(window)).ok_or("not a window")?;
-        unsafe {
-            *size = now.width;
-            *size.add(1) = now.height;
+    api("mimiDestroyNode", || {
+        let (ui, id) = crate::node(node)?;
+        let parent = ui.parent(id);
+        ui.destroy(id);
+        // A page gone from a tab view takes its title with it.
+        if let Some(parent) = parent {
+            props::sync_tabs(&ui, parent);
         }
         Ok(())
     })
-    .is_some()
-}
-
-/// The smallest content size the user can make a window, in points; a
-/// window smaller when it's set grows to it.
-#[unsafe(no_mangle)]
-pub extern "C" fn mitsuami_set_window_min_size(window: u32, width: f32, height: f32) -> bool {
-    guard(|| {
-        finite("a least window size", &[width as f64, height as f64])?;
-        if !(width >= 0.0 && height >= 0.0) {
-            return Err(format!("bad minimum size {width}×{height}"));
-        }
-        ui()?.set_prop(node(window), Prop::MinSize(Size::new(width, height)));
-        Ok(())
-    })
-    .is_some()
-}
-
-/// Where a window goes and how large it is, as `FrameChanged` and
-/// `mitsuami_window_frame` give it back: an app's saved frame, set as the
-/// window opens. The position (when `has_position`) is the platform's own
-/// desktop coordinates, a value to hand back, not to compute with; the
-/// size is the content's, in points.
-#[unsafe(no_mangle)]
-pub extern "C" fn mitsuami_set_window_frame(
-    window: u32,
-    has_position: bool,
-    x: f32,
-    y: f32,
-    width: f32,
-    height: f32,
-) -> bool {
-    guard(|| {
-        finite("a window size", &[width as f64, height as f64])?;
-        if has_position {
-            finite("a window position", &[x as f64, y as f64])?;
-        }
-        if !(width > 0.0 && height > 0.0) {
-            return Err(format!("bad window size {width}×{height}"));
-        }
-        let frame = mitsuami::core::WindowFrame {
-            position: has_position.then(|| Point::new(x, y)),
-            size: Size::new(width, height),
-        };
-        ui()?.set_prop(node(window), Prop::Frame(frame));
-        Ok(())
-    })
-    .is_some()
-}
-
-/// A window's restored frame, as the user last left it (neither maximized
-/// nor full screen), into `out` (x, y, width, height): for the app to save
-/// and set again next time. False until the platform has said where it is;
-/// `*has_position` false where a window can't know (Wayland).
-///
-/// # Safety
-/// `has_position` is valid for a write, `out` holds four floats.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn mitsuami_window_frame(window: u32, has_position: *mut bool, out: *mut f32) -> bool {
-    guard(|| {
-        let frame = ui()?
-            .props(node(window))
-            .into_iter()
-            .find_map(|p| match p {
-                Prop::Frame(frame) => Some(frame),
-                _ => None,
-            })
-            .ok_or_else(|| format!("window {window} has no frame yet"))?;
-        let at = frame.position.unwrap_or(Point::new(0.0, 0.0));
-        let values = [at.x, at.y, frame.size.width, frame.size.height];
-        unsafe {
-            *has_position = frame.position.is_some();
-            std::ptr::copy_nonoverlapping(values.as_ptr(), out, 4);
-        }
-        Ok(())
-    })
-    .is_some()
-}
-
-/// Whether the app decides if `window` closes. While it does, the user's asking to close it
-/// (its close button, Escape on a modal one, quitting) only reports `CloseRequested`, and the
-/// window stays until the app destroys it.
-#[unsafe(no_mangle)]
-pub extern "C" fn mitsuami_set_asks_before_closing(window: u32, asks: bool) -> bool {
-    guard(|| {
-        ui()?;
-        ASKING.with(|asking| {
-            let mut asking = asking.borrow_mut();
-            if asks {
-                asking.insert(window);
-            } else {
-                asking.remove(&window);
-            }
-        });
-        Ok(())
-    })
-    .is_some()
-}
-
-/// Makes a window just made modal, before it shows: `modality` 0 blocks
-/// `owner` (a sheet on macOS), 1 the whole app. Without an owner (0), it
-/// blocks the whole app.
-#[unsafe(no_mangle)]
-pub extern "C" fn mitsuami_set_modal(window: u32, owner: u32, modality: u32) -> bool {
-    guard(|| {
-        let owner = (owner != 0).then(|| node(owner));
-        let modality = match (modality, owner) {
-            (0, Some(_)) => Modality::Window,
-            (0 | 1, _) => Modality::Application,
-            _ => return Err(format!("bad modality {modality}")),
-        };
-        ui()?.set_prop(node(window), Prop::Modal { owner, modality });
-        Ok(())
-    })
-    .is_some()
-}
-
-/// The bounds of a path's shapes, in its own units, into `out` (x, y,
-/// width, height): for an app that pads an icon in a view box, to size it
-/// against others. False if the data doesn't parse.
-///
-/// # Safety
-/// The path data is as [`string`] says, and `out` holds four floats.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn mitsuami_vector_icon_bounds(data: MitsuamiStr, out: *mut f32) -> bool {
-    guard(|| {
-        let data = unsafe { string(data.ptr, data.len)? };
-        let bounds = VectorIcon::new(&data)?.view_box();
-        let out = unsafe { std::slice::from_raw_parts_mut(out, 4) };
-        out.copy_from_slice(&[bounds.origin.x, bounds.origin.y, bounds.size.width, bounds.size.height]);
-        Ok(())
-    })
-    .is_some()
-}
-
-/// Makes an icon showing the app's own icon, from path data as for
-/// [`mitsuami_set_vector_icon`]; 0 if it fails. WinUI makes an icon a
-/// `FontIcon` or a `PathIcon` by its first props, so an icon that will
-/// show the app's own is made so.
-///
-/// # Safety
-/// The path data is as [`string`] says.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn mitsuami_create_vector_icon(
-    data: MitsuamiStr,
-    view_x: f32,
-    view_y: f32,
-    view_width: f32,
-    view_height: f32,
-) -> u32 {
-    guard(|| {
-        finite("a view box", &[view_x as f64, view_y as f64, view_width as f64, view_height as f64])?;
-        let data = unsafe { string(data.ptr, data.len)? };
-        let icon = match view_width > 0.0 {
-            true => VectorIcon::with_view_box(&data, Rect::new(view_x, view_y, view_width, view_height))?,
-            false => VectorIcon::new(&data)?,
-        };
-        Ok(ui()?.create(WidgetKind::Icon, vec![Prop::VectorIcon(Some(icon))]).raw32())
-    })
-    .unwrap_or(0)
-}
-
-/// The app's own icon on an icon or a button, from path data in the SVG
-/// syntax, fitted to its view box, or to its bounds if `view_width` isn't
-/// positive. Empty data takes it away. False if the data doesn't parse.
-///
-/// # Safety
-/// The path data is as [`string`] says.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn mitsuami_set_vector_icon(
-    id: u32,
-    data: MitsuamiStr,
-    view_x: f32,
-    view_y: f32,
-    view_width: f32,
-    view_height: f32,
-) -> bool {
-    guard(|| {
-        finite("a view box", &[view_x as f64, view_y as f64, view_width as f64, view_height as f64])?;
-        let data = unsafe { string(data.ptr, data.len)? };
-        let icon = match data.trim() {
-            "" => None,
-            _ if view_width > 0.0 => {
-                Some(VectorIcon::with_view_box(&data, Rect::new(view_x, view_y, view_width, view_height))?)
-            }
-            _ => Some(VectorIcon::new(&data)?),
-        };
-        ui()?.set_prop(node(id), Prop::VectorIcon(icon));
-        Ok(())
-    })
-    .is_some()
-}
-
-/// What an image shows: `width × height` pixels of straight RGBA8, top
-/// row first, `scale` pixels to a point (its natural size is the pixels'
-/// over the scale).
-///
-/// # Safety
-/// `rgba` points to `len` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn mitsuami_set_image(
-    id: u32,
-    width: u32,
-    height: u32,
-    scale: f32,
-    rgba: *const u8,
-    len: usize,
-) -> bool {
-    guard(|| {
-        if rgba.is_null() || (width as usize).checked_mul(height as usize).and_then(|n| n.checked_mul(4)) != Some(len) {
-            return Err(format!("{width}×{height} RGBA8 pixels take {len} bytes"));
-        }
-        if scale.is_nan() || scale <= 0.0 {
-            return Err(format!("bad image scale {scale}"));
-        }
-        let bytes = unsafe { std::slice::from_raw_parts(rgba, len) };
-        let pixels = Pixels::new(width, height, bytes.to_vec()).scale(scale);
-        ui()?.set_prop(node(id), Prop::Image(ImageSource::Pixels(pixels)));
-        Ok(())
-    })
-    .is_some()
-}
-
-/// What an image shows: an image file the platform decodes (PNG and JPEG
-/// everywhere, other formats where the platform reads them), read now. An
-/// image that can't be read shows nothing.
-///
-/// # Safety
-/// The path is as [`string`] says.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn mitsuami_set_image_file(id: u32, path: MitsuamiStr) -> bool {
-    guard(|| {
-        let path = unsafe { string(path.ptr, path.len)? };
-        ui()?.set_prop(node(id), Prop::Image(ImageSource::File(path.into())));
-        Ok(())
-    })
-    .is_some()
-}
-
-/// A GPU surface's cursor, an image of the app's: `width × height` pixels
-/// of straight RGBA8, `scale` pixels to a point, the point that points at
-/// `hotspot_x`, `hotspot_y` points from its top left.
-///
-/// # Safety
-/// `rgba` points to `len` bytes.
-#[unsafe(no_mangle)]
-#[allow(clippy::too_many_arguments)]
-pub unsafe extern "C" fn mitsuami_set_cursor_image(
-    id: u32,
-    width: u32,
-    height: u32,
-    scale: f32,
-    rgba: *const u8,
-    len: usize,
-    hotspot_x: f32,
-    hotspot_y: f32,
-) -> bool {
-    guard(|| {
-        if rgba.is_null() || (width as usize).checked_mul(height as usize).and_then(|n| n.checked_mul(4)) != Some(len) {
-            return Err(format!("{width}×{height} RGBA8 pixels take {len} bytes"));
-        }
-        if scale.is_nan() || scale <= 0.0 {
-            return Err(format!("bad cursor scale {scale}"));
-        }
-        let bytes = unsafe { std::slice::from_raw_parts(rgba, len) };
-        let pixels = Pixels::new(width, height, bytes.to_vec()).scale(scale);
-        let cursor = mitsuami::core::Cursor::Image { pixels, hotspot: Point::new(hotspot_x, hotspot_y) };
-        ui()?.set_prop(node(id), Prop::Cursor(cursor));
-        Ok(())
-    })
-    .is_some()
-}
-
-/// Where the caret is on a GPU surface that takes text, in points from its
-/// top left: the input method's candidate window opens by it. A negative
-/// width: none.
-#[unsafe(no_mangle)]
-pub extern "C" fn mitsuami_set_text_cursor(id: u32, x: f32, y: f32, width: f32, height: f32) -> bool {
-    guard(|| {
-        finite("a text cursor", &[x as f64, y as f64, width as f64, height as f64])?;
-        let caret = (width >= 0.0).then(|| Rect::new(x, y, width, height));
-        ui()?.set_prop(node(id), Prop::TextCursor(caret));
-        Ok(())
-    })
-    .is_some()
-}
-
-/// Puts `child` in `parent` at `index`, or last if `index` is past the end,
-/// moving it from where it was. False if the tree wouldn't hold: see
-/// [`place`].
-#[unsafe(no_mangle)]
-pub extern "C" fn mitsuami_insert_child(parent: u32, child: u32, index: usize) -> bool {
-    guard(|| place(&ui()?, parent, child, Some(index))).is_some()
-}
-
-/// Puts `child` last in `parent`, among the children of its sort (see
-/// [`place`]), moving it from where it was.
-#[unsafe(no_mangle)]
-pub extern "C" fn mitsuami_append_child(parent: u32, child: u32) -> bool {
-    guard(|| place(&ui()?, parent, child, None)).is_some()
 }
 
 /// Where a child goes among its siblings: a window's content, then its
@@ -672,73 +311,154 @@ fn rank(kind: WidgetKind) -> u8 {
     }
 }
 
-/// Puts `child` in `parent`, if the tree would hold: only containers hold
-/// nodes, a scroll view one (its content), a tab view page containers, a
-/// window its content, toolbar items and one sidebar; no node goes inside
-/// itself, and windows go in nothing. `index` is clamped to where nodes of
-/// the child's sort go (see [`rank`]); `None` puts it last there.
-fn place(ui: &Ui, parent: u32, child: u32, index: Option<usize>) -> Result<(), String> {
-    let kind_of = |id: u32| ui.kind(node(id)).ok_or_else(|| format!("no node {id}"));
-    let (parent_kind, child_kind) = (kind_of(parent)?, kind_of(child)?);
-    let mut up = Some(node(parent));
+/// An error unless `child` can go in `parent` beside `siblings` (its other
+/// children, and those going in with it): only containers hold nodes, a
+/// scroll view one, a tab view page containers, a window its content,
+/// toolbar items and one sidebar; no node goes inside itself, and windows
+/// go in nothing.
+fn check_place(ui: &Ui, parent: NodeId, child: NodeId, siblings: &[NodeId]) -> Result<()> {
+    let kind = |id: NodeId| ui.kind(id).expect("checked to exist");
+    let (parent_kind, child_kind) = (kind(parent), kind(child));
+    let mut up = Some(parent);
     while let Some(at) = up {
-        if at == node(child) {
-            return Err(format!("node {child} would go inside itself"));
+        if at == child {
+            return Err(Error::invalid(format!("node {} would go inside itself", child.raw())));
         }
         up = ui.parent(at);
     }
     if !parent_kind.is_container() {
-        return Err(format!("node {parent} is a {parent_kind:?}, which holds no nodes"));
+        return Err(Error::invalid(format!("node {} is a {parent_kind:?}, which holds no nodes", parent.raw())));
     }
-    let siblings: Vec<NodeId> = ui.children(node(parent)).into_iter().filter(|c| *c != node(child)).collect();
     let fault = match (parent_kind, child_kind) {
         (_, WidgetKind::Window) => Some("a window goes in no node"),
         (WidgetKind::ScrollView, _) if !siblings.is_empty() => {
-            Some("a scroll view holds one node: put this in the content mitsuami_create_scroll_view gave")
+            Some("a scroll view holds one node: append to the content mimiCreateScrollView gave")
         }
         (WidgetKind::Tabs, kind) if kind != WidgetKind::Container => Some("a tab view holds page containers"),
         (kind, WidgetKind::Sidebar | WidgetKind::ToolbarItem) if kind != WidgetKind::Window => {
             Some("sidebars and toolbar items go in windows")
         }
         (WidgetKind::Window, WidgetKind::Popover) => Some("a popover goes in a container, not a window"),
-        (WidgetKind::Window, WidgetKind::Sidebar)
-            if siblings.iter().any(|c| ui.kind(*c) == Some(WidgetKind::Sidebar)) =>
-        {
+        (WidgetKind::Window, WidgetKind::Sidebar) if siblings.iter().any(|c| kind(*c) == WidgetKind::Sidebar) => {
             Some("a window has one sidebar")
         }
         _ => None,
     };
-    if let Some(fault) = fault {
-        return Err(format!("{fault} (node {child} in node {parent})"));
+    match fault {
+        Some(fault) => Err(Error::invalid(format!("{fault} (node {} in node {})", child.raw(), parent.raw()))),
+        None => Ok(()),
     }
-    let rank_of = |c: &NodeId| ui.kind(*c).map_or(0, rank);
-    let first = siblings.iter().filter(|c| rank_of(c) < rank(child_kind)).count();
-    let last = siblings.iter().filter(|c| rank_of(c) <= rank(child_kind)).count();
-    let index = index.map_or(last, |i| i.clamp(first, last));
-    let before = ui.parent(node(child)).map(|p| p.raw32());
-    ui.insert_child(node(parent), node(child), Some(index));
-    // Tab views keep a title per page.
-    sync_tabs(ui, parent);
-    if let Some(before) = before.filter(|b| *b != parent) {
-        sync_tabs(ui, before);
-    }
-    Ok(())
 }
 
-/// Destroys a node and everything in it.
+/// Puts `child` in `parent` at `index` among the nodes of its sort (see
+/// [`rank`]), clamped; `None` last.
+fn place(ui: &Ui, parent: NodeId, child: NodeId, index: Option<usize>) {
+    let child_rank = ui.kind(child).map_or(0, rank);
+    let siblings: Vec<NodeId> = ui.children(parent).into_iter().filter(|c| *c != child).collect();
+    let rank_of = |c: &NodeId| ui.kind(*c).map_or(0, rank);
+    let first = siblings.iter().filter(|c| rank_of(c) < child_rank).count();
+    let last = siblings.iter().filter(|c| rank_of(c) <= child_rank).count();
+    let index = index.map_or(last, |i| i.clamp(first, last));
+    let before = ui.parent(child);
+    ui.insert_child(parent, child, Some(index));
+    // Tab views keep a title per page.
+    props::sync_tabs(ui, parent);
+    if let Some(before) = before.filter(|b| *b != parent) {
+        props::sync_tabs(ui, before);
+    }
+}
+
+/// Puts `children` last in `parent`, in order, each among the nodes of its
+/// sort: a window's content first, then its toolbar items and its sidebar;
+/// a container's content, then its popovers. A child already in a tree
+/// moves. If any can't go there, none moves.
+///
+/// # Safety
+/// `children` points to `childCount` nodes.
 #[unsafe(no_mangle)]
-pub extern "C" fn mitsuami_destroy(id: u32) -> bool {
-    guard(|| {
-        ASKING.with(|asking| asking.borrow_mut().remove(&id));
-        forget_tabs(id);
-        let ui = ui()?;
-        let parent = ui.parent(node(id)).map(|p| p.raw32());
-        ui.destroy(node(id));
-        // A page gone from a tab view takes its title with it.
-        if let Some(parent) = parent {
-            sync_tabs(&ui, parent);
+pub unsafe extern "C" fn mimiAppendChildren(
+    parent: MimiNode,
+    childCount: u32,
+    children: *const MimiNode,
+) -> MimiResult {
+    api("mimiAppendChildren", || {
+        let (ui, parent) = crate::node(parent)?;
+        let handles = unsafe { array(children, childCount, "children")? };
+        let mut going: Vec<NodeId> = Vec::new();
+        for &handle in handles {
+            let (_, child) = crate::node(handle)?;
+            if going.contains(&child) {
+                return Err(Error::invalid(format!("node {} is in children twice", child.raw())));
+            }
+            let mut siblings: Vec<NodeId> = ui.children(parent).into_iter().filter(|c| *c != child).collect();
+            siblings.extend(going.iter().copied());
+            check_place(&ui, parent, child, &siblings)?;
+            going.push(child);
+        }
+        for child in going {
+            place(&ui, parent, child, None);
         }
         Ok(())
     })
-    .is_some()
+}
+
+/// Puts `child` in `parent` at `index`, clamped to where nodes of its sort
+/// go (see `mimiAppendChildren`), moving it from where it was.
+#[unsafe(no_mangle)]
+pub extern "C" fn mimiInsertChild(parent: MimiNode, child: MimiNode, index: u32) -> MimiResult {
+    api("mimiInsertChild", || {
+        let (ui, parent) = crate::node(parent)?;
+        let (_, child) = crate::node(child)?;
+        let siblings: Vec<NodeId> = ui.children(parent).into_iter().filter(|c| *c != child).collect();
+        check_place(&ui, parent, child, &siblings)?;
+        place(&ui, parent, child, Some(index as usize));
+        Ok(())
+    })
+}
+
+/// A node's parent: `MIMI_NULL_HANDLE` for a window, or a node in no tree.
+///
+/// # Safety
+/// `parent` is valid for a write.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiGetParent(node: MimiNode, parent: *mut MimiNode) -> MimiResult {
+    api("mimiGetParent", || {
+        let out = unsafe { out_ref(parent, "parent")? };
+        let (ui, id) = crate::node(node)?;
+        *out = ui.parent(id).map_or(MimiNode::NULL, MimiNode::from);
+        Ok(())
+    })
+}
+
+/// A node's children, in order, by the two-call idiom.
+///
+/// # Safety
+/// `childCountOutput` is valid for a write; `children` holds
+/// `childCapacityInput` nodes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiEnumerateChildren(
+    node: MimiNode,
+    childCapacityInput: u32,
+    childCountOutput: *mut u32,
+    children: *mut MimiNode,
+) -> MimiResult {
+    api("mimiEnumerateChildren", || {
+        let (ui, id) = crate::node(node)?;
+        let all: Vec<MimiNode> = ui.children(id).into_iter().map(MimiNode::from).collect();
+        unsafe { write_array(&all, childCapacityInput, childCountOutput, children) }
+    })
+}
+
+/// What a node is.
+///
+/// # Safety
+/// `kind` is valid for a write.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiGetNodeKind(node: MimiNode, kind: *mut MimiNodeKind) -> MimiResult {
+    api("mimiGetNodeKind", || {
+        let out = unsafe { out_ref(kind, "kind")? };
+        let (ui, id) = crate::node(node)?;
+        *out = kind_of(ui.kind(id).expect("checked to exist"));
+        Ok(())
+    })
 }
