@@ -238,8 +238,8 @@ required: events arrive one way, through it, as they happen. The first is
     instance, and its process names, its Qt application and style, and
     on macOS its activation policy, delegate and menu bar stay the
     host's. A Qt host's `QApplication` is used, not made.
-  - GTK, Qt and AppKit start embedded and pump (AppKit's only
-    type-checked); WinUI's loop is its own app's
+  - GTK, Qt and AppKit start embedded and pump; WinUI's loop is its
+    own app's
     (`Application::Start`), so there an embedded instance is
     `MIMI_ERROR_FEATURE_UNSUPPORTED` at `mimiCreateInstance`.
 
@@ -815,7 +815,10 @@ Kirigami, and a commit. Windows is tested too (2026-12-12, Windows 11):
 the core's tests (`tests/ffi.rs`, `tests/embedded.rs`) and the platform
 extensions' pass natively on WinUI, and the header and `counter.c`
 compile with MSVC, warnings as errors, in its default C, C11 and C17 and
-as C++17 (`tests/header.rs`). The `mitsuami_*` functions stay beside
+as C++17 (`tests/header.rs`). So is macOS (2026-12-12, macOS 26.7,
+Apple clang 21): the same tests pass natively on AppKit, and the header
+and `counter.c` compile with `-Wall -Wextra -pedantic -Werror` as C99
+and C11. The `mitsuami_*` functions stay beside
 the new ones, in the same header, until phase 4 covers everything they
 do; then mitsuami-extras and the C showcase move to the new API and the
 old one is removed. Nothing is released, so nothing is deprecated first.
@@ -861,9 +864,9 @@ old one is removed. Nothing is released, so nothing is deprecated first.
    couldn't. Then the platform extensions. (Done, 2026-12-12: the
    platforms' are mitsuami-ffi-platform's modules, one extension each,
    with surfaces' handles in plain pointers and ids so their headers
-   need no platform headers. AppKit's only type-check; on WinUI the
-   tests list and enable them and acquire a surface, but call none of
-   their functions yet.)
+   need no platform headers. On AppKit and WinUI the tests list and
+   enable them and acquire a surface, but call none of their functions
+   yet.)
    With the generator a crate, what the wrappers (§12b) need of the
    ABI: `mimiGetNodeInstance`, the core's tables of which kinds take
    which props and send which events (§13), the check they give every
@@ -873,6 +876,7 @@ old one is removed. Nothing is released, so nothing is deprecated first.
    work, as is `mitsuami_app.h` after the C showcase has moved.
 5. **Embedded mode.** `MIMI_INSTANCE_CREATE_EMBEDDED_BIT`: first under a
    host that runs the platform's loop, then `mimiPumpEvents`, backend by
-   backend. (Done, 2026-12-12, for GTK, Qt and AppKit, AppKit's only
-   type-checked; WinUI says it can't, §6, which `tests/embedded.rs`
-   checks natively there.)
+   backend. (Done, 2026-12-12, for GTK, Qt and AppKit, each run
+   natively by `tests/embedded.rs`, AppKit's also by libmitsuami's
+   `tests/embedded.cpp`; WinUI says it can't, §6, which
+   `tests/embedded.rs` checks natively there.)
