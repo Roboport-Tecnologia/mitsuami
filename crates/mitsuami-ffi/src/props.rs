@@ -26,6 +26,11 @@ pub enum MitsuamiTextProp {
     Error = 9,
     /// The file or folder a file icon shows the icon of.
     File = 10,
+    /// More about the node, read after its name: what a field is for.
+    A11yDescription = 11,
+    /// Its value as read out ("3 of 5", "50%"), for a control composed of
+    /// others; empty: the widget's own.
+    A11yValue = 12,
 }
 
 /// # Safety
@@ -51,6 +56,14 @@ pub unsafe extern "C" fn mitsuami_set_text(id: u32, prop: u32, value: *const u8,
             }
             5 => {
                 ui.update_a11y(node(id), |a11y| a11y.label = Some(value));
+                return Ok(());
+            }
+            11 => {
+                ui.update_a11y(node(id), |a11y| a11y.description = (!value.is_empty()).then_some(value));
+                return Ok(());
+            }
+            12 => {
+                ui.update_a11y(node(id), |a11y| a11y.value = (!value.is_empty()).then_some(value));
                 return Ok(());
             }
             _ => return Err(format!("unknown text prop {prop}")),
@@ -159,11 +172,18 @@ pub enum MitsuamiBoolProp {
     /// A GPU surface lets the window's backdrop show where what the app
     /// presents isn't opaque.
     Transparent = 33,
+    /// Leaves the node, and what's in it, out of what assistive technology
+    /// reads: decoration, or the parts of a control composed of others.
+    A11yHidden = 34,
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn mitsuami_set_bool(id: u32, prop: u32, value: bool) -> bool {
     guard(|| {
+        if prop == 34 {
+            ui()?.update_a11y(node(id), |a11y| a11y.hidden = value);
+            return Ok(());
+        }
         let prop = match prop {
             0 => Prop::Enabled(value),
             1 => Prop::Checked(value),
@@ -883,6 +903,113 @@ pub extern "C" fn mitsuami_set_enum(id: u32, prop: u32, value: u32) -> bool {
             _ => return Err(format!("unknown enum prop {prop}")),
         };
         ui()?.set_prop(node(id), prop);
+        Ok(())
+    })
+    .is_some()
+}
+
+/// What a node is to assistive technology, for `mitsuami_set_a11y_role`:
+/// a container composed of other controls can read out as one control.
+#[repr(u32)]
+pub enum MitsuamiRole {
+    None = 0,
+    Window = 1,
+    Group = 2,
+    StaticText = 3,
+    Heading = 4,
+    Button = 5,
+    ToggleButton = 6,
+    MenuButton = 7,
+    TextField = 8,
+    SearchField = 9,
+    TextArea = 10,
+    Checkbox = 11,
+    Switch = 12,
+    RadioGroup = 13,
+    RadioButton = 14,
+    ComboBox = 15,
+    ProgressBar = 16,
+    Image = 17,
+    Separator = 18,
+    Slider = 19,
+    SpinButton = 20,
+    ColorWell = 21,
+    List = 22,
+    ListItem = 23,
+    Table = 24,
+    ColumnHeader = 25,
+    Row = 26,
+    Cell = 27,
+    Tree = 28,
+    TreeItem = 29,
+    ScrollArea = 30,
+    TabGroup = 31,
+    Tab = 32,
+    TabList = 33,
+}
+
+/// Makes the node read out as `role` (a `MitsuamiRole`) to assistive
+/// technology, in place of what its widget is; negative goes back to the
+/// widget's own.
+#[unsafe(no_mangle)]
+pub extern "C" fn mitsuami_set_a11y_role(id: u32, role: i32) -> bool {
+    guard(|| {
+        let role = match role {
+            r if r < 0 => None,
+            r => Some(role_of(r as u32)?),
+        };
+        ui()?.update_a11y(node(id), |a11y| a11y.role = role);
+        Ok(())
+    })
+    .is_some()
+}
+
+fn role_of(role: u32) -> Result<Role, String> {
+    Ok(match role {
+        0 => Role::None,
+        1 => Role::Window,
+        2 => Role::Group,
+        3 => Role::StaticText,
+        4 => Role::Heading,
+        5 => Role::Button,
+        6 => Role::ToggleButton,
+        7 => Role::MenuButton,
+        8 => Role::TextField,
+        9 => Role::SearchField,
+        10 => Role::TextArea,
+        11 => Role::Checkbox,
+        12 => Role::Switch,
+        13 => Role::RadioGroup,
+        14 => Role::RadioButton,
+        15 => Role::ComboBox,
+        16 => Role::ProgressBar,
+        17 => Role::Image,
+        18 => Role::Separator,
+        19 => Role::Slider,
+        20 => Role::SpinButton,
+        21 => Role::ColorWell,
+        22 => Role::List,
+        23 => Role::ListItem,
+        24 => Role::Table,
+        25 => Role::ColumnHeader,
+        26 => Role::Row,
+        27 => Role::Cell,
+        28 => Role::Tree,
+        29 => Role::TreeItem,
+        30 => Role::ScrollArea,
+        31 => Role::TabGroup,
+        32 => Role::Tab,
+        33 => Role::TabList,
+        _ => return Err(format!("unknown role {role}")),
+    })
+}
+
+/// Names the node by another's text, as a label beside a field does: what
+/// assistive technology reads as its name. 0 takes it away.
+#[unsafe(no_mangle)]
+pub extern "C" fn mitsuami_set_a11y_labelled_by(id: u32, label: u32) -> bool {
+    guard(|| {
+        ui()?.update_a11y(node(id), |a11y| a11y.labelled_by = (label != 0).then(|| node(label)));
         Ok(())
     })
     .is_some()

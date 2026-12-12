@@ -2832,3 +2832,45 @@ async fn the_tree_focus_and_scrolling_are_queried(app: TestApp) {
         assert!(area[0] > 0.0 && area[1] > 0.0);
     }
 }
+
+/// A control composed of others reads out as one: its own role, name,
+/// value and description, with its parts left out.
+#[mitsuami_test::test]
+async fn composed_controls_read_out_as_one(app: TestApp) {
+    attach(app.ui());
+    let rating = create(MitsuamiKind::Container);
+    for _ in 0..5 {
+        let star = create(MitsuamiKind::Text);
+        set_text(star, MitsuamiTextProp::Text, "*");
+        assert!(mitsuami_set_bool(star, MitsuamiBoolProp::A11yHidden as u32, true));
+        assert!(mitsuami_append_child(rating, star));
+    }
+    assert!(mitsuami_set_a11y_role(rating, MitsuamiRole::Slider as i32));
+    set_text(rating, MitsuamiTextProp::A11yLabel, "Rating");
+    set_text(rating, MitsuamiTextProp::A11yValue, "3 of 5");
+    set_text(rating, MitsuamiTextProp::A11yDescription, "How much you liked it");
+    let caption = create(MitsuamiKind::Text);
+    set_text(caption, MitsuamiTextProp::Text, "Volume");
+    let level = create(MitsuamiKind::Container);
+    assert!(mitsuami_set_a11y_role(level, MitsuamiRole::ProgressBar as i32));
+    assert!(mitsuami_set_a11y_labelled_by(level, caption));
+    let column = create(MitsuamiKind::Container);
+    for child in [rating, caption, level] {
+        assert!(mitsuami_append_child(column, child));
+    }
+    app.mount(move || Adopt(column));
+    app.settle().await;
+
+    let node = app.get_by_role(Role::Slider, "Rating").node();
+    assert_eq!(node.value.as_deref(), Some("3 of 5"));
+    assert_eq!(node.description.as_deref(), Some("How much you liked it"));
+    assert!(!app.get_by_text("*").exists());
+    assert!(app.get_by_role(Role::ProgressBar, "Volume").exists());
+
+    // Back to what the widget is; an unknown role is an error.
+    assert!(mitsuami_set_a11y_role(rating, -1));
+    app.settle().await;
+    assert!(!app.get_by_role(Role::Slider, "Rating").exists());
+    assert!(!mitsuami_set_a11y_role(rating, 99));
+    assert_eq!(last_error(), "unknown role 99");
+}

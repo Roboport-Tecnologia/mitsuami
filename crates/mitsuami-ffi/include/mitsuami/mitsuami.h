@@ -485,6 +485,15 @@ enum MitsuamiTextProp
    * The file or folder a file icon shows the icon of.
    */
   MITSUAMI_TEXT_PROP_FILE = 10,
+  /**
+   * More about the node, read after its name: what a field is for.
+   */
+  MITSUAMI_TEXT_PROP_A11Y_DESCRIPTION = 11,
+  /**
+   * Its value as read out ("3 of 5", "50%"), for a control composed of
+   * others; empty: the widget's own.
+   */
+  MITSUAMI_TEXT_PROP_A11Y_VALUE = 12,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L
@@ -659,6 +668,11 @@ enum MitsuamiBoolProp
    * presents isn't opaque.
    */
   MITSUAMI_BOOL_PROP_TRANSPARENT = 33,
+  /**
+   * Leaves the node, and what's in it, out of what assistive technology
+   * reads: decoration, or the parts of a control composed of others.
+   */
+  MITSUAMI_BOOL_PROP_A11Y_HIDDEN = 34,
 };
 #ifndef __cplusplus
 #if __STDC_VERSION__ >= 202311L
@@ -879,6 +893,58 @@ enum MitsuamiEnumProp
 typedef enum MitsuamiEnumProp MitsuamiEnumProp;
 #else
 typedef uint32_t MitsuamiEnumProp;
+#endif // __STDC_VERSION__ >= 202311L
+#endif // __cplusplus
+
+/**
+ * What a node is to assistive technology, for `mitsuami_set_a11y_role`:
+ * a container composed of other controls can read out as one control.
+ */
+enum MitsuamiRole
+#if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
+  : uint32_t
+#endif // defined(__cplusplus) || __STDC_VERSION__ >= 202311L
+ {
+  MITSUAMI_ROLE_NONE = 0,
+  MITSUAMI_ROLE_WINDOW = 1,
+  MITSUAMI_ROLE_GROUP = 2,
+  MITSUAMI_ROLE_STATIC_TEXT = 3,
+  MITSUAMI_ROLE_HEADING = 4,
+  MITSUAMI_ROLE_BUTTON = 5,
+  MITSUAMI_ROLE_TOGGLE_BUTTON = 6,
+  MITSUAMI_ROLE_MENU_BUTTON = 7,
+  MITSUAMI_ROLE_TEXT_FIELD = 8,
+  MITSUAMI_ROLE_SEARCH_FIELD = 9,
+  MITSUAMI_ROLE_TEXT_AREA = 10,
+  MITSUAMI_ROLE_CHECKBOX = 11,
+  MITSUAMI_ROLE_SWITCH = 12,
+  MITSUAMI_ROLE_RADIO_GROUP = 13,
+  MITSUAMI_ROLE_RADIO_BUTTON = 14,
+  MITSUAMI_ROLE_COMBO_BOX = 15,
+  MITSUAMI_ROLE_PROGRESS_BAR = 16,
+  MITSUAMI_ROLE_IMAGE = 17,
+  MITSUAMI_ROLE_SEPARATOR = 18,
+  MITSUAMI_ROLE_SLIDER = 19,
+  MITSUAMI_ROLE_SPIN_BUTTON = 20,
+  MITSUAMI_ROLE_COLOR_WELL = 21,
+  MITSUAMI_ROLE_LIST = 22,
+  MITSUAMI_ROLE_LIST_ITEM = 23,
+  MITSUAMI_ROLE_TABLE = 24,
+  MITSUAMI_ROLE_COLUMN_HEADER = 25,
+  MITSUAMI_ROLE_ROW = 26,
+  MITSUAMI_ROLE_CELL = 27,
+  MITSUAMI_ROLE_TREE = 28,
+  MITSUAMI_ROLE_TREE_ITEM = 29,
+  MITSUAMI_ROLE_SCROLL_AREA = 30,
+  MITSUAMI_ROLE_TAB_GROUP = 31,
+  MITSUAMI_ROLE_TAB = 32,
+  MITSUAMI_ROLE_TAB_LIST = 33,
+};
+#ifndef __cplusplus
+#if __STDC_VERSION__ >= 202311L
+typedef enum MitsuamiRole MitsuamiRole;
+#else
+typedef uint32_t MitsuamiRole;
 #endif // __STDC_VERSION__ >= 202311L
 #endif // __cplusplus
 
@@ -2360,6 +2426,19 @@ bool mitsuami_set_suggestions(uint32_t id,
 MITSUAMI_API bool mitsuami_set_index(uint32_t id, uint32_t prop, ptrdiff_t index);
 
 MITSUAMI_API bool mitsuami_set_enum(uint32_t id, uint32_t prop, uint32_t value);
+
+/**
+ * Makes the node read out as `role` (a `MitsuamiRole`) to assistive
+ * technology, in place of what its widget is; negative goes back to the
+ * widget's own.
+ */
+MITSUAMI_API bool mitsuami_set_a11y_role(uint32_t id, int32_t role);
+
+/**
+ * Names the node by another's text, as a label beside a field does: what
+ * assistive technology reads as its name. 0 takes it away.
+ */
+MITSUAMI_API bool mitsuami_set_a11y_labelled_by(uint32_t id, uint32_t label);
 
 /**
  * Brings the window `id` is in (or the window `id` is) forward, at the
