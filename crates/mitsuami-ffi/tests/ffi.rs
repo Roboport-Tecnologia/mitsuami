@@ -3101,6 +3101,8 @@ async fn calls_from_another_thread_fail_and_say_why(app: TestApp) {
     assert_ne!(create(MitsuamiKind::Text), 0);
 }
 
+extern "C" fn sized_nothing(_user: *mut c_void, _node: u32, _width: f32, _height: f32) {}
+
 /// A small deterministic generator for the random calls below.
 struct Lcg(u64);
 
@@ -3127,7 +3129,7 @@ async fn random_calls(app: &TestApp, seed: u64, steps: u32) {
     let mut nodes = vec![root];
     for step in 0..steps {
         let pick = |rng: &mut Lcg, nodes: &Vec<u32>| nodes[rng.below(nodes.len() as u32) as usize];
-        match rng.below(12) {
+        match rng.below(18) {
             0 | 1 => {
                 // Kinds that need no callbacks; a few ids past the end too.
                 let kind = rng.below(34);
@@ -3196,9 +3198,54 @@ async fn random_calls(app: &TestApp, seed: u64, steps: u32) {
                     _ => mitsuami_set_gap(id, a),
                 };
             }
-            _ => {
+            11 => {
                 mitsuami_set_grow(pick(&mut rng, &nodes), rng.below(3) as f32);
                 mitsuami_set_hidden(pick(&mut rng, &nodes), rng.below(4) == 0);
+            }
+            12 => {
+                let track = |rng: &mut Lcg| {
+                    let l = [
+                        auto(),
+                        px(60.0),
+                        MitsuamiLength { unit: 7, value: 1.0 },
+                        MitsuamiLength { unit: 6, value: 0.0 },
+                    ][rng.below(4) as usize];
+                    MitsuamiTrack { min: l, max: l }
+                };
+                let tracks: Vec<MitsuamiTrack> = (0..rng.below(4)).map(|_| track(&mut rng)).collect();
+                let id = pick(&mut rng, &nodes);
+                unsafe { mitsuami_set_grid_columns(id, tracks.as_ptr(), tracks.len()) };
+            }
+            13 => {
+                let words = [str("a"), str(""), str("Longer option"), str("d")];
+                let n = rng.below(5) as usize;
+                let values: Vec<MitsuamiStr> = (0..n).map(|i| words[i % 4]).collect();
+                unsafe { mitsuami_set_strings(pick(&mut rng, &nodes), rng.below(4), values.as_ptr(), n) };
+            }
+            14 => {
+                mitsuami_set_index(pick(&mut rng, &nodes), rng.below(2), rng.below(8) as isize - 2);
+            }
+            15 => {
+                let id = pick(&mut rng, &nodes);
+                mitsuami_set_color(id, rng.below(4), rng.below(12), 10, 200, 30, 255);
+            }
+            16 => {
+                let entries = [
+                    menu_entry(0, 1, "Open", 0),
+                    menu_entry(1, 0, "", 0),
+                    menu_entry(2, 0, "More", 0),
+                    menu_entry(0, 2, "Inner", 1),
+                    menu_entry(3, 0, "", 0),
+                ];
+                let n = rng.below(6) as usize;
+                unsafe { mitsuami_set_menu(pick(&mut rng, &nodes), entries.as_ptr(), n) };
+            }
+            _ => {
+                let id = pick(&mut rng, &nodes);
+                let observer = mitsuami_observe_size(id, sized_nothing, std::ptr::null_mut());
+                if observer != 0 && rng.below(2) == 0 {
+                    mitsuami_unobserve(observer);
+                }
             }
         }
         if step % 50 == 49 {
@@ -3362,4 +3409,21 @@ async fn positions_and_sizes_take_finite_numbers(app: TestApp) {
     assert!(mitsuami_set_window_frame(app.window().raw(), false, f32::NAN, f32::NAN, 400.0, 300.0));
     // Negative margins are lengths still.
     assert!(mitsuami_set_margin(column, px(-4.0), px(0.0), px(0.0), px(0.0)));
+}
+
+/// A sidebar's selection is one of its items, or none: past them it's
+/// refused, and sections that no longer reach it clear it.
+#[mitsuami_test::test]
+async fn a_sidebars_selection_is_one_of_its_items(app: TestApp) {
+    attach(app.ui());
+    let sidebar = settings_sidebar(app.window().raw(), &[]);
+    // General, Wi-Fi, Bluetooth.
+    assert!(mitsuami_set_index(sidebar, MitsuamiIndexProp::SelectedIndex as u32, 2));
+    assert!(!mitsuami_set_index(sidebar, MitsuamiIndexProp::SelectedIndex as u32, 3));
+    assert!(last_error().contains("3 items"), "{}", last_error());
+    let general = [sidebar_item("General", &[])];
+    let one = [MitsuamiSidebarSection { title: no_str(), items: general.as_ptr(), count: 1 }];
+    assert!(unsafe { mitsuami_sidebar_set_sections(sidebar, one.as_ptr(), 1) });
+    assert!(app.ui().props(NodeId::from_raw(sidebar)).contains(&Prop::SelectedIndex(None)));
+    app.settle().await;
 }

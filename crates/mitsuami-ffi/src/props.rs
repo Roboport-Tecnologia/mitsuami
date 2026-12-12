@@ -712,6 +712,12 @@ pub extern "C" fn mitsuami_set_index(id: u32, prop: u32, index: isize) -> bool {
             _ => return Err(format!("unknown index prop {prop}")),
         };
         let ui = ui()?;
+        // A sidebar's selection is one of its items, or none.
+        if ui.kind(node(id)) == Some(WidgetKind::Sidebar)
+            && let Some(i) = index.filter(|i| *i >= sidebar_items(&ui, id))
+        {
+            return Err(format!("item {i} isn't in sidebar {id}'s {} items", sidebar_items(&ui, id)));
+        }
         ui.set_prop(node(id), prop);
         sync_tabs(&ui, id);
         Ok(())

@@ -66,7 +66,31 @@ pub unsafe extern "C" fn mitsuami_sidebar_set_sections(
             data.push(SidebarSectionData { title: optional(section.title)?, items: out });
         }
         ui.set_prop(node(id), Prop::Sections(data));
+        // A selection the new sections don't reach is none.
+        let count = sidebar_items(&ui, id);
+        if selected(&ui, id).is_some_and(|i| i >= count) {
+            ui.set_prop(node(id), Prop::SelectedIndex(None));
+        }
         Ok(())
     })
     .is_some()
+}
+
+/// How many items a sidebar's sections hold.
+pub(crate) fn sidebar_items(ui: &Ui, id: u32) -> usize {
+    ui.props(node(id))
+        .iter()
+        .find_map(|p| match p {
+            Prop::Sections(sections) => Some(sections.iter().map(|s| s.items.len()).sum()),
+            _ => None,
+        })
+        .unwrap_or(0)
+}
+
+/// A node's `SelectedIndex`, if it has one set.
+pub(crate) fn selected(ui: &Ui, id: u32) -> Option<usize> {
+    ui.props(node(id)).iter().find_map(|p| match p {
+        Prop::SelectedIndex(i) => *i,
+        _ => None,
+    })
 }
