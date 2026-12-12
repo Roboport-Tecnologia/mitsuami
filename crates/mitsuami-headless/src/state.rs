@@ -13,6 +13,13 @@ impl State {
     }
 
     pub(super) fn emit(&self, id: NodeId, event: UiEvent) {
+        // Only what the protocol's table says this kind sends.
+        if let Some(node) = self.nodes.get(&id)
+            && !event.sent_by(node.kind)
+            && !node.props.iter().any(|p| event.turned_on_by(p))
+        {
+            panic!("headless backend: a {:?} sent {event:?}, which the table says it doesn't", node.kind);
+        }
         if let Some(events) = &self.events {
             events.emit(id, event);
         }

@@ -768,10 +768,10 @@ removed. Nothing is released, so nothing is deprecated first.
    is the proof: extras-ffi moves to it using nothing a third party
    couldn't. Then the platform extensions.
    With the generator a crate, the wrappers (§12b) (`mimiGetNodeInstance`
-   is there already, from phase 2's review, as is the core's table of
-   which kinds take which props, §13, and the check it gives every
-   property setter, §9): the table of which kinds send which events, the
-   registry's facts about kinds (§12a), `mitsuami_helpers.h` and
+   is there already, from phase 2's review, as are the core's tables of
+   which kinds take which props and send which events, §13, and the
+   check they give every property setter, §9): the registry's facts about
+   kinds (§12a), `mitsuami_helpers.h` and
    `mitsuami.hpp`, and the counter built in each. `mitsuami_app.h` comes
    after the C showcase has moved.
 5. **Embedded mode.** `MIMI_INSTANCE_CREATE_EMBEDDED_BIT`: first under a

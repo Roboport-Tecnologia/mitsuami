@@ -287,6 +287,8 @@ A prop goes only on the kinds the tables below give it, which the core says as d
 
 Native callbacks **only** call `events.emit(id, event)` on the `EventSink` given to `init`. The `Ui` drains the queue at a safe time (`Ui::process_events`, in every tick, and right after a `perform` or `synthesize`), so never call `Ui` methods from a callback: you may be inside a `Ui` borrow.
 
+**Each kind sends only its own events**, as the core says in `UiEvent::sent_by(kind)`, plus those a prop turns on for the node that has it (`UiEvent::turned_on_by`: a container's `Click`, the `Keys` it takes, its context menu's items, files dropped). The headless backend sends nothing else, so its tests check the table.
+
 **Programmatic sets never report.** GTK and WinUI change signals fire for them, so guard them: GTK mutes events while applying commands, WinUI compares with a `shown_*` value it keeps. Qt's user-only signals (`toggled`, `textEdited`, `activated`, `moved`) are used instead of its anyone's ones.
 
 | Event | Emit when | Don't emit when |

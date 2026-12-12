@@ -280,6 +280,89 @@ pub enum UiEvent {
     KeyboardGrabEnded,
 }
 
+impl UiEvent {
+    /// Whether a widget of `kind` sends this event by itself: the
+    /// protocol's table, beside [`Prop::applies_to`]. Events a prop turns
+    /// on for any node that takes it ([`UiEvent::turned_on_by`]) aren't
+    /// in it; the backends' own signals to the core (`Remeasure`,
+    /// `MetricsChanged`, `RowWidth`, `ViewportInsets`) come from any kind.
+    /// The headless backend sends nothing else, so the tests check it.
+    ///
+    /// A new event must say who sends it: the match has no catch-all.
+    pub fn sent_by(&self, kind: WidgetKind) -> bool {
+        use WidgetKind as K;
+        let fields = matches!(kind, K::TextInput | K::PasswordInput | K::SearchInput | K::TextArea);
+        let lists = matches!(kind, K::List | K::Table | K::Tree);
+        match self {
+            UiEvent::Click => matches!(kind, K::Button | K::SplitButton | K::ToggleButton),
+            UiEvent::Changed(value) => match value {
+                EventValue::Text(_) => fields,
+                EventValue::Bool(_) => matches!(kind, K::Checkbox | K::Switch | K::ToggleButton),
+                EventValue::Number(_) => matches!(kind, K::Slider | K::NumberInput | K::Split),
+                EventValue::Color(_) => kind == K::ColorWell,
+                EventValue::Rows(_) => lists,
+                EventValue::Sort(_) => kind == K::Table,
+                EventValue::Index(_) => {
+                    matches!(kind, K::Select | K::RadioGroup | K::Tabs | K::DocumentTabs | K::Sidebar)
+                }
+            },
+            UiEvent::Submit => matches!(kind, K::TextInput | K::PasswordInput | K::SearchInput),
+            UiEvent::Search(_) | UiEvent::SuggestionChosen(_) => kind == K::SearchInput,
+            // Whatever takes the keyboard focus: the platform says which.
+            UiEvent::FocusIn | UiEvent::FocusOut => !matches!(kind, K::Window | K::Fragment),
+            UiEvent::WindowResized(_)
+            | UiEvent::WindowCloseRequested
+            | UiEvent::WindowActiveChanged(_)
+            | UiEvent::FullScreenChanged(_)
+            | UiEvent::MaximizedChanged(_)
+            | UiEvent::FrameChanged(_) => kind == K::Window,
+            UiEvent::SidebarShownChanged(_) | UiEvent::SidebarItemActivated(_) => kind == K::Sidebar,
+            UiEvent::PopoverShownChanged(_) => kind == K::Popover,
+            UiEvent::TabCloseRequested(_) | UiEvent::TabMoved { .. } | UiEvent::NewTabRequested => {
+                kind == K::DocumentTabs
+            }
+            UiEvent::Scrolled(_) => kind == K::ScrollView || lists,
+            UiEvent::RowShown(_) | UiEvent::RowHidden(_) | UiEvent::RowActivated(_) | UiEvent::RowHeight(_, _) => lists,
+            UiEvent::ColumnWidths(_) => kind == K::Table,
+            UiEvent::RowExpanded(_, _) | UiEvent::TreeIndent(_) => kind == K::Tree,
+            UiEvent::RowsMoved { .. } => matches!(kind, K::List | K::Tree),
+            UiEvent::Pointer(_) | UiEvent::Custom(_) => matches!(kind, K::Custom(_)),
+            UiEvent::MenuItem(_) => matches!(kind, K::MenuButton | K::SplitButton),
+            UiEvent::SurfaceReady(_)
+            | UiEvent::SurfaceResized(_)
+            | UiEvent::SurfaceInput(_)
+            | UiEvent::PointerLockEnded
+            | UiEvent::KeyboardGrabEnded => kind == K::GpuSurface,
+            // A sidebar's items have their own context menus, in its
+            // sections; any other node's is turned on by its props.
+            UiEvent::ContextMenuItem(_) => kind == K::Sidebar,
+            // Turned on by a prop, on whatever takes it.
+            UiEvent::Hover(_)
+            | UiEvent::DoubleClick
+            | UiEvent::Key(_)
+            | UiEvent::DropHover(_)
+            | UiEvent::FilesDropped(_) => false,
+            UiEvent::MetricsChanged | UiEvent::Remeasure | UiEvent::RowWidth(_) | UiEvent::ViewportInsets(_) => true,
+        }
+    }
+
+    /// Whether `prop`, set on a node, makes it send this event: a
+    /// container's clicks (`Prop::Click`), the keys it takes, a context
+    /// menu's items, files dropped.
+    pub fn turned_on_by(&self, prop: &Prop) -> bool {
+        match (self, prop) {
+            (UiEvent::Click, Prop::Click(on))
+            | (UiEvent::DoubleClick, Prop::DoubleClick(on))
+            | (UiEvent::Hover(_), Prop::Hover(on)) => *on,
+            (UiEvent::Key(_), Prop::Keys(keys)) => !keys.is_empty(),
+            (UiEvent::ContextMenuItem(_), Prop::ContextMenu(items)) => !items.is_empty(),
+            (UiEvent::ContextMenuItem(_), Prop::ContextMenuOnOpen(on_open)) => on_open.is_some(),
+            (UiEvent::DropHover(_) | UiEvent::FilesDropped(_), Prop::FileDrop(drop)) => drop.is_some(),
+            _ => false,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PointerKind {
     Down,
