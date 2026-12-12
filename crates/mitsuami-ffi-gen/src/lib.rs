@@ -79,6 +79,9 @@ pub trait Facts {
     /// For a kind: the call that makes it, and the text property its
     /// create info's `text` sets.
     fn kind(&self, kind: i64) -> Option<(String, Option<i64>)>;
+    /// Whether the enum property `property` (a `MimiEnumProperty`) takes
+    /// `value`: each one's `@enum` is checked against it.
+    fn enum_property_takes(&self, property: i64, value: i64) -> bool;
 }
 
 /// The enums whose values are properties.
@@ -127,7 +130,23 @@ fn fact_attributes(api: &Api, facts: &dyn Facts) -> HashMap<String, String> {
         for (name, value) in values(property_enum) {
             let of = facts.property_kinds(property_enum, value).unwrap_or_else(|| panic!("no facts for {name}"));
             assert!(!of.is_empty(), "no kind takes {name}");
-            out.insert(name, format!(" kinds=\"{}\"", kinds_attr(&of)));
+            let mut attrs = format!(" kinds=\"{}\"", kinds_attr(&of));
+            // An enum property's values are an enum's, which it names: every
+            // one of them, and no more, as the library takes them.
+            if property_enum == "MimiEnumProperty" {
+                let doc = &api.enums.iter().find(|e| e.0 == property_enum).unwrap().2;
+                let doc = &doc.iter().find(|v| v.name == name).unwrap().doc;
+                let named = doc.tag("enum").unwrap_or_else(|| panic!("{name} says no @enum"));
+                let taken = values(named);
+                assert!(!taken.is_empty(), "{name}'s @enum {named} isn't an enum");
+                for (v_name, v) in &taken {
+                    assert!(facts.enum_property_takes(value, *v), "{name} doesn't take {v_name}, which its @enum has");
+                }
+                let past = taken.iter().map(|(_, v)| *v).max().unwrap() + 1;
+                assert!(!facts.enum_property_takes(value, past), "{name} takes {past}, which {named} hasn't");
+                let _ = write!(attrs, " enum=\"{named}\"");
+            }
+            out.insert(name, attrs);
         }
     }
     let types = values("MimiStructureType");
@@ -417,6 +436,8 @@ struct Member {
     doc: Doc,
     optional: bool,
     len: Option<String>,
+    /// The bit of the struct's `mask` that applies it.
+    mask: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -688,7 +709,8 @@ impl Api {
                             || name.ends_with("UserData")
                             || is_string(&ty);
                         let len = doc.tag("len").map(str::to_string);
-                        Member { name, ty, doc, optional, len }
+                        let mask = doc.tag("mask").map(str::to_string);
+                        Member { name, ty, doc, optional, len, mask }
                     })
                     .collect();
                 self.structs.push(Struct { name, doc, members, type_value: None });
@@ -743,6 +765,29 @@ impl Api {
                         s.name
                     );
                 }
+            }
+            // A struct with a `mask` says, of each member, which of its
+            // bits applies it, and each bit applies one or more.
+            let mask = s.members.iter().find(|m| m.name == "mask");
+            let bits: Vec<String> = mask
+                .and_then(|m| {
+                    self.bitmasks.iter().chain(base.into_iter().flat_map(|b| &b.bitmasks)).find(|b| b.0 == m.ty.base)
+                })
+                .map(|b| b.3.iter().map(|v| v.name.clone()).collect())
+                .unwrap_or_default();
+            assert!(mask.is_none() || !bits.is_empty(), "{}'s mask isn't a bitmask's", s.name);
+            for m in &s.members {
+                match (&m.mask, mask.is_some() && !["type", "next", "mask"].contains(&m.name.as_str())) {
+                    (Some(bit), true) => {
+                        assert!(bits.contains(bit), "{}.{}'s @mask {bit} isn't a bit of its mask", s.name, m.name)
+                    }
+                    (None, true) => panic!("{}.{} says no @mask", s.name, m.name),
+                    (Some(_), false) => panic!("{}.{} has a @mask, and its struct no mask", s.name, m.name),
+                    (None, false) => {}
+                }
+            }
+            for bit in &bits {
+                assert!(s.members.iter().any(|m| m.mask.as_ref() == Some(bit)), "no member of {} is {bit}'s", s.name);
             }
             for extends in s.doc.tags("extends") {
                 assert!(structs.iter().any(|n| n == extends), "{} extends {extends}, which isn't a struct", s.name);
@@ -1360,7 +1405,9 @@ fn registry(api: &Api, reservations: &Reservations) -> String {
          says the node kinds that take it in kinds, and a node event the kinds that send it by \
          themselves, and in enabledby the properties or commands that turn it on for any node that \
          takes them (all: every kind). A node kind says the command that makes it in create, and \
-         the text property its create info's text sets in text.</comment>"
+         the text property its create info's text sets in text. An enum property says the enum its \
+         values are in enum, and a member of a struct with a mask the bit of it that applies the \
+         member in mask.</comment>"
     );
     x.push_str("    <tags>\n");
     for (tag, author, contact) in &reservations.tags {
@@ -1525,6 +1572,9 @@ fn api_types(api: &Api, x: &mut String) {
                 let _ = write!(attrs, " len=\"{len}\"");
             } else if is_string(&m.ty) {
                 attrs.push_str(" len=\"null-terminated\"");
+            }
+            if let Some(mask) = &m.mask {
+                let _ = write!(attrs, " mask=\"{mask}\"");
             }
             let note =
                 if m.doc.lines.is_empty() { String::new() } else { format!("<comment>{}</comment>", comment(&m.doc)) };

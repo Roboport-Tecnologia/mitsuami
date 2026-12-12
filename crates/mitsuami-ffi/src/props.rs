@@ -176,41 +176,59 @@ pub const MIMI_NUMBER_PROPERTY_PROGRESS: MimiNumberProperty = 5;
 /// enum each names.
 pub type MimiEnumProperty = i32;
 /// A `MimiTextStyle`.
+/// @enum MimiTextStyle
 pub const MIMI_ENUM_PROPERTY_TEXT_STYLE: MimiEnumProperty = 1;
 /// A `MimiFontWeight`.
+/// @enum MimiFontWeight
 pub const MIMI_ENUM_PROPERTY_FONT_WEIGHT: MimiEnumProperty = 2;
 /// A `MimiTextAlign`.
+/// @enum MimiTextAlign
 pub const MIMI_ENUM_PROPERTY_TEXT_ALIGN: MimiEnumProperty = 3;
 /// A `MimiTextDirection`.
+/// @enum MimiTextDirection
 pub const MIMI_ENUM_PROPERTY_TEXT_DIRECTION: MimiEnumProperty = 4;
 /// A `MimiTruncation`.
+/// @enum MimiTruncation
 pub const MIMI_ENUM_PROPERTY_TRUNCATION: MimiEnumProperty = 5;
 /// A `MimiButtonRole`.
+/// @enum MimiButtonRole
 pub const MIMI_ENUM_PROPERTY_BUTTON_ROLE: MimiEnumProperty = 6;
 /// A `MimiButtonStyle`.
+/// @enum MimiButtonStyle
 pub const MIMI_ENUM_PROPERTY_BUTTON_STYLE: MimiEnumProperty = 7;
 /// A `MimiInputPurpose`.
+/// @enum MimiInputPurpose
 pub const MIMI_ENUM_PROPERTY_INPUT_PURPOSE: MimiEnumProperty = 8;
 /// A `MimiOrientation`.
+/// @enum MimiOrientation
 pub const MIMI_ENUM_PROPERTY_ORIENTATION: MimiEnumProperty = 9;
 /// A `MimiTabsStyle`.
+/// @enum MimiTabsStyle
 pub const MIMI_ENUM_PROPERTY_TABS_STYLE: MimiEnumProperty = 10;
 /// A `MimiDocumentTabsStyle`.
+/// @enum MimiDocumentTabsStyle
 pub const MIMI_ENUM_PROPERTY_DOCUMENT_TABS_STYLE: MimiEnumProperty = 11;
 /// A `MimiHeaderEdge`.
+/// @enum MimiHeaderEdge
 pub const MIMI_ENUM_PROPERTY_HEADER_EDGE: MimiEnumProperty = 12;
 /// A `MimiSelectionMode`.
+/// @enum MimiSelectionMode
 pub const MIMI_ENUM_PROPERTY_SELECTION_MODE: MimiEnumProperty = 13;
 /// A `MimiListStyle`.
+/// @enum MimiListStyle
 pub const MIMI_ENUM_PROPERTY_LIST_STYLE: MimiEnumProperty = 14;
 /// A `MimiFileLookup`.
+/// @enum MimiFileLookup
 pub const MIMI_ENUM_PROPERTY_FILE_LOOKUP: MimiEnumProperty = 15;
 /// A `MimiImageFit`.
+/// @enum MimiImageFit
 pub const MIMI_ENUM_PROPERTY_IMAGE_FIT: MimiEnumProperty = 16;
 /// A `MimiPlacement`: windows only.
+/// @enum MimiPlacement
 pub const MIMI_ENUM_PROPERTY_PLACEMENT: MimiEnumProperty = 17;
 /// A GPU surface's cursor: `MimiCursor`. An image of the app's is
 /// `mimiSetCursorImage`'s.
+/// @enum MimiCursor
 pub const MIMI_ENUM_PROPERTY_CURSOR: MimiEnumProperty = 18;
 
 /// A text's style, from the platform's type scale.

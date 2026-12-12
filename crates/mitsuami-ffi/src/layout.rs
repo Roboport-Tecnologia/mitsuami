@@ -145,35 +145,61 @@ pub struct MimiLayoutInfo {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub mask: MimiLayoutFlags,
+    /// @mask MIMI_LAYOUT_DIRECTION_BIT
     pub direction: MimiLayoutDirection,
+    /// @mask MIMI_LAYOUT_WRAP_BIT
     pub wrap: MimiBool32,
+    /// @mask MIMI_LAYOUT_GAP_BIT
     pub gap: MimiLength,
+    /// @mask MIMI_LAYOUT_ROW_GAP_BIT
     pub rowGap: MimiLength,
+    /// @mask MIMI_LAYOUT_COLUMN_GAP_BIT
     pub columnGap: MimiLength,
+    /// @mask MIMI_LAYOUT_PADDING_BIT
     pub padding: MimiEdges,
+    /// @mask MIMI_LAYOUT_MARGIN_BIT
     pub margin: MimiEdges,
+    /// @mask MIMI_LAYOUT_WIDTH_BIT
     pub width: MimiLength,
+    /// @mask MIMI_LAYOUT_HEIGHT_BIT
     pub height: MimiLength,
+    /// @mask MIMI_LAYOUT_MIN_WIDTH_BIT
     pub minWidth: MimiLength,
+    /// @mask MIMI_LAYOUT_MIN_HEIGHT_BIT
     pub minHeight: MimiLength,
+    /// @mask MIMI_LAYOUT_MAX_WIDTH_BIT
     pub maxWidth: MimiLength,
+    /// @mask MIMI_LAYOUT_MAX_HEIGHT_BIT
     pub maxHeight: MimiLength,
+    /// @mask MIMI_LAYOUT_BASIS_BIT
     pub basis: MimiLength,
     /// How much of the free space it takes; nodes start at 0.
+    /// @mask MIMI_LAYOUT_GROW_BIT
     pub grow: f32,
     /// How much it gives up when space is short; nodes start at 1.
+    /// @mask MIMI_LAYOUT_SHRINK_BIT
     pub shrink: f32,
+    /// @mask MIMI_LAYOUT_ALIGN_ITEMS_BIT
     pub alignItems: MimiAlign,
+    /// @mask MIMI_LAYOUT_ALIGN_SELF_BIT
     pub alignSelf: MimiAlign,
+    /// @mask MIMI_LAYOUT_JUSTIFY_CONTENT_BIT
     pub justifyContent: MimiJustify,
+    /// @mask MIMI_LAYOUT_POSITION_BIT
     pub position: MimiPosition,
+    /// @mask MIMI_LAYOUT_POSITION_BIT
     pub inset: MimiEdges,
+    /// @mask MIMI_LAYOUT_GRID_ROWS_BIT
     pub gridRowCount: u32,
     /// @len gridRowCount
+    /// @mask MIMI_LAYOUT_GRID_ROWS_BIT
     pub gridRows: *const MimiTrack,
+    /// @mask MIMI_LAYOUT_GRID_COLUMNS_BIT
     pub gridColumnCount: u32,
     /// @len gridColumnCount
+    /// @mask MIMI_LAYOUT_GRID_COLUMNS_BIT
     pub gridColumns: *const MimiTrack,
+    /// @mask MIMI_LAYOUT_HIDDEN_BIT
     pub hidden: MimiBool32,
 }
 

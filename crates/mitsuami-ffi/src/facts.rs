@@ -189,3 +189,10 @@ pub fn kind(kind: i64) -> Option<(String, Option<i64>)> {
     let (_, widget) = kinds().into_iter().find(|(n, _)| i64::from(*n) == kind)?;
     Some((nodes::create_call(widget).to_string(), nodes::text_property(widget).map(i64::from)))
 }
+
+/// Whether the enum property `property` takes `value`.
+#[doc(hidden)]
+pub fn enum_property_takes(property: i64, value: i64) -> bool {
+    let (Ok(property), Ok(value)) = (i32::try_from(property), i32::try_from(value)) else { return false };
+    enum_target(property, value).is_ok()
+}

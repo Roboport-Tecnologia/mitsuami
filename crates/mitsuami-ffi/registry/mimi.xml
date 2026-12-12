@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <registry>
-    <comment>mitsuami's C API registry, laid out as OpenXR's xr.xml. Generated from the crate's Rust source by mitsuami-ffi-gen: don't edit. A command with thread="any" may be called from any thread; the others only on the instance's. Every MimiResult a command can return is in its successcodes or errorcodes. A property says the node kinds that take it in kinds, and a node event the kinds that send it by themselves, and in enabledby the properties or commands that turn it on for any node that takes them (all: every kind). A node kind says the command that makes it in create, and the text property its create info's text sets in text.</comment>
+    <comment>mitsuami's C API registry, laid out as OpenXR's xr.xml. Generated from the crate's Rust source by mitsuami-ffi-gen: don't edit. A command with thread="any" may be called from any thread; the others only on the instance's. Every MimiResult a command can return is in its successcodes or errorcodes. A property says the node kinds that take it in kinds, and a node event the kinds that send it by themselves, and in enabledby the properties or commands that turn it on for any node that takes them (all: every kind). A node kind says the command that makes it in create, and the text property its create info's text sets in text. An enum property says the enum its values are in enum, and a member of a struct with a mask the bit of it that applies the member in mask.</comment>
     <tags>
         <tag name="ROP" author="Roboport" contact="https://github.com/Roboport-Tecnologia/mitsuami"/>
     </tags>
@@ -612,32 +612,32 @@
             <member values="MIMI_TYPE_LAYOUT_INFO"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiLayoutFlags</type> <name>mask</name></member>
-            <member><type>MimiLayoutDirection</type> <name>direction</name></member>
-            <member><type>MimiBool32</type> <name>wrap</name></member>
-            <member><type>MimiLength</type> <name>gap</name></member>
-            <member><type>MimiLength</type> <name>rowGap</name></member>
-            <member><type>MimiLength</type> <name>columnGap</name></member>
-            <member><type>MimiEdges</type> <name>padding</name></member>
-            <member><type>MimiEdges</type> <name>margin</name></member>
-            <member><type>MimiLength</type> <name>width</name></member>
-            <member><type>MimiLength</type> <name>height</name></member>
-            <member><type>MimiLength</type> <name>minWidth</name></member>
-            <member><type>MimiLength</type> <name>minHeight</name></member>
-            <member><type>MimiLength</type> <name>maxWidth</name></member>
-            <member><type>MimiLength</type> <name>maxHeight</name></member>
-            <member><type>MimiLength</type> <name>basis</name></member>
-            <member><type>float</type> <name>grow</name><comment>How much of the free space it takes; nodes start at 0.</comment></member>
-            <member><type>float</type> <name>shrink</name><comment>How much it gives up when space is short; nodes start at 1.</comment></member>
-            <member><type>MimiAlign</type> <name>alignItems</name></member>
-            <member><type>MimiAlign</type> <name>alignSelf</name></member>
-            <member><type>MimiJustify</type> <name>justifyContent</name></member>
-            <member><type>MimiPosition</type> <name>position</name></member>
-            <member><type>MimiEdges</type> <name>inset</name></member>
-            <member><type>uint32_t</type> <name>gridRowCount</name></member>
-            <member len="gridRowCount">const <type>MimiTrack</type>* <name>gridRows</name></member>
-            <member><type>uint32_t</type> <name>gridColumnCount</name></member>
-            <member len="gridColumnCount">const <type>MimiTrack</type>* <name>gridColumns</name></member>
-            <member><type>MimiBool32</type> <name>hidden</name></member>
+            <member mask="MIMI_LAYOUT_DIRECTION_BIT"><type>MimiLayoutDirection</type> <name>direction</name></member>
+            <member mask="MIMI_LAYOUT_WRAP_BIT"><type>MimiBool32</type> <name>wrap</name></member>
+            <member mask="MIMI_LAYOUT_GAP_BIT"><type>MimiLength</type> <name>gap</name></member>
+            <member mask="MIMI_LAYOUT_ROW_GAP_BIT"><type>MimiLength</type> <name>rowGap</name></member>
+            <member mask="MIMI_LAYOUT_COLUMN_GAP_BIT"><type>MimiLength</type> <name>columnGap</name></member>
+            <member mask="MIMI_LAYOUT_PADDING_BIT"><type>MimiEdges</type> <name>padding</name></member>
+            <member mask="MIMI_LAYOUT_MARGIN_BIT"><type>MimiEdges</type> <name>margin</name></member>
+            <member mask="MIMI_LAYOUT_WIDTH_BIT"><type>MimiLength</type> <name>width</name></member>
+            <member mask="MIMI_LAYOUT_HEIGHT_BIT"><type>MimiLength</type> <name>height</name></member>
+            <member mask="MIMI_LAYOUT_MIN_WIDTH_BIT"><type>MimiLength</type> <name>minWidth</name></member>
+            <member mask="MIMI_LAYOUT_MIN_HEIGHT_BIT"><type>MimiLength</type> <name>minHeight</name></member>
+            <member mask="MIMI_LAYOUT_MAX_WIDTH_BIT"><type>MimiLength</type> <name>maxWidth</name></member>
+            <member mask="MIMI_LAYOUT_MAX_HEIGHT_BIT"><type>MimiLength</type> <name>maxHeight</name></member>
+            <member mask="MIMI_LAYOUT_BASIS_BIT"><type>MimiLength</type> <name>basis</name></member>
+            <member mask="MIMI_LAYOUT_GROW_BIT"><type>float</type> <name>grow</name><comment>How much of the free space it takes; nodes start at 0.</comment></member>
+            <member mask="MIMI_LAYOUT_SHRINK_BIT"><type>float</type> <name>shrink</name><comment>How much it gives up when space is short; nodes start at 1.</comment></member>
+            <member mask="MIMI_LAYOUT_ALIGN_ITEMS_BIT"><type>MimiAlign</type> <name>alignItems</name></member>
+            <member mask="MIMI_LAYOUT_ALIGN_SELF_BIT"><type>MimiAlign</type> <name>alignSelf</name></member>
+            <member mask="MIMI_LAYOUT_JUSTIFY_CONTENT_BIT"><type>MimiJustify</type> <name>justifyContent</name></member>
+            <member mask="MIMI_LAYOUT_POSITION_BIT"><type>MimiPosition</type> <name>position</name></member>
+            <member mask="MIMI_LAYOUT_POSITION_BIT"><type>MimiEdges</type> <name>inset</name></member>
+            <member mask="MIMI_LAYOUT_GRID_ROWS_BIT"><type>uint32_t</type> <name>gridRowCount</name></member>
+            <member len="gridRowCount" mask="MIMI_LAYOUT_GRID_ROWS_BIT">const <type>MimiTrack</type>* <name>gridRows</name></member>
+            <member mask="MIMI_LAYOUT_GRID_COLUMNS_BIT"><type>uint32_t</type> <name>gridColumnCount</name></member>
+            <member len="gridColumnCount" mask="MIMI_LAYOUT_GRID_COLUMNS_BIT">const <type>MimiTrack</type>* <name>gridColumns</name></member>
+            <member mask="MIMI_LAYOUT_HIDDEN_BIT"><type>MimiBool32</type> <name>hidden</name></member>
         </type>
         <type category="struct" name="MimiListCreateInfo">
             <comment>What `mimiCreateList` makes. Chain a `MimiLayoutInfo` on `next` to lay it out from the start.</comment>
@@ -1246,24 +1246,24 @@
         <enum value="5" name="MIMI_NUMBER_PROPERTY_PROGRESS" kinds="MIMI_NODE_KIND_PROGRESS" comment="How far along a progress bar is, from 0 to 1 (clamped); NaN or a negative value: not known, an indeterminate bar the platform animates."/>
     </enums>
     <enums name="MimiEnumProperty" type="enum" comment="A node's choice that `mimiSetEnumProperty` sets: its value is of the enum each names.">
-        <enum value="1" name="MIMI_ENUM_PROPERTY_TEXT_STYLE" kinds="MIMI_NODE_KIND_TEXT,MIMI_NODE_KIND_TEXT_INPUT,MIMI_NODE_KIND_PASSWORD_INPUT,MIMI_NODE_KIND_SEARCH_INPUT,MIMI_NODE_KIND_TEXT_AREA" comment="A `MimiTextStyle`."/>
-        <enum value="2" name="MIMI_ENUM_PROPERTY_FONT_WEIGHT" kinds="MIMI_NODE_KIND_TEXT" comment="A `MimiFontWeight`."/>
-        <enum value="3" name="MIMI_ENUM_PROPERTY_TEXT_ALIGN" kinds="all" comment="A `MimiTextAlign`."/>
-        <enum value="4" name="MIMI_ENUM_PROPERTY_TEXT_DIRECTION" kinds="all" comment="A `MimiTextDirection`."/>
-        <enum value="5" name="MIMI_ENUM_PROPERTY_TRUNCATION" kinds="MIMI_NODE_KIND_TEXT" comment="A `MimiTruncation`."/>
-        <enum value="6" name="MIMI_ENUM_PROPERTY_BUTTON_ROLE" kinds="MIMI_NODE_KIND_BUTTON" comment="A `MimiButtonRole`."/>
-        <enum value="7" name="MIMI_ENUM_PROPERTY_BUTTON_STYLE" kinds="MIMI_NODE_KIND_BUTTON,MIMI_NODE_KIND_TOGGLE_BUTTON,MIMI_NODE_KIND_MENU_BUTTON,MIMI_NODE_KIND_SPLIT_BUTTON" comment="A `MimiButtonStyle`."/>
-        <enum value="8" name="MIMI_ENUM_PROPERTY_INPUT_PURPOSE" kinds="MIMI_NODE_KIND_TEXT_INPUT" comment="A `MimiInputPurpose`."/>
-        <enum value="9" name="MIMI_ENUM_PROPERTY_ORIENTATION" kinds="MIMI_NODE_KIND_SLIDER,MIMI_NODE_KIND_SEPARATOR,MIMI_NODE_KIND_SPLIT" comment="A `MimiOrientation`."/>
-        <enum value="10" name="MIMI_ENUM_PROPERTY_TABS_STYLE" kinds="MIMI_NODE_KIND_TABS" comment="A `MimiTabsStyle`."/>
-        <enum value="11" name="MIMI_ENUM_PROPERTY_DOCUMENT_TABS_STYLE" kinds="MIMI_NODE_KIND_DOCUMENT_TABS" comment="A `MimiDocumentTabsStyle`."/>
-        <enum value="12" name="MIMI_ENUM_PROPERTY_HEADER_EDGE" kinds="MIMI_NODE_KIND_CONTAINER" comment="A `MimiHeaderEdge`."/>
-        <enum value="13" name="MIMI_ENUM_PROPERTY_SELECTION_MODE" kinds="MIMI_NODE_KIND_LIST,MIMI_NODE_KIND_TABLE,MIMI_NODE_KIND_TREE" comment="A `MimiSelectionMode`."/>
-        <enum value="14" name="MIMI_ENUM_PROPERTY_LIST_STYLE" kinds="MIMI_NODE_KIND_LIST,MIMI_NODE_KIND_TABLE,MIMI_NODE_KIND_TREE" comment="A `MimiListStyle`."/>
-        <enum value="15" name="MIMI_ENUM_PROPERTY_FILE_LOOKUP" kinds="MIMI_NODE_KIND_FILE_ICON" comment="A `MimiFileLookup`."/>
-        <enum value="16" name="MIMI_ENUM_PROPERTY_IMAGE_FIT" kinds="MIMI_NODE_KIND_IMAGE" comment="A `MimiImageFit`."/>
-        <enum value="17" name="MIMI_ENUM_PROPERTY_PLACEMENT" kinds="MIMI_NODE_KIND_WINDOW" comment="A `MimiPlacement`: windows only."/>
-        <enum value="18" name="MIMI_ENUM_PROPERTY_CURSOR" kinds="MIMI_NODE_KIND_GPU_SURFACE" comment="A GPU surface's cursor: `MimiCursor`. An image of the app's is `mimiSetCursorImage`'s."/>
+        <enum value="1" name="MIMI_ENUM_PROPERTY_TEXT_STYLE" kinds="MIMI_NODE_KIND_TEXT,MIMI_NODE_KIND_TEXT_INPUT,MIMI_NODE_KIND_PASSWORD_INPUT,MIMI_NODE_KIND_SEARCH_INPUT,MIMI_NODE_KIND_TEXT_AREA" enum="MimiTextStyle" comment="A `MimiTextStyle`."/>
+        <enum value="2" name="MIMI_ENUM_PROPERTY_FONT_WEIGHT" kinds="MIMI_NODE_KIND_TEXT" enum="MimiFontWeight" comment="A `MimiFontWeight`."/>
+        <enum value="3" name="MIMI_ENUM_PROPERTY_TEXT_ALIGN" kinds="all" enum="MimiTextAlign" comment="A `MimiTextAlign`."/>
+        <enum value="4" name="MIMI_ENUM_PROPERTY_TEXT_DIRECTION" kinds="all" enum="MimiTextDirection" comment="A `MimiTextDirection`."/>
+        <enum value="5" name="MIMI_ENUM_PROPERTY_TRUNCATION" kinds="MIMI_NODE_KIND_TEXT" enum="MimiTruncation" comment="A `MimiTruncation`."/>
+        <enum value="6" name="MIMI_ENUM_PROPERTY_BUTTON_ROLE" kinds="MIMI_NODE_KIND_BUTTON" enum="MimiButtonRole" comment="A `MimiButtonRole`."/>
+        <enum value="7" name="MIMI_ENUM_PROPERTY_BUTTON_STYLE" kinds="MIMI_NODE_KIND_BUTTON,MIMI_NODE_KIND_TOGGLE_BUTTON,MIMI_NODE_KIND_MENU_BUTTON,MIMI_NODE_KIND_SPLIT_BUTTON" enum="MimiButtonStyle" comment="A `MimiButtonStyle`."/>
+        <enum value="8" name="MIMI_ENUM_PROPERTY_INPUT_PURPOSE" kinds="MIMI_NODE_KIND_TEXT_INPUT" enum="MimiInputPurpose" comment="A `MimiInputPurpose`."/>
+        <enum value="9" name="MIMI_ENUM_PROPERTY_ORIENTATION" kinds="MIMI_NODE_KIND_SLIDER,MIMI_NODE_KIND_SEPARATOR,MIMI_NODE_KIND_SPLIT" enum="MimiOrientation" comment="A `MimiOrientation`."/>
+        <enum value="10" name="MIMI_ENUM_PROPERTY_TABS_STYLE" kinds="MIMI_NODE_KIND_TABS" enum="MimiTabsStyle" comment="A `MimiTabsStyle`."/>
+        <enum value="11" name="MIMI_ENUM_PROPERTY_DOCUMENT_TABS_STYLE" kinds="MIMI_NODE_KIND_DOCUMENT_TABS" enum="MimiDocumentTabsStyle" comment="A `MimiDocumentTabsStyle`."/>
+        <enum value="12" name="MIMI_ENUM_PROPERTY_HEADER_EDGE" kinds="MIMI_NODE_KIND_CONTAINER" enum="MimiHeaderEdge" comment="A `MimiHeaderEdge`."/>
+        <enum value="13" name="MIMI_ENUM_PROPERTY_SELECTION_MODE" kinds="MIMI_NODE_KIND_LIST,MIMI_NODE_KIND_TABLE,MIMI_NODE_KIND_TREE" enum="MimiSelectionMode" comment="A `MimiSelectionMode`."/>
+        <enum value="14" name="MIMI_ENUM_PROPERTY_LIST_STYLE" kinds="MIMI_NODE_KIND_LIST,MIMI_NODE_KIND_TABLE,MIMI_NODE_KIND_TREE" enum="MimiListStyle" comment="A `MimiListStyle`."/>
+        <enum value="15" name="MIMI_ENUM_PROPERTY_FILE_LOOKUP" kinds="MIMI_NODE_KIND_FILE_ICON" enum="MimiFileLookup" comment="A `MimiFileLookup`."/>
+        <enum value="16" name="MIMI_ENUM_PROPERTY_IMAGE_FIT" kinds="MIMI_NODE_KIND_IMAGE" enum="MimiImageFit" comment="A `MimiImageFit`."/>
+        <enum value="17" name="MIMI_ENUM_PROPERTY_PLACEMENT" kinds="MIMI_NODE_KIND_WINDOW" enum="MimiPlacement" comment="A `MimiPlacement`: windows only."/>
+        <enum value="18" name="MIMI_ENUM_PROPERTY_CURSOR" kinds="MIMI_NODE_KIND_GPU_SURFACE" enum="MimiCursor" comment="A GPU surface's cursor: `MimiCursor`. An image of the app's is `mimiSetCursorImage`'s."/>
     </enums>
     <enums name="MimiTextStyle" type="enum" comment="A text's style, from the platform's type scale.">
         <enum value="0" name="MIMI_TEXT_STYLE_BODY" comment=""/>

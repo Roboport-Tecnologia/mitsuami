@@ -16,6 +16,9 @@ impl mitsuami_ffi_gen::Facts for Facts {
     fn kind(&self, kind: i64) -> Option<(String, Option<i64>)> {
         mitsuami_ffi::facts::kind(kind)
     }
+    fn enum_property_takes(&self, property: i64, value: i64) -> bool {
+        mitsuami_ffi::facts::enum_property_takes(property, value)
+    }
 }
 
 /// The examples the README shows compile against the header as C99 and

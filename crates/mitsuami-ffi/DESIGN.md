@@ -599,7 +599,12 @@ only the doc comments did, in prose:
 - each node event's kinds (`CLICKED`: button, toolbar item…);
 - what a kind's `text` in `MimiNodeCreateInfo` is (a button's is
   `MIMI_TEXT_PROPERTY_LABEL`), or that it has none;
-- the call that makes a kind, where it isn't `mimiCreateNode`.
+- the call that makes a kind, where it isn't `mimiCreateNode`;
+- which bit of a struct's mask applies each of its members
+  (`MimiLayoutInfo`'s `inset` is `MIMI_LAYOUT_POSITION_BIT`'s), from an
+  `@mask` on each, which the generator checks covers every member and
+  every bit. An enum property's enum is an `@enum` on its value, checked
+  against what the library takes.
 
 These aren't written a second time: the generator reads them from the
 core's own table (§13), the one the library refuses a call by (§9), so
