@@ -166,6 +166,15 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
                 let e = cast!(MimiEventDataTreeRowExpandedChanged);
                 format!("expanded {} row {} {}", tag(e.nodeUserData), e.row, e.expanded)
             }
+            MIMI_TYPE_EVENT_DATA_DRAWN_POINTER => {
+                let e = cast!(MimiEventDataDrawnPointer);
+                format!("pointer {} {} at {},{}", tag(e.nodeUserData), e.kind, e.position.x, e.position.y)
+            }
+            MIMI_TYPE_EVENT_DATA_DRAWN_ACTION => {
+                let e = cast!(MimiEventDataDrawnAction);
+                let value = if e.value.is_null() { "-".to_string() } else { c_text(e.value) };
+                format!("action {} {} {value}", tag(e.nodeUserData), e.action)
+            }
             MIMI_TYPE_EVENT_DATA_WINDOW_CLOSE_REQUESTED => {
                 format!("close {}", tag(cast!(MimiEventDataWindowCloseRequested).nodeUserData))
             }
@@ -1624,6 +1633,109 @@ async fn a_tree_nests_rows_read_as_they_open(app: TestApp) {
     // Trees take tree rows, not a list's.
     assert_eq!(unsafe { mimiSetRows(tree, 1, open.as_ptr()) }, MIMI_ERROR_VALIDATION_FAILURE);
     heard();
+}
+
+thread_local! {
+    /// What a draw callback saw: its sizes, and what a call it may not
+    /// make returned.
+    static DRAWS: RefCell<Vec<(f32, f32)>> = const { RefCell::new(Vec::new()) };
+    static KEPT_CANVAS: std::cell::Cell<MimiCanvas> = const { std::cell::Cell::new(MimiCanvas(0)) };
+}
+
+/// Draws a rounded box, a dot and a triangle, and tries a call it may not.
+unsafe extern "C" fn draw(node: MimiNode, canvas: MimiCanvas, size: MimiExtent2Df, _user: *mut c_void) {
+    DRAWS.with(|d| d.borrow_mut().push((size.width, size.height)));
+    KEPT_CANVAS.set(canvas);
+    let all = MimiRect2Df { offset: MimiOffset2Df::default(), extent: size };
+    let accent = MimiColor { semantic: MIMI_SEMANTIC_COLOR_ACCENT, ..Default::default() };
+    assert_eq!(unsafe { mimiCanvasDrawRect(canvas, &all, 4.0, accent, 1.0) }, MIMI_SUCCESS);
+    let dot =
+        MimiRect2Df { offset: MimiOffset2Df { x: 2.0, y: 2.0 }, extent: MimiExtent2Df { width: 4.0, height: 4.0 } };
+    assert_eq!(unsafe { mimiCanvasDrawEllipse(canvas, &dot, accent, 0.0) }, MIMI_SUCCESS);
+    let point = |x, y| [MimiOffset2Df { x, y }, MimiOffset2Df::default(), MimiOffset2Df::default()];
+    let triangle = [
+        MimiPathElement { verb: MIMI_PATH_VERB_MOVE_TO, points: point(0.0, 0.0) },
+        MimiPathElement { verb: MIMI_PATH_VERB_LINE_TO, points: point(10.0, 0.0) },
+        MimiPathElement { verb: MIMI_PATH_VERB_LINE_TO, points: point(5.0, 8.0) },
+        MimiPathElement { verb: MIMI_PATH_VERB_CLOSE, points: point(0.0, 0.0) },
+    ];
+    assert_eq!(unsafe { mimiCanvasDrawPath(canvas, 4, triangle.as_ptr(), accent, 0.0) }, MIMI_SUCCESS);
+    // A path starts somewhere; and only canvas calls are made while drawing.
+    assert_eq!(
+        unsafe { mimiCanvasDrawPath(canvas, 1, triangle[1..].as_ptr(), accent, 0.0) },
+        MIMI_ERROR_VALIDATION_FAILURE
+    );
+    REFUSED.set(mimiRedraw(node));
+}
+
+#[mitsuami_test::test]
+async fn a_drawn_widget_draws_and_hears_the_pointer_and_assistive_technology(app: TestApp) {
+    use mitsuami::core::draw::DrawOp;
+    let instance = Instance::attach(app.ui());
+    let info = MimiDrawnCreateInfo {
+        r#type: MIMI_TYPE_DRAWN_CREATE_INFO,
+        next: std::ptr::null(),
+        parent: MimiNode::NULL,
+        userData: c"rating".as_ptr() as *mut c_void,
+        size: MimiExtent2Df { width: 100.0, height: 20.0 },
+        actionFlags: MIMI_DRAWN_ACTION_INCREMENT_BIT | MIMI_DRAWN_ACTION_DECREMENT_BIT,
+        pfnDraw: Some(draw),
+    };
+    let mut drawn = MimiNode::NULL;
+    assert_eq!(unsafe { mimiCreateDrawn(instance.0, &info, &mut drawn) }, MIMI_SUCCESS);
+    assert_eq!(mimiSetA11yRole(drawn, MIMI_A11Y_ROLE_SLIDER), MIMI_SUCCESS);
+    assert_eq!(set_text(drawn, MIMI_TEXT_PROPERTY_A11Y_LABEL, c"Rating"), MIMI_SUCCESS);
+    // In a row, so it keeps its natural width.
+    let column = make(&instance, MIMI_NODE_KIND_CONTAINER, c"", c"column");
+    let mut row = layout(MIMI_LAYOUT_DIRECTION_BIT);
+    row.direction = MIMI_LAYOUT_DIRECTION_ROW;
+    assert_eq!(unsafe { mimiSetLayout(column, &row) }, MIMI_SUCCESS);
+    assert_eq!(append(column, &[drawn]), MIMI_SUCCESS);
+    DRAWS.with(|d| d.borrow_mut().clear());
+    app.mount(move || Adopt(column));
+    app.settle().await;
+    messages();
+
+    // Drawn at its size; the drawing is the platform's to show.
+    assert_eq!(DRAWS.with(|d| d.borrow().last().copied()), Some((100.0, 20.0)));
+    assert_eq!(REFUSED.get(), MIMI_ERROR_CALL_ORDER_INVALID);
+    let drawing = app
+        .ui()
+        .props(drawn.id())
+        .into_iter()
+        .find_map(|p| match p {
+            Prop::Drawing(d) => Some(d),
+            _ => None,
+        })
+        .expect("a drawing");
+    assert_eq!(drawing.ops().len(), 3);
+    assert!(matches!(drawing.ops()[0], DrawOp::Stroke { width: 1.0, .. }));
+    // The canvas went with the callback.
+    let dot = MimiRect2Df::default();
+    assert_eq!(
+        unsafe { mimiCanvasDrawRect(KEPT_CANVAS.get(), &dot, 0.0, MimiColor::default(), 0.0) },
+        MIMI_ERROR_HANDLE_INVALID
+    );
+
+    // The pointer, and the actions it takes.
+    let slider = app.get_by_role(Role::Slider, "Rating");
+    heard();
+    slider.click_at(30.0, 10.0).await;
+    assert_eq!(heard(), ["pointer rating 1 at 30,10", "pointer rating 2 at 30,10"]);
+    slider.increment().await;
+    assert_eq!(heard(), ["action rating 2 -"]);
+
+    // Redrawn on request, and at a new size.
+    DRAWS.with(|d| d.borrow_mut().clear());
+    assert_eq!(mimiRedraw(drawn), MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(DRAWS.with(|d| d.borrow().len()), 1);
+    assert_eq!(mimiSetDrawnSize(drawn, MimiExtent2Df { width: 60.0, height: 20.0 }), MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(DRAWS.with(|d| d.borrow().last().copied()), Some((60.0, 20.0)));
+    assert_eq!(mimiSetDrawnSize(drawn, MimiExtent2Df { width: -1.0, height: 0.0 }), MIMI_ERROR_VALIDATION_FAILURE);
+    assert_eq!(mimiRedraw(column), MIMI_ERROR_VALIDATION_FAILURE);
+    assert!(last_message().contains("[MIMI-Redraw-node-kind]"));
 }
 
 #[mitsuami_test::test]

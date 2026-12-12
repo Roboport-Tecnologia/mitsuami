@@ -244,6 +244,15 @@ for each cell, `mimiSetTableSort`, `mimiSetTableColumnTitle` and the
 `ROW_SELECTION_CHANGED`, `ROW_ACTIVATED` and `ROWS_MOVED` (where the
 create info's `moveFlags` let rows be dragged).
 
+**Drawn widgets.** `mimiCreateDrawn`: a control the app draws, at its
+natural size (`mimiSetDrawnSize`), whenever the platform needs a frame or
+`mimiRedraw` asks. `pfnDraw` gets a `MimiCanvas`, valid only while it runs,
+and may make only `mimiCanvas*` calls: `mimiCanvasDrawRect`,
+`mimiCanvasDrawEllipse` and `mimiCanvasDrawPath`, each filled or stroked.
+Its role, label and value are any node's; it hears the pointer
+(`DRAWN_POINTER`) and the accessibility actions its `actionFlags` take
+(`DRAWN_ACTION`).
+
 **Sidebars.** `mimiSetSidebarSections`: items (title, icon, subtitle, a
 context menu each) in sections; `MIMI_INDEX_PROPERTY_SELECTED` counts
 items across them, and `MIMI_TYPE_EVENT_DATA_SIDEBAR_ITEM_ACTIVATED` and

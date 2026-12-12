@@ -658,6 +658,7 @@ pub(crate) fn deliver_destroyed() {
         let Some((id, user)) = next else { break };
         windows::forget(id);
         rows::forget(id);
+        drawn::forget(id);
         emit(&MimiEventDataNodeDestroyed {
             r#type: MIMI_TYPE_EVENT_DATA_NODE_DESTROYED,
             next: std::ptr::null(),

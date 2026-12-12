@@ -35,6 +35,7 @@
         <type category="basetype">typedef <type>uint32_t</type> <name>MimiBool32</name>;<comment>A boolean, 32 bits as Vulkan's and OpenXR's are, so bindings don't guess C's `bool`. 0 is false and any other value true, as in C's own tests; the library only ever writes `MIMI_TRUE` or `MIMI_FALSE`.</comment></type>
         <type category="basetype">typedef <type>uint64_t</type> <name>MimiVersion</name>;<comment>A version: `MIMI_MAKE_VERSION(major, minor, patch)`.</comment></type>
         <type category="basetype">typedef <type>uint64_t</type> <name>MimiFlags64</name>;<comment></comment></type>
+        <type category="bitmask" bitvalues="MimiDrawnActionFlagBits">typedef <type>MimiFlags64</type> <name>MimiDrawnActionFlags</name>;<comment>The accessibility actions a drawn widget takes, each sent as `MIMI_TYPE_EVENT_DATA_DRAWN_ACTION`.</comment></type>
         <type category="bitmask" bitvalues="MimiInstanceCreateFlagBits">typedef <type>MimiFlags64</type> <name>MimiInstanceCreateFlags</name>;<comment>How the instance starts.</comment></type>
         <type category="bitmask" bitvalues="MimiDebugMessageSeverityFlagBits">typedef <type>MimiFlags64</type> <name>MimiDebugMessageSeverityFlags</name>;<comment>How serious a message is; as flags, which ones the messenger hears.</comment></type>
         <type category="bitmask" bitvalues="MimiLayoutFlagBits">typedef <type>MimiFlags64</type> <name>MimiLayoutFlags</name>;<comment>Which of a `MimiLayoutInfo`'s fields to apply.</comment></type>
@@ -46,10 +47,14 @@
         <type category="bitmask" bitvalues="MimiTimerCreateFlagBits">typedef <type>MimiFlags64</type> <name>MimiTimerCreateFlags</name>;<comment>How a timer runs.</comment></type>
         <type category="bitmask" bitvalues="MimiTreeItemFlagBits">typedef <type>MimiFlags64</type> <name>MimiTreeItemFlags</name>;<comment>What a tree's row does.</comment></type>
         <type category="bitmask" bitvalues="MimiWindowCreateFlagBits">typedef <type>MimiFlags64</type> <name>MimiWindowCreateFlags</name>;<comment>How a window is made.</comment></type>
+        <type category="handle" parent="MimiInstance"><type>MIMI_DEFINE_HANDLE</type>(<name>MimiCanvas</name>)<comment>A canvas while a draw callback runs: `MIMI_DEFINE_HANDLE`, gone when the callback returns.</comment></type>
         <type category="handle"><type>MIMI_DEFINE_HANDLE</type>(<name>MimiInstance</name>)<comment>The instance: the app. `MIMI_DEFINE_HANDLE` in the header, so each handle type is its own pointer type on 64-bit targets; under it is an id, never an address.</comment></type>
         <type category="handle" parent="MimiInstance"><type>MIMI_DEFINE_HANDLE</type>(<name>MimiNode</name>)<comment>A node: a widget or a window. Its id is never reused, so a destroyed node's handle is `MIMI_ERROR_HANDLE_INVALID`, never another node.</comment></type>
         <type category="handle" parent="MimiInstance"><type>MIMI_DEFINE_HANDLE</type>(<name>MimiTimer</name>)<comment>A timer: made by `mimiCreateTimer`, ended only by `mimiDestroyTimer` (a one-shot timer stops once it has fired) or with the instance.</comment></type>
         <type category="handle" parent="MimiInstance"><type>MIMI_DEFINE_HANDLE</type>(<name>MimiRequest</name>)<comment>A one-shot request while it waits for its answer: made by the call that asks (`mimiShowAlert`…), ended by the event that answers it, which names it. `mimiCancelRequest` hurries that answer, as cancelled.</comment></type>
+        <type name="MimiDrawnAction" category="enum"/>
+        <type name="MimiPointerKind" category="enum"/>
+        <type name="MimiPathVerb" category="enum"/>
         <type name="MimiTranslationArgType" category="enum"/>
         <type name="MimiLengthUnit" category="enum"/>
         <type name="MimiSpacing" category="enum"/>
@@ -100,10 +105,54 @@
         <type name="MimiStructureType" category="enum"/>
         <type name="MimiWindowSizing" category="enum"/>
         <type name="MimiModality" category="enum"/>
+        <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiDrawCallback</name>)(<type>MimiNode</type> <name>node</name>, <type>MimiCanvas</type> <name>canvas</name>, <type>MimiExtent2Df</type> <name>size</name>, <type>void</type>* <name>userData</name>);<comment>Draws a drawn widget, at `size`, onto `canvas` with `mimiCanvas*` calls, the only calls it may make: others fail with `MIMI_ERROR_CALL_ORDER_INVALID`. Called whenever the platform needs a frame: its size or the platform's look changed, or `mimiRedraw` asked. `userData` is the widget's.</comment></type>
         <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiEventCallback</name>)(const <type>MimiEventDataBaseHeader</type>* <name>event</name>, <type>void</type>* <name>userData</name>);<comment>Called with each event, on the instance's thread: see `MimiEventDataBaseHeader`. The event and what it points to live until it returns.</comment></type>
         <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiDebugMessengerCallback</name>)(<type>MimiDebugMessageSeverityFlags</type> <name>messageSeverity</name>, const <type>MimiDebugMessengerCallbackData</type>* <name>callbackData</name>, <type>void</type>* <name>userData</name>);<comment>Called with each message, on whichever thread the call it's about was made: it must make no `mimi*` calls.</comment></type>
         <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiBuildRowCallback</name>)(<type>MimiNode</type> <name>list</name>, <type>MimiNode</type> <name>row</name>, <type>MimiRowKey</type> <name>key</name>, <type>void</type>* <name>userData</name>);<comment>Builds a row's content as the platform shows it: make nodes in `row` (as `parent`), which is the list's own container for it, and set their properties. Other calls that change rows or destroy nodes fail with `MIMI_ERROR_CALL_ORDER_INVALID`. When the platform lets the row go, it and everything in it are destroyed, each node sending `NODE_DESTROYED`. `userData` is the list's.</comment></type>
         <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiBuildCellCallback</name>)(<type>MimiNode</type> <name>table</name>, <type>MimiNode</type> <name>cell</name>, <type>MimiRowKey</type> <name>key</name>, <type>uint32_t</type> <name>column</name>, <type>void</type>* <name>userData</name>);<comment>Builds a cell's content as the platform shows its row, as `PFN_mimiBuildRowCallback` builds a list's row: `cell` is the table's own container for it, and `column` its column's index. `userData` is the table's.</comment></type>
+        <type category="struct" name="MimiExtent2Df">
+            <comment>A size, in points.</comment>
+            <member><type>float</type> <name>width</name></member>
+            <member><type>float</type> <name>height</name></member>
+        </type>
+        <type category="struct" name="MimiDrawnCreateInfo">
+            <comment>What `mimiCreateDrawn` makes. Chain a `MimiLayoutInfo` on `next` to lay it out from the start.</comment>
+            <member values="MIMI_TYPE_DRAWN_CREATE_INFO"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member optional="true"><type>MimiNode</type> <name>parent</name></member>
+            <member optional="true"><type>void</type>* <name>userData</name><comment>Given back in its events and to `pfnDraw`.</comment></member>
+            <member><type>MimiExtent2Df</type> <name>size</name><comment>Its natural size, in points, which its layout may change.</comment></member>
+            <member><type>MimiDrawnActionFlags</type> <name>actionFlags</name><comment>The accessibility actions it takes. Its role, label and value are any node's: `mimiSetA11yRole`, `MIMI_TEXT_PROPERTY_A11Y_*`.</comment></member>
+            <member><type>PFN_mimiDrawCallback</type> <name>pfnDraw</name><comment>Required.</comment></member>
+        </type>
+        <type category="struct" name="MimiOffset2Df">
+            <comment>A position, in points.</comment>
+            <member><type>float</type> <name>x</name></member>
+            <member><type>float</type> <name>y</name></member>
+        </type>
+        <type category="struct" name="MimiEventDataDrawnPointer" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+            <comment>The pointer's primary button went down or up on a drawn widget: `position` is in its own points, from its top left.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_DRAWN_POINTER"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member><type>MimiPointerKind</type> <name>kind</name></member>
+            <member><type>MimiOffset2Df</type> <name>position</name></member>
+        </type>
+        <type category="struct" name="MimiEventDataDrawnAction" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+            <comment>Assistive technology asked a drawn widget for one of the actions it takes: `value` is the text for `MIMI_DRAWN_ACTION_SET_VALUE`, NULL otherwise, and lives until the callback returns.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_DRAWN_ACTION"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member><type>MimiDrawnAction</type> <name>action</name></member>
+            <member optional="true" len="null-terminated">const <type>char</type>* <name>value</name></member>
+        </type>
+        <type category="struct" name="MimiPathElement">
+            <comment>One step of a path, in the widget's points.</comment>
+            <member><type>MimiPathVerb</type> <name>verb</name></member>
+            <member><type>MimiOffset2Df</type> <name>points</name>[3]</member>
+        </type>
         <type category="struct" name="MimiEventDataBaseHeader" returnedonly="true">
             <comment>What every event starts with: switch on `type`, then cast to the event's own struct (`MIMI_TYPE_EVENT_DATA_CLICKED`: `MimiEventDataClicked`).</comment>
             <member><type>MimiStructureType</type> <name>type</name></member>
@@ -238,11 +287,6 @@
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member><type>uint32_t</type> <name>index</name></member>
         </type>
-        <type category="struct" name="MimiOffset2Df">
-            <comment>A position, in points.</comment>
-            <member><type>float</type> <name>x</name></member>
-            <member><type>float</type> <name>y</name></member>
-        </type>
         <type category="struct" name="MimiEventDataScrolled" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
             <comment>A scroll view's offset changed, by the user or `mimiScrollTo`.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_SCROLLED"><type>MimiStructureType</type> <name>type</name></member>
@@ -289,11 +333,6 @@
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
-        </type>
-        <type category="struct" name="MimiExtent2Df">
-            <comment>A size, in points.</comment>
-            <member><type>float</type> <name>width</name></member>
-            <member><type>float</type> <name>height</name></member>
         </type>
         <type category="struct" name="MimiEventDataWindowResized" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
             <comment>A window's content was resized, by the user or the platform.</comment>
@@ -864,6 +903,22 @@
         <enum value="1" name="MIMI_TRUE" type="MimiBool32" comment=""/>
         <enum value="0" name="MIMI_FALSE" type="MimiBool32" comment=""/>
     </enums>
+    <enums name="MimiDrawnAction" type="enum" comment="What assistive technology asked of a drawn widget.">
+        <enum value="1" name="MIMI_DRAWN_ACTION_ACTIVATE" comment=""/>
+        <enum value="2" name="MIMI_DRAWN_ACTION_INCREMENT" comment=""/>
+        <enum value="3" name="MIMI_DRAWN_ACTION_DECREMENT" comment=""/>
+        <enum value="4" name="MIMI_DRAWN_ACTION_SET_VALUE" comment=""/>
+    </enums>
+    <enums name="MimiPointerKind" type="enum" comment="A press of the pointer's primary button, or its release.">
+        <enum value="1" name="MIMI_POINTER_KIND_DOWN" comment=""/>
+        <enum value="2" name="MIMI_POINTER_KIND_UP" comment=""/>
+    </enums>
+    <enums name="MimiPathVerb" type="enum" comment="A step of a path, with the points it takes: none for `CLOSE`, `points[0]` for `MOVE_TO` and `LINE_TO`, all three for `CUBIC_TO` (two controls, then the end).">
+        <enum value="1" name="MIMI_PATH_VERB_MOVE_TO" comment=""/>
+        <enum value="2" name="MIMI_PATH_VERB_LINE_TO" comment=""/>
+        <enum value="3" name="MIMI_PATH_VERB_CUBIC_TO" comment=""/>
+        <enum value="4" name="MIMI_PATH_VERB_CLOSE" comment=""/>
+    </enums>
     <enums name="MimiTranslationArgType" type="enum" comment="What a translation's argument is.">
         <enum value="0" name="MIMI_TRANSLATION_ARG_TYPE_STRING" comment=""/>
         <enum value="1" name="MIMI_TRANSLATION_ARG_TYPE_NUMBER" comment="A number, formatted for the language."/>
@@ -1306,6 +1361,7 @@
         <enum value="37" name="MIMI_TYPE_TABLE_CREATE_INFO" comment=""/>
         <enum value="38" name="MIMI_TYPE_TREE_ITEM" comment=""/>
         <enum value="39" name="MIMI_TYPE_TREE_CREATE_INFO" comment=""/>
+        <enum value="40" name="MIMI_TYPE_DRAWN_CREATE_INFO" comment=""/>
         <enum value="30" name="MIMI_TYPE_ALERT_BUTTON" comment=""/>
         <enum value="31" name="MIMI_TYPE_FILE_FILTER" comment=""/>
         <enum value="100" name="MIMI_TYPE_EVENT_DATA_INSTANCE_READY" comment=""/>
@@ -1346,6 +1402,8 @@
         <enum value="135" name="MIMI_TYPE_EVENT_DATA_ROWS_MOVED" comment=""/>
         <enum value="136" name="MIMI_TYPE_EVENT_DATA_TABLE_SORT_CHANGED" comment=""/>
         <enum value="137" name="MIMI_TYPE_EVENT_DATA_TREE_ROW_EXPANDED_CHANGED" comment=""/>
+        <enum value="138" name="MIMI_TYPE_EVENT_DATA_DRAWN_POINTER" comment=""/>
+        <enum value="139" name="MIMI_TYPE_EVENT_DATA_DRAWN_ACTION" comment=""/>
         <enum value="200" name="MIMI_TYPE_EVENT_DATA_ALERT_ANSWERED" comment=""/>
         <enum value="201" name="MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED" comment=""/>
         <enum value="202" name="MIMI_TYPE_EVENT_DATA_CLIPBOARD_TEXT_RECEIVED" comment=""/>
@@ -1366,6 +1424,12 @@
     <enums name="MimiModality" type="enum" comment="Whom a modal window blocks.">
         <enum value="0" name="MIMI_MODALITY_OWNER" comment="The owner window: a sheet on macOS. Without an owner, the app."/>
         <enum value="1" name="MIMI_MODALITY_APPLICATION" comment="The whole app."/>
+    </enums>
+    <enums name="MimiDrawnActionFlagBits" type="bitmask">
+        <enum value="0x1" name="MIMI_DRAWN_ACTION_ACTIVATE_BIT" comment="Its primary action: press, toggle."/>
+        <enum value="0x2" name="MIMI_DRAWN_ACTION_INCREMENT_BIT" comment="Step its value up or down: a slider, a rating."/>
+        <enum value="0x4" name="MIMI_DRAWN_ACTION_DECREMENT_BIT" comment=""/>
+        <enum value="0x8" name="MIMI_DRAWN_ACTION_SET_VALUE_BIT" comment="Set its value to a text assistive technology gives."/>
     </enums>
     <enums name="MimiInstanceCreateFlagBits" type="bitmask">
         <enum value="0x1" name="MIMI_INSTANCE_CREATE_SINGLE_INSTANCE_BIT" comment="One process per app id and user session: launching it again hands the launch to the running one, and the new one ends."/>
@@ -1434,6 +1498,58 @@
         <enum value="0x1" name="MIMI_WINDOW_CREATE_DESTROY_ON_CLOSE_BIT" comment="The window goes as soon as the user asks to close it, instead of staying until the app destroys it."/>
     </enums>
     <commands>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiCreateDrawn</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param>const <type>MimiDrawnCreateInfo</type>* <name>createInfo</name></param>
+            <param><type>MimiNode</type>* <name>drawn</name></param>
+            <comment>Makes a drawn widget: a control the app draws, measured at `size`, redrawn as the platform needs (`pfnDraw`), and told what the pointer (`DRAWN_POINTER`) and assistive technology (`DRAWN_ACTION`) do.
+
+`createInfo` points to a valid `MimiDrawnCreateInfo` and its chain; `drawn` is valid for a write.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiSetDrawnSize</name></proto>
+            <param><type>MimiNode</type> <name>node</name></param>
+            <param><type>MimiExtent2Df</type> <name>size</name></param>
+            <comment>Changes a drawn widget's natural size, as its content changed.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiRedraw</name></proto>
+            <param><type>MimiNode</type> <name>node</name></param>
+            <comment>Has a drawn widget drawn again, as what it shows changed: its `pfnDraw` is called before the next frame.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiCanvasDrawRect</name></proto>
+            <param><type>MimiCanvas</type> <name>canvas</name></param>
+            <param>const <type>MimiRect2Df</type>* <name>rect</name></param>
+            <param><type>float</type> <name>cornerRadius</name></param>
+            <param><type>MimiColor</type> <name>color</name></param>
+            <param><type>float</type> <name>strokeWidth</name></param>
+            <comment>Draws a rectangle, its corners rounded `cornerRadius`: filled in `color`, or with `strokeWidth` above 0, its outline that wide.
+
+`rect` points to a rectangle.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiCanvasDrawEllipse</name></proto>
+            <param><type>MimiCanvas</type> <name>canvas</name></param>
+            <param>const <type>MimiRect2Df</type>* <name>rect</name></param>
+            <param><type>MimiColor</type> <name>color</name></param>
+            <param><type>float</type> <name>strokeWidth</name></param>
+            <comment>Draws the ellipse inside `rect`, filled or its outline, as `mimiCanvasDrawRect` does.
+
+`rect` points to a rectangle.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiCanvasDrawPath</name></proto>
+            <param><type>MimiCanvas</type> <name>canvas</name></param>
+            <param><type>uint32_t</type> <name>elementCount</name></param>
+            <param len="elementCount">const <type>MimiPathElement</type>* <name>elements</name></param>
+            <param><type>MimiColor</type> <name>color</name></param>
+            <param><type>float</type> <name>strokeWidth</name></param>
+            <comment>Draws a path of lines and curves, filled or its outline, as `mimiCanvasDrawRect` does. It starts with `MIMI_PATH_VERB_MOVE_TO`.
+
+`elements` points to `elementCount` elements.</comment>
+        </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_RUNTIME_FAILURE" thread="any">
             <proto><type>MimiResult</type> <name>mimiGetEventNode</name></proto>
             <param>const <type>MimiEventDataBaseHeader</type>* <name>event</name></param>
@@ -2178,6 +2294,7 @@ An alert or a dialog the platform shows stays up until the user answers it, for 
             <type name="MimiBool32"/>
             <type name="MimiVersion"/>
             <type name="MimiFlags64"/>
+            <type name="MimiDrawnActionFlags"/>
             <type name="MimiInstanceCreateFlags"/>
             <type name="MimiDebugMessageSeverityFlags"/>
             <type name="MimiLayoutFlags"/>
@@ -2189,10 +2306,14 @@ An alert or a dialog the platform shows stays up until the user answers it, for 
             <type name="MimiTimerCreateFlags"/>
             <type name="MimiTreeItemFlags"/>
             <type name="MimiWindowCreateFlags"/>
+            <type name="MimiCanvas"/>
             <type name="MimiInstance"/>
             <type name="MimiNode"/>
             <type name="MimiTimer"/>
             <type name="MimiRequest"/>
+            <type name="MimiDrawnAction"/>
+            <type name="MimiPointerKind"/>
+            <type name="MimiPathVerb"/>
             <type name="MimiTranslationArgType"/>
             <type name="MimiLengthUnit"/>
             <type name="MimiSpacing"/>
@@ -2243,10 +2364,15 @@ An alert or a dialog the platform shows stays up until the user answers it, for 
             <type name="MimiStructureType"/>
             <type name="MimiWindowSizing"/>
             <type name="MimiModality"/>
+            <type name="PFN_mimiDrawCallback"/>
             <type name="PFN_mimiEventCallback"/>
             <type name="PFN_mimiDebugMessengerCallback"/>
             <type name="PFN_mimiBuildRowCallback"/>
             <type name="PFN_mimiBuildCellCallback"/>
+            <type name="MimiDrawnCreateInfo"/>
+            <type name="MimiEventDataDrawnPointer"/>
+            <type name="MimiEventDataDrawnAction"/>
+            <type name="MimiPathElement"/>
             <type name="MimiEventDataBaseHeader"/>
             <type name="MimiEventDataInstanceReady"/>
             <type name="MimiEventDataNodeHeader"/>
@@ -2341,6 +2467,12 @@ An alert or a dialog the platform shows stays up until the user answers it, for 
             <enum name="MIMI_MAX_RESULT_STRING_SIZE"/>
             <enum name="MIMI_TRUE"/>
             <enum name="MIMI_FALSE"/>
+            <command name="mimiCreateDrawn"/>
+            <command name="mimiSetDrawnSize"/>
+            <command name="mimiRedraw"/>
+            <command name="mimiCanvasDrawRect"/>
+            <command name="mimiCanvasDrawEllipse"/>
+            <command name="mimiCanvasDrawPath"/>
             <command name="mimiGetEventNode"/>
             <command name="mimiSetImagePixels"/>
             <command name="mimiSetVectorIcon"/>

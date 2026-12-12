@@ -23,6 +23,7 @@ use std::thread::ThreadId;
 
 use mitsuami::core::{NodeId, Ui, WeakUi};
 
+mod drawn;
 mod events;
 mod images;
 mod instance;
@@ -43,6 +44,7 @@ mod trees;
 mod types;
 mod windows;
 
+pub use drawn::*;
 pub use events::*;
 pub use images::*;
 pub use instance::*;
@@ -210,7 +212,10 @@ pub(crate) fn api_to(
     f: impl FnOnce() -> Result<()>,
 ) -> MimiResult {
     let outer = ABOUT.replace(None);
-    let result = catch_unwind(AssertUnwindSafe(f));
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        drawn::may_call(name)?;
+        f()
+    }));
     let about = ABOUT.replace(outer);
     let code = match &result {
         Ok(Ok(())) => MIMI_SUCCESS,

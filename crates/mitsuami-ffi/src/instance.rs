@@ -480,6 +480,7 @@ pub extern "C" fn mimiDestroyInstance(instance: MimiInstance) -> MimiResult {
             }
         }
         rows::forget_all();
+        drawn::forget_all();
         SETTINGS.with(|s| *s.borrow_mut() = None);
         *SHARED.lock().map_err(|_| Error::new(MIMI_ERROR_RUNTIME_FAILURE, "internal", "poisoned"))? = None;
         Ok(())

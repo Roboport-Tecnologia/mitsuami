@@ -80,6 +80,13 @@ typedef uint64_t MimiFlags64;
 #define MIMI_FALSE ((MimiBool32)0)
 
 /**
+ * A canvas while a draw callback runs: `MIMI_DEFINE_HANDLE`, gone when the
+ * callback returns.
+ * Belongs to a `MimiInstance`, destroyed with it.
+ */
+MIMI_DEFINE_HANDLE(MimiCanvas)
+
+/**
  * The instance: the app. `MIMI_DEFINE_HANDLE` in the header, so each
  * handle type is its own pointer type on 64-bit targets; under it is an
  * id, never an address.
@@ -107,6 +114,39 @@ MIMI_DEFINE_HANDLE(MimiTimer)
  * Belongs to a `MimiInstance`, destroyed with it.
  */
 MIMI_DEFINE_HANDLE(MimiRequest)
+
+/**
+ * What assistive technology asked of a drawn widget.
+ */
+typedef enum MimiDrawnAction {
+    MIMI_DRAWN_ACTION_ACTIVATE = 1,
+    MIMI_DRAWN_ACTION_INCREMENT = 2,
+    MIMI_DRAWN_ACTION_DECREMENT = 3,
+    MIMI_DRAWN_ACTION_SET_VALUE = 4,
+    MIMI_DRAWN_ACTION_MAX_ENUM = 0x7FFFFFFF
+} MimiDrawnAction;
+
+/**
+ * A press of the pointer's primary button, or its release.
+ */
+typedef enum MimiPointerKind {
+    MIMI_POINTER_KIND_DOWN = 1,
+    MIMI_POINTER_KIND_UP = 2,
+    MIMI_POINTER_KIND_MAX_ENUM = 0x7FFFFFFF
+} MimiPointerKind;
+
+/**
+ * A step of a path, with the points it takes: none for `CLOSE`, `points[0]`
+ * for `MOVE_TO` and `LINE_TO`, all three for `CUBIC_TO` (two controls,
+ * then the end).
+ */
+typedef enum MimiPathVerb {
+    MIMI_PATH_VERB_MOVE_TO = 1,
+    MIMI_PATH_VERB_LINE_TO = 2,
+    MIMI_PATH_VERB_CUBIC_TO = 3,
+    MIMI_PATH_VERB_CLOSE = 4,
+    MIMI_PATH_VERB_MAX_ENUM = 0x7FFFFFFF
+} MimiPathVerb;
 
 /**
  * What a translation's argument is.
@@ -1268,6 +1308,7 @@ typedef enum MimiStructureType {
     MIMI_TYPE_TABLE_CREATE_INFO = 37,
     MIMI_TYPE_TREE_ITEM = 38,
     MIMI_TYPE_TREE_CREATE_INFO = 39,
+    MIMI_TYPE_DRAWN_CREATE_INFO = 40,
     MIMI_TYPE_ALERT_BUTTON = 30,
     MIMI_TYPE_FILE_FILTER = 31,
     MIMI_TYPE_EVENT_DATA_INSTANCE_READY = 100,
@@ -1308,6 +1349,8 @@ typedef enum MimiStructureType {
     MIMI_TYPE_EVENT_DATA_ROWS_MOVED = 135,
     MIMI_TYPE_EVENT_DATA_TABLE_SORT_CHANGED = 136,
     MIMI_TYPE_EVENT_DATA_TREE_ROW_EXPANDED_CHANGED = 137,
+    MIMI_TYPE_EVENT_DATA_DRAWN_POINTER = 138,
+    MIMI_TYPE_EVENT_DATA_DRAWN_ACTION = 139,
     MIMI_TYPE_EVENT_DATA_ALERT_ANSWERED = 200,
     MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED = 201,
     MIMI_TYPE_EVENT_DATA_CLIPBOARD_TEXT_RECEIVED = 202,
@@ -1361,6 +1404,25 @@ typedef enum MimiModality {
     MIMI_MODALITY_APPLICATION = 1,
     MIMI_MODALITY_MAX_ENUM = 0x7FFFFFFF
 } MimiModality;
+
+/**
+ * The accessibility actions a drawn widget takes, each sent as
+ * `MIMI_TYPE_EVENT_DATA_DRAWN_ACTION`.
+ */
+typedef MimiFlags64 MimiDrawnActionFlags;
+/**
+ * Its primary action: press, toggle.
+ */
+#define MIMI_DRAWN_ACTION_ACTIVATE_BIT ((MimiDrawnActionFlags)0x1)
+/**
+ * Step its value up or down: a slider, a rating.
+ */
+#define MIMI_DRAWN_ACTION_INCREMENT_BIT ((MimiDrawnActionFlags)0x2)
+#define MIMI_DRAWN_ACTION_DECREMENT_BIT ((MimiDrawnActionFlags)0x4)
+/**
+ * Set its value to a text assistive technology gives.
+ */
+#define MIMI_DRAWN_ACTION_SET_VALUE_BIT ((MimiDrawnActionFlags)0x8)
 
 /**
  * How the instance starts.
@@ -1532,6 +1594,10 @@ typedef MimiFlags64 MimiWindowCreateFlags;
  */
 #define MIMI_WINDOW_CREATE_DESTROY_ON_CLOSE_BIT ((MimiWindowCreateFlags)0x1)
 
+typedef struct MimiDrawnCreateInfo MimiDrawnCreateInfo;
+typedef struct MimiEventDataDrawnPointer MimiEventDataDrawnPointer;
+typedef struct MimiEventDataDrawnAction MimiEventDataDrawnAction;
+typedef struct MimiPathElement MimiPathElement;
 typedef struct MimiEventDataBaseHeader MimiEventDataBaseHeader;
 typedef struct MimiEventDataInstanceReady MimiEventDataInstanceReady;
 typedef struct MimiEventDataNodeHeader MimiEventDataNodeHeader;
@@ -1624,6 +1690,15 @@ typedef struct MimiRect2Df MimiRect2Df;
 typedef struct MimiWindowCreateInfo MimiWindowCreateInfo;
 
 /**
+ * Draws a drawn widget, at `size`, onto `canvas` with `mimiCanvas*` calls,
+ * the only calls it may make: others fail with
+ * `MIMI_ERROR_CALL_ORDER_INVALID`. Called whenever the platform needs a
+ * frame: its size or the platform's look changed, or `mimiRedraw` asked.
+ * `userData` is the widget's.
+ */
+typedef void (*PFN_mimiDrawCallback)(MimiNode node, MimiCanvas canvas, MimiExtent2Df size, void *userData);
+
+/**
  * Called with each event, on the instance's thread: see
  * `MimiEventDataBaseHeader`. The event and what it points to live until
  * it returns.
@@ -1659,6 +1734,90 @@ typedef void (*PFN_mimiBuildCellCallback)(MimiNode table,
                                           MimiRowKey key,
                                           uint32_t column,
                                           void *userData);
+
+/**
+ * A size, in points.
+ */
+struct MimiExtent2Df {
+    float width;
+    float height;
+};
+
+/**
+ * What `mimiCreateDrawn` makes. Chain a `MimiLayoutInfo` on `next` to lay it
+ * out from the start.
+ */
+struct MimiDrawnCreateInfo {
+    MimiStructureType type;
+    const void *next;
+    MimiNode parent;
+    /**
+     * Given back in its events and to `pfnDraw`.
+     */
+    void *userData;
+    /**
+     * Its natural size, in points, which its layout may change.
+     */
+    MimiExtent2Df size;
+    /**
+     * The accessibility actions it takes. Its role, label and value are
+     * any node's: `mimiSetA11yRole`, `MIMI_TEXT_PROPERTY_A11Y_*`.
+     */
+    MimiDrawnActionFlags actionFlags;
+    /**
+     * Required.
+     */
+    PFN_mimiDrawCallback pfnDraw;
+};
+
+/**
+ * A position, in points.
+ */
+struct MimiOffset2Df {
+    float x;
+    float y;
+};
+
+/**
+ * The pointer's primary button went down or up on a drawn widget:
+ * `position` is in its own points, from its top left.
+ */
+struct MimiEventDataDrawnPointer {
+    MimiStructureType type;
+    const void *next;
+    MimiNode node;
+    /**
+     * The `userData` the node was made with.
+     */
+    void *nodeUserData;
+    MimiPointerKind kind;
+    MimiOffset2Df position;
+};
+
+/**
+ * Assistive technology asked a drawn widget for one of the actions it
+ * takes: `value` is the text for `MIMI_DRAWN_ACTION_SET_VALUE`, NULL
+ * otherwise, and lives until the callback returns.
+ */
+struct MimiEventDataDrawnAction {
+    MimiStructureType type;
+    const void *next;
+    MimiNode node;
+    /**
+     * The `userData` the node was made with.
+     */
+    void *nodeUserData;
+    MimiDrawnAction action;
+    const char *value;
+};
+
+/**
+ * One step of a path, in the widget's points.
+ */
+struct MimiPathElement {
+    MimiPathVerb verb;
+    MimiOffset2Df points[3];
+};
 
 /**
  * What every event starts with: switch on `type`, then cast to the event's
@@ -1909,14 +2068,6 @@ struct MimiEventDataKeyPressed {
 };
 
 /**
- * A position, in points.
- */
-struct MimiOffset2Df {
-    float x;
-    float y;
-};
-
-/**
  * A scroll view's offset changed, by the user or `mimiScrollTo`.
  */
 struct MimiEventDataScrolled {
@@ -2002,14 +2153,6 @@ struct MimiEventDataWindowCloseRequested {
      * The `userData` the node was made with.
      */
     void *nodeUserData;
-};
-
-/**
- * A size, in points.
- */
-struct MimiExtent2Df {
-    float width;
-    float height;
 };
 
 /**
@@ -3119,6 +3262,64 @@ struct MimiWindowCreateInfo {
     MimiExtent2Df size;
     MimiWindowSizing sizing;
 };
+
+/**
+ * Makes a drawn widget: a control the app draws, measured at `size`,
+ * redrawn as the platform needs (`pfnDraw`), and told what the pointer
+ * (`DRAWN_POINTER`) and assistive technology (`DRAWN_ACTION`) do.
+ *
+ * `createInfo` points to a valid `MimiDrawnCreateInfo` and its chain;
+ * `drawn` is valid for a write.
+ */
+MIMI_API MimiResult mimiCreateDrawn(MimiInstance instance,
+                                    const MimiDrawnCreateInfo *createInfo,
+                                    MimiNode *drawn);
+
+/**
+ * Changes a drawn widget's natural size, as its content changed.
+ */
+MIMI_API MimiResult mimiSetDrawnSize(MimiNode node, MimiExtent2Df size);
+
+/**
+ * Has a drawn widget drawn again, as what it shows changed: its
+ * `pfnDraw` is called before the next frame.
+ */
+MIMI_API MimiResult mimiRedraw(MimiNode node);
+
+/**
+ * Draws a rectangle, its corners rounded `cornerRadius`: filled in
+ * `color`, or with `strokeWidth` above 0, its outline that wide.
+ *
+ * `rect` points to a rectangle.
+ */
+MIMI_API MimiResult mimiCanvasDrawRect(MimiCanvas canvas,
+                                       const MimiRect2Df *rect,
+                                       float cornerRadius,
+                                       MimiColor color,
+                                       float strokeWidth);
+
+/**
+ * Draws the ellipse inside `rect`, filled or its outline, as
+ * `mimiCanvasDrawRect` does.
+ *
+ * `rect` points to a rectangle.
+ */
+MIMI_API MimiResult mimiCanvasDrawEllipse(MimiCanvas canvas,
+                                          const MimiRect2Df *rect,
+                                          MimiColor color,
+                                          float strokeWidth);
+
+/**
+ * Draws a path of lines and curves, filled or its outline, as
+ * `mimiCanvasDrawRect` does. It starts with `MIMI_PATH_VERB_MOVE_TO`.
+ *
+ * `elements` points to `elementCount` elements.
+ */
+MIMI_API MimiResult mimiCanvasDrawPath(MimiCanvas canvas,
+                                       uint32_t elementCount,
+                                       const MimiPathElement *elements,
+                                       MimiColor color,
+                                       float strokeWidth);
 
 /**
  * The node an event is about, with its `userData`, as `header`: for any
