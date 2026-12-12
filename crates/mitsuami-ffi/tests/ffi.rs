@@ -3127,9 +3127,10 @@ async fn random_calls(app: &TestApp, seed: u64, steps: u32) {
     let root = create(MitsuamiKind::Container);
     app.mount(move || Adopt(root));
     let mut nodes = vec![root];
+    let mut lists: Vec<u32> = Vec::new();
     for step in 0..steps {
         let pick = |rng: &mut Lcg, nodes: &Vec<u32>| nodes[rng.below(nodes.len() as u32) as usize];
-        match rng.below(18) {
+        match rng.below(20) {
             0 | 1 => {
                 // Kinds that need no callbacks; a few ids past the end too.
                 let kind = rng.below(34);
@@ -3240,6 +3241,33 @@ async fn random_calls(app: &TestApp, seed: u64, steps: u32) {
                 let n = rng.below(6) as usize;
                 unsafe { mitsuami_set_menu(pick(&mut rng, &nodes), entries.as_ptr(), n) };
             }
+            18 => {
+                let list = mitsuami_create_list(MitsuamiListCallbacks {
+                    build_row,
+                    release_row,
+                    selection_changed,
+                    activated,
+                    user: std::ptr::null_mut(),
+                    moves: rng.below(4),
+                    moved,
+                    still: rng.below(2),
+                });
+                if list != 0 {
+                    nodes.push(list);
+                    lists.push(list);
+                }
+            }
+            19 if !lists.is_empty() => {
+                let list = lists[rng.below(lists.len() as u32) as usize];
+                let pool = ["a", "b", "c", "d", "e", ""];
+                let keys: Vec<&str> = (0..rng.below(7)).map(|_| pool[rng.below(6) as usize]).collect();
+                let keys = strs(&keys);
+                match rng.below(3) {
+                    0 => unsafe { mitsuami_list_set_keys(list, keys.as_ptr(), keys.len()) },
+                    1 => unsafe { mitsuami_list_set_selected(list, keys.as_ptr(), keys.len()) },
+                    _ => unsafe { mitsuami_list_scroll_to(list, keys.first().copied().unwrap_or(str("a"))) },
+                };
+            }
             _ => {
                 let id = pick(&mut rng, &nodes);
                 let observer = mitsuami_observe_size(id, sized_nothing, std::ptr::null_mut());
@@ -3262,7 +3290,9 @@ async fn random_calls(app: &TestApp, seed: u64, steps: u32) {
 /// `FUZZ_SEED` and `FUZZ_STEPS` run one seed longer.
 #[mitsuami_test::test]
 async fn random_calls_keep_the_tree_whole(app: TestApp) {
-    if !app.is_headless() {
+    // Natively too with FUZZ_NATIVE: slower, and a desync there may be the
+    // platform's own way of showing an odd tree.
+    if !app.is_headless() && std::env::var_os("FUZZ_NATIVE").is_none() {
         return;
     }
     attach(app.ui());
