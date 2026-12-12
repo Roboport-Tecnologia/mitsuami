@@ -2726,3 +2726,39 @@ async fn qml_loads_only_on_qt(app: TestApp) {
         assert!(error.contains("QML error"), "{error}");
     }
 }
+
+/// Windows open at the size their mode says, and are resized and read
+/// back by the app.
+#[mitsuami_test::test]
+async fn windows_are_sized_by_mode_and_resized(app: TestApp) {
+    attach(app.ui());
+    let title = "Sized";
+    let window = unsafe {
+        mitsuami_create_window_sized(title.as_ptr(), title.len(), MitsuamiWindowSize::Fixed as u32, 400.0, 300.0)
+    };
+    assert_ne!(window, 0);
+    app.settle().await;
+    let mut size = [0.0f32; 2];
+    assert!(unsafe { mitsuami_window_size(window, size.as_mut_ptr()) });
+    assert_eq!(size, [400.0, 300.0]);
+    assert!(mitsuami_set_window_size(window, 500.0, 350.0));
+    app.settle().await;
+    assert!(unsafe { mitsuami_window_size(window, size.as_mut_ptr()) });
+    assert_eq!(size, [500.0, 350.0]);
+
+    // Only windows have a window size; an unknown mode is an error.
+    let text = create(MitsuamiKind::Text);
+    assert!(!mitsuami_set_window_size(text, 1.0, 1.0));
+    assert!(!unsafe { mitsuami_window_size(text, size.as_mut_ptr()) });
+    assert_eq!(unsafe { mitsuami_create_window_sized(title.as_ptr(), title.len(), 9, 1.0, 1.0) }, 0);
+    assert_eq!(last_error(), "unknown window size 9");
+
+    // A width-only mode opens at that width.
+    let fit = unsafe {
+        mitsuami_create_window_sized(title.as_ptr(), title.len(), MitsuamiWindowSize::FitHeight as u32, 320.0, -1.0)
+    };
+    assert_ne!(fit, 0);
+    app.settle().await;
+    assert!(unsafe { mitsuami_window_size(fit, size.as_mut_ptr()) });
+    assert_eq!(size[0], 320.0);
+}

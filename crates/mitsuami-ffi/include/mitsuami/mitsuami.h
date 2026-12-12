@@ -396,6 +396,48 @@ typedef uint32_t MitsuamiKind;
 #endif // __STDC_VERSION__ >= 202311L
 #endif // __cplusplus
 
+/**
+ * How a window's content size is given, for `mitsuami_create_window_sized`.
+ */
+enum MitsuamiWindowSize
+#if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
+  : uint32_t
+#endif // defined(__cplusplus) || __STDC_VERSION__ >= 202311L
+ {
+  /**
+   * `width` × `height`.
+   */
+  MITSUAMI_WINDOW_SIZE_FIXED = 0,
+  /**
+   * `width`, and the content's height at its first layout, so the window
+   * fits what each platform's controls add up to; an ordinary window
+   * after that.
+   */
+  MITSUAMI_WINDOW_SIZE_FIT_HEIGHT = 1,
+  /**
+   * `width`, and the content's height as it changes: the user resizes
+   * only its width (GTK: not at all).
+   */
+  MITSUAMI_WINDOW_SIZE_FOLLOW_HEIGHT = 2,
+  /**
+   * As `FollowHeight` until the user or `mitsuami_set_window_size`
+   * changes its height.
+   */
+  MITSUAMI_WINDOW_SIZE_FOLLOW_HEIGHT_UNTIL_RESIZED = 3,
+  /**
+   * `width` and `height` as fractions (`0.0`–`1.0`) of the work area of
+   * the screen it opens on.
+   */
+  MITSUAMI_WINDOW_SIZE_SCREEN = 4,
+};
+#ifndef __cplusplus
+#if __STDC_VERSION__ >= 202311L
+typedef enum MitsuamiWindowSize MitsuamiWindowSize;
+#else
+typedef uint32_t MitsuamiWindowSize;
+#endif // __STDC_VERSION__ >= 202311L
+#endif // __cplusplus
+
 enum MitsuamiTextProp
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
   : uint32_t
@@ -1883,6 +1925,37 @@ uint32_t mitsuami_create_window(const uint8_t *title,
                                 size_t title_len,
                                 float width,
                                 float height);
+
+/**
+ * Opens a window as `mitsuami_create_window` does, sized as `mode` (a
+ * `MitsuamiWindowSize`) says; `height` is unused where the mode takes
+ * only a width.
+ *
+ * # Safety
+ * The title is as [`string`] says.
+ */
+MITSUAMI_API
+uint32_t mitsuami_create_window_sized(const uint8_t *title,
+                                      size_t title_len,
+                                      uint32_t mode,
+                                      float width,
+                                      float height);
+
+/**
+ * Resizes a window's content, in points; a window that follows its
+ * content's height takes only the width. False if `window` isn't a
+ * window.
+ */
+MITSUAMI_API bool mitsuami_set_window_size(uint32_t window, float width, float height);
+
+/**
+ * A window's content size in points, into `size` (width, height). False
+ * if `window` isn't a window.
+ *
+ * # Safety
+ * `size` points to two floats.
+ */
+MITSUAMI_API bool mitsuami_window_size(uint32_t window, float *size);
 
 /**
  * The smallest content size the user can make a window, in points; a

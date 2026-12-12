@@ -252,10 +252,56 @@ thread_local! {
 /// The title is as [`string`] says.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mitsuami_create_window(title: *const u8, title_len: usize, width: f32, height: f32) -> u32 {
+    let mode = if height < 0.0 { MitsuamiWindowSize::FollowHeight } else { MitsuamiWindowSize::Fixed };
+    unsafe { mitsuami_create_window_sized(title, title_len, mode as u32, width, height) }
+}
+
+/// How a window's content size is given, for `mitsuami_create_window_sized`.
+#[repr(u32)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MitsuamiWindowSize {
+    /// `width` × `height`.
+    Fixed = 0,
+    /// `width`, and the content's height at its first layout, so the window
+    /// fits what each platform's controls add up to; an ordinary window
+    /// after that.
+    FitHeight = 1,
+    /// `width`, and the content's height as it changes: the user resizes
+    /// only its width (GTK: not at all).
+    FollowHeight = 2,
+    /// As `FollowHeight` until the user or `mitsuami_set_window_size`
+    /// changes its height.
+    FollowHeightUntilResized = 3,
+    /// `width` and `height` as fractions (`0.0`–`1.0`) of the work area of
+    /// the screen it opens on.
+    Screen = 4,
+}
+
+/// Opens a window as `mitsuami_create_window` does, sized as `mode` (a
+/// `MitsuamiWindowSize`) says; `height` is unused where the mode takes
+/// only a width.
+///
+/// # Safety
+/// The title is as [`string`] says.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mitsuami_create_window_sized(
+    title: *const u8,
+    title_len: usize,
+    mode: u32,
+    width: f32,
+    height: f32,
+) -> u32 {
     guard(|| {
         let ui = ui()?;
         let title = unsafe { string(title, title_len)? };
-        let size = if height < 0.0 { WindowSize::FollowHeight(width) } else { Size::new(width, height).into() };
+        let size = match mode {
+            0 => WindowSize::Fixed(Size::new(width, height)),
+            1 => WindowSize::FitHeight(width),
+            2 => WindowSize::FollowHeight(width),
+            3 => WindowSize::FollowHeightUntilResized(width),
+            4 => WindowSize::Screen { width, height },
+            _ => return Err(format!("unknown window size {mode}")),
+        };
         let window = ui.create_window(title, size);
         let weak = ui.downgrade();
         ui.on_event(window, move |event| {
@@ -269,6 +315,47 @@ pub unsafe extern "C" fn mitsuami_create_window(title: *const u8, title_len: usi
         Ok(window.raw())
     })
     .unwrap_or(0)
+}
+
+/// Resizes a window's content, in points; a window that follows its
+/// content's height takes only the width. False if `window` isn't a
+/// window.
+#[unsafe(no_mangle)]
+pub extern "C" fn mitsuami_set_window_size(window: u32, width: f32, height: f32) -> bool {
+    guard(|| {
+        let ui = ui()?;
+        is_window(&ui, window)?;
+        ui.set_window_size(node(window), Size::new(width, height));
+        Ok(())
+    })
+    .is_some()
+}
+
+fn is_window(ui: &Ui, id: u32) -> Result<(), String> {
+    match ui.kind(node(id)) {
+        Some(WidgetKind::Window) => Ok(()),
+        _ => Err(format!("{id} is not a window")),
+    }
+}
+
+/// A window's content size in points, into `size` (width, height). False
+/// if `window` isn't a window.
+///
+/// # Safety
+/// `size` points to two floats.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mitsuami_window_size(window: u32, size: *mut f32) -> bool {
+    guard(|| {
+        let ui = ui()?;
+        is_window(&ui, window)?;
+        let now = ui.window_size(node(window)).ok_or("not a window")?;
+        unsafe {
+            *size = now.width;
+            *size.add(1) = now.height;
+        }
+        Ok(())
+    })
+    .is_some()
 }
 
 /// The smallest content size the user can make a window, in points; a
