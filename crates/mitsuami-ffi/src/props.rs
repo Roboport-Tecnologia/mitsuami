@@ -136,6 +136,24 @@ pub const MIMI_BOOL_PROPERTY_BUILDS_CONTEXT_MENU: MimiBoolProperty = 31;
 /// As `BUILDS_CONTEXT_MENU`, for a menu button's menu (a split button's is
 /// set, not built: AppKit's and WinUI's build theirs before showing).
 pub const MIMI_BOOL_PROPERTY_BUILDS_BUTTON_MENU: MimiBoolProperty = 32;
+/// A GPU surface takes focus, keys and the pointer, reporting them as
+/// `MIMI_TYPE_EVENT_DATA_SURFACE_*` input events.
+pub const MIMI_BOOL_PROPERTY_TAKES_INPUT: MimiBoolProperty = 33;
+/// A GPU surface hides and holds the cursor, reporting its moves as
+/// `SURFACE_MOTION`; the platform may end it (`POINTER_LOCK_ENDED`).
+pub const MIMI_BOOL_PROPERTY_POINTER_LOCK: MimiBoolProperty = 34;
+/// A GPU surface takes every key, the system's shortcuts too as far as the
+/// platform lets an app, while it has focus (`KEYBOARD_GRAB_ENDED`).
+pub const MIMI_BOOL_PROPERTY_KEYBOARD_GRAB: MimiBoolProperty = 35;
+/// A GPU surface that takes input takes text as a text field does: keys
+/// report what they type, and input methods compose in it.
+pub const MIMI_BOOL_PROPERTY_TEXT_INPUT: MimiBoolProperty = 36;
+/// While a GPU surface takes text, whether the platform's input methods
+/// compose in it; on unless set false.
+pub const MIMI_BOOL_PROPERTY_INPUT_METHOD: MimiBoolProperty = 37;
+/// Where what the app presents isn't opaque, the window's backdrop shows
+/// through the GPU surface (AppKit's vibrancy).
+pub const MIMI_BOOL_PROPERTY_TRANSPARENT: MimiBoolProperty = 38;
 
 /// A node's number that `mimiSetNumberProperty` sets.
 pub type MimiNumberProperty = i32;
@@ -191,6 +209,9 @@ pub const MIMI_ENUM_PROPERTY_FILE_LOOKUP: MimiEnumProperty = 15;
 pub const MIMI_ENUM_PROPERTY_IMAGE_FIT: MimiEnumProperty = 16;
 /// A `MimiPlacement`: windows only.
 pub const MIMI_ENUM_PROPERTY_PLACEMENT: MimiEnumProperty = 17;
+/// A GPU surface's cursor: `MimiCursor`. An image of the app's is
+/// `mimiSetCursorImage`'s.
+pub const MIMI_ENUM_PROPERTY_CURSOR: MimiEnumProperty = 18;
 
 /// A text's style, from the platform's type scale.
 pub type MimiTextStyle = i32;
@@ -303,6 +324,30 @@ pub type MimiPlacement = i32;
 /// Where the platform puts new windows.
 pub const MIMI_PLACEMENT_SYSTEM: MimiPlacement = 0;
 pub const MIMI_PLACEMENT_CENTERED: MimiPlacement = 1;
+
+/// The cursor over a GPU surface: the platform's own, by what it means. A
+/// platform with none for one shows its arrow.
+pub type MimiCursor = i32;
+/// The platform's own: the arrow.
+pub const MIMI_CURSOR_DEFAULT: MimiCursor = 0;
+/// None: the pointer still moves, unseen (a machine that draws its own).
+pub const MIMI_CURSOR_HIDDEN: MimiCursor = 1;
+/// The I-beam, over text.
+pub const MIMI_CURSOR_TEXT: MimiCursor = 2;
+/// Busy: nothing can be done.
+pub const MIMI_CURSOR_WAIT: MimiCursor = 3;
+/// Busy, but it can still be used.
+pub const MIMI_CURSOR_PROGRESS: MimiCursor = 4;
+/// A link: the pointing hand.
+pub const MIMI_CURSOR_POINTER: MimiCursor = 5;
+pub const MIMI_CURSOR_CROSSHAIR: MimiCursor = 6;
+pub const MIMI_CURSOR_NOT_ALLOWED: MimiCursor = 7;
+pub const MIMI_CURSOR_HELP: MimiCursor = 8;
+pub const MIMI_CURSOR_MOVE: MimiCursor = 9;
+pub const MIMI_CURSOR_RESIZE_NORTH_SOUTH: MimiCursor = 10;
+pub const MIMI_CURSOR_RESIZE_EAST_WEST: MimiCursor = 11;
+pub const MIMI_CURSOR_RESIZE_NORTH_WEST_SOUTH_EAST: MimiCursor = 12;
+pub const MIMI_CURSOR_RESIZE_NORTH_EAST_SOUTH_WEST: MimiCursor = 13;
 
 /// A node's colour that `mimiSetColorProperty` sets.
 pub type MimiColorProperty = i32;
@@ -529,6 +574,12 @@ pub extern "C" fn mimiSetBoolProperty(node: MimiNode, property: MimiBoolProperty
             MIMI_BOOL_PROPERTY_SCROLL_BARS => Prop::ScrollBars(value),
             MIMI_BOOL_PROPERTY_DOUBLE_CLICKABLE => Prop::DoubleClick(value),
             MIMI_BOOL_PROPERTY_THUMBNAIL => Prop::Thumbnail(value),
+            MIMI_BOOL_PROPERTY_TAKES_INPUT => Prop::TakesInput(value),
+            MIMI_BOOL_PROPERTY_POINTER_LOCK => Prop::PointerLock(value),
+            MIMI_BOOL_PROPERTY_KEYBOARD_GRAB => Prop::KeyboardGrab(value),
+            MIMI_BOOL_PROPERTY_TEXT_INPUT => Prop::TextInput(value),
+            MIMI_BOOL_PROPERTY_INPUT_METHOD => Prop::InputMethod(value),
+            MIMI_BOOL_PROPERTY_TRANSPARENT => Prop::Transparent(value),
             MIMI_BOOL_PROPERTY_FULL_SCREEN => Prop::FullScreen(value),
             MIMI_BOOL_PROPERTY_MAXIMIZED => Prop::Maximized(value),
             MIMI_BOOL_PROPERTY_RESIZABLE => Prop::Resizable(value),
@@ -719,6 +770,25 @@ pub extern "C" fn mimiSetEnumProperty(node: MimiNode, property: MimiEnumProperty
                 MIMI_IMAGE_FIT_CONTAIN => ImageFit::Contain,
                 MIMI_IMAGE_FIT_STRETCH => ImageFit::Stretch,
             )),
+            MIMI_ENUM_PROPERTY_CURSOR => {
+                use mitsuami::core::{Cursor, SystemCursor as S};
+                Prop::Cursor(pick!("MimiCursor";
+                    MIMI_CURSOR_DEFAULT => Cursor::Default,
+                    MIMI_CURSOR_HIDDEN => Cursor::Hidden,
+                    MIMI_CURSOR_TEXT => Cursor::System(S::Text),
+                    MIMI_CURSOR_WAIT => Cursor::System(S::Wait),
+                    MIMI_CURSOR_PROGRESS => Cursor::System(S::Progress),
+                    MIMI_CURSOR_POINTER => Cursor::System(S::Pointer),
+                    MIMI_CURSOR_CROSSHAIR => Cursor::System(S::Crosshair),
+                    MIMI_CURSOR_NOT_ALLOWED => Cursor::System(S::NotAllowed),
+                    MIMI_CURSOR_HELP => Cursor::System(S::Help),
+                    MIMI_CURSOR_MOVE => Cursor::System(S::Move),
+                    MIMI_CURSOR_RESIZE_NORTH_SOUTH => Cursor::System(S::ResizeNorthSouth),
+                    MIMI_CURSOR_RESIZE_EAST_WEST => Cursor::System(S::ResizeEastWest),
+                    MIMI_CURSOR_RESIZE_NORTH_WEST_SOUTH_EAST => Cursor::System(S::ResizeNorthWestSouthEast),
+                    MIMI_CURSOR_RESIZE_NORTH_EAST_SOUTH_WEST => Cursor::System(S::ResizeNorthEastSouthWest),
+                ))
+            }
             MIMI_ENUM_PROPERTY_PLACEMENT => Prop::Placement(pick!("MimiPlacement";
                 MIMI_PLACEMENT_SYSTEM => mitsuami::core::Placement::System,
                 MIMI_PLACEMENT_CENTERED => mitsuami::core::Placement::Centred,

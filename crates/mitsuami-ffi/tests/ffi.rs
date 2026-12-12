@@ -175,6 +175,31 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
                 let value = if e.value.is_null() { "-".to_string() } else { c_text(e.value) };
                 format!("action {} {} {value}", tag(e.nodeUserData), e.action)
             }
+            MIMI_TYPE_EVENT_DATA_SURFACE_READY => {
+                format!("surface ready {}", tag(cast!(MimiEventDataSurfaceReady).nodeUserData))
+            }
+            MIMI_TYPE_EVENT_DATA_SURFACE_KEY => {
+                let e = cast!(MimiEventDataSurfaceKey);
+                let text = if e.text.is_null() { "-".to_string() } else { c_text(e.text) };
+                format!("key {} code {} pressed {} text {text}", tag(e.nodeUserData), e.keyCode, e.pressed)
+            }
+            MIMI_TYPE_EVENT_DATA_SURFACE_BUTTON => {
+                let e = cast!(MimiEventDataSurfaceButton);
+                format!(
+                    "button {} {} pressed {} at {},{}",
+                    tag(e.nodeUserData),
+                    e.button,
+                    e.pressed,
+                    e.position.x,
+                    e.position.y
+                )
+            }
+            MIMI_TYPE_EVENT_DATA_POINTER_LOCK_ENDED => {
+                format!("lock ended {}", tag(cast!(MimiEventDataPointerLockEnded).nodeUserData))
+            }
+            // How a surface's size and the pointer's moves come differ per
+            // platform.
+            MIMI_TYPE_EVENT_DATA_SURFACE_RESIZED | MIMI_TYPE_EVENT_DATA_SURFACE_POINTER_MOVED => return,
             MIMI_TYPE_EVENT_DATA_WINDOW_CLOSE_REQUESTED => {
                 format!("close {}", tag(cast!(MimiEventDataWindowCloseRequested).nodeUserData))
             }
@@ -1736,6 +1761,97 @@ async fn a_drawn_widget_draws_and_hears_the_pointer_and_assistive_technology(app
     assert_eq!(mimiSetDrawnSize(drawn, MimiExtent2Df { width: -1.0, height: 0.0 }), MIMI_ERROR_VALIDATION_FAILURE);
     assert_eq!(mimiRedraw(column), MIMI_ERROR_VALIDATION_FAILURE);
     assert!(last_message().contains("[MIMI-Redraw-node-kind]"));
+}
+
+#[mitsuami_test::test]
+async fn a_gpu_surface_is_held_from_any_thread_and_takes_input(app: TestApp) {
+    use mitsuami::core::{Cursor, SystemCursor};
+    let instance = Instance::attach(app.ui());
+    let surface = make(&instance, MIMI_NODE_KIND_GPU_SURFACE, c"", c"screen");
+    assert_eq!(set_text(surface, MIMI_TEXT_PROPERTY_A11Y_LABEL, c"Screen"), MIMI_SUCCESS);
+    let mut sized = layout(MIMI_LAYOUT_WIDTH_BIT | MIMI_LAYOUT_HEIGHT_BIT);
+    (sized.width, sized.height) = (points(200.0), points(100.0));
+    assert_eq!(unsafe { mimiSetLayout(surface, &sized) }, MIMI_SUCCESS);
+    for property in [MIMI_BOOL_PROPERTY_TAKES_INPUT, MIMI_BOOL_PROPERTY_TEXT_INPUT] {
+        assert_eq!(mimiSetBoolProperty(surface, property, MIMI_TRUE), MIMI_SUCCESS);
+    }
+    let column = make(&instance, MIMI_NODE_KIND_CONTAINER, c"", c"column");
+    assert_eq!(append(column, &[surface]), MIMI_SUCCESS);
+    let mut early = MimiSurface(0);
+    assert_eq!(unsafe { mimiAcquireSurface(surface, &mut early) }, MIMI_ERROR_CALL_ORDER_INVALID);
+    app.mount(move || Adopt(column));
+    app.settle().await;
+    assert!(heard().contains(&"surface ready screen".to_string()));
+
+    // A render thread holds it and reads its size.
+    let node = surface;
+    let held = std::thread::spawn(move || {
+        let mut held = MimiSurface(0);
+        assert_eq!(unsafe { mimiAcquireSurface(node, &mut held) }, MIMI_SUCCESS);
+        let mut size = MimiSurfaceSize::default();
+        assert_eq!(unsafe { mimiGetSurfaceSize(held, &mut size) }, MIMI_SUCCESS);
+        (held, size)
+    })
+    .join()
+    .unwrap();
+    let (held, size) = held;
+    assert!(size.width > 0 && size.height > 0 && size.scale > 0.0, "{size:?}");
+
+    // The pointer's buttons, and keys with what they type.
+    let screen = app.get_by_role(Role::Image, "Screen");
+    screen.click_at(10.0, 20.0).await;
+    let clicks: Vec<String> = heard().into_iter().filter(|e| e.starts_with("button")).collect();
+    assert_eq!(clicks, ["button screen 1 pressed 1 at 10,20", "button screen 1 pressed 0 at 10,20"]);
+    screen.type_text("a").await;
+    let keys: Vec<String> = heard().into_iter().filter(|e| e.starts_with("key")).collect();
+    assert_eq!(keys[0], format!("key screen code {MIMI_KEY_CODE_KEY_A} pressed 1 text a"), "{keys:?}");
+
+    // The platform's cursors and the app's own, and the caret.
+    assert_eq!(mimiSetEnumProperty(surface, MIMI_ENUM_PROPERTY_CURSOR, MIMI_CURSOR_POINTER), MIMI_SUCCESS);
+    assert!(app.ui().props(surface.id()).contains(&Prop::Cursor(Cursor::System(SystemCursor::Pointer))));
+    let pixel = [255u8, 0, 0, 255];
+    let image = MimiImagePixels {
+        r#type: MIMI_TYPE_IMAGE_PIXELS,
+        next: std::ptr::null(),
+        width: 1,
+        height: 1,
+        rowPitch: 0,
+        scale: 0.0,
+        data: pixel.as_ptr(),
+    };
+    assert_eq!(unsafe { mimiSetCursorImage(surface, &image, MimiOffset2Df::default()) }, MIMI_SUCCESS);
+    assert!(app.ui().props(surface.id()).iter().any(|p| matches!(p, Prop::Cursor(Cursor::Image { .. }))));
+    let caret =
+        MimiRect2Df { offset: MimiOffset2Df { x: 4.0, y: 4.0 }, extent: MimiExtent2Df { width: 1.0, height: 12.0 } };
+    assert_eq!(unsafe { mimiSetTextCursor(surface, &caret) }, MIMI_SUCCESS);
+    assert_eq!(unsafe { mimiSetTextCursor(surface, std::ptr::null()) }, MIMI_SUCCESS);
+    let text = make(&instance, MIMI_NODE_KIND_TEXT, c"x", c"x");
+    assert_eq!(
+        mimiSetEnumProperty(text, MIMI_ENUM_PROPERTY_CURSOR, MIMI_CURSOR_POINTER),
+        MIMI_ERROR_VALIDATION_FAILURE
+    );
+
+    // The platform ends a pointer lock when the window stops being active.
+    if app.is_headless() {
+        assert_eq!(mimiSetBoolProperty(surface, MIMI_BOOL_PROPERTY_POINTER_LOCK, MIMI_TRUE), MIMI_SUCCESS);
+        app.settle().await;
+        heard();
+        app.headless().deactivate(app.window());
+        app.settle().await;
+        assert!(heard().contains(&"lock ended screen".to_string()));
+    }
+
+    // What's held outlives the node; a node gone has none to acquire.
+    assert_eq!(mimiDestroyNode(column), MIMI_SUCCESS);
+    app.settle().await;
+    let mut size = MimiSurfaceSize::default();
+    assert_eq!(unsafe { mimiGetSurfaceSize(held, &mut size) }, MIMI_SUCCESS);
+    let mut again = MimiSurface(0);
+    assert_eq!(unsafe { mimiAcquireSurface(surface, &mut again) }, MIMI_ERROR_CALL_ORDER_INVALID);
+    assert_eq!(mimiReleaseSurface(held), MIMI_SUCCESS);
+    assert_eq!(mimiReleaseSurface(held), MIMI_ERROR_HANDLE_INVALID);
+    assert_eq!(unsafe { mimiGetSurfaceSize(held, &mut size) }, MIMI_ERROR_HANDLE_INVALID);
+    heard();
 }
 
 #[mitsuami_test::test]

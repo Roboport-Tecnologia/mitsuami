@@ -659,6 +659,7 @@ pub(crate) fn deliver_destroyed() {
         windows::forget(id);
         rows::forget(id);
         drawn::forget(id);
+        surfaces::forget(id);
         emit(&MimiEventDataNodeDestroyed {
             r#type: MIMI_TYPE_EVENT_DATA_NODE_DESTROYED,
             next: std::ptr::null(),
@@ -971,6 +972,11 @@ fn deliver(id: NodeId, event: &UiEvent) {
             MIMI_TYPE_EVENT_DATA_SIDEBAR_ITEM_ACTIVATED,
             index: u32::try_from(*index).unwrap_or(u32::MAX)
         ),
+        UiEvent::SurfaceReady(_)
+        | UiEvent::SurfaceResized(_)
+        | UiEvent::SurfaceInput(_)
+        | UiEvent::PointerLockEnded
+        | UiEvent::KeyboardGrabEnded => surfaces::deliver(id, event),
         UiEvent::DropHover(over) => send!(
             MimiEventDataFileDropHoverChanged,
             MIMI_TYPE_EVENT_DATA_FILE_DROP_HOVER_CHANGED,

@@ -43,11 +43,13 @@
         <type category="bitmask" bitvalues="MimiShortcutModifierFlagBits">typedef <type>MimiFlags64</type> <name>MimiShortcutModifierFlags</name>;<comment>The modifiers a shortcut holds down: a new modifier is a new bit.</comment></type>
         <type category="bitmask" bitvalues="MimiOpenFileDialogFlagBits">typedef <type>MimiFlags64</type> <name>MimiOpenFileDialogFlags</name>;<comment>How an open dialog asks.</comment></type>
         <type category="bitmask" bitvalues="MimiRowMoveFlagBits">typedef <type>MimiFlags64</type> <name>MimiRowMoveFlags</name>;<comment>Where a list's or tree's rows can be dragged to, within it.</comment></type>
+        <type category="bitmask" bitvalues="MimiKeyModifierFlagBits">typedef <type>MimiFlags64</type> <name>MimiKeyModifierFlags</name>;<comment>The modifier keys held with an input event. `META` is Command on macOS, the Super (Windows) key elsewhere.</comment></type>
         <type category="bitmask" bitvalues="MimiTableColumnFlagBits">typedef <type>MimiFlags64</type> <name>MimiTableColumnFlags</name>;<comment>What a table's column does.</comment></type>
         <type category="bitmask" bitvalues="MimiTimerCreateFlagBits">typedef <type>MimiFlags64</type> <name>MimiTimerCreateFlags</name>;<comment>How a timer runs.</comment></type>
         <type category="bitmask" bitvalues="MimiTreeItemFlagBits">typedef <type>MimiFlags64</type> <name>MimiTreeItemFlags</name>;<comment>What a tree's row does.</comment></type>
         <type category="bitmask" bitvalues="MimiWindowCreateFlagBits">typedef <type>MimiFlags64</type> <name>MimiWindowCreateFlags</name>;<comment>How a window is made.</comment></type>
         <type category="handle" parent="MimiInstance"><type>MIMI_DEFINE_HANDLE</type>(<name>MimiCanvas</name>)<comment>A canvas while a draw callback runs: `MIMI_DEFINE_HANDLE`, gone when the callback returns.</comment></type>
+        <type category="handle" parent="MimiInstance"><type>MIMI_DEFINE_HANDLE</type>(<name>MimiSurface</name>)<comment>A GPU surface's native surface, acquired by the app: `MIMI_DEFINE_HANDLE`. It keeps the native surface alive, after its node is gone too, until `mimiReleaseSurface`, so what the app made on it never outlives it. Any thread may use it.</comment></type>
         <type category="handle"><type>MIMI_DEFINE_HANDLE</type>(<name>MimiInstance</name>)<comment>The instance: the app. `MIMI_DEFINE_HANDLE` in the header, so each handle type is its own pointer type on 64-bit targets; under it is an id, never an address.</comment></type>
         <type category="handle" parent="MimiInstance"><type>MIMI_DEFINE_HANDLE</type>(<name>MimiNode</name>)<comment>A node: a widget or a window. Its id is never reused, so a destroyed node's handle is `MIMI_ERROR_HANDLE_INVALID`, never another node.</comment></type>
         <type category="handle" parent="MimiInstance"><type>MIMI_DEFINE_HANDLE</type>(<name>MimiTimer</name>)<comment>A timer: made by `mimiCreateTimer`, ended only by `mimiDestroyTimer` (a one-shot timer stops once it has fired) or with the instance.</comment></type>
@@ -89,6 +91,7 @@
         <type name="MimiFileLookup" category="enum"/>
         <type name="MimiImageFit" category="enum"/>
         <type name="MimiPlacement" category="enum"/>
+        <type name="MimiCursor" category="enum"/>
         <type name="MimiColorProperty" category="enum"/>
         <type name="MimiSemanticColor" category="enum"/>
         <type name="MimiStringsProperty" category="enum"/>
@@ -101,6 +104,9 @@
         <type name="MimiLaunchTarget" category="enum"/>
         <type name="MimiResult" category="enum"/>
         <type name="MimiRowDrop" category="enum"/>
+        <type name="MimiKeyCode" category="enum"/>
+        <type name="MimiMouseButton" category="enum"/>
+        <type name="MimiScrollUnit" category="enum"/>
         <type name="MimiSortOrder" category="enum"/>
         <type name="MimiStructureType" category="enum"/>
         <type name="MimiWindowSizing" category="enum"/>
@@ -821,6 +827,136 @@
             <member><type>uint32_t</type> <name>itemCount</name></member>
             <member len="itemCount">const <type>MimiSidebarItem</type>* <name>items</name></member>
         </type>
+        <type category="struct" name="MimiSurfaceSize">
+            <comment>How large a GPU surface is, in the physical pixels a GPU surface on it is configured with, and their scale (pixels to a point). Empty until it's laid out.</comment>
+            <member><type>uint32_t</type> <name>width</name></member>
+            <member><type>uint32_t</type> <name>height</name></member>
+            <member><type>float</type> <name>scale</name></member>
+        </type>
+        <type category="struct" name="MimiEventDataSurfaceReady" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+            <comment>The surface exists: get its native handles (through its platform's surface extension) and make the app's GPU surface on it. Sent once, before any `SURFACE_RESIZED`; its size may still be empty.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_SURFACE_READY"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member><type>MimiSurfaceSize</type> <name>size</name></member>
+        </type>
+        <type category="struct" name="MimiEventDataSurfaceResized" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+            <comment>The surface's size in pixels, or its scale, changed: configure the GPU surface for it. `mimiGetSurfaceSize` gives it on any thread too.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_SURFACE_RESIZED"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member><type>MimiSurfaceSize</type> <name>size</name></member>
+        </type>
+        <type category="struct" name="MimiEventDataSurfaceKey" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+            <comment>A key went down, or up, while a surface that takes input had focus. On one that takes text, a key an input method takes for its composition isn't reported: it's the input method's, as in a text field.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_SURFACE_KEY"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member><type>MimiKeyCode</type> <name>keyCode</name></member>
+            <member><type>uint32_t</type> <name>nativeCode</name><comment>The platform's own code for the key: a macOS virtual key code, a Linux evdev code, a Windows scan code (`0xE0` in the high byte for extended keys).</comment></member>
+            <member><type>MimiBool32</type> <name>pressed</name></member>
+            <member><type>MimiBool32</type> <name>repeat</name><comment>The platform's own repeat of a key held down.</comment></member>
+            <member><type>MimiKeyModifierFlags</type> <name>modifiers</name></member>
+            <member optional="true" len="null-terminated">const <type>char</type>* <name>text</name><comment>On a surface that takes text, what the key typed, with Shift, Caps Lock, AltGr or Option and a dead key composed in; NULL for a key that types nothing, a release, or a surface that doesn't take text. It lives until the callback returns.</comment></member>
+            <member><type>uint32_t</type> <name>unmodified</name><comment>The character the key types with no modifiers held, in the keyboard's layout (what a shortcut names it by), as a Unicode code point; 0 for a key that types none.</comment></member>
+        </type>
+        <type category="struct" name="MimiEventDataSurfaceText" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+            <comment>On a surface that takes text, text an input method committed, which no single key typed. It lives until the callback returns.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_SURFACE_TEXT"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true" len="null-terminated">const <type>char</type>* <name>text</name></member>
+        </type>
+        <type category="struct" name="MimiEventDataSurfacePreedit" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+            <comment>On a surface that takes text, an input method's composition in progress, for the app to draw at its caret: the platform can't show it on a surface that's the app's to draw. Empty when the composition ends. `cursor` is where its own caret is, in bytes into `text`; -1: none.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_SURFACE_PREEDIT"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true" len="null-terminated">const <type>char</type>* <name>text</name></member>
+            <member><type>int32_t</type> <name>cursor</name></member>
+        </type>
+        <type category="struct" name="MimiEventDataSurfaceDeleteSurrounding" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+            <comment>On a surface that takes text, an input method takes back text around the app's caret, `before` and `after` it, in characters, which the app deletes before what comes next.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_SURFACE_DELETE_SURROUNDING"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member><type>uint32_t</type> <name>before</name></member>
+            <member><type>uint32_t</type> <name>after</name></member>
+        </type>
+        <type category="struct" name="MimiEventDataSurfacePointerMoved" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+            <comment>The pointer moved over the surface (anywhere, while a button is held), in points from its top left. Not sent while the pointer is locked.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_SURFACE_POINTER_MOVED"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member><type>MimiOffset2Df</type> <name>position</name></member>
+            <member><type>MimiKeyModifierFlags</type> <name>modifiers</name></member>
+        </type>
+        <type category="struct" name="MimiEventDataSurfacePointerLeft" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+            <comment>The pointer left the surface.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_SURFACE_POINTER_LEFT"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+        </type>
+        <type category="struct" name="MimiEventDataSurfaceButton" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+            <comment>A pointer button went down or up at `position`, in points from the surface's top left.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_SURFACE_BUTTON"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member><type>MimiMouseButton</type> <name>button</name></member>
+            <member><type>uint32_t</type> <name>otherButton</name><comment>For `MIMI_MOUSE_BUTTON_OTHER`, the platform's number for it.</comment></member>
+            <member><type>MimiBool32</type> <name>pressed</name></member>
+            <member><type>MimiOffset2Df</type> <name>position</name></member>
+            <member><type>MimiKeyModifierFlags</type> <name>modifiers</name></member>
+        </type>
+        <type category="struct" name="MimiEventDataSurfaceScroll" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+            <comment>The wheel turned, or a trackpad scrolled. Positive: towards the end (down, right), with the user's scrolling direction applied.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_SURFACE_SCROLL"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member><type>MimiScrollUnit</type> <name>unit</name></member>
+            <member><type>MimiOffset2Df</type> <name>delta</name></member>
+            <member><type>MimiKeyModifierFlags</type> <name>modifiers</name></member>
+        </type>
+        <type category="struct" name="MimiEventDataSurfaceMotion" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+            <comment>While the pointer is locked: how far it moved, in points, accelerated as the cursor would be.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_SURFACE_MOTION"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member><type>MimiOffset2Df</type> <name>delta</name></member>
+        </type>
+        <type category="struct" name="MimiEventDataSurfaceRawMotion" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+            <comment>While the pointer is locked: how far the mouse moved, in the device's own counts, before the host's acceleration, sent with `SURFACE_MOTION` for an app that applies its own (a game's camera).</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_SURFACE_RAW_MOTION"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member><type>MimiOffset2Df</type> <name>delta</name></member>
+        </type>
+        <type category="struct" name="MimiEventDataPointerLockEnded" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+            <comment>The platform ended the surface's pointer lock (the user pressed its key for it, another app took the pointer): `MIMI_BOOL_PROPERTY_POINTER_LOCK` is false now.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_POINTER_LOCK_ENDED"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+        </type>
+        <type category="struct" name="MimiEventDataKeyboardGrabEnded" returnedonly="true" parentstruct="MimiEventDataNodeHeader">
+            <comment>The platform ended the surface's keyboard grab (it lost focus): `MIMI_BOOL_PROPERTY_KEYBOARD_GRAB` is false now.</comment>
+            <member values="MIMI_TYPE_EVENT_DATA_KEYBOARD_GRAB_ENDED"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNode</type> <name>node</name></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+        </type>
         <type category="struct" name="MimiTableColumn">
             <comment>One of a table's columns.</comment>
             <member values="MIMI_TYPE_TABLE_COLUMN"><type>MimiStructureType</type> <name>type</name></member>
@@ -1088,6 +1224,12 @@
         <enum value="30" name="MIMI_BOOL_PROPERTY_REPORTS_SIZE" comment="The node sends `MIMI_TYPE_EVENT_DATA_NODE_RESIZED` as its laid-out size changes, and once when this is set."/>
         <enum value="31" name="MIMI_BOOL_PROPERTY_BUILDS_CONTEXT_MENU" comment="The node's context menu is built each time it opens: the platform opening it sends `MIMI_TYPE_EVENT_DATA_MENU_OPENING`, and the menu the app sets with `mimiSetMenu` then is the one shown (it depends on what's selected or under the pointer then)."/>
         <enum value="32" name="MIMI_BOOL_PROPERTY_BUILDS_BUTTON_MENU" comment="As `BUILDS_CONTEXT_MENU`, for a menu button's menu (a split button's is set, not built: AppKit's and WinUI's build theirs before showing)."/>
+        <enum value="33" name="MIMI_BOOL_PROPERTY_TAKES_INPUT" comment="A GPU surface takes focus, keys and the pointer, reporting them as `MIMI_TYPE_EVENT_DATA_SURFACE_*` input events."/>
+        <enum value="34" name="MIMI_BOOL_PROPERTY_POINTER_LOCK" comment="A GPU surface hides and holds the cursor, reporting its moves as `SURFACE_MOTION`; the platform may end it (`POINTER_LOCK_ENDED`)."/>
+        <enum value="35" name="MIMI_BOOL_PROPERTY_KEYBOARD_GRAB" comment="A GPU surface takes every key, the system's shortcuts too as far as the platform lets an app, while it has focus (`KEYBOARD_GRAB_ENDED`)."/>
+        <enum value="36" name="MIMI_BOOL_PROPERTY_TEXT_INPUT" comment="A GPU surface that takes input takes text as a text field does: keys report what they type, and input methods compose in it."/>
+        <enum value="37" name="MIMI_BOOL_PROPERTY_INPUT_METHOD" comment="While a GPU surface takes text, whether the platform's input methods compose in it; on unless set false."/>
+        <enum value="38" name="MIMI_BOOL_PROPERTY_TRANSPARENT" comment="Where what the app presents isn't opaque, the window's backdrop shows through the GPU surface (AppKit's vibrancy)."/>
     </enums>
     <enums name="MimiNumberProperty" type="enum" comment="A node's number that `mimiSetNumberProperty` sets.">
         <enum value="1" name="MIMI_NUMBER_PROPERTY_VALUE" comment="A progress bar's, a slider's or a number field's value; a split's first pane's length, in points."/>
@@ -1114,6 +1256,7 @@
         <enum value="15" name="MIMI_ENUM_PROPERTY_FILE_LOOKUP" comment="A `MimiFileLookup`."/>
         <enum value="16" name="MIMI_ENUM_PROPERTY_IMAGE_FIT" comment="A `MimiImageFit`."/>
         <enum value="17" name="MIMI_ENUM_PROPERTY_PLACEMENT" comment="A `MimiPlacement`: windows only."/>
+        <enum value="18" name="MIMI_ENUM_PROPERTY_CURSOR" comment="A GPU surface's cursor: `MimiCursor`. An image of the app's is `mimiSetCursorImage`'s."/>
     </enums>
     <enums name="MimiTextStyle" type="enum" comment="A text's style, from the platform's type scale.">
         <enum value="0" name="MIMI_TEXT_STYLE_BODY" comment=""/>
@@ -1205,6 +1348,22 @@
     <enums name="MimiPlacement" type="enum" comment="Where a window first shows.">
         <enum value="0" name="MIMI_PLACEMENT_SYSTEM" comment="Where the platform puts new windows."/>
         <enum value="1" name="MIMI_PLACEMENT_CENTERED" comment=""/>
+    </enums>
+    <enums name="MimiCursor" type="enum" comment="The cursor over a GPU surface: the platform's own, by what it means. A platform with none for one shows its arrow.">
+        <enum value="0" name="MIMI_CURSOR_DEFAULT" comment="The platform's own: the arrow."/>
+        <enum value="1" name="MIMI_CURSOR_HIDDEN" comment="None: the pointer still moves, unseen (a machine that draws its own)."/>
+        <enum value="2" name="MIMI_CURSOR_TEXT" comment="The I-beam, over text."/>
+        <enum value="3" name="MIMI_CURSOR_WAIT" comment="Busy: nothing can be done."/>
+        <enum value="4" name="MIMI_CURSOR_PROGRESS" comment="Busy, but it can still be used."/>
+        <enum value="5" name="MIMI_CURSOR_POINTER" comment="A link: the pointing hand."/>
+        <enum value="6" name="MIMI_CURSOR_CROSSHAIR" comment=""/>
+        <enum value="7" name="MIMI_CURSOR_NOT_ALLOWED" comment=""/>
+        <enum value="8" name="MIMI_CURSOR_HELP" comment=""/>
+        <enum value="9" name="MIMI_CURSOR_MOVE" comment=""/>
+        <enum value="10" name="MIMI_CURSOR_RESIZE_NORTH_SOUTH" comment=""/>
+        <enum value="11" name="MIMI_CURSOR_RESIZE_EAST_WEST" comment=""/>
+        <enum value="12" name="MIMI_CURSOR_RESIZE_NORTH_WEST_SOUTH_EAST" comment=""/>
+        <enum value="13" name="MIMI_CURSOR_RESIZE_NORTH_EAST_SOUTH_WEST" comment=""/>
     </enums>
     <enums name="MimiColorProperty" type="enum" comment="A node's colour that `mimiSetColorProperty` sets.">
         <enum value="1" name="MIMI_COLOR_PROPERTY_TEXT" comment="A text's or an icon's colour; an icon in full colour keeps its own."/>
@@ -1329,6 +1488,147 @@
         <enum value="1" name="MIMI_ROW_DROP_BEFORE_ROW" comment="Between rows, before `targetRow`."/>
         <enum value="2" name="MIMI_ROW_DROP_AT_END" comment="After the last row; `targetRow` is 0."/>
     </enums>
+    <enums name="MimiKeyCode" type="enum" comment="A key by where it is on the keyboard, whatever the layout says it types: the W3C UI Events `code` names (`KEY_A` is the key right of Caps Lock, also on an AZERTY keyboard).">
+        <enum value="0" name="MIMI_KEY_CODE_UNIDENTIFIED" comment="A key without a name here: the event's `nativeCode` says which."/>
+        <enum value="1" name="MIMI_KEY_CODE_KEY_A" comment=""/>
+        <enum value="2" name="MIMI_KEY_CODE_KEY_B" comment=""/>
+        <enum value="3" name="MIMI_KEY_CODE_KEY_C" comment=""/>
+        <enum value="4" name="MIMI_KEY_CODE_KEY_D" comment=""/>
+        <enum value="5" name="MIMI_KEY_CODE_KEY_E" comment=""/>
+        <enum value="6" name="MIMI_KEY_CODE_KEY_F" comment=""/>
+        <enum value="7" name="MIMI_KEY_CODE_KEY_G" comment=""/>
+        <enum value="8" name="MIMI_KEY_CODE_KEY_H" comment=""/>
+        <enum value="9" name="MIMI_KEY_CODE_KEY_I" comment=""/>
+        <enum value="10" name="MIMI_KEY_CODE_KEY_J" comment=""/>
+        <enum value="11" name="MIMI_KEY_CODE_KEY_K" comment=""/>
+        <enum value="12" name="MIMI_KEY_CODE_KEY_L" comment=""/>
+        <enum value="13" name="MIMI_KEY_CODE_KEY_M" comment=""/>
+        <enum value="14" name="MIMI_KEY_CODE_KEY_N" comment=""/>
+        <enum value="15" name="MIMI_KEY_CODE_KEY_O" comment=""/>
+        <enum value="16" name="MIMI_KEY_CODE_KEY_P" comment=""/>
+        <enum value="17" name="MIMI_KEY_CODE_KEY_Q" comment=""/>
+        <enum value="18" name="MIMI_KEY_CODE_KEY_R" comment=""/>
+        <enum value="19" name="MIMI_KEY_CODE_KEY_S" comment=""/>
+        <enum value="20" name="MIMI_KEY_CODE_KEY_T" comment=""/>
+        <enum value="21" name="MIMI_KEY_CODE_KEY_U" comment=""/>
+        <enum value="22" name="MIMI_KEY_CODE_KEY_V" comment=""/>
+        <enum value="23" name="MIMI_KEY_CODE_KEY_W" comment=""/>
+        <enum value="24" name="MIMI_KEY_CODE_KEY_X" comment=""/>
+        <enum value="25" name="MIMI_KEY_CODE_KEY_Y" comment=""/>
+        <enum value="26" name="MIMI_KEY_CODE_KEY_Z" comment=""/>
+        <enum value="27" name="MIMI_KEY_CODE_DIGIT_0" comment=""/>
+        <enum value="28" name="MIMI_KEY_CODE_DIGIT_1" comment=""/>
+        <enum value="29" name="MIMI_KEY_CODE_DIGIT_2" comment=""/>
+        <enum value="30" name="MIMI_KEY_CODE_DIGIT_3" comment=""/>
+        <enum value="31" name="MIMI_KEY_CODE_DIGIT_4" comment=""/>
+        <enum value="32" name="MIMI_KEY_CODE_DIGIT_5" comment=""/>
+        <enum value="33" name="MIMI_KEY_CODE_DIGIT_6" comment=""/>
+        <enum value="34" name="MIMI_KEY_CODE_DIGIT_7" comment=""/>
+        <enum value="35" name="MIMI_KEY_CODE_DIGIT_8" comment=""/>
+        <enum value="36" name="MIMI_KEY_CODE_DIGIT_9" comment=""/>
+        <enum value="37" name="MIMI_KEY_CODE_BACKQUOTE" comment=""/>
+        <enum value="38" name="MIMI_KEY_CODE_MINUS" comment=""/>
+        <enum value="39" name="MIMI_KEY_CODE_EQUAL" comment=""/>
+        <enum value="40" name="MIMI_KEY_CODE_BRACKET_LEFT" comment=""/>
+        <enum value="41" name="MIMI_KEY_CODE_BRACKET_RIGHT" comment=""/>
+        <enum value="42" name="MIMI_KEY_CODE_BACKSLASH" comment=""/>
+        <enum value="43" name="MIMI_KEY_CODE_SEMICOLON" comment=""/>
+        <enum value="44" name="MIMI_KEY_CODE_QUOTE" comment=""/>
+        <enum value="45" name="MIMI_KEY_CODE_COMMA" comment=""/>
+        <enum value="46" name="MIMI_KEY_CODE_PERIOD" comment=""/>
+        <enum value="47" name="MIMI_KEY_CODE_SLASH" comment=""/>
+        <enum value="48" name="MIMI_KEY_CODE_INTL_BACKSLASH" comment=""/>
+        <enum value="49" name="MIMI_KEY_CODE_INTL_RO" comment=""/>
+        <enum value="50" name="MIMI_KEY_CODE_INTL_YEN" comment=""/>
+        <enum value="51" name="MIMI_KEY_CODE_ESCAPE" comment=""/>
+        <enum value="52" name="MIMI_KEY_CODE_TAB" comment=""/>
+        <enum value="53" name="MIMI_KEY_CODE_CAPS_LOCK" comment=""/>
+        <enum value="54" name="MIMI_KEY_CODE_BACKSPACE" comment=""/>
+        <enum value="55" name="MIMI_KEY_CODE_ENTER" comment=""/>
+        <enum value="56" name="MIMI_KEY_CODE_SPACE" comment=""/>
+        <enum value="57" name="MIMI_KEY_CODE_SHIFT_LEFT" comment=""/>
+        <enum value="58" name="MIMI_KEY_CODE_SHIFT_RIGHT" comment=""/>
+        <enum value="59" name="MIMI_KEY_CODE_CONTROL_LEFT" comment=""/>
+        <enum value="60" name="MIMI_KEY_CODE_CONTROL_RIGHT" comment=""/>
+        <enum value="61" name="MIMI_KEY_CODE_ALT_LEFT" comment=""/>
+        <enum value="62" name="MIMI_KEY_CODE_ALT_RIGHT" comment=""/>
+        <enum value="63" name="MIMI_KEY_CODE_META_LEFT" comment=""/>
+        <enum value="64" name="MIMI_KEY_CODE_META_RIGHT" comment=""/>
+        <enum value="65" name="MIMI_KEY_CODE_CONTEXT_MENU" comment=""/>
+        <enum value="66" name="MIMI_KEY_CODE_INSERT" comment=""/>
+        <enum value="67" name="MIMI_KEY_CODE_DELETE" comment=""/>
+        <enum value="68" name="MIMI_KEY_CODE_HOME" comment=""/>
+        <enum value="69" name="MIMI_KEY_CODE_END" comment=""/>
+        <enum value="70" name="MIMI_KEY_CODE_PAGE_UP" comment=""/>
+        <enum value="71" name="MIMI_KEY_CODE_PAGE_DOWN" comment=""/>
+        <enum value="72" name="MIMI_KEY_CODE_ARROW_UP" comment=""/>
+        <enum value="73" name="MIMI_KEY_CODE_ARROW_DOWN" comment=""/>
+        <enum value="74" name="MIMI_KEY_CODE_ARROW_LEFT" comment=""/>
+        <enum value="75" name="MIMI_KEY_CODE_ARROW_RIGHT" comment=""/>
+        <enum value="76" name="MIMI_KEY_CODE_PRINT_SCREEN" comment=""/>
+        <enum value="77" name="MIMI_KEY_CODE_SCROLL_LOCK" comment=""/>
+        <enum value="78" name="MIMI_KEY_CODE_PAUSE" comment=""/>
+        <enum value="79" name="MIMI_KEY_CODE_NUM_LOCK" comment=""/>
+        <enum value="80" name="MIMI_KEY_CODE_NUMPAD_0" comment=""/>
+        <enum value="81" name="MIMI_KEY_CODE_NUMPAD_1" comment=""/>
+        <enum value="82" name="MIMI_KEY_CODE_NUMPAD_2" comment=""/>
+        <enum value="83" name="MIMI_KEY_CODE_NUMPAD_3" comment=""/>
+        <enum value="84" name="MIMI_KEY_CODE_NUMPAD_4" comment=""/>
+        <enum value="85" name="MIMI_KEY_CODE_NUMPAD_5" comment=""/>
+        <enum value="86" name="MIMI_KEY_CODE_NUMPAD_6" comment=""/>
+        <enum value="87" name="MIMI_KEY_CODE_NUMPAD_7" comment=""/>
+        <enum value="88" name="MIMI_KEY_CODE_NUMPAD_8" comment=""/>
+        <enum value="89" name="MIMI_KEY_CODE_NUMPAD_9" comment=""/>
+        <enum value="90" name="MIMI_KEY_CODE_NUMPAD_DIVIDE" comment=""/>
+        <enum value="91" name="MIMI_KEY_CODE_NUMPAD_MULTIPLY" comment=""/>
+        <enum value="92" name="MIMI_KEY_CODE_NUMPAD_SUBTRACT" comment=""/>
+        <enum value="93" name="MIMI_KEY_CODE_NUMPAD_ADD" comment=""/>
+        <enum value="94" name="MIMI_KEY_CODE_NUMPAD_ENTER" comment=""/>
+        <enum value="95" name="MIMI_KEY_CODE_NUMPAD_DECIMAL" comment=""/>
+        <enum value="96" name="MIMI_KEY_CODE_NUMPAD_EQUAL" comment=""/>
+        <enum value="97" name="MIMI_KEY_CODE_NUMPAD_COMMA" comment=""/>
+        <enum value="98" name="MIMI_KEY_CODE_KANA_MODE" comment=""/>
+        <enum value="99" name="MIMI_KEY_CODE_LANG_1" comment=""/>
+        <enum value="100" name="MIMI_KEY_CODE_LANG_2" comment=""/>
+        <enum value="101" name="MIMI_KEY_CODE_CONVERT" comment=""/>
+        <enum value="102" name="MIMI_KEY_CODE_NON_CONVERT" comment=""/>
+        <enum value="103" name="MIMI_KEY_CODE_F1" comment=""/>
+        <enum value="104" name="MIMI_KEY_CODE_F2" comment=""/>
+        <enum value="105" name="MIMI_KEY_CODE_F3" comment=""/>
+        <enum value="106" name="MIMI_KEY_CODE_F4" comment=""/>
+        <enum value="107" name="MIMI_KEY_CODE_F5" comment=""/>
+        <enum value="108" name="MIMI_KEY_CODE_F6" comment=""/>
+        <enum value="109" name="MIMI_KEY_CODE_F7" comment=""/>
+        <enum value="110" name="MIMI_KEY_CODE_F8" comment=""/>
+        <enum value="111" name="MIMI_KEY_CODE_F9" comment=""/>
+        <enum value="112" name="MIMI_KEY_CODE_F10" comment=""/>
+        <enum value="113" name="MIMI_KEY_CODE_F11" comment=""/>
+        <enum value="114" name="MIMI_KEY_CODE_F12" comment=""/>
+        <enum value="115" name="MIMI_KEY_CODE_F13" comment=""/>
+        <enum value="116" name="MIMI_KEY_CODE_F14" comment=""/>
+        <enum value="117" name="MIMI_KEY_CODE_F15" comment=""/>
+        <enum value="118" name="MIMI_KEY_CODE_F16" comment=""/>
+        <enum value="119" name="MIMI_KEY_CODE_F17" comment=""/>
+        <enum value="120" name="MIMI_KEY_CODE_F18" comment=""/>
+        <enum value="121" name="MIMI_KEY_CODE_F19" comment=""/>
+        <enum value="122" name="MIMI_KEY_CODE_F20" comment=""/>
+        <enum value="123" name="MIMI_KEY_CODE_F21" comment=""/>
+        <enum value="124" name="MIMI_KEY_CODE_F22" comment=""/>
+        <enum value="125" name="MIMI_KEY_CODE_F23" comment=""/>
+        <enum value="126" name="MIMI_KEY_CODE_F24" comment=""/>
+    </enums>
+    <enums name="MimiMouseButton" type="enum" comment="A pointer button, as the platform names it: the primary one is the left one for right-handed users.">
+        <enum value="1" name="MIMI_MOUSE_BUTTON_PRIMARY" comment=""/>
+        <enum value="2" name="MIMI_MOUSE_BUTTON_SECONDARY" comment=""/>
+        <enum value="3" name="MIMI_MOUSE_BUTTON_MIDDLE" comment=""/>
+        <enum value="4" name="MIMI_MOUSE_BUTTON_BACK" comment=""/>
+        <enum value="5" name="MIMI_MOUSE_BUTTON_FORWARD" comment=""/>
+        <enum value="6" name="MIMI_MOUSE_BUTTON_OTHER" comment="Another: the event's `otherButton` is the platform's number for it."/>
+    </enums>
+    <enums name="MimiScrollUnit" type="enum" comment="How far a scroll went.">
+        <enum value="1" name="MIMI_SCROLL_UNIT_LINES" comment="A wheel's notches (fractions, for high-resolution wheels)."/>
+        <enum value="2" name="MIMI_SCROLL_UNIT_POINTS" comment="A trackpad's (or a precise wheel's) distance, in points."/>
+    </enums>
     <enums name="MimiSortOrder" type="enum" comment="Which way a table is sorted.">
         <enum value="0" name="MIMI_SORT_ORDER_ASCENDING" comment=""/>
         <enum value="1" name="MIMI_SORT_ORDER_DESCENDING" comment=""/>
@@ -1404,6 +1704,20 @@
         <enum value="137" name="MIMI_TYPE_EVENT_DATA_TREE_ROW_EXPANDED_CHANGED" comment=""/>
         <enum value="138" name="MIMI_TYPE_EVENT_DATA_DRAWN_POINTER" comment=""/>
         <enum value="139" name="MIMI_TYPE_EVENT_DATA_DRAWN_ACTION" comment=""/>
+        <enum value="140" name="MIMI_TYPE_EVENT_DATA_SURFACE_READY" comment=""/>
+        <enum value="141" name="MIMI_TYPE_EVENT_DATA_SURFACE_RESIZED" comment=""/>
+        <enum value="142" name="MIMI_TYPE_EVENT_DATA_SURFACE_KEY" comment=""/>
+        <enum value="143" name="MIMI_TYPE_EVENT_DATA_SURFACE_TEXT" comment=""/>
+        <enum value="144" name="MIMI_TYPE_EVENT_DATA_SURFACE_PREEDIT" comment=""/>
+        <enum value="145" name="MIMI_TYPE_EVENT_DATA_SURFACE_DELETE_SURROUNDING" comment=""/>
+        <enum value="146" name="MIMI_TYPE_EVENT_DATA_SURFACE_POINTER_MOVED" comment=""/>
+        <enum value="147" name="MIMI_TYPE_EVENT_DATA_SURFACE_POINTER_LEFT" comment=""/>
+        <enum value="148" name="MIMI_TYPE_EVENT_DATA_SURFACE_BUTTON" comment=""/>
+        <enum value="149" name="MIMI_TYPE_EVENT_DATA_SURFACE_SCROLL" comment=""/>
+        <enum value="150" name="MIMI_TYPE_EVENT_DATA_SURFACE_MOTION" comment=""/>
+        <enum value="151" name="MIMI_TYPE_EVENT_DATA_SURFACE_RAW_MOTION" comment=""/>
+        <enum value="152" name="MIMI_TYPE_EVENT_DATA_POINTER_LOCK_ENDED" comment=""/>
+        <enum value="153" name="MIMI_TYPE_EVENT_DATA_KEYBOARD_GRAB_ENDED" comment=""/>
         <enum value="200" name="MIMI_TYPE_EVENT_DATA_ALERT_ANSWERED" comment=""/>
         <enum value="201" name="MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED" comment=""/>
         <enum value="202" name="MIMI_TYPE_EVENT_DATA_CLIPBOARD_TEXT_RECEIVED" comment=""/>
@@ -1482,6 +1796,12 @@
     <enums name="MimiRowMoveFlagBits" type="bitmask">
         <enum value="0x1" name="MIMI_ROW_MOVE_ONTO_ROWS_BIT" comment="Onto another row (into a folder, say)."/>
         <enum value="0x2" name="MIMI_ROW_MOVE_BETWEEN_ROWS_BIT" comment="Between rows (to reorder them)."/>
+    </enums>
+    <enums name="MimiKeyModifierFlagBits" type="bitmask">
+        <enum value="0x1" name="MIMI_KEY_MODIFIER_SHIFT_BIT" comment=""/>
+        <enum value="0x2" name="MIMI_KEY_MODIFIER_CONTROL_BIT" comment=""/>
+        <enum value="0x4" name="MIMI_KEY_MODIFIER_ALT_BIT" comment=""/>
+        <enum value="0x8" name="MIMI_KEY_MODIFIER_META_BIT" comment=""/>
     </enums>
     <enums name="MimiTableColumnFlagBits" type="bitmask">
         <enum value="0x1" name="MIMI_TABLE_COLUMN_EXPAND_BIT" comment="It takes the room the table has past its columns' widths, shared with the other columns that do: a file's name, say."/>
@@ -2117,6 +2437,44 @@ An alert or a dialog the platform shows stays up until the user answers it, for 
 
 `sections` points to `sectionCount` sections, each to its items, and each item to its menu.</comment>
         </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE" thread="any">
+            <proto><type>MimiResult</type> <name>mimiAcquireSurface</name></proto>
+            <param><type>MimiNode</type> <name>node</name></param>
+            <param><type>MimiSurface</type>* <name>surface</name></param>
+            <comment>Acquires a GPU surface's native surface, once it's ready (`SURFACE_READY`), for the app's render thread: it keeps the native surface alive until `mimiReleaseSurface`, after the node is gone too. Any thread may call it.
+
+`surface` is valid for a write.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_RUNTIME_FAILURE" thread="any">
+            <proto><type>MimiResult</type> <name>mimiReleaseSurface</name></proto>
+            <param optional="true"><type>MimiSurface</type> <name>surface</name></param>
+            <comment>Releases a surface `mimiAcquireSurface` gave, once what the app made on it is gone: the native surface goes with its last holder. Any thread may call it. `MIMI_NULL_HANDLE` does nothing.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_RUNTIME_FAILURE" thread="any">
+            <proto><type>MimiResult</type> <name>mimiGetSurfaceSize</name></proto>
+            <param><type>MimiSurface</type> <name>surface</name></param>
+            <param><type>MimiSurfaceSize</type>* <name>size</name></param>
+            <comment>A surface's size now, kept current as the platform lays it out, for a render thread to read before each frame. Any thread may call it.
+
+`size` is valid for a write.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiSetCursorImage</name></proto>
+            <param><type>MimiNode</type> <name>node</name></param>
+            <param>const <type>MimiImagePixels</type>* <name>pixels</name></param>
+            <param><type>MimiOffset2Df</type> <name>hotspot</name></param>
+            <comment>Shows an image of the app's as the cursor over a GPU surface, at its scale; `hotspot` is the point that points, in points from its top left. One of the platform's own is `MIMI_ENUM_PROPERTY_CURSOR`'s.
+
+`pixels` points to a valid `MimiImagePixels`.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiSetTextCursor</name></proto>
+            <param><type>MimiNode</type> <name>node</name></param>
+            <param optional="true">const <type>MimiRect2Df</type>* <name>rect</name></param>
+            <comment>Where a GPU surface that takes text has its caret, in points from its top left, so the platform opens an input method's candidates by it; NULL: nowhere.
+
+`rect` is null or points to a rectangle.</comment>
+        </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiCreateTable</name></proto>
             <param><type>MimiInstance</type> <name>instance</name></param>
@@ -2302,11 +2660,13 @@ An alert or a dialog the platform shows stays up until the user answers it, for 
             <type name="MimiShortcutModifierFlags"/>
             <type name="MimiOpenFileDialogFlags"/>
             <type name="MimiRowMoveFlags"/>
+            <type name="MimiKeyModifierFlags"/>
             <type name="MimiTableColumnFlags"/>
             <type name="MimiTimerCreateFlags"/>
             <type name="MimiTreeItemFlags"/>
             <type name="MimiWindowCreateFlags"/>
             <type name="MimiCanvas"/>
+            <type name="MimiSurface"/>
             <type name="MimiInstance"/>
             <type name="MimiNode"/>
             <type name="MimiTimer"/>
@@ -2348,6 +2708,7 @@ An alert or a dialog the platform shows stays up until the user answers it, for 
             <type name="MimiFileLookup"/>
             <type name="MimiImageFit"/>
             <type name="MimiPlacement"/>
+            <type name="MimiCursor"/>
             <type name="MimiColorProperty"/>
             <type name="MimiSemanticColor"/>
             <type name="MimiStringsProperty"/>
@@ -2360,6 +2721,9 @@ An alert or a dialog the platform shows stays up until the user answers it, for 
             <type name="MimiLaunchTarget"/>
             <type name="MimiResult"/>
             <type name="MimiRowDrop"/>
+            <type name="MimiKeyCode"/>
+            <type name="MimiMouseButton"/>
+            <type name="MimiScrollUnit"/>
             <type name="MimiSortOrder"/>
             <type name="MimiStructureType"/>
             <type name="MimiWindowSizing"/>
@@ -2451,6 +2815,21 @@ An alert or a dialog the platform shows stays up until the user answers it, for 
             <type name="MimiEventDataRowsMoved"/>
             <type name="MimiSidebarItem"/>
             <type name="MimiSidebarSection"/>
+            <type name="MimiSurfaceSize"/>
+            <type name="MimiEventDataSurfaceReady"/>
+            <type name="MimiEventDataSurfaceResized"/>
+            <type name="MimiEventDataSurfaceKey"/>
+            <type name="MimiEventDataSurfaceText"/>
+            <type name="MimiEventDataSurfacePreedit"/>
+            <type name="MimiEventDataSurfaceDeleteSurrounding"/>
+            <type name="MimiEventDataSurfacePointerMoved"/>
+            <type name="MimiEventDataSurfacePointerLeft"/>
+            <type name="MimiEventDataSurfaceButton"/>
+            <type name="MimiEventDataSurfaceScroll"/>
+            <type name="MimiEventDataSurfaceMotion"/>
+            <type name="MimiEventDataSurfaceRawMotion"/>
+            <type name="MimiEventDataPointerLockEnded"/>
+            <type name="MimiEventDataKeyboardGrabEnded"/>
             <type name="MimiTableColumn"/>
             <type name="MimiTableCreateInfo"/>
             <type name="MimiEventDataTableSortChanged"/>
@@ -2544,6 +2923,11 @@ An alert or a dialog the platform shows stays up until the user answers it, for 
             <command name="mimiScrollToRow"/>
             <command name="mimiSetRowFiles"/>
             <command name="mimiSetSidebarSections"/>
+            <command name="mimiAcquireSurface"/>
+            <command name="mimiReleaseSurface"/>
+            <command name="mimiGetSurfaceSize"/>
+            <command name="mimiSetCursorImage"/>
+            <command name="mimiSetTextCursor"/>
             <command name="mimiCreateTable"/>
             <command name="mimiSetTableSort"/>
             <command name="mimiSetTableColumnTitle"/>

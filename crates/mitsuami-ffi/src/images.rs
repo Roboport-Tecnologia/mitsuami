@@ -37,39 +37,7 @@ in_structure!(MimiImagePixels = MIMI_TYPE_IMAGE_PIXELS);
 pub unsafe extern "C" fn mimiSetImagePixels(image: MimiNode, pixels: *const MimiImagePixels) -> MimiResult {
     api("mimiSetImagePixels", &[("image", image.0)], || {
         let (ui, id) = crate::node(image)?;
-        let (info, _) = unsafe { input(pixels, "pixels", &[])? };
-        let (width, height) = (info.width as usize, info.height as usize);
-        if width == 0 || height == 0 {
-            return Err(Error::of("pixels", "empty", format!("pixels is {width}×{height}: an image has pixels")));
-        }
-        let row =
-            width.checked_mul(4).ok_or_else(|| Error::of("pixels.width", "range", "pixels.width is too large"))?;
-        let pitch = if info.rowPitch == 0 { row } else { info.rowPitch as usize };
-        if pitch < row {
-            return Err(Error::of(
-                "pixels.rowPitch",
-                "range",
-                format!("pixels.rowPitch is {pitch}, less than a row's {row} bytes"),
-            ));
-        }
-        let scale = if info.scale == 0.0 { 1.0 } else { info.scale };
-        if !(scale.is_finite() && scale > 0.0) {
-            return Err(Error::of("pixels.scale", "range", format!("pixels.scale is {scale}: above 0")));
-        }
-        if info.data.is_null() {
-            return Err(Error::of("pixels.data", "null", "pixels.data is NULL"));
-        }
-        let size = (height - 1)
-            .checked_mul(pitch)
-            .and_then(|n| n.checked_add(row))
-            .filter(|n| *n <= isize::MAX as usize)
-            .ok_or_else(|| Error::of("pixels", "range", "the image is too large"))?;
-        let data = unsafe { std::slice::from_raw_parts(info.data, size) };
-        let mut rgba = Vec::with_capacity(row * height);
-        for y in 0..height {
-            rgba.extend_from_slice(&data[y * pitch..y * pitch + row]);
-        }
-        let image = Pixels::new(info.width, info.height, rgba).scale(scale);
+        let image = unsafe { pixels_of(pixels, "pixels")? };
         crate::set_prop(&ui, id, Prop::Image(ImageSource::Pixels(image)))
     })
 }
@@ -113,4 +81,46 @@ pub unsafe extern "C" fn mimiSetVectorIcon(
         };
         crate::set_prop(&ui, id, Prop::VectorIcon(icon))
     })
+}
+
+/// Pixels the app passed (named `what` in messages), checked and copied.
+///
+/// # Safety
+/// As `mimiSetImagePixels`' `pixels`.
+pub(crate) unsafe fn pixels_of(pixels: *const MimiImagePixels, what: &str) -> Result<Pixels> {
+    let (info, _) = unsafe { input(pixels, what, &[])? };
+    let field = |name: &str| format!("{what}.{name}");
+    let (width, height) = (info.width as usize, info.height as usize);
+    if width == 0 || height == 0 {
+        return Err(Error::of(what, "empty", format!("{what} is {width}×{height}: an image has pixels")));
+    }
+    let row = width
+        .checked_mul(4)
+        .ok_or_else(|| Error::of(&field("width"), "range", format!("{} is too large", field("width"))))?;
+    let pitch = if info.rowPitch == 0 { row } else { info.rowPitch as usize };
+    if pitch < row {
+        return Err(Error::of(
+            &field("rowPitch"),
+            "range",
+            format!("{} is {pitch}, less than a row's {row} bytes", field("rowPitch")),
+        ));
+    }
+    let scale = if info.scale == 0.0 { 1.0 } else { info.scale };
+    if !(scale.is_finite() && scale > 0.0) {
+        return Err(Error::of(&field("scale"), "range", format!("{} is {scale}: above 0", field("scale"))));
+    }
+    if info.data.is_null() {
+        return Err(Error::of(&field("data"), "null", format!("{} is NULL", field("data"))));
+    }
+    let size = (height - 1)
+        .checked_mul(pitch)
+        .and_then(|n| n.checked_add(row))
+        .filter(|n| *n <= isize::MAX as usize)
+        .ok_or_else(|| Error::of(what, "range", format!("{what} is too large")))?;
+    let data = unsafe { std::slice::from_raw_parts(info.data, size) };
+    let mut rgba = Vec::with_capacity(row * height);
+    for y in 0..height {
+        rgba.extend_from_slice(&data[y * pitch..y * pitch + row]);
+    }
+    Ok(Pixels::new(info.width, info.height, rgba).scale(scale))
 }

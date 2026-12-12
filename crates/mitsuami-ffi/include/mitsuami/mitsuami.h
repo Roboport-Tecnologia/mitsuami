@@ -87,6 +87,15 @@ typedef uint64_t MimiFlags64;
 MIMI_DEFINE_HANDLE(MimiCanvas)
 
 /**
+ * A GPU surface's native surface, acquired by the app: `MIMI_DEFINE_HANDLE`.
+ * It keeps the native surface alive, after its node is gone too, until
+ * `mimiReleaseSurface`, so what the app made on it never outlives it. Any
+ * thread may use it.
+ * Belongs to a `MimiInstance`, destroyed with it.
+ */
+MIMI_DEFINE_HANDLE(MimiSurface)
+
+/**
  * The instance: the app. `MIMI_DEFINE_HANDLE` in the header, so each
  * handle type is its own pointer type on 64-bit targets; under it is an
  * id, never an address.
@@ -668,6 +677,36 @@ typedef enum MimiBoolProperty {
      * set, not built: AppKit's and WinUI's build theirs before showing).
      */
     MIMI_BOOL_PROPERTY_BUILDS_BUTTON_MENU = 32,
+    /**
+     * A GPU surface takes focus, keys and the pointer, reporting them as
+     * `MIMI_TYPE_EVENT_DATA_SURFACE_*` input events.
+     */
+    MIMI_BOOL_PROPERTY_TAKES_INPUT = 33,
+    /**
+     * A GPU surface hides and holds the cursor, reporting its moves as
+     * `SURFACE_MOTION`; the platform may end it (`POINTER_LOCK_ENDED`).
+     */
+    MIMI_BOOL_PROPERTY_POINTER_LOCK = 34,
+    /**
+     * A GPU surface takes every key, the system's shortcuts too as far as the
+     * platform lets an app, while it has focus (`KEYBOARD_GRAB_ENDED`).
+     */
+    MIMI_BOOL_PROPERTY_KEYBOARD_GRAB = 35,
+    /**
+     * A GPU surface that takes input takes text as a text field does: keys
+     * report what they type, and input methods compose in it.
+     */
+    MIMI_BOOL_PROPERTY_TEXT_INPUT = 36,
+    /**
+     * While a GPU surface takes text, whether the platform's input methods
+     * compose in it; on unless set false.
+     */
+    MIMI_BOOL_PROPERTY_INPUT_METHOD = 37,
+    /**
+     * Where what the app presents isn't opaque, the window's backdrop shows
+     * through the GPU surface (AppKit's vibrancy).
+     */
+    MIMI_BOOL_PROPERTY_TRANSPARENT = 38,
     MIMI_BOOL_PROPERTY_MAX_ENUM = 0x7FFFFFFF
 } MimiBoolProperty;
 
@@ -775,6 +814,11 @@ typedef enum MimiEnumProperty {
      * A `MimiPlacement`: windows only.
      */
     MIMI_ENUM_PROPERTY_PLACEMENT = 17,
+    /**
+     * A GPU surface's cursor: `MimiCursor`. An image of the app's is
+     * `mimiSetCursorImage`'s.
+     */
+    MIMI_ENUM_PROPERTY_CURSOR = 18,
     MIMI_ENUM_PROPERTY_MAX_ENUM = 0x7FFFFFFF
 } MimiEnumProperty;
 
@@ -963,6 +1007,46 @@ typedef enum MimiPlacement {
     MIMI_PLACEMENT_CENTERED = 1,
     MIMI_PLACEMENT_MAX_ENUM = 0x7FFFFFFF
 } MimiPlacement;
+
+/**
+ * The cursor over a GPU surface: the platform's own, by what it means. A
+ * platform with none for one shows its arrow.
+ */
+typedef enum MimiCursor {
+    /**
+     * The platform's own: the arrow.
+     */
+    MIMI_CURSOR_DEFAULT = 0,
+    /**
+     * None: the pointer still moves, unseen (a machine that draws its own).
+     */
+    MIMI_CURSOR_HIDDEN = 1,
+    /**
+     * The I-beam, over text.
+     */
+    MIMI_CURSOR_TEXT = 2,
+    /**
+     * Busy: nothing can be done.
+     */
+    MIMI_CURSOR_WAIT = 3,
+    /**
+     * Busy, but it can still be used.
+     */
+    MIMI_CURSOR_PROGRESS = 4,
+    /**
+     * A link: the pointing hand.
+     */
+    MIMI_CURSOR_POINTER = 5,
+    MIMI_CURSOR_CROSSHAIR = 6,
+    MIMI_CURSOR_NOT_ALLOWED = 7,
+    MIMI_CURSOR_HELP = 8,
+    MIMI_CURSOR_MOVE = 9,
+    MIMI_CURSOR_RESIZE_NORTH_SOUTH = 10,
+    MIMI_CURSOR_RESIZE_EAST_WEST = 11,
+    MIMI_CURSOR_RESIZE_NORTH_WEST_SOUTH_EAST = 12,
+    MIMI_CURSOR_RESIZE_NORTH_EAST_SOUTH_WEST = 13,
+    MIMI_CURSOR_MAX_ENUM = 0x7FFFFFFF
+} MimiCursor;
 
 /**
  * A node's colour that `mimiSetColorProperty` sets.
@@ -1268,6 +1352,177 @@ typedef enum MimiRowDrop {
 } MimiRowDrop;
 
 /**
+ * A key by where it is on the keyboard, whatever the layout says it types:
+ * the W3C UI Events `code` names (`KEY_A` is the key right of Caps Lock,
+ * also on an AZERTY keyboard).
+ */
+typedef enum MimiKeyCode {
+    /**
+     * A key without a name here: the event's `nativeCode` says which.
+     */
+    MIMI_KEY_CODE_UNIDENTIFIED = 0,
+    MIMI_KEY_CODE_KEY_A = 1,
+    MIMI_KEY_CODE_KEY_B = 2,
+    MIMI_KEY_CODE_KEY_C = 3,
+    MIMI_KEY_CODE_KEY_D = 4,
+    MIMI_KEY_CODE_KEY_E = 5,
+    MIMI_KEY_CODE_KEY_F = 6,
+    MIMI_KEY_CODE_KEY_G = 7,
+    MIMI_KEY_CODE_KEY_H = 8,
+    MIMI_KEY_CODE_KEY_I = 9,
+    MIMI_KEY_CODE_KEY_J = 10,
+    MIMI_KEY_CODE_KEY_K = 11,
+    MIMI_KEY_CODE_KEY_L = 12,
+    MIMI_KEY_CODE_KEY_M = 13,
+    MIMI_KEY_CODE_KEY_N = 14,
+    MIMI_KEY_CODE_KEY_O = 15,
+    MIMI_KEY_CODE_KEY_P = 16,
+    MIMI_KEY_CODE_KEY_Q = 17,
+    MIMI_KEY_CODE_KEY_R = 18,
+    MIMI_KEY_CODE_KEY_S = 19,
+    MIMI_KEY_CODE_KEY_T = 20,
+    MIMI_KEY_CODE_KEY_U = 21,
+    MIMI_KEY_CODE_KEY_V = 22,
+    MIMI_KEY_CODE_KEY_W = 23,
+    MIMI_KEY_CODE_KEY_X = 24,
+    MIMI_KEY_CODE_KEY_Y = 25,
+    MIMI_KEY_CODE_KEY_Z = 26,
+    MIMI_KEY_CODE_DIGIT_0 = 27,
+    MIMI_KEY_CODE_DIGIT_1 = 28,
+    MIMI_KEY_CODE_DIGIT_2 = 29,
+    MIMI_KEY_CODE_DIGIT_3 = 30,
+    MIMI_KEY_CODE_DIGIT_4 = 31,
+    MIMI_KEY_CODE_DIGIT_5 = 32,
+    MIMI_KEY_CODE_DIGIT_6 = 33,
+    MIMI_KEY_CODE_DIGIT_7 = 34,
+    MIMI_KEY_CODE_DIGIT_8 = 35,
+    MIMI_KEY_CODE_DIGIT_9 = 36,
+    MIMI_KEY_CODE_BACKQUOTE = 37,
+    MIMI_KEY_CODE_MINUS = 38,
+    MIMI_KEY_CODE_EQUAL = 39,
+    MIMI_KEY_CODE_BRACKET_LEFT = 40,
+    MIMI_KEY_CODE_BRACKET_RIGHT = 41,
+    MIMI_KEY_CODE_BACKSLASH = 42,
+    MIMI_KEY_CODE_SEMICOLON = 43,
+    MIMI_KEY_CODE_QUOTE = 44,
+    MIMI_KEY_CODE_COMMA = 45,
+    MIMI_KEY_CODE_PERIOD = 46,
+    MIMI_KEY_CODE_SLASH = 47,
+    MIMI_KEY_CODE_INTL_BACKSLASH = 48,
+    MIMI_KEY_CODE_INTL_RO = 49,
+    MIMI_KEY_CODE_INTL_YEN = 50,
+    MIMI_KEY_CODE_ESCAPE = 51,
+    MIMI_KEY_CODE_TAB = 52,
+    MIMI_KEY_CODE_CAPS_LOCK = 53,
+    MIMI_KEY_CODE_BACKSPACE = 54,
+    MIMI_KEY_CODE_ENTER = 55,
+    MIMI_KEY_CODE_SPACE = 56,
+    MIMI_KEY_CODE_SHIFT_LEFT = 57,
+    MIMI_KEY_CODE_SHIFT_RIGHT = 58,
+    MIMI_KEY_CODE_CONTROL_LEFT = 59,
+    MIMI_KEY_CODE_CONTROL_RIGHT = 60,
+    MIMI_KEY_CODE_ALT_LEFT = 61,
+    MIMI_KEY_CODE_ALT_RIGHT = 62,
+    MIMI_KEY_CODE_META_LEFT = 63,
+    MIMI_KEY_CODE_META_RIGHT = 64,
+    MIMI_KEY_CODE_CONTEXT_MENU = 65,
+    MIMI_KEY_CODE_INSERT = 66,
+    MIMI_KEY_CODE_DELETE = 67,
+    MIMI_KEY_CODE_HOME = 68,
+    MIMI_KEY_CODE_END = 69,
+    MIMI_KEY_CODE_PAGE_UP = 70,
+    MIMI_KEY_CODE_PAGE_DOWN = 71,
+    MIMI_KEY_CODE_ARROW_UP = 72,
+    MIMI_KEY_CODE_ARROW_DOWN = 73,
+    MIMI_KEY_CODE_ARROW_LEFT = 74,
+    MIMI_KEY_CODE_ARROW_RIGHT = 75,
+    MIMI_KEY_CODE_PRINT_SCREEN = 76,
+    MIMI_KEY_CODE_SCROLL_LOCK = 77,
+    MIMI_KEY_CODE_PAUSE = 78,
+    MIMI_KEY_CODE_NUM_LOCK = 79,
+    MIMI_KEY_CODE_NUMPAD_0 = 80,
+    MIMI_KEY_CODE_NUMPAD_1 = 81,
+    MIMI_KEY_CODE_NUMPAD_2 = 82,
+    MIMI_KEY_CODE_NUMPAD_3 = 83,
+    MIMI_KEY_CODE_NUMPAD_4 = 84,
+    MIMI_KEY_CODE_NUMPAD_5 = 85,
+    MIMI_KEY_CODE_NUMPAD_6 = 86,
+    MIMI_KEY_CODE_NUMPAD_7 = 87,
+    MIMI_KEY_CODE_NUMPAD_8 = 88,
+    MIMI_KEY_CODE_NUMPAD_9 = 89,
+    MIMI_KEY_CODE_NUMPAD_DIVIDE = 90,
+    MIMI_KEY_CODE_NUMPAD_MULTIPLY = 91,
+    MIMI_KEY_CODE_NUMPAD_SUBTRACT = 92,
+    MIMI_KEY_CODE_NUMPAD_ADD = 93,
+    MIMI_KEY_CODE_NUMPAD_ENTER = 94,
+    MIMI_KEY_CODE_NUMPAD_DECIMAL = 95,
+    MIMI_KEY_CODE_NUMPAD_EQUAL = 96,
+    MIMI_KEY_CODE_NUMPAD_COMMA = 97,
+    MIMI_KEY_CODE_KANA_MODE = 98,
+    MIMI_KEY_CODE_LANG_1 = 99,
+    MIMI_KEY_CODE_LANG_2 = 100,
+    MIMI_KEY_CODE_CONVERT = 101,
+    MIMI_KEY_CODE_NON_CONVERT = 102,
+    MIMI_KEY_CODE_F1 = 103,
+    MIMI_KEY_CODE_F2 = 104,
+    MIMI_KEY_CODE_F3 = 105,
+    MIMI_KEY_CODE_F4 = 106,
+    MIMI_KEY_CODE_F5 = 107,
+    MIMI_KEY_CODE_F6 = 108,
+    MIMI_KEY_CODE_F7 = 109,
+    MIMI_KEY_CODE_F8 = 110,
+    MIMI_KEY_CODE_F9 = 111,
+    MIMI_KEY_CODE_F10 = 112,
+    MIMI_KEY_CODE_F11 = 113,
+    MIMI_KEY_CODE_F12 = 114,
+    MIMI_KEY_CODE_F13 = 115,
+    MIMI_KEY_CODE_F14 = 116,
+    MIMI_KEY_CODE_F15 = 117,
+    MIMI_KEY_CODE_F16 = 118,
+    MIMI_KEY_CODE_F17 = 119,
+    MIMI_KEY_CODE_F18 = 120,
+    MIMI_KEY_CODE_F19 = 121,
+    MIMI_KEY_CODE_F20 = 122,
+    MIMI_KEY_CODE_F21 = 123,
+    MIMI_KEY_CODE_F22 = 124,
+    MIMI_KEY_CODE_F23 = 125,
+    MIMI_KEY_CODE_F24 = 126,
+    MIMI_KEY_CODE_MAX_ENUM = 0x7FFFFFFF
+} MimiKeyCode;
+
+/**
+ * A pointer button, as the platform names it: the primary one is the
+ * left one for right-handed users.
+ */
+typedef enum MimiMouseButton {
+    MIMI_MOUSE_BUTTON_PRIMARY = 1,
+    MIMI_MOUSE_BUTTON_SECONDARY = 2,
+    MIMI_MOUSE_BUTTON_MIDDLE = 3,
+    MIMI_MOUSE_BUTTON_BACK = 4,
+    MIMI_MOUSE_BUTTON_FORWARD = 5,
+    /**
+     * Another: the event's `otherButton` is the platform's number for it.
+     */
+    MIMI_MOUSE_BUTTON_OTHER = 6,
+    MIMI_MOUSE_BUTTON_MAX_ENUM = 0x7FFFFFFF
+} MimiMouseButton;
+
+/**
+ * How far a scroll went.
+ */
+typedef enum MimiScrollUnit {
+    /**
+     * A wheel's notches (fractions, for high-resolution wheels).
+     */
+    MIMI_SCROLL_UNIT_LINES = 1,
+    /**
+     * A trackpad's (or a precise wheel's) distance, in points.
+     */
+    MIMI_SCROLL_UNIT_POINTS = 2,
+    MIMI_SCROLL_UNIT_MAX_ENUM = 0x7FFFFFFF
+} MimiScrollUnit;
+
+/**
  * Which way a table is sorted.
  */
 typedef enum MimiSortOrder {
@@ -1351,6 +1606,20 @@ typedef enum MimiStructureType {
     MIMI_TYPE_EVENT_DATA_TREE_ROW_EXPANDED_CHANGED = 137,
     MIMI_TYPE_EVENT_DATA_DRAWN_POINTER = 138,
     MIMI_TYPE_EVENT_DATA_DRAWN_ACTION = 139,
+    MIMI_TYPE_EVENT_DATA_SURFACE_READY = 140,
+    MIMI_TYPE_EVENT_DATA_SURFACE_RESIZED = 141,
+    MIMI_TYPE_EVENT_DATA_SURFACE_KEY = 142,
+    MIMI_TYPE_EVENT_DATA_SURFACE_TEXT = 143,
+    MIMI_TYPE_EVENT_DATA_SURFACE_PREEDIT = 144,
+    MIMI_TYPE_EVENT_DATA_SURFACE_DELETE_SURROUNDING = 145,
+    MIMI_TYPE_EVENT_DATA_SURFACE_POINTER_MOVED = 146,
+    MIMI_TYPE_EVENT_DATA_SURFACE_POINTER_LEFT = 147,
+    MIMI_TYPE_EVENT_DATA_SURFACE_BUTTON = 148,
+    MIMI_TYPE_EVENT_DATA_SURFACE_SCROLL = 149,
+    MIMI_TYPE_EVENT_DATA_SURFACE_MOTION = 150,
+    MIMI_TYPE_EVENT_DATA_SURFACE_RAW_MOTION = 151,
+    MIMI_TYPE_EVENT_DATA_POINTER_LOCK_ENDED = 152,
+    MIMI_TYPE_EVENT_DATA_KEYBOARD_GRAB_ENDED = 153,
     MIMI_TYPE_EVENT_DATA_ALERT_ANSWERED = 200,
     MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED = 201,
     MIMI_TYPE_EVENT_DATA_CLIPBOARD_TEXT_RECEIVED = 202,
@@ -1545,6 +1814,16 @@ typedef MimiFlags64 MimiRowMoveFlags;
 #define MIMI_ROW_MOVE_BETWEEN_ROWS_BIT ((MimiRowMoveFlags)0x2)
 
 /**
+ * The modifier keys held with an input event. `META` is Command on macOS,
+ * the Super (Windows) key elsewhere.
+ */
+typedef MimiFlags64 MimiKeyModifierFlags;
+#define MIMI_KEY_MODIFIER_SHIFT_BIT ((MimiKeyModifierFlags)0x1)
+#define MIMI_KEY_MODIFIER_CONTROL_BIT ((MimiKeyModifierFlags)0x2)
+#define MIMI_KEY_MODIFIER_ALT_BIT ((MimiKeyModifierFlags)0x4)
+#define MIMI_KEY_MODIFIER_META_BIT ((MimiKeyModifierFlags)0x8)
+
+/**
  * What a table's column does.
  */
 typedef MimiFlags64 MimiTableColumnFlags;
@@ -1676,6 +1955,21 @@ typedef struct MimiEventDataRowActivated MimiEventDataRowActivated;
 typedef struct MimiEventDataRowsMoved MimiEventDataRowsMoved;
 typedef struct MimiSidebarItem MimiSidebarItem;
 typedef struct MimiSidebarSection MimiSidebarSection;
+typedef struct MimiSurfaceSize MimiSurfaceSize;
+typedef struct MimiEventDataSurfaceReady MimiEventDataSurfaceReady;
+typedef struct MimiEventDataSurfaceResized MimiEventDataSurfaceResized;
+typedef struct MimiEventDataSurfaceKey MimiEventDataSurfaceKey;
+typedef struct MimiEventDataSurfaceText MimiEventDataSurfaceText;
+typedef struct MimiEventDataSurfacePreedit MimiEventDataSurfacePreedit;
+typedef struct MimiEventDataSurfaceDeleteSurrounding MimiEventDataSurfaceDeleteSurrounding;
+typedef struct MimiEventDataSurfacePointerMoved MimiEventDataSurfacePointerMoved;
+typedef struct MimiEventDataSurfacePointerLeft MimiEventDataSurfacePointerLeft;
+typedef struct MimiEventDataSurfaceButton MimiEventDataSurfaceButton;
+typedef struct MimiEventDataSurfaceScroll MimiEventDataSurfaceScroll;
+typedef struct MimiEventDataSurfaceMotion MimiEventDataSurfaceMotion;
+typedef struct MimiEventDataSurfaceRawMotion MimiEventDataSurfaceRawMotion;
+typedef struct MimiEventDataPointerLockEnded MimiEventDataPointerLockEnded;
+typedef struct MimiEventDataKeyboardGrabEnded MimiEventDataKeyboardGrabEnded;
 typedef struct MimiTableColumn MimiTableColumn;
 typedef struct MimiTableCreateInfo MimiTableCreateInfo;
 typedef struct MimiEventDataTableSortChanged MimiEventDataTableSortChanged;
@@ -3105,6 +3399,267 @@ struct MimiSidebarSection {
 };
 
 /**
+ * How large a GPU surface is, in the physical pixels a GPU surface on it
+ * is configured with, and their scale (pixels to a point). Empty until
+ * it's laid out.
+ */
+struct MimiSurfaceSize {
+    uint32_t width;
+    uint32_t height;
+    float scale;
+};
+
+/**
+ * The surface exists: get its native handles (through its platform's
+ * surface extension) and make the app's GPU surface on it. Sent once,
+ * before any `SURFACE_RESIZED`; its size may still be empty.
+ */
+struct MimiEventDataSurfaceReady {
+    MimiStructureType type;
+    const void *next;
+    MimiNode node;
+    /**
+     * The `userData` the node was made with.
+     */
+    void *nodeUserData;
+    MimiSurfaceSize size;
+};
+
+/**
+ * The surface's size in pixels, or its scale, changed: configure the GPU
+ * surface for it. `mimiGetSurfaceSize` gives it on any thread too.
+ */
+struct MimiEventDataSurfaceResized {
+    MimiStructureType type;
+    const void *next;
+    MimiNode node;
+    /**
+     * The `userData` the node was made with.
+     */
+    void *nodeUserData;
+    MimiSurfaceSize size;
+};
+
+/**
+ * A key went down, or up, while a surface that takes input had focus. On
+ * one that takes text, a key an input method takes for its composition
+ * isn't reported: it's the input method's, as in a text field.
+ */
+struct MimiEventDataSurfaceKey {
+    MimiStructureType type;
+    const void *next;
+    MimiNode node;
+    /**
+     * The `userData` the node was made with.
+     */
+    void *nodeUserData;
+    MimiKeyCode keyCode;
+    /**
+     * The platform's own code for the key: a macOS virtual key code, a
+     * Linux evdev code, a Windows scan code (`0xE0` in the high byte for
+     * extended keys).
+     */
+    uint32_t nativeCode;
+    MimiBool32 pressed;
+    /**
+     * The platform's own repeat of a key held down.
+     */
+    MimiBool32 repeat;
+    MimiKeyModifierFlags modifiers;
+    /**
+     * On a surface that takes text, what the key typed, with Shift, Caps
+     * Lock, AltGr or Option and a dead key composed in; NULL for a key
+     * that types nothing, a release, or a surface that doesn't take text.
+     * It lives until the callback returns.
+     */
+    const char *text;
+    /**
+     * The character the key types with no modifiers held, in the
+     * keyboard's layout (what a shortcut names it by), as a Unicode code
+     * point; 0 for a key that types none.
+     */
+    uint32_t unmodified;
+};
+
+/**
+ * On a surface that takes text, text an input method committed, which no
+ * single key typed. It lives until the callback returns.
+ */
+struct MimiEventDataSurfaceText {
+    MimiStructureType type;
+    const void *next;
+    MimiNode node;
+    /**
+     * The `userData` the node was made with.
+     */
+    void *nodeUserData;
+    const char *text;
+};
+
+/**
+ * On a surface that takes text, an input method's composition in
+ * progress, for the app to draw at its caret: the platform can't show it
+ * on a surface that's the app's to draw. Empty when the composition ends.
+ * `cursor` is where its own caret is, in bytes into `text`; -1: none.
+ */
+struct MimiEventDataSurfacePreedit {
+    MimiStructureType type;
+    const void *next;
+    MimiNode node;
+    /**
+     * The `userData` the node was made with.
+     */
+    void *nodeUserData;
+    const char *text;
+    int32_t cursor;
+};
+
+/**
+ * On a surface that takes text, an input method takes back text around
+ * the app's caret, `before` and `after` it, in characters, which the app
+ * deletes before what comes next.
+ */
+struct MimiEventDataSurfaceDeleteSurrounding {
+    MimiStructureType type;
+    const void *next;
+    MimiNode node;
+    /**
+     * The `userData` the node was made with.
+     */
+    void *nodeUserData;
+    uint32_t before;
+    uint32_t after;
+};
+
+/**
+ * The pointer moved over the surface (anywhere, while a button is held),
+ * in points from its top left. Not sent while the pointer is locked.
+ */
+struct MimiEventDataSurfacePointerMoved {
+    MimiStructureType type;
+    const void *next;
+    MimiNode node;
+    /**
+     * The `userData` the node was made with.
+     */
+    void *nodeUserData;
+    MimiOffset2Df position;
+    MimiKeyModifierFlags modifiers;
+};
+
+/**
+ * The pointer left the surface.
+ */
+struct MimiEventDataSurfacePointerLeft {
+    MimiStructureType type;
+    const void *next;
+    MimiNode node;
+    /**
+     * The `userData` the node was made with.
+     */
+    void *nodeUserData;
+};
+
+/**
+ * A pointer button went down or up at `position`, in points from the
+ * surface's top left.
+ */
+struct MimiEventDataSurfaceButton {
+    MimiStructureType type;
+    const void *next;
+    MimiNode node;
+    /**
+     * The `userData` the node was made with.
+     */
+    void *nodeUserData;
+    MimiMouseButton button;
+    /**
+     * For `MIMI_MOUSE_BUTTON_OTHER`, the platform's number for it.
+     */
+    uint32_t otherButton;
+    MimiBool32 pressed;
+    MimiOffset2Df position;
+    MimiKeyModifierFlags modifiers;
+};
+
+/**
+ * The wheel turned, or a trackpad scrolled. Positive: towards the end
+ * (down, right), with the user's scrolling direction applied.
+ */
+struct MimiEventDataSurfaceScroll {
+    MimiStructureType type;
+    const void *next;
+    MimiNode node;
+    /**
+     * The `userData` the node was made with.
+     */
+    void *nodeUserData;
+    MimiScrollUnit unit;
+    MimiOffset2Df delta;
+    MimiKeyModifierFlags modifiers;
+};
+
+/**
+ * While the pointer is locked: how far it moved, in points, accelerated
+ * as the cursor would be.
+ */
+struct MimiEventDataSurfaceMotion {
+    MimiStructureType type;
+    const void *next;
+    MimiNode node;
+    /**
+     * The `userData` the node was made with.
+     */
+    void *nodeUserData;
+    MimiOffset2Df delta;
+};
+
+/**
+ * While the pointer is locked: how far the mouse moved, in the device's
+ * own counts, before the host's acceleration, sent with `SURFACE_MOTION`
+ * for an app that applies its own (a game's camera).
+ */
+struct MimiEventDataSurfaceRawMotion {
+    MimiStructureType type;
+    const void *next;
+    MimiNode node;
+    /**
+     * The `userData` the node was made with.
+     */
+    void *nodeUserData;
+    MimiOffset2Df delta;
+};
+
+/**
+ * The platform ended the surface's pointer lock (the user pressed its key
+ * for it, another app took the pointer): `MIMI_BOOL_PROPERTY_POINTER_LOCK`
+ * is false now.
+ */
+struct MimiEventDataPointerLockEnded {
+    MimiStructureType type;
+    const void *next;
+    MimiNode node;
+    /**
+     * The `userData` the node was made with.
+     */
+    void *nodeUserData;
+};
+
+/**
+ * The platform ended the surface's keyboard grab (it lost focus):
+ * `MIMI_BOOL_PROPERTY_KEYBOARD_GRAB` is false now.
+ */
+struct MimiEventDataKeyboardGrabEnded {
+    MimiStructureType type;
+    const void *next;
+    MimiNode node;
+    /**
+     * The `userData` the node was made with.
+     */
+    void *nodeUserData;
+};
+
+/**
  * One of a table's columns.
  */
 struct MimiTableColumn {
@@ -3967,6 +4522,49 @@ MIMI_API MimiResult mimiSetRowFiles(MimiNode node,
 MIMI_API MimiResult mimiSetSidebarSections(MimiNode sidebar,
                                            uint32_t sectionCount,
                                            const MimiSidebarSection *sections);
+
+/**
+ * Acquires a GPU surface's native surface, once it's ready
+ * (`SURFACE_READY`), for the app's render thread: it keeps the native
+ * surface alive until `mimiReleaseSurface`, after the node is gone too.
+ * Any thread may call it.
+ *
+ * `surface` is valid for a write.
+ */
+MIMI_API MimiResult mimiAcquireSurface(MimiNode node, MimiSurface *surface);
+
+/**
+ * Releases a surface `mimiAcquireSurface` gave, once what the app made on
+ * it is gone: the native surface goes with its last holder. Any thread
+ * may call it. `MIMI_NULL_HANDLE` does nothing.
+ */
+MIMI_API MimiResult mimiReleaseSurface(MimiSurface surface);
+
+/**
+ * A surface's size now, kept current as the platform lays it out, for a
+ * render thread to read before each frame. Any thread may call it.
+ *
+ * `size` is valid for a write.
+ */
+MIMI_API MimiResult mimiGetSurfaceSize(MimiSurface surface, MimiSurfaceSize *size);
+
+/**
+ * Shows an image of the app's as the cursor over a GPU surface, at its
+ * scale; `hotspot` is the point that points, in points from its top left.
+ * One of the platform's own is `MIMI_ENUM_PROPERTY_CURSOR`'s.
+ *
+ * `pixels` points to a valid `MimiImagePixels`.
+ */
+MIMI_API MimiResult mimiSetCursorImage(MimiNode node, const MimiImagePixels *pixels, MimiOffset2Df hotspot);
+
+/**
+ * Where a GPU surface that takes text has its caret, in points from its
+ * top left, so the platform opens an input method's candidates by it;
+ * NULL: nowhere.
+ *
+ * `rect` is null or points to a rectangle.
+ */
+MIMI_API MimiResult mimiSetTextCursor(MimiNode node, const MimiRect2Df *rect);
 
 /**
  * Makes a table: the platform's own table control, with a header over its

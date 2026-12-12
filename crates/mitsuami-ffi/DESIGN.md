@@ -761,8 +761,13 @@ removed. Nothing is released, so nothing is deprecated first.
      `mimiSetNodeDebugName`, the warnings and the trace (§5).
    - The extensions' number ranges, `registry/reservations.toml` and the
      generator's range check (§10, §12a).
-3. **Callback objects.** Lists, tables, trees, drawn widgets, sidebars,
-   images and vector icons, GPU surfaces and their cursors.
+3. **Callback objects** (done, 2026-12-12). Lists, tables, trees, drawn
+   widgets, sidebars, images and vector icons, GPU surfaces and their
+   cursors. Rows are `uint64_t` keys, built by a callback into a container
+   the library makes and destroys, so there's no release callback. A GPU
+   surface's native handles are the platforms' surface extensions', in
+   phase 4: until then a surface reports, sizes and takes input, but an
+   app can't present to it.
 4. **Extensions.** `mitsuami_ffi::extend` as a public API, `extensions!`,
    `mimiGetInstanceProcAddr`, the generator as a crate. `MIMI_ROP_extras`
    is the proof: extras-ffi moves to it using nothing a third party

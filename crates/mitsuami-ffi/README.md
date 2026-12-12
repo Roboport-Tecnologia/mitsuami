@@ -253,6 +253,18 @@ Its role, label and value are any node's; it hears the pointer
 (`DRAWN_POINTER`) and the accessibility actions its `actionFlags` take
 (`DRAWN_ACTION`).
 
+**GPU surfaces.** A `MIMI_NODE_KIND_GPU_SURFACE` node reports
+`SURFACE_READY`, then `SURFACE_RESIZED`; `mimiAcquireSurface` gives any
+thread a `MimiSurface` that keeps the native surface alive until
+`mimiReleaseSurface`, and `mimiGetSurfaceSize` reads its size. Its native
+handles are each platform's surface extension's. With
+`MIMI_BOOL_PROPERTY_TAKES_INPUT` it takes focus and reports keys (by
+`MimiKeyCode`, with what they type under `TEXT_INPUT`), input methods'
+text and compositions, the pointer, buttons and scrolls, each its own
+`SURFACE_*` event; `POINTER_LOCK` and `KEYBOARD_GRAB` hold until the
+platform ends them. Cursors: `MIMI_ENUM_PROPERTY_CURSOR`,
+`mimiSetCursorImage`, and `mimiSetTextCursor` for the caret.
+
 **Sidebars.** `mimiSetSidebarSections`: items (title, icon, subtitle, a
 context menu each) in sections; `MIMI_INDEX_PROPERTY_SELECTED` counts
 items across them, and `MIMI_TYPE_EVENT_DATA_SIDEBAR_ITEM_ACTIVATED` and
