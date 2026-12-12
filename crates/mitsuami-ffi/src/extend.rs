@@ -111,9 +111,37 @@ unsafe extern "Rust" {
     static __MIMI_EXTENSIONS: &'static [&'static [&'static Extension]];
 }
 
-/// The library's extensions, as its crate listed them.
+/// The library's extensions, as its crate listed them: one listed twice
+/// (in two crates' lists, say) once.
 pub(crate) fn all() -> Vec<&'static Extension> {
-    unsafe { __MIMI_EXTENSIONS }.iter().flat_map(|list| list.iter().copied()).collect()
+    let mut all: Vec<&'static Extension> = Vec::new();
+    for e in unsafe { __MIMI_EXTENSIONS }.iter().flat_map(|list| list.iter().copied()) {
+        if !all.iter().any(|a| std::ptr::eq(*a, e)) {
+            all.push(e);
+        }
+    }
+    all
+}
+
+/// An error if two of the library's extensions share a name or a number:
+/// the first would shadow the other's functions and kinds. The library's
+/// list is wrong, so no instance is made.
+pub(crate) fn check_listed() -> Result<()> {
+    let all = all();
+    for (i, a) in all.iter().enumerate() {
+        if let Some(b) = all[..i].iter().find(|b| b.name == a.name || b.number == a.number) {
+            let shared = if b.name == a.name { format!("the name {}", a.name) } else { format!("number {}", a.number) };
+            return Err(Error::new(
+                crate::MIMI_ERROR_INITIALIZATION_FAILED,
+                "extensions-unique",
+                format!(
+                    "the library lists two extensions with {shared} ({} and {}): fix its extensions![…]",
+                    b.name, a.name
+                ),
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// The native surface an acquired `MimiSurface` holds, from any thread: for

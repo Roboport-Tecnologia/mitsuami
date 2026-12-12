@@ -149,7 +149,8 @@ pub extern "C" fn mimiGetApiVersion() -> MimiVersion {
 
 /// The extensions this library has, by the two-call idiom: those its
 /// crate lists, each with its version. Any thread may call it, with or
-/// without an instance.
+/// without an instance. `MIMI_ERROR_INITIALIZATION_FAILED`: the library
+/// lists two extensions with one name or number.
 ///
 /// # Safety
 /// `propertyCountOutput` is valid for a write; `properties` holds
@@ -157,7 +158,7 @@ pub extern "C" fn mimiGetApiVersion() -> MimiVersion {
 ///
 /// @thread any
 /// @global
-/// @errors VALIDATION_FAILURE SIZE_INSUFFICIENT RUNTIME_FAILURE
+/// @errors VALIDATION_FAILURE SIZE_INSUFFICIENT INITIALIZATION_FAILED RUNTIME_FAILURE
 /// @param properties optional len=propertyCapacityInput
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiEnumerateInstanceExtensionProperties(
@@ -166,6 +167,7 @@ pub unsafe extern "C" fn mimiEnumerateInstanceExtensionProperties(
     properties: *mut MimiExtensionProperties,
 ) -> MimiResult {
     api("mimiEnumerateInstanceExtensionProperties", &[], || {
+        extend::check_listed()?;
         let all = extend::all();
         let count = unsafe { out_ref(propertyCountOutput, "propertyCountOutput")? };
         *count = all.len() as u32;
@@ -282,14 +284,15 @@ pub unsafe extern "C" fn mimiGetInstanceProcAddr(
 /// enables, and keeps how it runs. It doesn't start the platform:
 /// `mimiRunInstance` does. One instance at a time; the thread that makes
 /// it is the one every other call is made on (the main thread, as macOS
-/// requires).
+/// requires). `MIMI_ERROR_INITIALIZATION_FAILED`: the library lists two
+/// extensions with one name or number.
 ///
 /// # Safety
 /// `createInfo` points to a valid `MimiInstanceCreateInfo`; `instance` is
 /// valid for a write.
 ///
 /// @thread any
-/// @errors VALIDATION_FAILURE API_VERSION_UNSUPPORTED EXTENSION_NOT_PRESENT LIMIT_REACHED RUNTIME_FAILURE
+/// @errors VALIDATION_FAILURE API_VERSION_UNSUPPORTED EXTENSION_NOT_PRESENT LIMIT_REACHED INITIALIZATION_FAILED RUNTIME_FAILURE
 /// @global
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiCreateInstance(
@@ -300,6 +303,7 @@ pub unsafe extern "C" fn mimiCreateInstance(
     let messenger = unsafe { chained_messenger(createInfo) };
     api_to(messenger, "mimiCreateInstance", &[], || {
         let out = unsafe { out_ref(instance, "instance")? };
+        extend::check_listed()?;
         let (info, chain) = unsafe { input(createInfo, "createInfo", &[MIMI_TYPE_DEBUG_MESSENGER_CREATE_INFO])? };
         for (_, ptr) in &chain {
             let m = unsafe { &*(*ptr as *const MimiDebugMessengerCreateInfo) };

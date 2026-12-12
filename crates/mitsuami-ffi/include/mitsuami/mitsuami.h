@@ -4188,7 +4188,8 @@ MIMI_API MimiVersion mimiGetApiVersion(void);
 /**
  * The extensions this library has, by the two-call idiom: those its
  * crate lists, each with its version. Any thread may call it, with or
- * without an instance.
+ * without an instance. `MIMI_ERROR_INITIALIZATION_FAILED`: the library
+ * lists two extensions with one name or number.
  *
  * `propertyCountOutput` is valid for a write; `properties` holds
  * `propertyCapacityInput` structs, their `type` set.
@@ -4220,7 +4221,8 @@ MIMI_API MimiResult mimiGetInstanceProcAddr(MimiInstance instance,
  * enables, and keeps how it runs. It doesn't start the platform:
  * `mimiRunInstance` does. One instance at a time; the thread that makes
  * it is the one every other call is made on (the main thread, as macOS
- * requires).
+ * requires). `MIMI_ERROR_INITIALIZATION_FAILED`: the library lists two
+ * extensions with one name or number.
  *
  * `createInfo` points to a valid `MimiInstanceCreateInfo`; `instance` is
  * valid for a write.

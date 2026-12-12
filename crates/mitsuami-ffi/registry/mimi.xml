@@ -1925,12 +1925,12 @@
             <proto><type>MimiVersion</type> <name>mimiGetApiVersion</name></proto>
             <comment>The API version this library has: any thread may ask, with or without an instance.</comment>
         </command>
-        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_SIZE_INSUFFICIENT,MIMI_ERROR_RUNTIME_FAILURE" thread="any">
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_SIZE_INSUFFICIENT,MIMI_ERROR_INITIALIZATION_FAILED,MIMI_ERROR_RUNTIME_FAILURE" thread="any">
             <proto><type>MimiResult</type> <name>mimiEnumerateInstanceExtensionProperties</name></proto>
             <param><type>uint32_t</type> <name>propertyCapacityInput</name></param>
             <param><type>uint32_t</type>* <name>propertyCountOutput</name></param>
             <param optional="true" len="propertyCapacityInput"><type>MimiExtensionProperties</type>* <name>properties</name></param>
-            <comment>The extensions this library has, by the two-call idiom: those its crate lists, each with its version. Any thread may call it, with or without an instance.
+            <comment>The extensions this library has, by the two-call idiom: those its crate lists, each with its version. Any thread may call it, with or without an instance. `MIMI_ERROR_INITIALIZATION_FAILED`: the library lists two extensions with one name or number.
 
 `propertyCountOutput` is valid for a write; `properties` holds `propertyCapacityInput` structs, their `type` set.</comment>
         </command>
@@ -1943,11 +1943,11 @@
 
 `name` is a NUL-terminated string; `function` is valid for a write.</comment>
         </command>
-        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_API_VERSION_UNSUPPORTED,MIMI_ERROR_EXTENSION_NOT_PRESENT,MIMI_ERROR_LIMIT_REACHED,MIMI_ERROR_RUNTIME_FAILURE" thread="any">
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_API_VERSION_UNSUPPORTED,MIMI_ERROR_EXTENSION_NOT_PRESENT,MIMI_ERROR_LIMIT_REACHED,MIMI_ERROR_INITIALIZATION_FAILED,MIMI_ERROR_RUNTIME_FAILURE" thread="any">
             <proto><type>MimiResult</type> <name>mimiCreateInstance</name></proto>
             <param>const <type>MimiInstanceCreateInfo</type>* <name>createInfo</name></param>
             <param><type>MimiInstance</type>* <name>instance</name></param>
-            <comment>Makes the instance: checks the app's API version and the extensions it enables, and keeps how it runs. It doesn't start the platform: `mimiRunInstance` does. One instance at a time; the thread that makes it is the one every other call is made on (the main thread, as macOS requires).
+            <comment>Makes the instance: checks the app's API version and the extensions it enables, and keeps how it runs. It doesn't start the platform: `mimiRunInstance` does. One instance at a time; the thread that makes it is the one every other call is made on (the main thread, as macOS requires). `MIMI_ERROR_INITIALIZATION_FAILED`: the library lists two extensions with one name or number.
 
 `createInfo` points to a valid `MimiInstanceCreateInfo`; `instance` is valid for a write.</comment>
         </command>
