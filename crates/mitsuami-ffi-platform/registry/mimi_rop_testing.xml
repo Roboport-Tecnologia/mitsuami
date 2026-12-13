@@ -30,7 +30,7 @@
     <enums name="MimiA11yActionROP" type="enum" comment="What `mimiPerformA11yActionROP` does, as assistive technology does it. Its values are in the extension's thousand.">
         <enum value="1000011401" name="MIMI_A11Y_ACTION_ACTIVATE_ROP" comment="Press, click or toggle: the control's own action."/>
         <enum value="1000011402" name="MIMI_A11Y_ACTION_FOCUS_ROP" comment=""/>
-        <enum value="1000011403" name="MIMI_A11Y_ACTION_SET_VALUE_ROP" comment="Replace a field's text, choose an option or a tab by its text, move a slider or a number to a number, or set a colour (`#rrggbb`): `value`."/>
+        <enum value="1000011403" name="MIMI_A11Y_ACTION_SET_VALUE_ROP" comment="Replace a field's text, choose an option or a tab by its text, move a slider or a number to a number, or set a colour (`#rrggbb`): `value`. A radio group's options, a sidebar's items and document tabs aren't nodes: a query by role and text (`MIMI_A11Y_ROLE_RADIO_BUTTON`, `…_LIST_ITEM`, `…_TAB`) finds their group, sidebar or strip, which this chooses one on by its text, as the Rust test kit's `click` does."/>
         <enum value="1000011404" name="MIMI_A11Y_ACTION_INCREMENT_ROP" comment="Step a slider or a number input up or down."/>
         <enum value="1000011405" name="MIMI_A11Y_ACTION_DECREMENT_ROP" comment=""/>
         <enum value="1000011406" name="MIMI_A11Y_ACTION_SCROLL_INTO_VIEW_ROP" comment=""/>
@@ -39,9 +39,10 @@
         <enum value="1000011409" name="MIMI_A11Y_ACTION_SELECT_ROP" comment="Select a list's or table's row."/>
         <enum value="1000011410" name="MIMI_A11Y_ACTION_PRESS_HEADER_ROP" comment="Press the header of a table's column `index`."/>
         <enum value="1000011411" name="MIMI_A11Y_ACTION_CLOSE_TAB_ROP" comment="Close document tab `index`."/>
-        <enum value="1000011412" name="MIMI_A11Y_ACTION_CONTEXT_MENU_ITEM_ROP" comment="Choose the item with id `index` of the node's context menu, or of a menu or split button's menu, without the menu opening."/>
-        <enum value="1000011413" name="MIMI_A11Y_ACTION_MENU_ITEM_ROP" comment=""/>
+        <enum value="1000011412" name="MIMI_A11Y_ACTION_CONTEXT_MENU_ITEM_ROP" comment="Choose the item with id `index` of the node's context menu, without the menu opening. On a sidebar, its own (`MIMI_MENU_TARGET_CONTEXT_MENU`)."/>
+        <enum value="1000011413" name="MIMI_A11Y_ACTION_MENU_ITEM_ROP" comment="Choose the item with id `index` of a menu button's or split button's menu (`MIMI_MENU_TARGET_BUTTON_MENU`), without the menu opening."/>
         <enum value="1000011414" name="MIMI_A11Y_ACTION_CHOOSE_SUGGESTION_ROP" comment="Choose a search field's suggestion `index`."/>
+        <enum value="1000011415" name="MIMI_A11Y_ACTION_SIDEBAR_ITEM_MENU_ITEM_ROP" comment="Choose the item with id `index` in one of a sidebar's items' menus (`MIMI_MENU_TARGET_SIDEBAR_ITEM`; ids are unique across its items), on the sidebar, without the menu opening. Version 3."/>
     </enums>
     <enums name="MimiNodeQueryKindROP" type="enum" comment="How `MimiNodeQueryROP` finds nodes, as the Rust test kit's queries do: by what users and assistive technology perceive.">
         <enum value="1000011421" name="MIMI_NODE_QUERY_KIND_ROLE_ROP" comment="A role (`role`), and, unless `text` is NULL, the exact name."/>
@@ -196,7 +197,7 @@
     <extensions>
         <extension name="MIMI_ROP_testing" number="12" type="instance" supported="mimi">
             <require>
-                <enum value="2" name="MIMI_ROP_testing_SPEC_VERSION"/>
+                <enum value="3" name="MIMI_ROP_testing_SPEC_VERSION"/>
                 <enum value="&quot;MIMI_ROP_testing&quot;" name="MIMI_ROP_TESTING_EXTENSION_NAME"/>
                 <enum value="1000011001" extends="MimiStructureType" name="MIMI_TYPE_NODE_QUERY_ROP"/>
                 <enum value="1000011002" extends="MimiStructureType" name="MIMI_TYPE_A11Y_STATE_ROP"/>

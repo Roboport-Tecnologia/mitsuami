@@ -12,7 +12,7 @@ extern "C" {
 
 /** The extension: enable it by this name in `MimiInstanceCreateInfo`. */
 #define MIMI_ROP_testing 1
-#define MIMI_ROP_testing_SPEC_VERSION 2
+#define MIMI_ROP_testing_SPEC_VERSION 3
 #define MIMI_ROP_TESTING_EXTENSION_NAME "MIMI_ROP_testing"
 
 #define MIMI_TYPE_NODE_QUERY_ROP ((MimiStructureType)1000011001)
@@ -32,6 +32,10 @@ enum {
   /**
    * Replace a field's text, choose an option or a tab by its text, move a
    * slider or a number to a number, or set a colour (`#rrggbb`): `value`.
+   * A radio group's options, a sidebar's items and document tabs aren't
+   * nodes: a query by role and text (`MIMI_A11Y_ROLE_RADIO_BUTTON`,
+   * `…_LIST_ITEM`, `…_TAB`) finds their group, sidebar or strip, which this
+   * chooses one on by its text, as the Rust test kit's `click` does.
    */
   MIMI_A11Y_ACTION_SET_VALUE_ROP = 1000011403,
   /**
@@ -58,15 +62,25 @@ enum {
    */
   MIMI_A11Y_ACTION_CLOSE_TAB_ROP = 1000011411,
   /**
-   * Choose the item with id `index` of the node's context menu, or of a
-   * menu or split button's menu, without the menu opening.
+   * Choose the item with id `index` of the node's context menu, without the
+   * menu opening. On a sidebar, its own (`MIMI_MENU_TARGET_CONTEXT_MENU`).
    */
   MIMI_A11Y_ACTION_CONTEXT_MENU_ITEM_ROP = 1000011412,
+  /**
+   * Choose the item with id `index` of a menu button's or split button's
+   * menu (`MIMI_MENU_TARGET_BUTTON_MENU`), without the menu opening.
+   */
   MIMI_A11Y_ACTION_MENU_ITEM_ROP = 1000011413,
   /**
    * Choose a search field's suggestion `index`.
    */
-  MIMI_A11Y_ACTION_CHOOSE_SUGGESTION_ROP = 1000011414
+  MIMI_A11Y_ACTION_CHOOSE_SUGGESTION_ROP = 1000011414,
+  /**
+   * Choose the item with id `index` in one of a sidebar's items' menus
+   * (`MIMI_MENU_TARGET_SIDEBAR_ITEM`; ids are unique across its items), on
+   * the sidebar, without the menu opening. Version 3.
+   */
+  MIMI_A11Y_ACTION_SIDEBAR_ITEM_MENU_ITEM_ROP = 1000011415
 };
 
 /**

@@ -18,7 +18,7 @@ use mitsuami_ffi::{
 
 pub static EXTENSION: Extension = Extension {
     name: "MIMI_ROP_testing",
-    version: 2,
+    version: 3,
     number: 12,
     requires: &[],
     functions: &[
@@ -48,6 +48,10 @@ pub const MIMI_A11Y_ACTION_ACTIVATE_ROP: MimiA11yActionROP = 1000011401;
 pub const MIMI_A11Y_ACTION_FOCUS_ROP: MimiA11yActionROP = 1000011402;
 /// Replace a field's text, choose an option or a tab by its text, move a
 /// slider or a number to a number, or set a colour (`#rrggbb`): `value`.
+/// A radio group's options, a sidebar's items and document tabs aren't
+/// nodes: a query by role and text (`MIMI_A11Y_ROLE_RADIO_BUTTON`,
+/// `…_LIST_ITEM`, `…_TAB`) finds their group, sidebar or strip, which this
+/// chooses one on by its text, as the Rust test kit's `click` does.
 pub const MIMI_A11Y_ACTION_SET_VALUE_ROP: MimiA11yActionROP = 1000011403;
 /// Step a slider or a number input up or down.
 pub const MIMI_A11Y_ACTION_INCREMENT_ROP: MimiA11yActionROP = 1000011404;
@@ -62,12 +66,18 @@ pub const MIMI_A11Y_ACTION_SELECT_ROP: MimiA11yActionROP = 1000011409;
 pub const MIMI_A11Y_ACTION_PRESS_HEADER_ROP: MimiA11yActionROP = 1000011410;
 /// Close document tab `index`.
 pub const MIMI_A11Y_ACTION_CLOSE_TAB_ROP: MimiA11yActionROP = 1000011411;
-/// Choose the item with id `index` of the node's context menu, or of a
-/// menu or split button's menu, without the menu opening.
+/// Choose the item with id `index` of the node's context menu, without the
+/// menu opening. On a sidebar, its own (`MIMI_MENU_TARGET_CONTEXT_MENU`).
 pub const MIMI_A11Y_ACTION_CONTEXT_MENU_ITEM_ROP: MimiA11yActionROP = 1000011412;
+/// Choose the item with id `index` of a menu button's or split button's
+/// menu (`MIMI_MENU_TARGET_BUTTON_MENU`), without the menu opening.
 pub const MIMI_A11Y_ACTION_MENU_ITEM_ROP: MimiA11yActionROP = 1000011413;
 /// Choose a search field's suggestion `index`.
 pub const MIMI_A11Y_ACTION_CHOOSE_SUGGESTION_ROP: MimiA11yActionROP = 1000011414;
+/// Choose the item with id `index` in one of a sidebar's items' menus
+/// (`MIMI_MENU_TARGET_SIDEBAR_ITEM`; ids are unique across its items), on
+/// the sidebar, without the menu opening. Version 3.
+pub const MIMI_A11Y_ACTION_SIDEBAR_ITEM_MENU_ITEM_ROP: MimiA11yActionROP = 1000011415;
 
 /// A window: an error for a node that isn't one.
 fn window(node: MimiNode) -> extend::Result<(mitsuami::core::Ui, NodeId)> {
@@ -152,6 +162,7 @@ pub unsafe extern "C" fn mimiPerformA11yActionROP(
             MIMI_A11Y_ACTION_CONTEXT_MENU_ITEM_ROP => A11yAction::ContextMenuItem(index as u32),
             MIMI_A11Y_ACTION_MENU_ITEM_ROP => A11yAction::MenuItem(index as u32),
             MIMI_A11Y_ACTION_CHOOSE_SUGGESTION_ROP => A11yAction::ChooseSuggestion(index),
+            MIMI_A11Y_ACTION_SIDEBAR_ITEM_MENU_ITEM_ROP => A11yAction::SidebarItemMenuItem(index as u32),
             other => {
                 return Err(Error::of("action", "enum", format!("action is {other}, which isn't a MimiA11yActionROP")));
             }

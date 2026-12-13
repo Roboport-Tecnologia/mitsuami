@@ -970,8 +970,9 @@ on `mimi*` through libmitsuami's `mitsuami_helpers.h` (2026-12-13).
    `MimiLayoutInfo`, and WinUI's app-wide choices
    (`MIMI_ROP_winui_native`: the toolbar's place, where windows open,
    the menu bar in full screen). What the Rust test kit's locators do is
-   `MIMI_ROP_testing`'s, version 2 (§10). Platform metrics changing
-   reach neither: the core lays out again, and neither API hears of it.
+   `MIMI_ROP_testing`'s, version 3 (§10; 3 chooses in a sidebar item's
+   menu). Platform metrics changing reach neither: the core lays out
+   again, and neither API hears of it.
 
 ## 15. Compatibility
 

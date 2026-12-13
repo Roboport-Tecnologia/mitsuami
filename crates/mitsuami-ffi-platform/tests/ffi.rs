@@ -34,6 +34,14 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
         MIMI_TYPE_EVENT_DATA_FILE_DROP_HOVER_CHANGED => "files over",
         MIMI_TYPE_EVENT_DATA_FILES_DROPPED => "files dropped",
         MIMI_TYPE_EVENT_DATA_ROWS_MOVED => "rows moved",
+        MIMI_TYPE_EVENT_DATA_SELECTION_CHANGED => {
+            let e = unsafe { &*(event as *const MimiEventDataSelectionChanged) };
+            return HEARD.with(|h| h.borrow_mut().push(format!("chose {}", e.index)));
+        }
+        MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN => {
+            let e = unsafe { &*(event as *const MimiEventDataMenuItemChosen) };
+            return HEARD.with(|h| h.borrow_mut().push(format!("menu {} item {}", e.menu, e.itemId)));
+        }
         _ => return,
     };
     HEARD.with(|h| h.borrow_mut().push(heard.into()));
@@ -743,6 +751,102 @@ async fn a_test_drives_the_app_as_its_user_would(app: TestApp) {
         unsafe { mimiPerformA11yActionROP(text, MIMI_A11Y_ACTION_ACTIVATE_ROP, 0, std::ptr::null()) },
         MIMI_ERROR_FEATURE_UNSUPPORTED
     );
+}
+
+fn menu_item(id: u32, title: &'static CStr) -> MimiMenuItem {
+    MimiMenuItem {
+        r#type: MIMI_TYPE_MENU_ITEM,
+        next: std::ptr::null(),
+        kind: MIMI_MENU_ITEM_KIND_ITEM,
+        id,
+        title: title.as_ptr(),
+        check: 0,
+        role: 0,
+        shortcut: MimiShortcut::default(),
+        disabled: MIMI_FALSE,
+    }
+}
+
+/// A test chooses in every kind of menu, and picks what isn't a node of
+/// its own (a radio group's option, a sidebar's item) on its group, as
+/// the Rust test kit does.
+#[mitsuami_test::test]
+async fn a_test_chooses_in_menus_and_among_options(app: TestApp) {
+    use mitsuami_ffi_platform::testing::*;
+    let instance = Instance::attach(app.ui(), true);
+    let info = MimiWindowCreateInfo {
+        r#type: MIMI_TYPE_WINDOW_CREATE_INFO,
+        next: std::ptr::null(),
+        flags: 0,
+        userData: std::ptr::null_mut(),
+        title: c"Choices".as_ptr(),
+        size: MimiExtent2Df { width: 900.0, height: 500.0 },
+        sizing: MIMI_WINDOW_SIZING_FIXED,
+    };
+    let mut window = MimiNode::NULL;
+    assert_eq!(unsafe { mimiCreateWindow(instance.0, &info, &mut window) }, MIMI_SUCCESS);
+    let column = node(&instance, MIMI_NODE_KIND_CONTAINER, c"");
+    let sidebar = node(&instance, MIMI_NODE_KIND_SIDEBAR, c"");
+    let nodes = [column, sidebar];
+    assert_eq!(unsafe { mimiAppendChildren(window, 2, nodes.as_ptr()) }, MIMI_SUCCESS);
+    let more = node(&instance, MIMI_NODE_KIND_MENU_BUTTON, c"More");
+    let radio = node(&instance, MIMI_NODE_KIND_RADIO_GROUP, c"");
+    let children = [more, radio];
+    assert_eq!(unsafe { mimiAppendChildren(column, 2, children.as_ptr()) }, MIMI_SUCCESS);
+    let share = [menu_item(3, c"Share")];
+    assert_eq!(unsafe { mimiSetMenu(more, MIMI_MENU_TARGET_BUTTON_MENU, 1, share.as_ptr()) }, MIMI_SUCCESS);
+    let options = [c"Small".as_ptr(), c"Large".as_ptr()];
+    assert_eq!(
+        unsafe { mimiSetStringsProperty(radio, MIMI_STRINGS_PROPERTY_OPTIONS, 2, options.as_ptr()) },
+        MIMI_SUCCESS
+    );
+    let forget = [menu_item(9, c"Forget")];
+    let items = [MimiSidebarItem {
+        r#type: MIMI_TYPE_SIDEBAR_ITEM,
+        next: std::ptr::null(),
+        title: c"Wi-Fi".as_ptr(),
+        icon: std::ptr::null(),
+        subtitle: std::ptr::null(),
+        menuItemCount: 1,
+        menuItems: forget.as_ptr(),
+    }];
+    let sections = [MimiSidebarSection {
+        r#type: MIMI_TYPE_SIDEBAR_SECTION,
+        next: std::ptr::null(),
+        title: std::ptr::null(),
+        itemCount: 1,
+        items: items.as_ptr(),
+    }];
+    assert_eq!(unsafe { mimiSetSidebarSections(sidebar, 1, sections.as_ptr()) }, MIMI_SUCCESS);
+    app.settle().await;
+    heard();
+    let perform = |node, action, index, value: Option<&CStr>| unsafe {
+        mimiPerformA11yActionROP(node, action, index, value.map_or(std::ptr::null(), CStr::as_ptr))
+    };
+
+    // A menu button's item.
+    assert_eq!(perform(more, MIMI_A11Y_ACTION_MENU_ITEM_ROP, 3, None), MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(heard(), [format!("menu {MIMI_MENU_TARGET_BUTTON_MENU} item 3")]);
+    // A radio option, found by its role and text, which finds its group,
+    // chosen there by its text.
+    let query = MimiNodeQueryROP {
+        r#type: MIMI_TYPE_NODE_QUERY_ROP,
+        next: std::ptr::null(),
+        kind: MIMI_NODE_QUERY_KIND_ROLE_ROP,
+        role: MIMI_A11Y_ROLE_RADIO_BUTTON,
+        text: c"Large".as_ptr(),
+    };
+    let (mut count, mut found) = (1u32, [MimiNode::NULL]);
+    assert_eq!(unsafe { mimiQueryNodesROP(window, &query, 1, &mut count, found.as_mut_ptr()) }, MIMI_SUCCESS);
+    assert_eq!((count, found[0]), (1, radio));
+    assert_eq!(perform(radio, MIMI_A11Y_ACTION_SET_VALUE_ROP, 0, Some(c"Large")), MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(heard(), ["chose 1"]);
+    // A sidebar item's menu, on the sidebar.
+    assert_eq!(perform(sidebar, MIMI_A11Y_ACTION_SIDEBAR_ITEM_MENU_ITEM_ROP, 9, None), MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(heard(), [format!("menu {MIMI_MENU_TARGET_SIDEBAR_ITEM} item 9")]);
 }
 
 /// A row: a text, "Item <key>".
