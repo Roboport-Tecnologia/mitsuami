@@ -235,17 +235,17 @@ pub fn generate(library: &Library) {
                 let attrs = fact_attributes(&api, facts.as_ref());
                 EXTRA.with(|e| *e.borrow_mut() = attrs);
             }
-            let header = header(&api);
+            let header = laid_out("mitsuami.h", header(&api));
             oracle(dir, &api);
             compile(
-                &[("mitsuami.h", header.as_str())],
+                &[("mitsuami.h", header.text())],
                 "mitsuami.h",
                 "MimiNode node = MIMI_NULL_HANDLE; return MIMI_FAILED(mimiDestroyNode(node));",
             );
             vec![
                 (dir.join("include/mitsuami/mitsuami.h"), header),
-                (dir.join("registry/mimi.xml"), registry(&api, &reservations)),
-                (dir.join("src/commands.rs"), commands(&api)),
+                (dir.join("registry/mimi.xml"), Text::Final(registry(&api, &reservations))),
+                (dir.join("src/commands.rs"), Text::Final(commands(&api))),
             ]
         }
         Some(core_dir) => {
@@ -254,13 +254,13 @@ pub fn generate(library: &Library) {
             let info = api.extension.clone().expect("an extension's source has its `pub static EXTENSION`");
             check_range(&api, &info);
             let stem = info.stem();
-            let header = extension_header(&api, &info);
+            let file = format!("{stem}.h");
+            let header = laid_out(&file, extension_header(&api, &info));
             if library.file.is_none() {
                 oracle(dir, &api);
             }
             let core_header = std::fs::read_to_string(core_dir.join("include/mitsuami/mitsuami.h"))
                 .expect("the core's header, next to its source");
-            let file = format!("{stem}.h");
             // A switch over the enum an extension adds to takes its values
             // with -Wall -Werror (the enums are int32_ts for this).
             let main_body = match api.extends.first() {
@@ -269,10 +269,10 @@ pub fn generate(library: &Library) {
                 }
                 None => "return 0;".to_string(),
             };
-            compile(&[("mitsuami.h", core_header.as_str()), (file.as_str(), header.as_str())], &file, &main_body);
+            compile(&[("mitsuami.h", core_header.as_str()), (file.as_str(), header.text())], &file, &main_body);
             vec![
                 (dir.join(format!("include/mitsuami/{stem}.h")), header),
-                (dir.join(format!("registry/{}.xml", info.fragment())), extension_registry(&api, &info)),
+                (dir.join(format!("registry/{}.xml", info.fragment())), Text::Final(extension_registry(&api, &info))),
             ]
         }
     };
@@ -280,6 +280,14 @@ pub fn generate(library: &Library) {
     let update = std::env::var("MITSUAMI_UPDATE_SNAPSHOTS").is_ok_and(|v| v == "1" || v == "true");
     let mut stale = false;
     for (path, text) in files {
+        let text = match text {
+            Text::Final(text) => text,
+            Text::Unformatted(_) => {
+                assert!(!update, "{}: {}", path.display(), NO_CLANG_FORMAT);
+                println!("{}: not checked: {NO_CLANG_FORMAT}", path.display());
+                continue;
+            }
+        };
         // As checked out: Git on Windows may give it CRLF line ends.
         if std::fs::read_to_string(&path).unwrap_or_default().replace("\r\n", "\n") == text {
             println!("{}: up to date", path.display());
@@ -2007,6 +2015,57 @@ fn compile(headers: &[(&str, &str)], include: &str, main_body: &str) {
     check_syntax(&dir, &["."], "check.c");
     check_syntax(&dir, &["."], "check.cpp");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The clang-format the headers are laid out with. Each release lays code
+/// out a little differently, so it's this one, which CI's formatting check
+/// pins too.
+pub const CLANG_FORMAT_VERSION: &str = "23.1.5";
+
+const NO_CLANG_FORMAT: &str = "clang-format 23.1.5 isn't installed, so the header can't be laid out \
+     (`pipx install clang-format==23.1.5`, or CLANG_FORMAT naming it)";
+
+/// A file to write: final, or a header that would be clang-format's but
+/// isn't, as the right clang-format isn't installed.
+enum Text {
+    Final(String),
+    Unformatted(String),
+}
+
+impl Text {
+    /// What it says, laid out or not: either compiles the same.
+    fn text(&self) -> &str {
+        match self {
+            Text::Final(text) | Text::Unformatted(text) => text,
+        }
+    }
+}
+
+/// `text`, the header `name`, laid out by clang-format in Google's style,
+/// as people read it and as the C and C++ written by hand are (the style is
+/// given, so a library's own `.clang-format` doesn't change it): with
+/// [`CLANG_FORMAT_VERSION`], `CLANG_FORMAT` or `clang-format` on PATH.
+fn laid_out(name: &str, text: String) -> Text {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let program = std::env::var_os("CLANG_FORMAT").unwrap_or_else(|| "clang-format".into());
+    let version = Command::new(&program).arg("--version").output();
+    let right = version.is_ok_and(|v| {
+        String::from_utf8_lossy(&v.stdout).contains(&format!("clang-format version {CLANG_FORMAT_VERSION}"))
+    });
+    if !right {
+        return Text::Unformatted(text);
+    }
+    let mut child = Command::new(&program)
+        .args(["--style=Google", &format!("--assume-filename={name}")])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("clang-format runs");
+    child.stdin.take().expect("its input").write_all(text.as_bytes()).expect("clang-format reads the header");
+    let out = child.wait_with_output().expect("clang-format runs");
+    assert!(out.status.success(), "clang-format fails on {name}");
+    Text::Final(String::from_utf8(out.stdout).expect("clang-format writes UTF-8"))
 }
 
 /// Checks that `file` (in `dir`, a `.c` or `.cpp`) compiles with each of

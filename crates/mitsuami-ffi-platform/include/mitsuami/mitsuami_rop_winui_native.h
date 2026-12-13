@@ -1,4 +1,5 @@
-/* The MIMI_ROP_winui_native extension to mitsuami's C API. Generated from the crate's Rust source by mitsuami-ffi-gen: don't edit. */
+/* The MIMI_ROP_winui_native extension to mitsuami's C API. Generated from the
+ * crate's Rust source by mitsuami-ffi-gen: don't edit. */
 
 #ifndef MITSUAMI_ROP_WINUI_NATIVE_H
 #define MITSUAMI_ROP_WINUI_NATIVE_H
@@ -16,7 +17,6 @@ extern "C" {
 
 #define MIMI_TYPE_WIN_UI_VIEW_CREATE_INFO_ROP ((MimiStructureType)1000003001)
 
-
 typedef struct MimiWinUiViewCreateInfoROP MimiWinUiViewCreateInfoROP;
 
 /**
@@ -26,7 +26,8 @@ typedef struct MimiWinUiViewCreateInfoROP MimiWinUiViewCreateInfoROP;
  * It may make no mimi calls: the platform runs it while it changes the
  * tree, and they fail with `MIMI_ERROR_CALL_ORDER_INVALID`.
  */
-typedef void (*PFN_mimiWinUiTweakCallbackROP)(MimiNode node, void *element, void *userData);
+typedef void (*PFN_mimiWinUiTweakCallbackROP)(MimiNode node, void* element,
+                                              void* userData);
 
 /**
  * Makes the `UIElement` (its `IInspectable *`) a view hosts, once, when the
@@ -36,31 +37,30 @@ typedef void (*PFN_mimiWinUiTweakCallbackROP)(MimiNode node, void *element, void
  * It may make no mimi calls: the platform runs it while it changes the
  * tree, and they fail with `MIMI_ERROR_CALL_ORDER_INVALID`.
  */
-typedef void * (*PFN_mimiCreateWinUiViewCallbackROP)(void *userData);
+typedef void* (*PFN_mimiCreateWinUiViewCallbackROP)(void* userData);
 
 /**
  * What `mimiCreateWinUiViewROP` makes.
  */
 struct MimiWinUiViewCreateInfoROP {
-    MimiStructureType type;
-    const void *next;
-    MimiNode parent;
-    /**
-     * Given back in its events and to `pfnCreate`.
-     */
-    void *userData;
-    /**
-     * Required.
-     */
-    PFN_mimiCreateWinUiViewCallbackROP pfnCreate;
+  MimiStructureType type;
+  const void* next;
+  MimiNode parent;
+  /**
+   * Given back in its events and to `pfnCreate`.
+   */
+  void* userData;
+  /**
+   * Required.
+   */
+  PFN_mimiCreateWinUiViewCallbackROP pfnCreate;
 };
 
-typedef MimiResult (*PFN_mimiSetWinUiTweakROP)(MimiNode node,
-                                               PFN_mimiWinUiTweakCallbackROP pfnTweak,
-                                               void *userData);
-typedef MimiResult (*PFN_mimiCreateWinUiViewROP)(MimiInstance instance,
-                                                 const MimiWinUiViewCreateInfoROP *createInfo,
-                                                 MimiNode *view);
+typedef MimiResult (*PFN_mimiSetWinUiTweakROP)(
+    MimiNode node, PFN_mimiWinUiTweakCallbackROP pfnTweak, void* userData);
+typedef MimiResult (*PFN_mimiCreateWinUiViewROP)(
+    MimiInstance instance, const MimiWinUiViewCreateInfoROP* createInfo,
+    MimiNode* view);
 
 /**
  * Runs `pfnTweak` on a node's `WinUiWidget` after its other properties are
@@ -70,7 +70,7 @@ typedef MimiResult (*PFN_mimiCreateWinUiViewROP)(MimiInstance instance,
  */
 MIMI_API MimiResult mimiSetWinUiTweakROP(MimiNode node,
                                          PFN_mimiWinUiTweakCallbackROP pfnTweak,
-                                         void *userData);
+                                         void* userData);
 
 /**
  * Makes a node that hosts a XAML element of the app's, for what no node
@@ -80,9 +80,9 @@ MIMI_API MimiResult mimiSetWinUiTweakROP(MimiNode node,
  * `createInfo` points to a valid `MimiWinUiViewCreateInfoROP`; `view` is
  * valid for a write.
  */
-MIMI_API MimiResult mimiCreateWinUiViewROP(MimiInstance instance,
-                                           const MimiWinUiViewCreateInfoROP *createInfo,
-                                           MimiNode *view);
+MIMI_API MimiResult mimiCreateWinUiViewROP(
+    MimiInstance instance, const MimiWinUiViewCreateInfoROP* createInfo,
+    MimiNode* view);
 
 #if defined(__cplusplus)
 } /* extern "C" */

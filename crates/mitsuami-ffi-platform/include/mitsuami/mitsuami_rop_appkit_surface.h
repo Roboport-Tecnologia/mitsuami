@@ -1,4 +1,5 @@
-/* The MIMI_ROP_appkit_surface extension to mitsuami's C API. Generated from the crate's Rust source by mitsuami-ffi-gen: don't edit. */
+/* The MIMI_ROP_appkit_surface extension to mitsuami's C API. Generated from the
+ * crate's Rust source by mitsuami-ffi-gen: don't edit. */
 
 #ifndef MITSUAMI_ROP_APPKIT_SURFACE_H
 #define MITSUAMI_ROP_APPKIT_SURFACE_H
@@ -16,22 +17,22 @@ extern "C" {
 
 #define MIMI_TYPE_APP_KIT_SURFACE_ROP ((MimiStructureType)1000008001)
 
-
 typedef struct MimiAppKitSurfaceROP MimiAppKitSurfaceROP;
 
 /**
  * A surface's `NSView *`: valid while the `MimiSurface` is acquired.
  */
 struct MimiAppKitSurfaceROP {
-    MimiStructureType type;
-    void *next;
-    /**
-     * The `NSView *`.
-     */
-    void *view;
+  MimiStructureType type;
+  void* next;
+  /**
+   * The `NSView *`.
+   */
+  void* view;
 };
 
-typedef MimiResult (*PFN_mimiGetAppKitSurfaceROP)(MimiSurface surface, MimiAppKitSurfaceROP *handles);
+typedef MimiResult (*PFN_mimiGetAppKitSurfaceROP)(
+    MimiSurface surface, MimiAppKitSurfaceROP* handles);
 
 /**
  * A surface's `NSView`, from any thread: `MIMI_ERROR_FEATURE_UNSUPPORTED`
@@ -39,7 +40,8 @@ typedef MimiResult (*PFN_mimiGetAppKitSurfaceROP)(MimiSurface surface, MimiAppKi
  *
  * `handles` points to a `MimiAppKitSurfaceROP`, its `type` set.
  */
-MIMI_API MimiResult mimiGetAppKitSurfaceROP(MimiSurface surface, MimiAppKitSurfaceROP *handles);
+MIMI_API MimiResult mimiGetAppKitSurfaceROP(MimiSurface surface,
+                                            MimiAppKitSurfaceROP* handles);
 
 #if defined(__cplusplus)
 } /* extern "C" */

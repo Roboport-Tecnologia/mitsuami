@@ -1,4 +1,5 @@
-/* The MIMI_ROP_gtk_native extension to mitsuami's C API. Generated from the crate's Rust source by mitsuami-ffi-gen: don't edit. */
+/* The MIMI_ROP_gtk_native extension to mitsuami's C API. Generated from the
+ * crate's Rust source by mitsuami-ffi-gen: don't edit. */
 
 #ifndef MITSUAMI_ROP_GTK_NATIVE_H
 #define MITSUAMI_ROP_GTK_NATIVE_H
@@ -16,7 +17,6 @@ extern "C" {
 
 #define MIMI_TYPE_GTK_VIEW_CREATE_INFO_ROP ((MimiStructureType)1000001001)
 
-
 typedef struct MimiGtkViewCreateInfoROP MimiGtkViewCreateInfoROP;
 
 /**
@@ -27,7 +27,8 @@ typedef struct MimiGtkViewCreateInfoROP MimiGtkViewCreateInfoROP;
  * It may make no mimi calls: the platform runs it while it changes the
  * tree, and they fail with `MIMI_ERROR_CALL_ORDER_INVALID`.
  */
-typedef void (*PFN_mimiGtkTweakCallbackROP)(MimiNode node, void *widget, void *userData);
+typedef void (*PFN_mimiGtkTweakCallbackROP)(MimiNode node, void* widget,
+                                            void* userData);
 
 /**
  * Makes the `GtkWidget *` a view hosts, once, when the platform makes its
@@ -37,31 +38,30 @@ typedef void (*PFN_mimiGtkTweakCallbackROP)(MimiNode node, void *widget, void *u
  * It may make no mimi calls: the platform runs it while it changes the
  * tree, and they fail with `MIMI_ERROR_CALL_ORDER_INVALID`.
  */
-typedef void * (*PFN_mimiCreateGtkViewCallbackROP)(void *userData);
+typedef void* (*PFN_mimiCreateGtkViewCallbackROP)(void* userData);
 
 /**
  * What `mimiCreateGtkViewROP` makes.
  */
 struct MimiGtkViewCreateInfoROP {
-    MimiStructureType type;
-    const void *next;
-    MimiNode parent;
-    /**
-     * Given back in its events and to `pfnCreate`.
-     */
-    void *userData;
-    /**
-     * Required.
-     */
-    PFN_mimiCreateGtkViewCallbackROP pfnCreate;
+  MimiStructureType type;
+  const void* next;
+  MimiNode parent;
+  /**
+   * Given back in its events and to `pfnCreate`.
+   */
+  void* userData;
+  /**
+   * Required.
+   */
+  PFN_mimiCreateGtkViewCallbackROP pfnCreate;
 };
 
-typedef MimiResult (*PFN_mimiSetGtkTweakROP)(MimiNode node,
-                                             PFN_mimiGtkTweakCallbackROP pfnTweak,
-                                             void *userData);
-typedef MimiResult (*PFN_mimiCreateGtkViewROP)(MimiInstance instance,
-                                               const MimiGtkViewCreateInfoROP *createInfo,
-                                               MimiNode *view);
+typedef MimiResult (*PFN_mimiSetGtkTweakROP)(
+    MimiNode node, PFN_mimiGtkTweakCallbackROP pfnTweak, void* userData);
+typedef MimiResult (*PFN_mimiCreateGtkViewROP)(
+    MimiInstance instance, const MimiGtkViewCreateInfoROP* createInfo,
+    MimiNode* view);
 
 /**
  * Runs `pfnTweak` on a node's `GtkWidget` after its other properties are
@@ -69,7 +69,9 @@ typedef MimiResult (*PFN_mimiCreateGtkViewROP)(MimiInstance instance,
  * idempotent. A later call replaces it; NULL takes it away. Not for drawn
  * widgets and native views, which have none of mitsuami's widgets.
  */
-MIMI_API MimiResult mimiSetGtkTweakROP(MimiNode node, PFN_mimiGtkTweakCallbackROP pfnTweak, void *userData);
+MIMI_API MimiResult mimiSetGtkTweakROP(MimiNode node,
+                                       PFN_mimiGtkTweakCallbackROP pfnTweak,
+                                       void* userData);
 
 /**
  * Makes a node that hosts a GTK widget of the app's, for what no node
@@ -79,9 +81,9 @@ MIMI_API MimiResult mimiSetGtkTweakROP(MimiNode node, PFN_mimiGtkTweakCallbackRO
  * `createInfo` points to a valid `MimiGtkViewCreateInfoROP`; `view` is
  * valid for a write.
  */
-MIMI_API MimiResult mimiCreateGtkViewROP(MimiInstance instance,
-                                         const MimiGtkViewCreateInfoROP *createInfo,
-                                         MimiNode *view);
+MIMI_API MimiResult mimiCreateGtkViewROP(
+    MimiInstance instance, const MimiGtkViewCreateInfoROP* createInfo,
+    MimiNode* view);
 
 #if defined(__cplusplus)
 } /* extern "C" */

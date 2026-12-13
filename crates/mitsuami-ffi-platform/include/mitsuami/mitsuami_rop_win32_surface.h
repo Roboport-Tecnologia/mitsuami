@@ -1,4 +1,5 @@
-/* The MIMI_ROP_win32_surface extension to mitsuami's C API. Generated from the crate's Rust source by mitsuami-ffi-gen: don't edit. */
+/* The MIMI_ROP_win32_surface extension to mitsuami's C API. Generated from the
+ * crate's Rust source by mitsuami-ffi-gen: don't edit. */
 
 #ifndef MITSUAMI_ROP_WIN32_SURFACE_H
 #define MITSUAMI_ROP_WIN32_SURFACE_H
@@ -16,26 +17,26 @@ extern "C" {
 
 #define MIMI_TYPE_WIN32_SURFACE_ROP ((MimiStructureType)1000009001)
 
-
 typedef struct MimiWin32SurfaceROP MimiWin32SurfaceROP;
 
 /**
  * A surface's window: valid while the `MimiSurface` is acquired.
  */
 struct MimiWin32SurfaceROP {
-    MimiStructureType type;
-    void *next;
-    /**
-     * The `HWND`.
-     */
-    void *hwnd;
-    /**
-     * The `HINSTANCE`; NULL if the platform gave none.
-     */
-    void *hinstance;
+  MimiStructureType type;
+  void* next;
+  /**
+   * The `HWND`.
+   */
+  void* hwnd;
+  /**
+   * The `HINSTANCE`; NULL if the platform gave none.
+   */
+  void* hinstance;
 };
 
-typedef MimiResult (*PFN_mimiGetWin32SurfaceROP)(MimiSurface surface, MimiWin32SurfaceROP *handles);
+typedef MimiResult (*PFN_mimiGetWin32SurfaceROP)(MimiSurface surface,
+                                                 MimiWin32SurfaceROP* handles);
 
 /**
  * A surface's window, from any thread: `MIMI_ERROR_FEATURE_UNSUPPORTED` if
@@ -43,7 +44,8 @@ typedef MimiResult (*PFN_mimiGetWin32SurfaceROP)(MimiSurface surface, MimiWin32S
  *
  * `handles` points to a `MimiWin32SurfaceROP`, its `type` set.
  */
-MIMI_API MimiResult mimiGetWin32SurfaceROP(MimiSurface surface, MimiWin32SurfaceROP *handles);
+MIMI_API MimiResult mimiGetWin32SurfaceROP(MimiSurface surface,
+                                           MimiWin32SurfaceROP* handles);
 
 #if defined(__cplusplus)
 } /* extern "C" */

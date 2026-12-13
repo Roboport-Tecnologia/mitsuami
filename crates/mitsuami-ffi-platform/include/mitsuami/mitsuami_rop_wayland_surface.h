@@ -1,4 +1,5 @@
-/* The MIMI_ROP_wayland_surface extension to mitsuami's C API. Generated from the crate's Rust source by mitsuami-ffi-gen: don't edit. */
+/* The MIMI_ROP_wayland_surface extension to mitsuami's C API. Generated from
+ * the crate's Rust source by mitsuami-ffi-gen: don't edit. */
 
 #ifndef MITSUAMI_ROP_WAYLAND_SURFACE_H
 #define MITSUAMI_ROP_WAYLAND_SURFACE_H
@@ -16,26 +17,26 @@ extern "C" {
 
 #define MIMI_TYPE_WAYLAND_SURFACE_ROP ((MimiStructureType)1000005001)
 
-
 typedef struct MimiWaylandSurfaceROP MimiWaylandSurfaceROP;
 
 /**
  * A surface's Wayland handles: valid while the `MimiSurface` is acquired.
  */
 struct MimiWaylandSurfaceROP {
-    MimiStructureType type;
-    void *next;
-    /**
-     * The `wl_display *`.
-     */
-    void *display;
-    /**
-     * The `wl_surface *`.
-     */
-    void *surface;
+  MimiStructureType type;
+  void* next;
+  /**
+   * The `wl_display *`.
+   */
+  void* display;
+  /**
+   * The `wl_surface *`.
+   */
+  void* surface;
 };
 
-typedef MimiResult (*PFN_mimiGetWaylandSurfaceROP)(MimiSurface surface, MimiWaylandSurfaceROP *handles);
+typedef MimiResult (*PFN_mimiGetWaylandSurfaceROP)(
+    MimiSurface surface, MimiWaylandSurfaceROP* handles);
 
 /**
  * A surface's Wayland handles, from any thread:
@@ -44,7 +45,8 @@ typedef MimiResult (*PFN_mimiGetWaylandSurfaceROP)(MimiSurface surface, MimiWayl
  *
  * `handles` points to a `MimiWaylandSurfaceROP`, its `type` set.
  */
-MIMI_API MimiResult mimiGetWaylandSurfaceROP(MimiSurface surface, MimiWaylandSurfaceROP *handles);
+MIMI_API MimiResult mimiGetWaylandSurfaceROP(MimiSurface surface,
+                                             MimiWaylandSurfaceROP* handles);
 
 #if defined(__cplusplus)
 } /* extern "C" */

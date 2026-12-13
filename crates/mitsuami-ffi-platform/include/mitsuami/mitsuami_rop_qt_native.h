@@ -1,4 +1,5 @@
-/* The MIMI_ROP_qt_native extension to mitsuami's C API. Generated from the crate's Rust source by mitsuami-ffi-gen: don't edit. */
+/* The MIMI_ROP_qt_native extension to mitsuami's C API. Generated from the
+ * crate's Rust source by mitsuami-ffi-gen: don't edit. */
 
 #ifndef MITSUAMI_ROP_QT_NATIVE_H
 #define MITSUAMI_ROP_QT_NATIVE_H
@@ -16,7 +17,6 @@ extern "C" {
 
 #define MIMI_TYPE_QT_VIEW_CREATE_INFO_ROP ((MimiStructureType)1000004001)
 
-
 typedef struct MimiQtViewCreateInfoROP MimiQtViewCreateInfoROP;
 
 /**
@@ -26,7 +26,8 @@ typedef struct MimiQtViewCreateInfoROP MimiQtViewCreateInfoROP;
  * It may make no mimi calls: the platform runs it while it changes the
  * tree, and they fail with `MIMI_ERROR_CALL_ORDER_INVALID`.
  */
-typedef void (*PFN_mimiQtTweakCallbackROP)(MimiNode node, void *item, void *userData);
+typedef void (*PFN_mimiQtTweakCallbackROP)(MimiNode node, void* item,
+                                           void* userData);
 
 /**
  * Makes the `QObject *` (a `QQuickItem`) a view hosts, once, when the
@@ -37,32 +38,33 @@ typedef void (*PFN_mimiQtTweakCallbackROP)(MimiNode node, void *item, void *user
  * while it changes the tree, and they fail with
  * `MIMI_ERROR_CALL_ORDER_INVALID`.
  */
-typedef void * (*PFN_mimiCreateQtViewCallbackROP)(void *userData);
+typedef void* (*PFN_mimiCreateQtViewCallbackROP)(void* userData);
 
 /**
  * What `mimiCreateQtViewROP` makes.
  */
 struct MimiQtViewCreateInfoROP {
-    MimiStructureType type;
-    const void *next;
-    MimiNode parent;
-    /**
-     * Given back in its events and to `pfnCreate`.
-     */
-    void *userData;
-    /**
-     * Required.
-     */
-    PFN_mimiCreateQtViewCallbackROP pfnCreate;
+  MimiStructureType type;
+  const void* next;
+  MimiNode parent;
+  /**
+   * Given back in its events and to `pfnCreate`.
+   */
+  void* userData;
+  /**
+   * Required.
+   */
+  PFN_mimiCreateQtViewCallbackROP pfnCreate;
 };
 
 typedef MimiResult (*PFN_mimiSetQtTweakROP)(MimiNode node,
                                             PFN_mimiQtTweakCallbackROP pfnTweak,
-                                            void *userData);
-typedef MimiResult (*PFN_mimiCreateQtViewROP)(MimiInstance instance,
-                                              const MimiQtViewCreateInfoROP *createInfo,
-                                              MimiNode *view);
-typedef MimiResult (*PFN_mimiLoadQmlROP)(MimiInstance instance, const char *qml, void **item);
+                                            void* userData);
+typedef MimiResult (*PFN_mimiCreateQtViewROP)(
+    MimiInstance instance, const MimiQtViewCreateInfoROP* createInfo,
+    MimiNode* view);
+typedef MimiResult (*PFN_mimiLoadQmlROP)(MimiInstance instance, const char* qml,
+                                         void** item);
 
 /**
  * Runs `pfnTweak` on a node's `QtWidget` after its other properties are
@@ -70,7 +72,9 @@ typedef MimiResult (*PFN_mimiLoadQmlROP)(MimiInstance instance, const char *qml,
  * idempotent. A later call replaces it; NULL takes it away. Not for drawn
  * widgets and native views, which have none of mitsuami's widgets.
  */
-MIMI_API MimiResult mimiSetQtTweakROP(MimiNode node, PFN_mimiQtTweakCallbackROP pfnTweak, void *userData);
+MIMI_API MimiResult mimiSetQtTweakROP(MimiNode node,
+                                      PFN_mimiQtTweakCallbackROP pfnTweak,
+                                      void* userData);
 
 /**
  * Makes a node that hosts a QML item of the app's, for what no node
@@ -80,9 +84,9 @@ MIMI_API MimiResult mimiSetQtTweakROP(MimiNode node, PFN_mimiQtTweakCallbackROP 
  * `createInfo` points to a valid `MimiQtViewCreateInfoROP`; `view` is
  * valid for a write.
  */
-MIMI_API MimiResult mimiCreateQtViewROP(MimiInstance instance,
-                                        const MimiQtViewCreateInfoROP *createInfo,
-                                        MimiNode *view);
+MIMI_API MimiResult
+mimiCreateQtViewROP(MimiInstance instance,
+                    const MimiQtViewCreateInfoROP* createInfo, MimiNode* view);
 
 /**
  * Makes a QML item from `qml`, mitsuami's imports in front
@@ -92,7 +96,8 @@ MIMI_API MimiResult mimiCreateQtViewROP(MimiInstance instance,
  *
  * `qml` is a NUL-terminated string; `item` is valid for a write.
  */
-MIMI_API MimiResult mimiLoadQmlROP(MimiInstance instance, const char *qml, void **item);
+MIMI_API MimiResult mimiLoadQmlROP(MimiInstance instance, const char* qml,
+                                   void** item);
 
 #if defined(__cplusplus)
 } /* extern "C" */

@@ -1,4 +1,5 @@
-/* mitsuami's C API. Generated from the crate's Rust source by mitsuami-ffi-gen: don't edit. */
+/* mitsuami's C API. Generated from the crate's Rust source by mitsuami-ffi-gen:
+ * don't edit. */
 
 #ifndef MITSUAMI_H
 #define MITSUAMI_H
@@ -12,16 +13,24 @@
 #define MIMI_API
 #endif
 
-/** A version, as `MimiVersion` holds it: 16 bits of major, 16 of minor, 32 of patch. */
+/** A version, as `MimiVersion` holds it: 16 bits of major, 16 of minor, 32 of
+ * patch. */
 #define MIMI_MAKE_VERSION(major, minor, patch) \
-    ((((uint64_t)(major) & 0xffffULL) << 48) | (((uint64_t)(minor) & 0xffffULL) << 32) | ((uint64_t)(patch) & 0xffffffffULL))
-#define MIMI_VERSION_MAJOR(version) ((uint16_t)(((uint64_t)(version) >> 48) & 0xffffULL))
-#define MIMI_VERSION_MINOR(version) ((uint16_t)(((uint64_t)(version) >> 32) & 0xffffULL))
-#define MIMI_VERSION_PATCH(version) ((uint32_t)((uint64_t)(version) & 0xffffffffULL))
-/** The API this header declares: what `MimiApplicationInfo.apiVersion` takes. */
+  ((((uint64_t)(major) & 0xffffULL) << 48) |   \
+   (((uint64_t)(minor) & 0xffffULL) << 32) |   \
+   ((uint64_t)(patch) & 0xffffffffULL))
+#define MIMI_VERSION_MAJOR(version) \
+  ((uint16_t)(((uint64_t)(version) >> 48) & 0xffffULL))
+#define MIMI_VERSION_MINOR(version) \
+  ((uint16_t)(((uint64_t)(version) >> 32) & 0xffffULL))
+#define MIMI_VERSION_PATCH(version) \
+  ((uint32_t)((uint64_t)(version) & 0xffffffffULL))
+/** The API this header declares: what `MimiApplicationInfo.apiVersion` takes.
+ */
 #define MIMI_CURRENT_API_VERSION MIMI_MAKE_VERSION(1, 0, 0)
 
-/** Whether a `MimiResult` succeeded (`MIMI_SUCCESS` or a positive code) or failed. */
+/** Whether a `MimiResult` succeeded (`MIMI_SUCCESS` or a positive code) or
+ * failed. */
 #define MIMI_SUCCEEDED(result) ((result) >= 0)
 #define MIMI_FAILED(result) ((result) < 0)
 #define MIMI_UNQUALIFIED_SUCCESS(result) ((result) == 0)
@@ -29,16 +38,19 @@
 /* Handles: on 64-bit targets each is its own pointer type, so the compiler
    tells them apart; under it is an id, never an address. */
 #if !defined(MIMI_DEFINE_HANDLE)
-#if defined(__LP64__) || defined(_WIN64) || (defined(__x86_64__) && !defined(__ILP32__)) || defined(_M_X64) || \
-    defined(__ia64) || defined(_M_IA64) || defined(__aarch64__) || defined(_M_ARM64) || defined(__powerpc64__)
-#define MIMI_DEFINE_HANDLE(object) typedef struct object##_T *object;
+#if defined(__LP64__) || defined(_WIN64) ||                            \
+    (defined(__x86_64__) && !defined(__ILP32__)) || defined(_M_X64) || \
+    defined(__ia64) || defined(_M_IA64) || defined(__aarch64__) ||     \
+    defined(_M_ARM64) || defined(__powerpc64__)
+#define MIMI_DEFINE_HANDLE(object) typedef struct object##_T* object;
 #else
 #define MIMI_DEFINE_HANDLE(object) typedef uint64_t object;
 #endif
 #endif
 
 #if !defined(MIMI_NULL_HANDLE)
-#if defined(__cplusplus) && ((defined(_MSVC_LANG) && _MSVC_LANG >= 201103L) || __cplusplus >= 201103L)
+#if defined(__cplusplus) && \
+    ((defined(_MSVC_LANG) && _MSVC_LANG >= 201103L) || __cplusplus >= 201103L)
 #define MIMI_NULL_HANDLE nullptr
 #else
 #define MIMI_NULL_HANDLE 0
@@ -129,20 +141,17 @@ MIMI_DEFINE_HANDLE(MimiRequest)
  */
 typedef int32_t MimiDrawnAction;
 enum {
-    MIMI_DRAWN_ACTION_ACTIVATE = 1,
-    MIMI_DRAWN_ACTION_INCREMENT = 2,
-    MIMI_DRAWN_ACTION_DECREMENT = 3,
-    MIMI_DRAWN_ACTION_SET_VALUE = 4
+  MIMI_DRAWN_ACTION_ACTIVATE = 1,
+  MIMI_DRAWN_ACTION_INCREMENT = 2,
+  MIMI_DRAWN_ACTION_DECREMENT = 3,
+  MIMI_DRAWN_ACTION_SET_VALUE = 4
 };
 
 /**
  * A press of the pointer's primary button, or its release.
  */
 typedef int32_t MimiPointerKind;
-enum {
-    MIMI_POINTER_KIND_DOWN = 1,
-    MIMI_POINTER_KIND_UP = 2
-};
+enum { MIMI_POINTER_KIND_DOWN = 1, MIMI_POINTER_KIND_UP = 2 };
 
 /**
  * A step of a path, with the points it takes: none for `CLOSE`, `points[0]`
@@ -151,10 +160,10 @@ enum {
  */
 typedef int32_t MimiPathVerb;
 enum {
-    MIMI_PATH_VERB_MOVE_TO = 1,
-    MIMI_PATH_VERB_LINE_TO = 2,
-    MIMI_PATH_VERB_CUBIC_TO = 3,
-    MIMI_PATH_VERB_CLOSE = 4
+  MIMI_PATH_VERB_MOVE_TO = 1,
+  MIMI_PATH_VERB_LINE_TO = 2,
+  MIMI_PATH_VERB_CUBIC_TO = 3,
+  MIMI_PATH_VERB_CLOSE = 4
 };
 
 /**
@@ -162,15 +171,15 @@ enum {
  */
 typedef int32_t MimiTranslationArgType;
 enum {
-    MIMI_TRANSLATION_ARG_TYPE_STRING = 0,
-    /**
-     * A number, formatted for the language.
-     */
-    MIMI_TRANSLATION_ARG_TYPE_NUMBER = 1,
-    /**
-     * A moment, `number` seconds since 1970 (UTC), for Fluent's `DATETIME`.
-     */
-    MIMI_TRANSLATION_ARG_TYPE_DATE = 2
+  MIMI_TRANSLATION_ARG_TYPE_STRING = 0,
+  /**
+   * A number, formatted for the language.
+   */
+  MIMI_TRANSLATION_ARG_TYPE_NUMBER = 1,
+  /**
+   * A moment, `number` seconds since 1970 (UTC), for Fluent's `DATETIME`.
+   */
+  MIMI_TRANSLATION_ARG_TYPE_DATE = 2
 };
 
 /**
@@ -178,39 +187,39 @@ enum {
  */
 typedef int32_t MimiLengthUnit;
 enum {
-    /**
-     * As the layout decides: a zeroed length is auto.
-     */
-    MIMI_LENGTH_UNIT_AUTO = 0,
-    /**
-     * Points.
-     */
-    MIMI_LENGTH_UNIT_POINTS = 1,
-    /**
-     * One of the platform's spacings: `value` is a `MimiSpacing`.
-     */
-    MIMI_LENGTH_UNIT_SPACING = 2,
-    /**
-     * A percentage of the container's.
-     */
-    MIMI_LENGTH_UNIT_PERCENT = 3,
-    /**
-     * The node's font size.
-     */
-    MIMI_LENGTH_UNIT_EM = 4,
-    /**
-     * The platform's body font size.
-     */
-    MIMI_LENGTH_UNIT_REM = 5,
-    /**
-     * The node's natural size: a list's least or most size, as high as its
-     * rows.
-     */
-    MIMI_LENGTH_UNIT_MAX_CONTENT = 6,
-    /**
-     * A fraction of a grid's free space: grid tracks only.
-     */
-    MIMI_LENGTH_UNIT_FR = 7
+  /**
+   * As the layout decides: a zeroed length is auto.
+   */
+  MIMI_LENGTH_UNIT_AUTO = 0,
+  /**
+   * Points.
+   */
+  MIMI_LENGTH_UNIT_POINTS = 1,
+  /**
+   * One of the platform's spacings: `value` is a `MimiSpacing`.
+   */
+  MIMI_LENGTH_UNIT_SPACING = 2,
+  /**
+   * A percentage of the container's.
+   */
+  MIMI_LENGTH_UNIT_PERCENT = 3,
+  /**
+   * The node's font size.
+   */
+  MIMI_LENGTH_UNIT_EM = 4,
+  /**
+   * The platform's body font size.
+   */
+  MIMI_LENGTH_UNIT_REM = 5,
+  /**
+   * The node's natural size: a list's least or most size, as high as its
+   * rows.
+   */
+  MIMI_LENGTH_UNIT_MAX_CONTENT = 6,
+  /**
+   * A fraction of a grid's free space: grid tracks only.
+   */
+  MIMI_LENGTH_UNIT_FR = 7
 };
 
 /**
@@ -219,26 +228,23 @@ enum {
  */
 typedef int32_t MimiSpacing;
 enum {
-    MIMI_SPACING_NONE = 0,
-    MIMI_SPACING_XS = 1,
-    MIMI_SPACING_SM = 2,
-    MIMI_SPACING_MD = 3,
-    MIMI_SPACING_LG = 4,
-    MIMI_SPACING_XL = 5,
-    /**
-     * A level of indentation, as the platform's forms indent.
-     */
-    MIMI_SPACING_INDENT = 6
+  MIMI_SPACING_NONE = 0,
+  MIMI_SPACING_XS = 1,
+  MIMI_SPACING_SM = 2,
+  MIMI_SPACING_MD = 3,
+  MIMI_SPACING_LG = 4,
+  MIMI_SPACING_XL = 5,
+  /**
+   * A level of indentation, as the platform's forms indent.
+   */
+  MIMI_SPACING_INDENT = 6
 };
 
 /**
  * Which way a container lays out its children.
  */
 typedef int32_t MimiLayoutDirection;
-enum {
-    MIMI_LAYOUT_DIRECTION_COLUMN = 0,
-    MIMI_LAYOUT_DIRECTION_ROW = 1
-};
+enum { MIMI_LAYOUT_DIRECTION_COLUMN = 0, MIMI_LAYOUT_DIRECTION_ROW = 1 };
 
 /**
  * Where children go across a container (`alignItems`), or one child
@@ -246,15 +252,15 @@ enum {
  */
 typedef int32_t MimiAlign;
 enum {
-    /**
-     * The container's own: stretch, for a child its container's.
-     */
-    MIMI_ALIGN_AUTO = 0,
-    MIMI_ALIGN_START = 1,
-    MIMI_ALIGN_END = 2,
-    MIMI_ALIGN_CENTER = 3,
-    MIMI_ALIGN_STRETCH = 4,
-    MIMI_ALIGN_BASELINE = 5
+  /**
+   * The container's own: stretch, for a child its container's.
+   */
+  MIMI_ALIGN_AUTO = 0,
+  MIMI_ALIGN_START = 1,
+  MIMI_ALIGN_END = 2,
+  MIMI_ALIGN_CENTER = 3,
+  MIMI_ALIGN_STRETCH = 4,
+  MIMI_ALIGN_BASELINE = 5
 };
 
 /**
@@ -262,17 +268,17 @@ enum {
  */
 typedef int32_t MimiJustify;
 enum {
-    /**
-     * At the start.
-     */
-    MIMI_JUSTIFY_AUTO = 0,
-    MIMI_JUSTIFY_START = 1,
-    MIMI_JUSTIFY_END = 2,
-    MIMI_JUSTIFY_CENTER = 3,
-    MIMI_JUSTIFY_STRETCH = 4,
-    MIMI_JUSTIFY_SPACE_BETWEEN = 5,
-    MIMI_JUSTIFY_SPACE_AROUND = 6,
-    MIMI_JUSTIFY_SPACE_EVENLY = 7
+  /**
+   * At the start.
+   */
+  MIMI_JUSTIFY_AUTO = 0,
+  MIMI_JUSTIFY_START = 1,
+  MIMI_JUSTIFY_END = 2,
+  MIMI_JUSTIFY_CENTER = 3,
+  MIMI_JUSTIFY_STRETCH = 4,
+  MIMI_JUSTIFY_SPACE_BETWEEN = 5,
+  MIMI_JUSTIFY_SPACE_AROUND = 6,
+  MIMI_JUSTIFY_SPACE_EVENLY = 7
 };
 
 /**
@@ -280,14 +286,14 @@ enum {
  */
 typedef int32_t MimiPosition;
 enum {
-    /**
-     * In the flow, moved by `inset`.
-     */
-    MIMI_POSITION_RELATIVE = 0,
-    /**
-     * Out of the flow, `inset` from its container's edges.
-     */
-    MIMI_POSITION_ABSOLUTE = 1
+  /**
+   * In the flow, moved by `inset`.
+   */
+  MIMI_POSITION_RELATIVE = 0,
+  /**
+   * Out of the flow, `inset` from its container's edges.
+   */
+  MIMI_POSITION_ABSOLUTE = 1
 };
 
 /**
@@ -297,10 +303,10 @@ enum {
  */
 typedef int32_t MimiMenuItemKind;
 enum {
-    MIMI_MENU_ITEM_KIND_ITEM = 0,
-    MIMI_MENU_ITEM_KIND_SEPARATOR = 1,
-    MIMI_MENU_ITEM_KIND_SUBMENU_BEGIN = 2,
-    MIMI_MENU_ITEM_KIND_SUBMENU_END = 3
+  MIMI_MENU_ITEM_KIND_ITEM = 0,
+  MIMI_MENU_ITEM_KIND_SEPARATOR = 1,
+  MIMI_MENU_ITEM_KIND_SUBMENU_BEGIN = 2,
+  MIMI_MENU_ITEM_KIND_SUBMENU_END = 3
 };
 
 /**
@@ -308,11 +314,11 @@ enum {
  */
 typedef int32_t MimiMenuCheck;
 enum {
-    MIMI_MENU_CHECK_NONE = 0,
-    MIMI_MENU_CHECK_CHECKBOX_OFF = 1,
-    MIMI_MENU_CHECK_CHECKBOX_ON = 2,
-    MIMI_MENU_CHECK_RADIO_OFF = 3,
-    MIMI_MENU_CHECK_RADIO_ON = 4
+  MIMI_MENU_CHECK_NONE = 0,
+  MIMI_MENU_CHECK_CHECKBOX_OFF = 1,
+  MIMI_MENU_CHECK_CHECKBOX_ON = 2,
+  MIMI_MENU_CHECK_RADIO_OFF = 3,
+  MIMI_MENU_CHECK_RADIO_ON = 4
 };
 
 /**
@@ -321,10 +327,10 @@ enum {
  */
 typedef int32_t MimiMenuRole;
 enum {
-    MIMI_MENU_ROLE_NONE = 0,
-    MIMI_MENU_ROLE_ABOUT = 1,
-    MIMI_MENU_ROLE_SETTINGS = 2,
-    MIMI_MENU_ROLE_QUIT = 3
+  MIMI_MENU_ROLE_NONE = 0,
+  MIMI_MENU_ROLE_ABOUT = 1,
+  MIMI_MENU_ROLE_SETTINGS = 2,
+  MIMI_MENU_ROLE_QUIT = 3
 };
 
 /**
@@ -332,22 +338,22 @@ enum {
  */
 typedef int32_t MimiMenuTarget;
 enum {
-    /**
-     * A node's context menu, shown on the platform's own gestures.
-     */
-    MIMI_MENU_TARGET_CONTEXT_MENU = 1,
-    /**
-     * A menu button's or split button's menu.
-     */
-    MIMI_MENU_TARGET_BUTTON_MENU = 2,
-    /**
-     * The app's or a window's menu bar.
-     */
-    MIMI_MENU_TARGET_MENU_BAR = 3,
-    /**
-     * The tray icon's menu.
-     */
-    MIMI_MENU_TARGET_TRAY = 4
+  /**
+   * A node's context menu, shown on the platform's own gestures.
+   */
+  MIMI_MENU_TARGET_CONTEXT_MENU = 1,
+  /**
+   * A menu button's or split button's menu.
+   */
+  MIMI_MENU_TARGET_BUTTON_MENU = 2,
+  /**
+   * The app's or a window's menu bar.
+   */
+  MIMI_MENU_TARGET_MENU_BAR = 3,
+  /**
+   * The tray icon's menu.
+   */
+  MIMI_MENU_TARGET_TRAY = 4
 };
 
 /**
@@ -355,93 +361,93 @@ enum {
  */
 typedef int32_t MimiNodeKind;
 enum {
-    /**
-     * A box that lays out its children: a column unless its layout says
-     * otherwise.
-     */
-    MIMI_NODE_KIND_CONTAINER = 1,
-    MIMI_NODE_KIND_TEXT = 2,
-    MIMI_NODE_KIND_BUTTON = 3,
-    MIMI_NODE_KIND_TOGGLE_BUTTON = 4,
-    MIMI_NODE_KIND_MENU_BUTTON = 5,
-    MIMI_NODE_KIND_SPLIT_BUTTON = 6,
-    MIMI_NODE_KIND_TEXT_INPUT = 7,
-    MIMI_NODE_KIND_PASSWORD_INPUT = 8,
-    MIMI_NODE_KIND_SEARCH_INPUT = 9,
-    MIMI_NODE_KIND_TEXT_AREA = 10,
-    MIMI_NODE_KIND_CHECKBOX = 11,
-    MIMI_NODE_KIND_SWITCH = 12,
-    /**
-     * A drop-down: one of its options is always chosen.
-     */
-    MIMI_NODE_KIND_SELECT = 13,
-    MIMI_NODE_KIND_RADIO_GROUP = 14,
-    MIMI_NODE_KIND_SLIDER = 15,
-    MIMI_NODE_KIND_NUMBER_INPUT = 16,
-    MIMI_NODE_KIND_COLOR_WELL = 17,
-    MIMI_NODE_KIND_PROGRESS = 18,
-    MIMI_NODE_KIND_SPINNER = 19,
-    MIMI_NODE_KIND_SEPARATOR = 20,
-    MIMI_NODE_KIND_IMAGE = 21,
-    /**
-     * An icon from the platform's own set, by name, or a vector icon.
-     */
-    MIMI_NODE_KIND_ICON = 22,
-    /**
-     * A file's or folder's icon, as the platform's file manager shows it.
-     */
-    MIMI_NODE_KIND_FILE_ICON = 23,
-    /**
-     * A titled box around related controls: a column.
-     */
-    MIMI_NODE_KIND_GROUP = 24,
-    /**
-     * Two panes the user resizes.
-     */
-    MIMI_NODE_KIND_SPLIT = 25,
-    /**
-     * A tab view: each child container is a page.
-     */
-    MIMI_NODE_KIND_TABS = 26,
-    /**
-     * A document tab strip: its titles are its tabs.
-     */
-    MIMI_NODE_KIND_DOCUMENT_TABS = 27,
-    /**
-     * A container shown over the content, anchored to its parent.
-     */
-    MIMI_NODE_KIND_POPOVER = 28,
-    /**
-     * A container in a window's toolbar.
-     */
-    MIMI_NODE_KIND_TOOLBAR_ITEM = 29,
-    /**
-     * A window's sidebar.
-     */
-    MIMI_NODE_KIND_SIDEBAR = 30,
-    /**
-     * A surface the app draws on with its own GPU API.
-     */
-    MIMI_NODE_KIND_GPU_SURFACE = 31,
-    /**
-     * Made by `mimiCreateWindow`.
-     */
-    MIMI_NODE_KIND_WINDOW = 32,
-    /**
-     * Made by `mimiCreateScrollView`.
-     */
-    MIMI_NODE_KIND_SCROLL_VIEW = 33,
-    MIMI_NODE_KIND_LIST = 34,
-    MIMI_NODE_KIND_TABLE = 35,
-    MIMI_NODE_KIND_TREE = 36,
-    /**
-     * A widget the app draws.
-     */
-    MIMI_NODE_KIND_DRAWN = 37,
-    /**
-     * A view the app made with the platform's own toolkit.
-     */
-    MIMI_NODE_KIND_NATIVE_VIEW = 38
+  /**
+   * A box that lays out its children: a column unless its layout says
+   * otherwise.
+   */
+  MIMI_NODE_KIND_CONTAINER = 1,
+  MIMI_NODE_KIND_TEXT = 2,
+  MIMI_NODE_KIND_BUTTON = 3,
+  MIMI_NODE_KIND_TOGGLE_BUTTON = 4,
+  MIMI_NODE_KIND_MENU_BUTTON = 5,
+  MIMI_NODE_KIND_SPLIT_BUTTON = 6,
+  MIMI_NODE_KIND_TEXT_INPUT = 7,
+  MIMI_NODE_KIND_PASSWORD_INPUT = 8,
+  MIMI_NODE_KIND_SEARCH_INPUT = 9,
+  MIMI_NODE_KIND_TEXT_AREA = 10,
+  MIMI_NODE_KIND_CHECKBOX = 11,
+  MIMI_NODE_KIND_SWITCH = 12,
+  /**
+   * A drop-down: one of its options is always chosen.
+   */
+  MIMI_NODE_KIND_SELECT = 13,
+  MIMI_NODE_KIND_RADIO_GROUP = 14,
+  MIMI_NODE_KIND_SLIDER = 15,
+  MIMI_NODE_KIND_NUMBER_INPUT = 16,
+  MIMI_NODE_KIND_COLOR_WELL = 17,
+  MIMI_NODE_KIND_PROGRESS = 18,
+  MIMI_NODE_KIND_SPINNER = 19,
+  MIMI_NODE_KIND_SEPARATOR = 20,
+  MIMI_NODE_KIND_IMAGE = 21,
+  /**
+   * An icon from the platform's own set, by name, or a vector icon.
+   */
+  MIMI_NODE_KIND_ICON = 22,
+  /**
+   * A file's or folder's icon, as the platform's file manager shows it.
+   */
+  MIMI_NODE_KIND_FILE_ICON = 23,
+  /**
+   * A titled box around related controls: a column.
+   */
+  MIMI_NODE_KIND_GROUP = 24,
+  /**
+   * Two panes the user resizes.
+   */
+  MIMI_NODE_KIND_SPLIT = 25,
+  /**
+   * A tab view: each child container is a page.
+   */
+  MIMI_NODE_KIND_TABS = 26,
+  /**
+   * A document tab strip: its titles are its tabs.
+   */
+  MIMI_NODE_KIND_DOCUMENT_TABS = 27,
+  /**
+   * A container shown over the content, anchored to its parent.
+   */
+  MIMI_NODE_KIND_POPOVER = 28,
+  /**
+   * A container in a window's toolbar.
+   */
+  MIMI_NODE_KIND_TOOLBAR_ITEM = 29,
+  /**
+   * A window's sidebar.
+   */
+  MIMI_NODE_KIND_SIDEBAR = 30,
+  /**
+   * A surface the app draws on with its own GPU API.
+   */
+  MIMI_NODE_KIND_GPU_SURFACE = 31,
+  /**
+   * Made by `mimiCreateWindow`.
+   */
+  MIMI_NODE_KIND_WINDOW = 32,
+  /**
+   * Made by `mimiCreateScrollView`.
+   */
+  MIMI_NODE_KIND_SCROLL_VIEW = 33,
+  MIMI_NODE_KIND_LIST = 34,
+  MIMI_NODE_KIND_TABLE = 35,
+  MIMI_NODE_KIND_TREE = 36,
+  /**
+   * A widget the app draws.
+   */
+  MIMI_NODE_KIND_DRAWN = 37,
+  /**
+   * A view the app made with the platform's own toolkit.
+   */
+  MIMI_NODE_KIND_NATIVE_VIEW = 38
 };
 
 /**
@@ -449,9 +455,9 @@ enum {
  */
 typedef int32_t MimiScrollAxes;
 enum {
-    MIMI_SCROLL_AXES_VERTICAL = 0,
-    MIMI_SCROLL_AXES_HORIZONTAL = 1,
-    MIMI_SCROLL_AXES_BOTH = 2
+  MIMI_SCROLL_AXES_VERTICAL = 0,
+  MIMI_SCROLL_AXES_HORIZONTAL = 1,
+  MIMI_SCROLL_AXES_BOTH = 2
 };
 
 /**
@@ -459,68 +465,68 @@ enum {
  */
 typedef int32_t MimiTextProperty;
 enum {
-    /**
-     * A text's text.
-     */
-    MIMI_TEXT_PROPERTY_TEXT = 1,
-    /**
-     * A button's caption; a checkbox's or a switch's label; for controls
-     * that show none, the name assistive technology reads.
-     */
-    MIMI_TEXT_PROPERTY_LABEL = 2,
-    /**
-     * A window's or a group's title.
-     */
-    MIMI_TEXT_PROPERTY_TITLE = 3,
-    /**
-     * A text field's text.
-     */
-    MIMI_TEXT_PROPERTY_VALUE = 4,
-    /**
-     * What a text field shows while it's empty.
-     */
-    MIMI_TEXT_PROPERTY_PLACEHOLDER = 5,
-    /**
-     * What the platform shows by the pointer when it rests on a control.
-     */
-    MIMI_TEXT_PROPERTY_TOOLTIP = 6,
-    /**
-     * An icon's name in the platform's own set: an SF Symbol, a themed icon,
-     * a Segoe Fluent Icons glyph.
-     */
-    MIMI_TEXT_PROPERTY_ICON = 7,
-    /**
-     * What's wrong with a text field's text; empty: nothing.
-     */
-    MIMI_TEXT_PROPERTY_ERROR = 8,
-    /**
-     * The file or folder a file icon shows the icon of.
-     */
-    MIMI_TEXT_PROPERTY_FILE = 9,
-    /**
-     * What tests find the node by.
-     */
-    MIMI_TEXT_PROPERTY_TEST_ID = 10,
-    /**
-     * The name assistive technology reads.
-     */
-    MIMI_TEXT_PROPERTY_A11Y_LABEL = 11,
-    /**
-     * More about the node, read after its name: what a field is for.
-     */
-    MIMI_TEXT_PROPERTY_A11Y_DESCRIPTION = 12,
-    /**
-     * Its value as read out ("3 of 5", "50%"), for a control composed of
-     * others; empty: the widget's own.
-     */
-    MIMI_TEXT_PROPERTY_A11Y_VALUE = 13,
-    /**
-     * The image file an image shows, decoded by the platform: PNG and JPEG
-     * everywhere, other formats where the platform reads them. It's read when
-     * set; set it again to read a file that changed. Pixels in memory are
-     * `mimiSetImagePixels`'.
-     */
-    MIMI_TEXT_PROPERTY_IMAGE_FILE = 14
+  /**
+   * A text's text.
+   */
+  MIMI_TEXT_PROPERTY_TEXT = 1,
+  /**
+   * A button's caption; a checkbox's or a switch's label; for controls
+   * that show none, the name assistive technology reads.
+   */
+  MIMI_TEXT_PROPERTY_LABEL = 2,
+  /**
+   * A window's or a group's title.
+   */
+  MIMI_TEXT_PROPERTY_TITLE = 3,
+  /**
+   * A text field's text.
+   */
+  MIMI_TEXT_PROPERTY_VALUE = 4,
+  /**
+   * What a text field shows while it's empty.
+   */
+  MIMI_TEXT_PROPERTY_PLACEHOLDER = 5,
+  /**
+   * What the platform shows by the pointer when it rests on a control.
+   */
+  MIMI_TEXT_PROPERTY_TOOLTIP = 6,
+  /**
+   * An icon's name in the platform's own set: an SF Symbol, a themed icon,
+   * a Segoe Fluent Icons glyph.
+   */
+  MIMI_TEXT_PROPERTY_ICON = 7,
+  /**
+   * What's wrong with a text field's text; empty: nothing.
+   */
+  MIMI_TEXT_PROPERTY_ERROR = 8,
+  /**
+   * The file or folder a file icon shows the icon of.
+   */
+  MIMI_TEXT_PROPERTY_FILE = 9,
+  /**
+   * What tests find the node by.
+   */
+  MIMI_TEXT_PROPERTY_TEST_ID = 10,
+  /**
+   * The name assistive technology reads.
+   */
+  MIMI_TEXT_PROPERTY_A11Y_LABEL = 11,
+  /**
+   * More about the node, read after its name: what a field is for.
+   */
+  MIMI_TEXT_PROPERTY_A11Y_DESCRIPTION = 12,
+  /**
+   * Its value as read out ("3 of 5", "50%"), for a control composed of
+   * others; empty: the widget's own.
+   */
+  MIMI_TEXT_PROPERTY_A11Y_VALUE = 13,
+  /**
+   * The image file an image shows, decoded by the platform: PNG and JPEG
+   * everywhere, other formats where the platform reads them. It's read when
+   * set; set it again to read a file that changed. Pixels in memory are
+   * `mimiSetImagePixels`'.
+   */
+  MIMI_TEXT_PROPERTY_IMAGE_FILE = 14
 };
 
 /**
@@ -528,187 +534,187 @@ enum {
  */
 typedef int32_t MimiBoolProperty;
 enum {
-    /**
-     * It takes input (nodes are enabled unless set false).
-     */
-    MIMI_BOOL_PROPERTY_ENABLED = 1,
-    /**
-     * A checkbox, a switch or a toggle button is on.
-     */
-    MIMI_BOOL_PROPERTY_CHECKED = 2,
-    /**
-     * Document tabs' close buttons (and the platform's close keys).
-     */
-    MIMI_BOOL_PROPERTY_TABS_CLOSABLE = 3,
-    /**
-     * Document tabs the user can drag to another place.
-     */
-    MIMI_BOOL_PROPERTY_TABS_REORDERABLE = 4,
-    /**
-     * Document tabs' new-tab button.
-     */
-    MIMI_BOOL_PROPERTY_NEW_TAB_BUTTON = 5,
-    /**
-     * A button shows only its icon; its caption stays its name.
-     */
-    MIMI_BOOL_PROPERTY_ICON_ONLY = 6,
-    /**
-     * A container that's its window's header: on macOS a strip in the title
-     * bar, under the title, spanning the window; elsewhere the content's top.
-     */
-    MIMI_BOOL_PROPERTY_HEADER = 7,
-    /**
-     * A container reports `MIMI_TYPE_EVENT_DATA_CLICKED` when it, or a label
-     * or icon inside it, is clicked (a control inside keeps its clicks).
-     * Pointers only.
-     */
-    MIMI_BOOL_PROPERTY_CLICKABLE = 8,
-    /**
-     * A container that's a pane down its window's side that navigates: on
-     * WinUI under tabs in the title bar, on the chosen tab's layer.
-     */
-    MIMI_BOOL_PROPERTY_SIDEBAR_PANE = 9,
-    /**
-     * A text the user can select and copy. Set it before the text is in a
-     * window: a platform may not change it afterwards.
-     */
-    MIMI_BOOL_PROPERTY_SELECTABLE = 10,
-    /**
-     * A popover is shown by its parent.
-     */
-    MIMI_BOOL_PROPERTY_POPOVER_SHOWN = 11,
-    /**
-     * A search field searches on Return (and when cleared), not as the user
-     * types.
-     */
-    MIMI_BOOL_PROPERTY_SEARCH_ON_RETURN = 12,
-    /**
-     * A container the pointer passes through, with everything in it, to
-     * what's under it.
-     */
-    MIMI_BOOL_PROPERTY_CLICK_THROUGH = 13,
-    /**
-     * A text field or text area shows its text, which can be selected, but
-     * not edited.
-     */
-    MIMI_BOOL_PROPERTY_READ_ONLY = 14,
-    /**
-     * A text area's lines wrap to its width (they do unless set false).
-     */
-    MIMI_BOOL_PROPERTY_LINE_WRAP = 15,
-    /**
-     * A text area keeps its end in view as its text is set: a log.
-     */
-    MIMI_BOOL_PROPERTY_FOLLOWS_END = 16,
-    /**
-     * A container reports the pointer coming over it, or anything inside it,
-     * and leaving (`MIMI_TYPE_EVENT_DATA_HOVER_CHANGED`).
-     */
-    MIMI_BOOL_PROPERTY_REPORTS_HOVER = 17,
-    /**
-     * A sidebar is shown beside the window's content, or hidden, as the
-     * platform hides one.
-     */
-    MIMI_BOOL_PROPERTY_SIDEBAR_SHOWN = 18,
-    /**
-     * A checkbox shows the mixed state (some of what it stands for is on),
-     * over `CHECKED`. A click leaves it wherever the platform lands; the app
-     * clears it then.
-     */
-    MIMI_BOOL_PROPERTY_MIXED = 19,
-    /**
-     * A number field goes from its maximum to its minimum when stepped past
-     * it, and back.
-     */
-    MIMI_BOOL_PROPERTY_WRAP_AROUND = 20,
-    /**
-     * A text in italics.
-     */
-    MIMI_BOOL_PROPERTY_ITALIC = 21,
-    /**
-     * A spinner spins. Stopped, it shows nothing but keeps its place.
-     */
-    MIMI_BOOL_PROPERTY_RUNNING = 22,
-    /**
-     * A scroll view shows its scroll bars, as the platform shows them (it does
-     * unless set false). Without them it still scrolls.
-     */
-    MIMI_BOOL_PROPERTY_SCROLL_BARS = 23,
-    /**
-     * A container reports `MIMI_TYPE_EVENT_DATA_DOUBLE_CLICKED` when it, or a
-     * label inside it, is double-clicked. Pointers only.
-     */
-    MIMI_BOOL_PROPERTY_DOUBLE_CLICKABLE = 24,
-    /**
-     * A file icon shows a preview of what's in the file, where the platform
-     * makes one.
-     */
-    MIMI_BOOL_PROPERTY_THUMBNAIL = 25,
-    /**
-     * A window fills its screen, the platform's own way.
-     */
-    MIMI_BOOL_PROPERTY_FULL_SCREEN = 26,
-    /**
-     * A window fills its screen's work area, as the platform's maximize (on
-     * macOS, zoom) does.
-     */
-    MIMI_BOOL_PROPERTY_MAXIMIZED = 27,
-    /**
-     * The user can resize a window (they can unless set false).
-     */
-    MIMI_BOOL_PROPERTY_RESIZABLE = 28,
-    /**
-     * Leaves the node, and what's in it, out of what assistive technology
-     * reads: decoration, or the parts of a control composed of others.
-     */
-    MIMI_BOOL_PROPERTY_A11Y_HIDDEN = 29,
-    /**
-     * The node sends `MIMI_TYPE_EVENT_DATA_NODE_RESIZED` as its laid-out size
-     * changes, and once when this is set.
-     */
-    MIMI_BOOL_PROPERTY_REPORTS_SIZE = 30,
-    /**
-     * The node's context menu is built each time it opens: the platform
-     * opening it sends `MIMI_TYPE_EVENT_DATA_MENU_OPENING`, and the menu the app
-     * sets with `mimiSetMenu` then is the one shown (it depends on what's
-     * selected or under the pointer then).
-     */
-    MIMI_BOOL_PROPERTY_BUILDS_CONTEXT_MENU = 31,
-    /**
-     * As `BUILDS_CONTEXT_MENU`, for a menu button's menu (a split button's is
-     * set, not built: AppKit's and WinUI's build theirs before showing).
-     */
-    MIMI_BOOL_PROPERTY_BUILDS_BUTTON_MENU = 32,
-    /**
-     * A GPU surface takes focus, keys and the pointer, reporting them as
-     * `MIMI_TYPE_EVENT_DATA_SURFACE_*` input events.
-     */
-    MIMI_BOOL_PROPERTY_TAKES_INPUT = 33,
-    /**
-     * A GPU surface hides and holds the cursor, reporting its moves as
-     * `SURFACE_MOTION`; the platform may end it (`POINTER_LOCK_ENDED`).
-     */
-    MIMI_BOOL_PROPERTY_POINTER_LOCK = 34,
-    /**
-     * A GPU surface takes every key, the system's shortcuts too as far as the
-     * platform lets an app, while it has focus (`KEYBOARD_GRAB_ENDED`).
-     */
-    MIMI_BOOL_PROPERTY_KEYBOARD_GRAB = 35,
-    /**
-     * A GPU surface that takes input takes text as a text field does: keys
-     * report what they type, and input methods compose in it.
-     */
-    MIMI_BOOL_PROPERTY_TEXT_INPUT = 36,
-    /**
-     * While a GPU surface takes text, whether the platform's input methods
-     * compose in it; on unless set false.
-     */
-    MIMI_BOOL_PROPERTY_INPUT_METHOD = 37,
-    /**
-     * Where what the app presents isn't opaque, the window's backdrop shows
-     * through the GPU surface (AppKit's vibrancy).
-     */
-    MIMI_BOOL_PROPERTY_TRANSPARENT = 38
+  /**
+   * It takes input (nodes are enabled unless set false).
+   */
+  MIMI_BOOL_PROPERTY_ENABLED = 1,
+  /**
+   * A checkbox, a switch or a toggle button is on.
+   */
+  MIMI_BOOL_PROPERTY_CHECKED = 2,
+  /**
+   * Document tabs' close buttons (and the platform's close keys).
+   */
+  MIMI_BOOL_PROPERTY_TABS_CLOSABLE = 3,
+  /**
+   * Document tabs the user can drag to another place.
+   */
+  MIMI_BOOL_PROPERTY_TABS_REORDERABLE = 4,
+  /**
+   * Document tabs' new-tab button.
+   */
+  MIMI_BOOL_PROPERTY_NEW_TAB_BUTTON = 5,
+  /**
+   * A button shows only its icon; its caption stays its name.
+   */
+  MIMI_BOOL_PROPERTY_ICON_ONLY = 6,
+  /**
+   * A container that's its window's header: on macOS a strip in the title
+   * bar, under the title, spanning the window; elsewhere the content's top.
+   */
+  MIMI_BOOL_PROPERTY_HEADER = 7,
+  /**
+   * A container reports `MIMI_TYPE_EVENT_DATA_CLICKED` when it, or a label
+   * or icon inside it, is clicked (a control inside keeps its clicks).
+   * Pointers only.
+   */
+  MIMI_BOOL_PROPERTY_CLICKABLE = 8,
+  /**
+   * A container that's a pane down its window's side that navigates: on
+   * WinUI under tabs in the title bar, on the chosen tab's layer.
+   */
+  MIMI_BOOL_PROPERTY_SIDEBAR_PANE = 9,
+  /**
+   * A text the user can select and copy. Set it before the text is in a
+   * window: a platform may not change it afterwards.
+   */
+  MIMI_BOOL_PROPERTY_SELECTABLE = 10,
+  /**
+   * A popover is shown by its parent.
+   */
+  MIMI_BOOL_PROPERTY_POPOVER_SHOWN = 11,
+  /**
+   * A search field searches on Return (and when cleared), not as the user
+   * types.
+   */
+  MIMI_BOOL_PROPERTY_SEARCH_ON_RETURN = 12,
+  /**
+   * A container the pointer passes through, with everything in it, to
+   * what's under it.
+   */
+  MIMI_BOOL_PROPERTY_CLICK_THROUGH = 13,
+  /**
+   * A text field or text area shows its text, which can be selected, but
+   * not edited.
+   */
+  MIMI_BOOL_PROPERTY_READ_ONLY = 14,
+  /**
+   * A text area's lines wrap to its width (they do unless set false).
+   */
+  MIMI_BOOL_PROPERTY_LINE_WRAP = 15,
+  /**
+   * A text area keeps its end in view as its text is set: a log.
+   */
+  MIMI_BOOL_PROPERTY_FOLLOWS_END = 16,
+  /**
+   * A container reports the pointer coming over it, or anything inside it,
+   * and leaving (`MIMI_TYPE_EVENT_DATA_HOVER_CHANGED`).
+   */
+  MIMI_BOOL_PROPERTY_REPORTS_HOVER = 17,
+  /**
+   * A sidebar is shown beside the window's content, or hidden, as the
+   * platform hides one.
+   */
+  MIMI_BOOL_PROPERTY_SIDEBAR_SHOWN = 18,
+  /**
+   * A checkbox shows the mixed state (some of what it stands for is on),
+   * over `CHECKED`. A click leaves it wherever the platform lands; the app
+   * clears it then.
+   */
+  MIMI_BOOL_PROPERTY_MIXED = 19,
+  /**
+   * A number field goes from its maximum to its minimum when stepped past
+   * it, and back.
+   */
+  MIMI_BOOL_PROPERTY_WRAP_AROUND = 20,
+  /**
+   * A text in italics.
+   */
+  MIMI_BOOL_PROPERTY_ITALIC = 21,
+  /**
+   * A spinner spins. Stopped, it shows nothing but keeps its place.
+   */
+  MIMI_BOOL_PROPERTY_RUNNING = 22,
+  /**
+   * A scroll view shows its scroll bars, as the platform shows them (it does
+   * unless set false). Without them it still scrolls.
+   */
+  MIMI_BOOL_PROPERTY_SCROLL_BARS = 23,
+  /**
+   * A container reports `MIMI_TYPE_EVENT_DATA_DOUBLE_CLICKED` when it, or a
+   * label inside it, is double-clicked. Pointers only.
+   */
+  MIMI_BOOL_PROPERTY_DOUBLE_CLICKABLE = 24,
+  /**
+   * A file icon shows a preview of what's in the file, where the platform
+   * makes one.
+   */
+  MIMI_BOOL_PROPERTY_THUMBNAIL = 25,
+  /**
+   * A window fills its screen, the platform's own way.
+   */
+  MIMI_BOOL_PROPERTY_FULL_SCREEN = 26,
+  /**
+   * A window fills its screen's work area, as the platform's maximize (on
+   * macOS, zoom) does.
+   */
+  MIMI_BOOL_PROPERTY_MAXIMIZED = 27,
+  /**
+   * The user can resize a window (they can unless set false).
+   */
+  MIMI_BOOL_PROPERTY_RESIZABLE = 28,
+  /**
+   * Leaves the node, and what's in it, out of what assistive technology
+   * reads: decoration, or the parts of a control composed of others.
+   */
+  MIMI_BOOL_PROPERTY_A11Y_HIDDEN = 29,
+  /**
+   * The node sends `MIMI_TYPE_EVENT_DATA_NODE_RESIZED` as its laid-out size
+   * changes, and once when this is set.
+   */
+  MIMI_BOOL_PROPERTY_REPORTS_SIZE = 30,
+  /**
+   * The node's context menu is built each time it opens: the platform
+   * opening it sends `MIMI_TYPE_EVENT_DATA_MENU_OPENING`, and the menu the app
+   * sets with `mimiSetMenu` then is the one shown (it depends on what's
+   * selected or under the pointer then).
+   */
+  MIMI_BOOL_PROPERTY_BUILDS_CONTEXT_MENU = 31,
+  /**
+   * As `BUILDS_CONTEXT_MENU`, for a menu button's menu (a split button's is
+   * set, not built: AppKit's and WinUI's build theirs before showing).
+   */
+  MIMI_BOOL_PROPERTY_BUILDS_BUTTON_MENU = 32,
+  /**
+   * A GPU surface takes focus, keys and the pointer, reporting them as
+   * `MIMI_TYPE_EVENT_DATA_SURFACE_*` input events.
+   */
+  MIMI_BOOL_PROPERTY_TAKES_INPUT = 33,
+  /**
+   * A GPU surface hides and holds the cursor, reporting its moves as
+   * `SURFACE_MOTION`; the platform may end it (`POINTER_LOCK_ENDED`).
+   */
+  MIMI_BOOL_PROPERTY_POINTER_LOCK = 34,
+  /**
+   * A GPU surface takes every key, the system's shortcuts too as far as the
+   * platform lets an app, while it has focus (`KEYBOARD_GRAB_ENDED`).
+   */
+  MIMI_BOOL_PROPERTY_KEYBOARD_GRAB = 35,
+  /**
+   * A GPU surface that takes input takes text as a text field does: keys
+   * report what they type, and input methods compose in it.
+   */
+  MIMI_BOOL_PROPERTY_TEXT_INPUT = 36,
+  /**
+   * While a GPU surface takes text, whether the platform's input methods
+   * compose in it; on unless set false.
+   */
+  MIMI_BOOL_PROPERTY_INPUT_METHOD = 37,
+  /**
+   * Where what the app presents isn't opaque, the window's backdrop shows
+   * through the GPU surface (AppKit's vibrancy).
+   */
+  MIMI_BOOL_PROPERTY_TRANSPARENT = 38
 };
 
 /**
@@ -716,30 +722,30 @@ enum {
  */
 typedef int32_t MimiNumberProperty;
 enum {
-    /**
-     * A progress bar's, a slider's or a number field's value; a split's first
-     * pane's length, in points.
-     */
-    MIMI_NUMBER_PROPERTY_VALUE = 1,
-    /**
-     * An icon's size, in points.
-     */
-    MIMI_NUMBER_PROPERTY_ICON_SIZE = 2,
-    /**
-     * A text's most lines, the last cut off with the platform's ellipsis; 0
-     * shows them all.
-     */
-    MIMI_NUMBER_PROPERTY_MAX_LINES = 3,
-    /**
-     * How many lines tall a text area is at its natural size; it scrolls past
-     * them.
-     */
-    MIMI_NUMBER_PROPERTY_LINES = 4,
-    /**
-     * How far along a progress bar is, from 0 to 1 (clamped); NaN or a
-     * negative value: not known, an indeterminate bar the platform animates.
-     */
-    MIMI_NUMBER_PROPERTY_PROGRESS = 5
+  /**
+   * A progress bar's, a slider's or a number field's value; a split's first
+   * pane's length, in points.
+   */
+  MIMI_NUMBER_PROPERTY_VALUE = 1,
+  /**
+   * An icon's size, in points.
+   */
+  MIMI_NUMBER_PROPERTY_ICON_SIZE = 2,
+  /**
+   * A text's most lines, the last cut off with the platform's ellipsis; 0
+   * shows them all.
+   */
+  MIMI_NUMBER_PROPERTY_MAX_LINES = 3,
+  /**
+   * How many lines tall a text area is at its natural size; it scrolls past
+   * them.
+   */
+  MIMI_NUMBER_PROPERTY_LINES = 4,
+  /**
+   * How far along a progress bar is, from 0 to 1 (clamped); NaN or a
+   * negative value: not known, an indeterminate bar the platform animates.
+   */
+  MIMI_NUMBER_PROPERTY_PROGRESS = 5
 };
 
 /**
@@ -748,79 +754,79 @@ enum {
  */
 typedef int32_t MimiEnumProperty;
 enum {
-    /**
-     * A `MimiTextStyle`.
-     */
-    MIMI_ENUM_PROPERTY_TEXT_STYLE = 1,
-    /**
-     * A `MimiFontWeight`.
-     */
-    MIMI_ENUM_PROPERTY_FONT_WEIGHT = 2,
-    /**
-     * A `MimiTextAlign`.
-     */
-    MIMI_ENUM_PROPERTY_TEXT_ALIGN = 3,
-    /**
-     * A `MimiTextDirection`.
-     */
-    MIMI_ENUM_PROPERTY_TEXT_DIRECTION = 4,
-    /**
-     * A `MimiTruncation`.
-     */
-    MIMI_ENUM_PROPERTY_TRUNCATION = 5,
-    /**
-     * A `MimiButtonRole`.
-     */
-    MIMI_ENUM_PROPERTY_BUTTON_ROLE = 6,
-    /**
-     * A `MimiButtonStyle`.
-     */
-    MIMI_ENUM_PROPERTY_BUTTON_STYLE = 7,
-    /**
-     * A `MimiInputPurpose`.
-     */
-    MIMI_ENUM_PROPERTY_INPUT_PURPOSE = 8,
-    /**
-     * A `MimiOrientation`.
-     */
-    MIMI_ENUM_PROPERTY_ORIENTATION = 9,
-    /**
-     * A `MimiTabsStyle`.
-     */
-    MIMI_ENUM_PROPERTY_TABS_STYLE = 10,
-    /**
-     * A `MimiDocumentTabsStyle`.
-     */
-    MIMI_ENUM_PROPERTY_DOCUMENT_TABS_STYLE = 11,
-    /**
-     * A `MimiHeaderEdge`.
-     */
-    MIMI_ENUM_PROPERTY_HEADER_EDGE = 12,
-    /**
-     * A `MimiSelectionMode`.
-     */
-    MIMI_ENUM_PROPERTY_SELECTION_MODE = 13,
-    /**
-     * A `MimiListStyle`.
-     */
-    MIMI_ENUM_PROPERTY_LIST_STYLE = 14,
-    /**
-     * A `MimiFileLookup`.
-     */
-    MIMI_ENUM_PROPERTY_FILE_LOOKUP = 15,
-    /**
-     * A `MimiImageFit`.
-     */
-    MIMI_ENUM_PROPERTY_IMAGE_FIT = 16,
-    /**
-     * A `MimiPlacement`: windows only.
-     */
-    MIMI_ENUM_PROPERTY_PLACEMENT = 17,
-    /**
-     * A GPU surface's cursor: `MimiCursor`. An image of the app's is
-     * `mimiSetCursorImage`'s.
-     */
-    MIMI_ENUM_PROPERTY_CURSOR = 18
+  /**
+   * A `MimiTextStyle`.
+   */
+  MIMI_ENUM_PROPERTY_TEXT_STYLE = 1,
+  /**
+   * A `MimiFontWeight`.
+   */
+  MIMI_ENUM_PROPERTY_FONT_WEIGHT = 2,
+  /**
+   * A `MimiTextAlign`.
+   */
+  MIMI_ENUM_PROPERTY_TEXT_ALIGN = 3,
+  /**
+   * A `MimiTextDirection`.
+   */
+  MIMI_ENUM_PROPERTY_TEXT_DIRECTION = 4,
+  /**
+   * A `MimiTruncation`.
+   */
+  MIMI_ENUM_PROPERTY_TRUNCATION = 5,
+  /**
+   * A `MimiButtonRole`.
+   */
+  MIMI_ENUM_PROPERTY_BUTTON_ROLE = 6,
+  /**
+   * A `MimiButtonStyle`.
+   */
+  MIMI_ENUM_PROPERTY_BUTTON_STYLE = 7,
+  /**
+   * A `MimiInputPurpose`.
+   */
+  MIMI_ENUM_PROPERTY_INPUT_PURPOSE = 8,
+  /**
+   * A `MimiOrientation`.
+   */
+  MIMI_ENUM_PROPERTY_ORIENTATION = 9,
+  /**
+   * A `MimiTabsStyle`.
+   */
+  MIMI_ENUM_PROPERTY_TABS_STYLE = 10,
+  /**
+   * A `MimiDocumentTabsStyle`.
+   */
+  MIMI_ENUM_PROPERTY_DOCUMENT_TABS_STYLE = 11,
+  /**
+   * A `MimiHeaderEdge`.
+   */
+  MIMI_ENUM_PROPERTY_HEADER_EDGE = 12,
+  /**
+   * A `MimiSelectionMode`.
+   */
+  MIMI_ENUM_PROPERTY_SELECTION_MODE = 13,
+  /**
+   * A `MimiListStyle`.
+   */
+  MIMI_ENUM_PROPERTY_LIST_STYLE = 14,
+  /**
+   * A `MimiFileLookup`.
+   */
+  MIMI_ENUM_PROPERTY_FILE_LOOKUP = 15,
+  /**
+   * A `MimiImageFit`.
+   */
+  MIMI_ENUM_PROPERTY_IMAGE_FIT = 16,
+  /**
+   * A `MimiPlacement`: windows only.
+   */
+  MIMI_ENUM_PROPERTY_PLACEMENT = 17,
+  /**
+   * A GPU surface's cursor: `MimiCursor`. An image of the app's is
+   * `mimiSetCursorImage`'s.
+   */
+  MIMI_ENUM_PROPERTY_CURSOR = 18
 };
 
 /**
@@ -828,21 +834,21 @@ enum {
  */
 typedef int32_t MimiTextStyle;
 enum {
-    MIMI_TEXT_STYLE_BODY = 0,
-    MIMI_TEXT_STYLE_LARGE_TITLE = 1,
-    MIMI_TEXT_STYLE_TITLE = 2,
-    MIMI_TEXT_STYLE_HEADLINE = 3,
-    MIMI_TEXT_STYLE_CALLOUT = 4,
-    MIMI_TEXT_STYLE_CAPTION = 5,
-    MIMI_TEXT_STYLE_MONOSPACE = 6
+  MIMI_TEXT_STYLE_BODY = 0,
+  MIMI_TEXT_STYLE_LARGE_TITLE = 1,
+  MIMI_TEXT_STYLE_TITLE = 2,
+  MIMI_TEXT_STYLE_HEADLINE = 3,
+  MIMI_TEXT_STYLE_CALLOUT = 4,
+  MIMI_TEXT_STYLE_CAPTION = 5,
+  MIMI_TEXT_STYLE_MONOSPACE = 6
 };
 
 typedef int32_t MimiFontWeight;
 enum {
-    MIMI_FONT_WEIGHT_REGULAR = 0,
-    MIMI_FONT_WEIGHT_MEDIUM = 1,
-    MIMI_FONT_WEIGHT_SEMIBOLD = 2,
-    MIMI_FONT_WEIGHT_BOLD = 3
+  MIMI_FONT_WEIGHT_REGULAR = 0,
+  MIMI_FONT_WEIGHT_MEDIUM = 1,
+  MIMI_FONT_WEIGHT_SEMIBOLD = 2,
+  MIMI_FONT_WEIGHT_BOLD = 3
 };
 
 /**
@@ -850,9 +856,9 @@ enum {
  */
 typedef int32_t MimiTextAlign;
 enum {
-    MIMI_TEXT_ALIGN_START = 0,
-    MIMI_TEXT_ALIGN_CENTER = 1,
-    MIMI_TEXT_ALIGN_END = 2
+  MIMI_TEXT_ALIGN_START = 0,
+  MIMI_TEXT_ALIGN_CENTER = 1,
+  MIMI_TEXT_ALIGN_END = 2
 };
 
 /**
@@ -860,12 +866,12 @@ enum {
  */
 typedef int32_t MimiTextDirection;
 enum {
-    /**
-     * Its container's, and at the top, the app's language's.
-     */
-    MIMI_TEXT_DIRECTION_INHERIT = 0,
-    MIMI_TEXT_DIRECTION_LTR = 1,
-    MIMI_TEXT_DIRECTION_RTL = 2
+  /**
+   * Its container's, and at the top, the app's language's.
+   */
+  MIMI_TEXT_DIRECTION_INHERIT = 0,
+  MIMI_TEXT_DIRECTION_LTR = 1,
+  MIMI_TEXT_DIRECTION_RTL = 2
 };
 
 /**
@@ -873,9 +879,9 @@ enum {
  */
 typedef int32_t MimiTruncation;
 enum {
-    MIMI_TRUNCATION_END = 0,
-    MIMI_TRUNCATION_START = 1,
-    MIMI_TRUNCATION_MIDDLE = 2
+  MIMI_TRUNCATION_END = 0,
+  MIMI_TRUNCATION_START = 1,
+  MIMI_TRUNCATION_MIDDLE = 2
 };
 
 /**
@@ -883,27 +889,27 @@ enum {
  */
 typedef int32_t MimiButtonRole;
 enum {
-    MIMI_BUTTON_ROLE_NORMAL = 0,
-    /**
-     * Return presses it.
-     */
-    MIMI_BUTTON_ROLE_DEFAULT = 1,
-    /**
-     * Escape presses it.
-     */
-    MIMI_BUTTON_ROLE_CANCEL = 2,
-    /**
-     * It deletes or discards: the platform marks it so.
-     */
-    MIMI_BUTTON_ROLE_DESTRUCTIVE = 3
+  MIMI_BUTTON_ROLE_NORMAL = 0,
+  /**
+   * Return presses it.
+   */
+  MIMI_BUTTON_ROLE_DEFAULT = 1,
+  /**
+   * Escape presses it.
+   */
+  MIMI_BUTTON_ROLE_CANCEL = 2,
+  /**
+   * It deletes or discards: the platform marks it so.
+   */
+  MIMI_BUTTON_ROLE_DESTRUCTIVE = 3
 };
 
 typedef int32_t MimiButtonStyle;
 enum {
-    MIMI_BUTTON_STYLE_AUTOMATIC = 0,
-    MIMI_BUTTON_STYLE_BORDERED = 1,
-    MIMI_BUTTON_STYLE_BORDERLESS = 2,
-    MIMI_BUTTON_STYLE_PROMINENT = 3
+  MIMI_BUTTON_STYLE_AUTOMATIC = 0,
+  MIMI_BUTTON_STYLE_BORDERED = 1,
+  MIMI_BUTTON_STYLE_BORDERLESS = 2,
+  MIMI_BUTTON_STYLE_PROMINENT = 3
 };
 
 /**
@@ -912,34 +918,31 @@ enum {
  */
 typedef int32_t MimiInputPurpose;
 enum {
-    MIMI_INPUT_PURPOSE_TEXT = 0,
-    MIMI_INPUT_PURPOSE_EMAIL = 1,
-    MIMI_INPUT_PURPOSE_URL = 2,
-    MIMI_INPUT_PURPOSE_PHONE = 3
+  MIMI_INPUT_PURPOSE_TEXT = 0,
+  MIMI_INPUT_PURPOSE_EMAIL = 1,
+  MIMI_INPUT_PURPOSE_URL = 2,
+  MIMI_INPUT_PURPOSE_PHONE = 3
 };
 
 /**
  * A split's, a slider's or a separator's direction.
  */
 typedef int32_t MimiOrientation;
-enum {
-    MIMI_ORIENTATION_HORIZONTAL = 0,
-    MIMI_ORIENTATION_VERTICAL = 1
-};
+enum { MIMI_ORIENTATION_HORIZONTAL = 0, MIMI_ORIENTATION_VERTICAL = 1 };
 
 typedef int32_t MimiTabsStyle;
 enum {
-    MIMI_TABS_STYLE_AUTOMATIC = 0,
-    MIMI_TABS_STYLE_TAB_BAR = 1,
-    MIMI_TABS_STYLE_NAVIGATION = 2
+  MIMI_TABS_STYLE_AUTOMATIC = 0,
+  MIMI_TABS_STYLE_TAB_BAR = 1,
+  MIMI_TABS_STYLE_NAVIGATION = 2
 };
 
 typedef int32_t MimiDocumentTabsStyle;
 enum {
-    MIMI_DOCUMENT_TABS_STYLE_AUTOMATIC = 0,
-    MIMI_DOCUMENT_TABS_STYLE_STRIP = 1,
-    MIMI_DOCUMENT_TABS_STYLE_WINDOW = 2,
-    MIMI_DOCUMENT_TABS_STYLE_TITLE_ROW = 3
+  MIMI_DOCUMENT_TABS_STYLE_AUTOMATIC = 0,
+  MIMI_DOCUMENT_TABS_STYLE_STRIP = 1,
+  MIMI_DOCUMENT_TABS_STYLE_WINDOW = 2,
+  MIMI_DOCUMENT_TABS_STYLE_TITLE_ROW = 3
 };
 
 /**
@@ -947,23 +950,23 @@ enum {
  */
 typedef int32_t MimiHeaderEdge;
 enum {
-    MIMI_HEADER_EDGE_AUTOMATIC = 0,
-    MIMI_HEADER_EDGE_SOFT = 1,
-    MIMI_HEADER_EDGE_HARD = 2
+  MIMI_HEADER_EDGE_AUTOMATIC = 0,
+  MIMI_HEADER_EDGE_SOFT = 1,
+  MIMI_HEADER_EDGE_HARD = 2
 };
 
 typedef int32_t MimiSelectionMode;
 enum {
-    MIMI_SELECTION_MODE_NONE = 0,
-    MIMI_SELECTION_MODE_SINGLE = 1,
-    MIMI_SELECTION_MODE_MULTIPLE = 2
+  MIMI_SELECTION_MODE_NONE = 0,
+  MIMI_SELECTION_MODE_SINGLE = 1,
+  MIMI_SELECTION_MODE_MULTIPLE = 2
 };
 
 typedef int32_t MimiListStyle;
 enum {
-    MIMI_LIST_STYLE_AUTOMATIC = 0,
-    MIMI_LIST_STYLE_PLAIN = 1,
-    MIMI_LIST_STYLE_FRAMED = 2
+  MIMI_LIST_STYLE_AUTOMATIC = 0,
+  MIMI_LIST_STYLE_PLAIN = 1,
+  MIMI_LIST_STYLE_FRAMED = 2
 };
 
 /**
@@ -971,18 +974,18 @@ enum {
  */
 typedef int32_t MimiFileLookup;
 enum {
-    /**
-     * The file itself, on disk.
-     */
-    MIMI_FILE_LOOKUP_DISK = 0,
-    /**
-     * Its name's extension: for files that aren't there.
-     */
-    MIMI_FILE_LOOKUP_FILE_NAME = 1,
-    /**
-     * A folder's icon.
-     */
-    MIMI_FILE_LOOKUP_FOLDER = 2
+  /**
+   * The file itself, on disk.
+   */
+  MIMI_FILE_LOOKUP_DISK = 0,
+  /**
+   * Its name's extension: for files that aren't there.
+   */
+  MIMI_FILE_LOOKUP_FILE_NAME = 1,
+  /**
+   * A folder's icon.
+   */
+  MIMI_FILE_LOOKUP_FOLDER = 2
 };
 
 /**
@@ -990,11 +993,11 @@ enum {
  */
 typedef int32_t MimiImageFit;
 enum {
-    /**
-     * Whole, its aspect kept.
-     */
-    MIMI_IMAGE_FIT_CONTAIN = 0,
-    MIMI_IMAGE_FIT_STRETCH = 1
+  /**
+   * Whole, its aspect kept.
+   */
+  MIMI_IMAGE_FIT_CONTAIN = 0,
+  MIMI_IMAGE_FIT_STRETCH = 1
 };
 
 /**
@@ -1002,11 +1005,11 @@ enum {
  */
 typedef int32_t MimiPlacement;
 enum {
-    /**
-     * Where the platform puts new windows.
-     */
-    MIMI_PLACEMENT_SYSTEM = 0,
-    MIMI_PLACEMENT_CENTERED = 1
+  /**
+   * Where the platform puts new windows.
+   */
+  MIMI_PLACEMENT_SYSTEM = 0,
+  MIMI_PLACEMENT_CENTERED = 1
 };
 
 /**
@@ -1015,38 +1018,38 @@ enum {
  */
 typedef int32_t MimiCursor;
 enum {
-    /**
-     * The platform's own: the arrow.
-     */
-    MIMI_CURSOR_DEFAULT = 0,
-    /**
-     * None: the pointer still moves, unseen (a machine that draws its own).
-     */
-    MIMI_CURSOR_HIDDEN = 1,
-    /**
-     * The I-beam, over text.
-     */
-    MIMI_CURSOR_TEXT = 2,
-    /**
-     * Busy: nothing can be done.
-     */
-    MIMI_CURSOR_WAIT = 3,
-    /**
-     * Busy, but it can still be used.
-     */
-    MIMI_CURSOR_PROGRESS = 4,
-    /**
-     * A link: the pointing hand.
-     */
-    MIMI_CURSOR_POINTER = 5,
-    MIMI_CURSOR_CROSSHAIR = 6,
-    MIMI_CURSOR_NOT_ALLOWED = 7,
-    MIMI_CURSOR_HELP = 8,
-    MIMI_CURSOR_MOVE = 9,
-    MIMI_CURSOR_RESIZE_NORTH_SOUTH = 10,
-    MIMI_CURSOR_RESIZE_EAST_WEST = 11,
-    MIMI_CURSOR_RESIZE_NORTH_WEST_SOUTH_EAST = 12,
-    MIMI_CURSOR_RESIZE_NORTH_EAST_SOUTH_WEST = 13
+  /**
+   * The platform's own: the arrow.
+   */
+  MIMI_CURSOR_DEFAULT = 0,
+  /**
+   * None: the pointer still moves, unseen (a machine that draws its own).
+   */
+  MIMI_CURSOR_HIDDEN = 1,
+  /**
+   * The I-beam, over text.
+   */
+  MIMI_CURSOR_TEXT = 2,
+  /**
+   * Busy: nothing can be done.
+   */
+  MIMI_CURSOR_WAIT = 3,
+  /**
+   * Busy, but it can still be used.
+   */
+  MIMI_CURSOR_PROGRESS = 4,
+  /**
+   * A link: the pointing hand.
+   */
+  MIMI_CURSOR_POINTER = 5,
+  MIMI_CURSOR_CROSSHAIR = 6,
+  MIMI_CURSOR_NOT_ALLOWED = 7,
+  MIMI_CURSOR_HELP = 8,
+  MIMI_CURSOR_MOVE = 9,
+  MIMI_CURSOR_RESIZE_NORTH_SOUTH = 10,
+  MIMI_CURSOR_RESIZE_EAST_WEST = 11,
+  MIMI_CURSOR_RESIZE_NORTH_WEST_SOUTH_EAST = 12,
+  MIMI_CURSOR_RESIZE_NORTH_EAST_SOUTH_WEST = 13
 };
 
 /**
@@ -1054,14 +1057,14 @@ enum {
  */
 typedef int32_t MimiColorProperty;
 enum {
-    /**
-     * A text's or an icon's colour; an icon in full colour keeps its own.
-     */
-    MIMI_COLOR_PROPERTY_TEXT = 1,
-    /**
-     * A colour well's colour: fixed, its alpha ignored.
-     */
-    MIMI_COLOR_PROPERTY_COLOR_WELL = 2
+  /**
+   * A text's or an icon's colour; an icon in full colour keeps its own.
+   */
+  MIMI_COLOR_PROPERTY_TEXT = 1,
+  /**
+   * A colour well's colour: fixed, its alpha ignored.
+   */
+  MIMI_COLOR_PROPERTY_COLOR_WELL = 2
 };
 
 /**
@@ -1070,24 +1073,24 @@ enum {
  */
 typedef int32_t MimiSemanticColor;
 enum {
-    /**
-     * Not one: the colour's fixed `r`, `g`, `b`, `a`.
-     */
-    MIMI_SEMANTIC_COLOR_NONE = 0,
-    MIMI_SEMANTIC_COLOR_LABEL = 1,
-    MIMI_SEMANTIC_COLOR_SECONDARY_LABEL = 2,
-    MIMI_SEMANTIC_COLOR_PLACEHOLDER = 3,
-    MIMI_SEMANTIC_COLOR_ACCENT = 4,
-    /**
-     * Text and icons on the accent colour.
-     */
-    MIMI_SEMANTIC_COLOR_ON_ACCENT = 5,
-    MIMI_SEMANTIC_COLOR_SEPARATOR = 6,
-    MIMI_SEMANTIC_COLOR_CONTROL_BACKGROUND = 7,
-    MIMI_SEMANTIC_COLOR_WINDOW_BACKGROUND = 8,
-    MIMI_SEMANTIC_COLOR_ERROR = 9,
-    MIMI_SEMANTIC_COLOR_WARNING = 10,
-    MIMI_SEMANTIC_COLOR_SUCCESS = 11
+  /**
+   * Not one: the colour's fixed `r`, `g`, `b`, `a`.
+   */
+  MIMI_SEMANTIC_COLOR_NONE = 0,
+  MIMI_SEMANTIC_COLOR_LABEL = 1,
+  MIMI_SEMANTIC_COLOR_SECONDARY_LABEL = 2,
+  MIMI_SEMANTIC_COLOR_PLACEHOLDER = 3,
+  MIMI_SEMANTIC_COLOR_ACCENT = 4,
+  /**
+   * Text and icons on the accent colour.
+   */
+  MIMI_SEMANTIC_COLOR_ON_ACCENT = 5,
+  MIMI_SEMANTIC_COLOR_SEPARATOR = 6,
+  MIMI_SEMANTIC_COLOR_CONTROL_BACKGROUND = 7,
+  MIMI_SEMANTIC_COLOR_WINDOW_BACKGROUND = 8,
+  MIMI_SEMANTIC_COLOR_ERROR = 9,
+  MIMI_SEMANTIC_COLOR_WARNING = 10,
+  MIMI_SEMANTIC_COLOR_SUCCESS = 11
 };
 
 /**
@@ -1095,20 +1098,20 @@ enum {
  */
 typedef int32_t MimiStringsProperty;
 enum {
-    /**
-     * A tab view's or document tabs' titles, in order: one per page for a tab
-     * view (those past its pages wait for theirs).
-     */
-    MIMI_STRINGS_PROPERTY_TAB_TITLES = 1,
-    /**
-     * A drop-down's or radio group's options, in order.
-     */
-    MIMI_STRINGS_PROPERTY_OPTIONS = 2,
-    /**
-     * A tab view's icons, a name in the platform's own set per tab, in order
-     * (an empty one: none), where the platform's tabs show one.
-     */
-    MIMI_STRINGS_PROPERTY_TAB_ICONS = 3
+  /**
+   * A tab view's or document tabs' titles, in order: one per page for a tab
+   * view (those past its pages wait for theirs).
+   */
+  MIMI_STRINGS_PROPERTY_TAB_TITLES = 1,
+  /**
+   * A drop-down's or radio group's options, in order.
+   */
+  MIMI_STRINGS_PROPERTY_OPTIONS = 2,
+  /**
+   * A tab view's icons, a name in the platform's own set per tab, in order
+   * (an empty one: none), where the platform's tabs show one.
+   */
+  MIMI_STRINGS_PROPERTY_TAB_ICONS = 3
 };
 
 /**
@@ -1116,10 +1119,10 @@ enum {
  */
 typedef int32_t MimiIndexProperty;
 enum {
-    /**
-     * The chosen option, tab or document tab.
-     */
-    MIMI_INDEX_PROPERTY_SELECTED = 1
+  /**
+   * The chosen option, tab or document tab.
+   */
+  MIMI_INDEX_PROPERTY_SELECTED = 1
 };
 
 /**
@@ -1127,33 +1130,33 @@ enum {
  */
 typedef int32_t MimiKey;
 enum {
-    /**
-     * The key that types `MimiShortcut.character`.
-     */
-    MIMI_KEY_CHARACTER = 0,
-    MIMI_KEY_ENTER = 1,
-    MIMI_KEY_ESCAPE = 2,
-    MIMI_KEY_TAB = 3,
-    /**
-     * The key that deletes backwards: Delete (⌫) on Apple keyboards.
-     */
-    MIMI_KEY_BACKSPACE = 4,
-    /**
-     * The key that deletes forwards.
-     */
-    MIMI_KEY_DELETE = 5,
-    MIMI_KEY_UP = 6,
-    MIMI_KEY_DOWN = 7,
-    MIMI_KEY_LEFT = 8,
-    MIMI_KEY_RIGHT = 9,
-    MIMI_KEY_HOME = 10,
-    MIMI_KEY_END = 11,
-    MIMI_KEY_PAGE_UP = 12,
-    MIMI_KEY_PAGE_DOWN = 13,
-    /**
-     * A function key: `MimiShortcut.character` is its number (1 for F1).
-     */
-    MIMI_KEY_FUNCTION = 14
+  /**
+   * The key that types `MimiShortcut.character`.
+   */
+  MIMI_KEY_CHARACTER = 0,
+  MIMI_KEY_ENTER = 1,
+  MIMI_KEY_ESCAPE = 2,
+  MIMI_KEY_TAB = 3,
+  /**
+   * The key that deletes backwards: Delete (⌫) on Apple keyboards.
+   */
+  MIMI_KEY_BACKSPACE = 4,
+  /**
+   * The key that deletes forwards.
+   */
+  MIMI_KEY_DELETE = 5,
+  MIMI_KEY_UP = 6,
+  MIMI_KEY_DOWN = 7,
+  MIMI_KEY_LEFT = 8,
+  MIMI_KEY_RIGHT = 9,
+  MIMI_KEY_HOME = 10,
+  MIMI_KEY_END = 11,
+  MIMI_KEY_PAGE_UP = 12,
+  MIMI_KEY_PAGE_DOWN = 13,
+  /**
+   * A function key: `MimiShortcut.character` is its number (1 for F1).
+   */
+  MIMI_KEY_FUNCTION = 14
 };
 
 /**
@@ -1162,47 +1165,47 @@ enum {
  */
 typedef int32_t MimiA11yRole;
 enum {
-    /**
-     * The widget's own.
-     */
-    MIMI_A11Y_ROLE_DEFAULT = 0,
-    /**
-     * Nothing: read out as part of what's around it.
-     */
-    MIMI_A11Y_ROLE_NONE = 1,
-    MIMI_A11Y_ROLE_WINDOW = 2,
-    MIMI_A11Y_ROLE_GROUP = 3,
-    MIMI_A11Y_ROLE_STATIC_TEXT = 4,
-    MIMI_A11Y_ROLE_HEADING = 5,
-    MIMI_A11Y_ROLE_BUTTON = 6,
-    MIMI_A11Y_ROLE_TOGGLE_BUTTON = 7,
-    MIMI_A11Y_ROLE_MENU_BUTTON = 8,
-    MIMI_A11Y_ROLE_TEXT_FIELD = 9,
-    MIMI_A11Y_ROLE_SEARCH_FIELD = 10,
-    MIMI_A11Y_ROLE_TEXT_AREA = 11,
-    MIMI_A11Y_ROLE_CHECKBOX = 12,
-    MIMI_A11Y_ROLE_SWITCH = 13,
-    MIMI_A11Y_ROLE_RADIO_GROUP = 14,
-    MIMI_A11Y_ROLE_RADIO_BUTTON = 15,
-    MIMI_A11Y_ROLE_COMBO_BOX = 16,
-    MIMI_A11Y_ROLE_PROGRESS_BAR = 17,
-    MIMI_A11Y_ROLE_IMAGE = 18,
-    MIMI_A11Y_ROLE_SEPARATOR = 19,
-    MIMI_A11Y_ROLE_SLIDER = 20,
-    MIMI_A11Y_ROLE_SPIN_BUTTON = 21,
-    MIMI_A11Y_ROLE_COLOR_WELL = 22,
-    MIMI_A11Y_ROLE_LIST = 23,
-    MIMI_A11Y_ROLE_LIST_ITEM = 24,
-    MIMI_A11Y_ROLE_TABLE = 25,
-    MIMI_A11Y_ROLE_COLUMN_HEADER = 26,
-    MIMI_A11Y_ROLE_ROW = 27,
-    MIMI_A11Y_ROLE_CELL = 28,
-    MIMI_A11Y_ROLE_TREE = 29,
-    MIMI_A11Y_ROLE_TREE_ITEM = 30,
-    MIMI_A11Y_ROLE_SCROLL_AREA = 31,
-    MIMI_A11Y_ROLE_TAB_GROUP = 32,
-    MIMI_A11Y_ROLE_TAB = 33,
-    MIMI_A11Y_ROLE_TAB_LIST = 34
+  /**
+   * The widget's own.
+   */
+  MIMI_A11Y_ROLE_DEFAULT = 0,
+  /**
+   * Nothing: read out as part of what's around it.
+   */
+  MIMI_A11Y_ROLE_NONE = 1,
+  MIMI_A11Y_ROLE_WINDOW = 2,
+  MIMI_A11Y_ROLE_GROUP = 3,
+  MIMI_A11Y_ROLE_STATIC_TEXT = 4,
+  MIMI_A11Y_ROLE_HEADING = 5,
+  MIMI_A11Y_ROLE_BUTTON = 6,
+  MIMI_A11Y_ROLE_TOGGLE_BUTTON = 7,
+  MIMI_A11Y_ROLE_MENU_BUTTON = 8,
+  MIMI_A11Y_ROLE_TEXT_FIELD = 9,
+  MIMI_A11Y_ROLE_SEARCH_FIELD = 10,
+  MIMI_A11Y_ROLE_TEXT_AREA = 11,
+  MIMI_A11Y_ROLE_CHECKBOX = 12,
+  MIMI_A11Y_ROLE_SWITCH = 13,
+  MIMI_A11Y_ROLE_RADIO_GROUP = 14,
+  MIMI_A11Y_ROLE_RADIO_BUTTON = 15,
+  MIMI_A11Y_ROLE_COMBO_BOX = 16,
+  MIMI_A11Y_ROLE_PROGRESS_BAR = 17,
+  MIMI_A11Y_ROLE_IMAGE = 18,
+  MIMI_A11Y_ROLE_SEPARATOR = 19,
+  MIMI_A11Y_ROLE_SLIDER = 20,
+  MIMI_A11Y_ROLE_SPIN_BUTTON = 21,
+  MIMI_A11Y_ROLE_COLOR_WELL = 22,
+  MIMI_A11Y_ROLE_LIST = 23,
+  MIMI_A11Y_ROLE_LIST_ITEM = 24,
+  MIMI_A11Y_ROLE_TABLE = 25,
+  MIMI_A11Y_ROLE_COLUMN_HEADER = 26,
+  MIMI_A11Y_ROLE_ROW = 27,
+  MIMI_A11Y_ROLE_CELL = 28,
+  MIMI_A11Y_ROLE_TREE = 29,
+  MIMI_A11Y_ROLE_TREE_ITEM = 30,
+  MIMI_A11Y_ROLE_SCROLL_AREA = 31,
+  MIMI_A11Y_ROLE_TAB_GROUP = 32,
+  MIMI_A11Y_ROLE_TAB = 33,
+  MIMI_A11Y_ROLE_TAB_LIST = 34
 };
 
 /**
@@ -1210,23 +1213,23 @@ enum {
  */
 typedef int32_t MimiRequestOutcome;
 enum {
-    /**
-     * Done: the answer has what was asked for.
-     */
-    MIMI_REQUEST_OUTCOME_COMPLETED = 0,
-    /**
-     * The user cancelled, the app did (`mimiCancelRequest`), or the instance
-     * ended before the platform answered.
-     */
-    MIMI_REQUEST_OUTCOME_CANCELLED = 1,
-    /**
-     * The platform can't do it here (no notification server, no trash).
-     */
-    MIMI_REQUEST_OUTCOME_UNAVAILABLE = 2,
-    /**
-     * It failed: the event's message says why.
-     */
-    MIMI_REQUEST_OUTCOME_FAILED = 3
+  /**
+   * Done: the answer has what was asked for.
+   */
+  MIMI_REQUEST_OUTCOME_COMPLETED = 0,
+  /**
+   * The user cancelled, the app did (`mimiCancelRequest`), or the instance
+   * ended before the platform answered.
+   */
+  MIMI_REQUEST_OUTCOME_CANCELLED = 1,
+  /**
+   * The platform can't do it here (no notification server, no trash).
+   */
+  MIMI_REQUEST_OUTCOME_UNAVAILABLE = 2,
+  /**
+   * It failed: the event's message says why.
+   */
+  MIMI_REQUEST_OUTCOME_FAILED = 3
 };
 
 /**
@@ -1234,10 +1237,10 @@ enum {
  */
 typedef int32_t MimiRequestType;
 enum {
-    MIMI_REQUEST_TYPE_LAUNCH = 1,
-    MIMI_REQUEST_TYPE_TRASH = 2,
-    MIMI_REQUEST_TYPE_NOTIFICATION = 3,
-    MIMI_REQUEST_TYPE_CAPTURE = 4
+  MIMI_REQUEST_TYPE_LAUNCH = 1,
+  MIMI_REQUEST_TYPE_TRASH = 2,
+  MIMI_REQUEST_TYPE_NOTIFICATION = 3,
+  MIMI_REQUEST_TYPE_CAPTURE = 4
 };
 
 /**
@@ -1245,9 +1248,9 @@ enum {
  */
 typedef int32_t MimiAlertStyle;
 enum {
-    MIMI_ALERT_STYLE_INFO = 0,
-    MIMI_ALERT_STYLE_WARNING = 1,
-    MIMI_ALERT_STYLE_CRITICAL = 2
+  MIMI_ALERT_STYLE_INFO = 0,
+  MIMI_ALERT_STYLE_WARNING = 1,
+  MIMI_ALERT_STYLE_CRITICAL = 2
 };
 
 /**
@@ -1255,14 +1258,14 @@ enum {
  */
 typedef int32_t MimiLaunchTarget;
 enum {
-    /**
-     * A file or folder, in the app the platform opens it with.
-     */
-    MIMI_LAUNCH_TARGET_PATH = 0,
-    /**
-     * A link, in the user's browser or the app for its scheme.
-     */
-    MIMI_LAUNCH_TARGET_URL = 1
+  /**
+   * A file or folder, in the app the platform opens it with.
+   */
+  MIMI_LAUNCH_TARGET_PATH = 0,
+  /**
+   * A link, in the user's browser or the app for its scheme.
+   */
+  MIMI_LAUNCH_TARGET_URL = 1
 };
 
 /**
@@ -1272,65 +1275,65 @@ enum {
  */
 typedef int32_t MimiResult;
 enum {
-    MIMI_SUCCESS = 0,
-    /**
-     * `mimiPumpEvents` waited its whole timeout and nothing happened.
-     */
-    MIMI_TIMEOUT_EXPIRED = 1,
-    /**
-     * An argument is wrong: a NULL that can't be, a struct of the wrong type,
-     * a value out of its range, a string that isn't UTF-8.
-     */
-    MIMI_ERROR_VALIDATION_FAILURE = -1,
-    /**
-     * Something went wrong inside the library or the platform.
-     */
-    MIMI_ERROR_RUNTIME_FAILURE = -2,
-    /**
-     * A handle is `MIMI_NULL_HANDLE`, or names something destroyed.
-     */
-    MIMI_ERROR_HANDLE_INVALID = -3,
-    /**
-     * Called on another thread than the instance's.
-     */
-    MIMI_ERROR_WRONG_THREAD = -4,
-    /**
-     * Called when it can't be: before the instance runs, from a callback
-     * that rules it out.
-     */
-    MIMI_ERROR_CALL_ORDER_INVALID = -5,
-    /**
-     * The buffer given to a two-call function is too small.
-     */
-    MIMI_ERROR_SIZE_INSUFFICIENT = -6,
-    /**
-     * Not on this platform, or not in this mode.
-     */
-    MIMI_ERROR_FEATURE_UNSUPPORTED = -7,
-    /**
-     * An extension asked for isn't in this library.
-     */
-    MIMI_ERROR_EXTENSION_NOT_PRESENT = -8,
-    /**
-     * The function's extension wasn't enabled.
-     */
-    MIMI_ERROR_FUNCTION_UNSUPPORTED = -9,
-    /**
-     * The app was written for an API version this library doesn't have.
-     */
-    MIMI_ERROR_API_VERSION_UNSUPPORTED = -10,
-    /**
-     * There already is one, of something there's one of.
-     */
-    MIMI_ERROR_LIMIT_REACHED = -11,
-    /**
-     * A file couldn't be read or written.
-     */
-    MIMI_ERROR_FILE_ACCESS_ERROR = -12,
-    /**
-     * The platform couldn't start.
-     */
-    MIMI_ERROR_INITIALIZATION_FAILED = -13
+  MIMI_SUCCESS = 0,
+  /**
+   * `mimiPumpEvents` waited its whole timeout and nothing happened.
+   */
+  MIMI_TIMEOUT_EXPIRED = 1,
+  /**
+   * An argument is wrong: a NULL that can't be, a struct of the wrong type,
+   * a value out of its range, a string that isn't UTF-8.
+   */
+  MIMI_ERROR_VALIDATION_FAILURE = -1,
+  /**
+   * Something went wrong inside the library or the platform.
+   */
+  MIMI_ERROR_RUNTIME_FAILURE = -2,
+  /**
+   * A handle is `MIMI_NULL_HANDLE`, or names something destroyed.
+   */
+  MIMI_ERROR_HANDLE_INVALID = -3,
+  /**
+   * Called on another thread than the instance's.
+   */
+  MIMI_ERROR_WRONG_THREAD = -4,
+  /**
+   * Called when it can't be: before the instance runs, from a callback
+   * that rules it out.
+   */
+  MIMI_ERROR_CALL_ORDER_INVALID = -5,
+  /**
+   * The buffer given to a two-call function is too small.
+   */
+  MIMI_ERROR_SIZE_INSUFFICIENT = -6,
+  /**
+   * Not on this platform, or not in this mode.
+   */
+  MIMI_ERROR_FEATURE_UNSUPPORTED = -7,
+  /**
+   * An extension asked for isn't in this library.
+   */
+  MIMI_ERROR_EXTENSION_NOT_PRESENT = -8,
+  /**
+   * The function's extension wasn't enabled.
+   */
+  MIMI_ERROR_FUNCTION_UNSUPPORTED = -9,
+  /**
+   * The app was written for an API version this library doesn't have.
+   */
+  MIMI_ERROR_API_VERSION_UNSUPPORTED = -10,
+  /**
+   * There already is one, of something there's one of.
+   */
+  MIMI_ERROR_LIMIT_REACHED = -11,
+  /**
+   * A file couldn't be read or written.
+   */
+  MIMI_ERROR_FILE_ACCESS_ERROR = -12,
+  /**
+   * The platform couldn't start.
+   */
+  MIMI_ERROR_INITIALIZATION_FAILED = -13
 };
 
 /**
@@ -1338,18 +1341,18 @@ enum {
  */
 typedef int32_t MimiRowDrop;
 enum {
-    /**
-     * Onto `targetRow`.
-     */
-    MIMI_ROW_DROP_ONTO_ROW = 0,
-    /**
-     * Between rows, before `targetRow`.
-     */
-    MIMI_ROW_DROP_BEFORE_ROW = 1,
-    /**
-     * After the last row; `targetRow` is 0.
-     */
-    MIMI_ROW_DROP_AT_END = 2
+  /**
+   * Onto `targetRow`.
+   */
+  MIMI_ROW_DROP_ONTO_ROW = 0,
+  /**
+   * Between rows, before `targetRow`.
+   */
+  MIMI_ROW_DROP_BEFORE_ROW = 1,
+  /**
+   * After the last row; `targetRow` is 0.
+   */
+  MIMI_ROW_DROP_AT_END = 2
 };
 
 /**
@@ -1359,136 +1362,136 @@ enum {
  */
 typedef int32_t MimiKeyCode;
 enum {
-    /**
-     * A key without a name here: the event's `nativeCode` says which.
-     */
-    MIMI_KEY_CODE_UNIDENTIFIED = 0,
-    MIMI_KEY_CODE_KEY_A = 1,
-    MIMI_KEY_CODE_KEY_B = 2,
-    MIMI_KEY_CODE_KEY_C = 3,
-    MIMI_KEY_CODE_KEY_D = 4,
-    MIMI_KEY_CODE_KEY_E = 5,
-    MIMI_KEY_CODE_KEY_F = 6,
-    MIMI_KEY_CODE_KEY_G = 7,
-    MIMI_KEY_CODE_KEY_H = 8,
-    MIMI_KEY_CODE_KEY_I = 9,
-    MIMI_KEY_CODE_KEY_J = 10,
-    MIMI_KEY_CODE_KEY_K = 11,
-    MIMI_KEY_CODE_KEY_L = 12,
-    MIMI_KEY_CODE_KEY_M = 13,
-    MIMI_KEY_CODE_KEY_N = 14,
-    MIMI_KEY_CODE_KEY_O = 15,
-    MIMI_KEY_CODE_KEY_P = 16,
-    MIMI_KEY_CODE_KEY_Q = 17,
-    MIMI_KEY_CODE_KEY_R = 18,
-    MIMI_KEY_CODE_KEY_S = 19,
-    MIMI_KEY_CODE_KEY_T = 20,
-    MIMI_KEY_CODE_KEY_U = 21,
-    MIMI_KEY_CODE_KEY_V = 22,
-    MIMI_KEY_CODE_KEY_W = 23,
-    MIMI_KEY_CODE_KEY_X = 24,
-    MIMI_KEY_CODE_KEY_Y = 25,
-    MIMI_KEY_CODE_KEY_Z = 26,
-    MIMI_KEY_CODE_DIGIT_0 = 27,
-    MIMI_KEY_CODE_DIGIT_1 = 28,
-    MIMI_KEY_CODE_DIGIT_2 = 29,
-    MIMI_KEY_CODE_DIGIT_3 = 30,
-    MIMI_KEY_CODE_DIGIT_4 = 31,
-    MIMI_KEY_CODE_DIGIT_5 = 32,
-    MIMI_KEY_CODE_DIGIT_6 = 33,
-    MIMI_KEY_CODE_DIGIT_7 = 34,
-    MIMI_KEY_CODE_DIGIT_8 = 35,
-    MIMI_KEY_CODE_DIGIT_9 = 36,
-    MIMI_KEY_CODE_BACKQUOTE = 37,
-    MIMI_KEY_CODE_MINUS = 38,
-    MIMI_KEY_CODE_EQUAL = 39,
-    MIMI_KEY_CODE_BRACKET_LEFT = 40,
-    MIMI_KEY_CODE_BRACKET_RIGHT = 41,
-    MIMI_KEY_CODE_BACKSLASH = 42,
-    MIMI_KEY_CODE_SEMICOLON = 43,
-    MIMI_KEY_CODE_QUOTE = 44,
-    MIMI_KEY_CODE_COMMA = 45,
-    MIMI_KEY_CODE_PERIOD = 46,
-    MIMI_KEY_CODE_SLASH = 47,
-    MIMI_KEY_CODE_INTL_BACKSLASH = 48,
-    MIMI_KEY_CODE_INTL_RO = 49,
-    MIMI_KEY_CODE_INTL_YEN = 50,
-    MIMI_KEY_CODE_ESCAPE = 51,
-    MIMI_KEY_CODE_TAB = 52,
-    MIMI_KEY_CODE_CAPS_LOCK = 53,
-    MIMI_KEY_CODE_BACKSPACE = 54,
-    MIMI_KEY_CODE_ENTER = 55,
-    MIMI_KEY_CODE_SPACE = 56,
-    MIMI_KEY_CODE_SHIFT_LEFT = 57,
-    MIMI_KEY_CODE_SHIFT_RIGHT = 58,
-    MIMI_KEY_CODE_CONTROL_LEFT = 59,
-    MIMI_KEY_CODE_CONTROL_RIGHT = 60,
-    MIMI_KEY_CODE_ALT_LEFT = 61,
-    MIMI_KEY_CODE_ALT_RIGHT = 62,
-    MIMI_KEY_CODE_META_LEFT = 63,
-    MIMI_KEY_CODE_META_RIGHT = 64,
-    MIMI_KEY_CODE_CONTEXT_MENU = 65,
-    MIMI_KEY_CODE_INSERT = 66,
-    MIMI_KEY_CODE_DELETE = 67,
-    MIMI_KEY_CODE_HOME = 68,
-    MIMI_KEY_CODE_END = 69,
-    MIMI_KEY_CODE_PAGE_UP = 70,
-    MIMI_KEY_CODE_PAGE_DOWN = 71,
-    MIMI_KEY_CODE_ARROW_UP = 72,
-    MIMI_KEY_CODE_ARROW_DOWN = 73,
-    MIMI_KEY_CODE_ARROW_LEFT = 74,
-    MIMI_KEY_CODE_ARROW_RIGHT = 75,
-    MIMI_KEY_CODE_PRINT_SCREEN = 76,
-    MIMI_KEY_CODE_SCROLL_LOCK = 77,
-    MIMI_KEY_CODE_PAUSE = 78,
-    MIMI_KEY_CODE_NUM_LOCK = 79,
-    MIMI_KEY_CODE_NUMPAD_0 = 80,
-    MIMI_KEY_CODE_NUMPAD_1 = 81,
-    MIMI_KEY_CODE_NUMPAD_2 = 82,
-    MIMI_KEY_CODE_NUMPAD_3 = 83,
-    MIMI_KEY_CODE_NUMPAD_4 = 84,
-    MIMI_KEY_CODE_NUMPAD_5 = 85,
-    MIMI_KEY_CODE_NUMPAD_6 = 86,
-    MIMI_KEY_CODE_NUMPAD_7 = 87,
-    MIMI_KEY_CODE_NUMPAD_8 = 88,
-    MIMI_KEY_CODE_NUMPAD_9 = 89,
-    MIMI_KEY_CODE_NUMPAD_DIVIDE = 90,
-    MIMI_KEY_CODE_NUMPAD_MULTIPLY = 91,
-    MIMI_KEY_CODE_NUMPAD_SUBTRACT = 92,
-    MIMI_KEY_CODE_NUMPAD_ADD = 93,
-    MIMI_KEY_CODE_NUMPAD_ENTER = 94,
-    MIMI_KEY_CODE_NUMPAD_DECIMAL = 95,
-    MIMI_KEY_CODE_NUMPAD_EQUAL = 96,
-    MIMI_KEY_CODE_NUMPAD_COMMA = 97,
-    MIMI_KEY_CODE_KANA_MODE = 98,
-    MIMI_KEY_CODE_LANG_1 = 99,
-    MIMI_KEY_CODE_LANG_2 = 100,
-    MIMI_KEY_CODE_CONVERT = 101,
-    MIMI_KEY_CODE_NON_CONVERT = 102,
-    MIMI_KEY_CODE_F1 = 103,
-    MIMI_KEY_CODE_F2 = 104,
-    MIMI_KEY_CODE_F3 = 105,
-    MIMI_KEY_CODE_F4 = 106,
-    MIMI_KEY_CODE_F5 = 107,
-    MIMI_KEY_CODE_F6 = 108,
-    MIMI_KEY_CODE_F7 = 109,
-    MIMI_KEY_CODE_F8 = 110,
-    MIMI_KEY_CODE_F9 = 111,
-    MIMI_KEY_CODE_F10 = 112,
-    MIMI_KEY_CODE_F11 = 113,
-    MIMI_KEY_CODE_F12 = 114,
-    MIMI_KEY_CODE_F13 = 115,
-    MIMI_KEY_CODE_F14 = 116,
-    MIMI_KEY_CODE_F15 = 117,
-    MIMI_KEY_CODE_F16 = 118,
-    MIMI_KEY_CODE_F17 = 119,
-    MIMI_KEY_CODE_F18 = 120,
-    MIMI_KEY_CODE_F19 = 121,
-    MIMI_KEY_CODE_F20 = 122,
-    MIMI_KEY_CODE_F21 = 123,
-    MIMI_KEY_CODE_F22 = 124,
-    MIMI_KEY_CODE_F23 = 125,
-    MIMI_KEY_CODE_F24 = 126
+  /**
+   * A key without a name here: the event's `nativeCode` says which.
+   */
+  MIMI_KEY_CODE_UNIDENTIFIED = 0,
+  MIMI_KEY_CODE_KEY_A = 1,
+  MIMI_KEY_CODE_KEY_B = 2,
+  MIMI_KEY_CODE_KEY_C = 3,
+  MIMI_KEY_CODE_KEY_D = 4,
+  MIMI_KEY_CODE_KEY_E = 5,
+  MIMI_KEY_CODE_KEY_F = 6,
+  MIMI_KEY_CODE_KEY_G = 7,
+  MIMI_KEY_CODE_KEY_H = 8,
+  MIMI_KEY_CODE_KEY_I = 9,
+  MIMI_KEY_CODE_KEY_J = 10,
+  MIMI_KEY_CODE_KEY_K = 11,
+  MIMI_KEY_CODE_KEY_L = 12,
+  MIMI_KEY_CODE_KEY_M = 13,
+  MIMI_KEY_CODE_KEY_N = 14,
+  MIMI_KEY_CODE_KEY_O = 15,
+  MIMI_KEY_CODE_KEY_P = 16,
+  MIMI_KEY_CODE_KEY_Q = 17,
+  MIMI_KEY_CODE_KEY_R = 18,
+  MIMI_KEY_CODE_KEY_S = 19,
+  MIMI_KEY_CODE_KEY_T = 20,
+  MIMI_KEY_CODE_KEY_U = 21,
+  MIMI_KEY_CODE_KEY_V = 22,
+  MIMI_KEY_CODE_KEY_W = 23,
+  MIMI_KEY_CODE_KEY_X = 24,
+  MIMI_KEY_CODE_KEY_Y = 25,
+  MIMI_KEY_CODE_KEY_Z = 26,
+  MIMI_KEY_CODE_DIGIT_0 = 27,
+  MIMI_KEY_CODE_DIGIT_1 = 28,
+  MIMI_KEY_CODE_DIGIT_2 = 29,
+  MIMI_KEY_CODE_DIGIT_3 = 30,
+  MIMI_KEY_CODE_DIGIT_4 = 31,
+  MIMI_KEY_CODE_DIGIT_5 = 32,
+  MIMI_KEY_CODE_DIGIT_6 = 33,
+  MIMI_KEY_CODE_DIGIT_7 = 34,
+  MIMI_KEY_CODE_DIGIT_8 = 35,
+  MIMI_KEY_CODE_DIGIT_9 = 36,
+  MIMI_KEY_CODE_BACKQUOTE = 37,
+  MIMI_KEY_CODE_MINUS = 38,
+  MIMI_KEY_CODE_EQUAL = 39,
+  MIMI_KEY_CODE_BRACKET_LEFT = 40,
+  MIMI_KEY_CODE_BRACKET_RIGHT = 41,
+  MIMI_KEY_CODE_BACKSLASH = 42,
+  MIMI_KEY_CODE_SEMICOLON = 43,
+  MIMI_KEY_CODE_QUOTE = 44,
+  MIMI_KEY_CODE_COMMA = 45,
+  MIMI_KEY_CODE_PERIOD = 46,
+  MIMI_KEY_CODE_SLASH = 47,
+  MIMI_KEY_CODE_INTL_BACKSLASH = 48,
+  MIMI_KEY_CODE_INTL_RO = 49,
+  MIMI_KEY_CODE_INTL_YEN = 50,
+  MIMI_KEY_CODE_ESCAPE = 51,
+  MIMI_KEY_CODE_TAB = 52,
+  MIMI_KEY_CODE_CAPS_LOCK = 53,
+  MIMI_KEY_CODE_BACKSPACE = 54,
+  MIMI_KEY_CODE_ENTER = 55,
+  MIMI_KEY_CODE_SPACE = 56,
+  MIMI_KEY_CODE_SHIFT_LEFT = 57,
+  MIMI_KEY_CODE_SHIFT_RIGHT = 58,
+  MIMI_KEY_CODE_CONTROL_LEFT = 59,
+  MIMI_KEY_CODE_CONTROL_RIGHT = 60,
+  MIMI_KEY_CODE_ALT_LEFT = 61,
+  MIMI_KEY_CODE_ALT_RIGHT = 62,
+  MIMI_KEY_CODE_META_LEFT = 63,
+  MIMI_KEY_CODE_META_RIGHT = 64,
+  MIMI_KEY_CODE_CONTEXT_MENU = 65,
+  MIMI_KEY_CODE_INSERT = 66,
+  MIMI_KEY_CODE_DELETE = 67,
+  MIMI_KEY_CODE_HOME = 68,
+  MIMI_KEY_CODE_END = 69,
+  MIMI_KEY_CODE_PAGE_UP = 70,
+  MIMI_KEY_CODE_PAGE_DOWN = 71,
+  MIMI_KEY_CODE_ARROW_UP = 72,
+  MIMI_KEY_CODE_ARROW_DOWN = 73,
+  MIMI_KEY_CODE_ARROW_LEFT = 74,
+  MIMI_KEY_CODE_ARROW_RIGHT = 75,
+  MIMI_KEY_CODE_PRINT_SCREEN = 76,
+  MIMI_KEY_CODE_SCROLL_LOCK = 77,
+  MIMI_KEY_CODE_PAUSE = 78,
+  MIMI_KEY_CODE_NUM_LOCK = 79,
+  MIMI_KEY_CODE_NUMPAD_0 = 80,
+  MIMI_KEY_CODE_NUMPAD_1 = 81,
+  MIMI_KEY_CODE_NUMPAD_2 = 82,
+  MIMI_KEY_CODE_NUMPAD_3 = 83,
+  MIMI_KEY_CODE_NUMPAD_4 = 84,
+  MIMI_KEY_CODE_NUMPAD_5 = 85,
+  MIMI_KEY_CODE_NUMPAD_6 = 86,
+  MIMI_KEY_CODE_NUMPAD_7 = 87,
+  MIMI_KEY_CODE_NUMPAD_8 = 88,
+  MIMI_KEY_CODE_NUMPAD_9 = 89,
+  MIMI_KEY_CODE_NUMPAD_DIVIDE = 90,
+  MIMI_KEY_CODE_NUMPAD_MULTIPLY = 91,
+  MIMI_KEY_CODE_NUMPAD_SUBTRACT = 92,
+  MIMI_KEY_CODE_NUMPAD_ADD = 93,
+  MIMI_KEY_CODE_NUMPAD_ENTER = 94,
+  MIMI_KEY_CODE_NUMPAD_DECIMAL = 95,
+  MIMI_KEY_CODE_NUMPAD_EQUAL = 96,
+  MIMI_KEY_CODE_NUMPAD_COMMA = 97,
+  MIMI_KEY_CODE_KANA_MODE = 98,
+  MIMI_KEY_CODE_LANG_1 = 99,
+  MIMI_KEY_CODE_LANG_2 = 100,
+  MIMI_KEY_CODE_CONVERT = 101,
+  MIMI_KEY_CODE_NON_CONVERT = 102,
+  MIMI_KEY_CODE_F1 = 103,
+  MIMI_KEY_CODE_F2 = 104,
+  MIMI_KEY_CODE_F3 = 105,
+  MIMI_KEY_CODE_F4 = 106,
+  MIMI_KEY_CODE_F5 = 107,
+  MIMI_KEY_CODE_F6 = 108,
+  MIMI_KEY_CODE_F7 = 109,
+  MIMI_KEY_CODE_F8 = 110,
+  MIMI_KEY_CODE_F9 = 111,
+  MIMI_KEY_CODE_F10 = 112,
+  MIMI_KEY_CODE_F11 = 113,
+  MIMI_KEY_CODE_F12 = 114,
+  MIMI_KEY_CODE_F13 = 115,
+  MIMI_KEY_CODE_F14 = 116,
+  MIMI_KEY_CODE_F15 = 117,
+  MIMI_KEY_CODE_F16 = 118,
+  MIMI_KEY_CODE_F17 = 119,
+  MIMI_KEY_CODE_F18 = 120,
+  MIMI_KEY_CODE_F19 = 121,
+  MIMI_KEY_CODE_F20 = 122,
+  MIMI_KEY_CODE_F21 = 123,
+  MIMI_KEY_CODE_F22 = 124,
+  MIMI_KEY_CODE_F23 = 125,
+  MIMI_KEY_CODE_F24 = 126
 };
 
 /**
@@ -1497,15 +1500,15 @@ enum {
  */
 typedef int32_t MimiMouseButton;
 enum {
-    MIMI_MOUSE_BUTTON_PRIMARY = 1,
-    MIMI_MOUSE_BUTTON_SECONDARY = 2,
-    MIMI_MOUSE_BUTTON_MIDDLE = 3,
-    MIMI_MOUSE_BUTTON_BACK = 4,
-    MIMI_MOUSE_BUTTON_FORWARD = 5,
-    /**
-     * Another: the event's `otherButton` is the platform's number for it.
-     */
-    MIMI_MOUSE_BUTTON_OTHER = 6
+  MIMI_MOUSE_BUTTON_PRIMARY = 1,
+  MIMI_MOUSE_BUTTON_SECONDARY = 2,
+  MIMI_MOUSE_BUTTON_MIDDLE = 3,
+  MIMI_MOUSE_BUTTON_BACK = 4,
+  MIMI_MOUSE_BUTTON_FORWARD = 5,
+  /**
+   * Another: the event's `otherButton` is the platform's number for it.
+   */
+  MIMI_MOUSE_BUTTON_OTHER = 6
 };
 
 /**
@@ -1513,24 +1516,21 @@ enum {
  */
 typedef int32_t MimiScrollUnit;
 enum {
-    /**
-     * A wheel's notches (fractions, for high-resolution wheels).
-     */
-    MIMI_SCROLL_UNIT_LINES = 1,
-    /**
-     * A trackpad's (or a precise wheel's) distance, in points.
-     */
-    MIMI_SCROLL_UNIT_POINTS = 2
+  /**
+   * A wheel's notches (fractions, for high-resolution wheels).
+   */
+  MIMI_SCROLL_UNIT_LINES = 1,
+  /**
+   * A trackpad's (or a precise wheel's) distance, in points.
+   */
+  MIMI_SCROLL_UNIT_POINTS = 2
 };
 
 /**
  * Which way a table is sorted.
  */
 typedef int32_t MimiSortOrder;
-enum {
-    MIMI_SORT_ORDER_ASCENDING = 0,
-    MIMI_SORT_ORDER_DESCENDING = 1
-};
+enum { MIMI_SORT_ORDER_ASCENDING = 0, MIMI_SORT_ORDER_DESCENDING = 1 };
 
 /**
  * What a struct is: every struct the app and the library exchange starts
@@ -1538,100 +1538,100 @@ enum {
  */
 typedef int32_t MimiStructureType;
 enum {
-    MIMI_TYPE_UNKNOWN = 0,
-    MIMI_TYPE_INSTANCE_CREATE_INFO = 1,
-    MIMI_TYPE_DEBUG_MESSENGER_CREATE_INFO = 2,
-    MIMI_TYPE_DEBUG_MESSENGER_CALLBACK_DATA = 3,
-    MIMI_TYPE_EXTENSION_PROPERTIES = 4,
-    MIMI_TYPE_NODE_CREATE_INFO = 10,
-    MIMI_TYPE_WINDOW_CREATE_INFO = 11,
-    MIMI_TYPE_SCROLL_VIEW_CREATE_INFO = 12,
-    MIMI_TYPE_LAYOUT_INFO = 13,
-    MIMI_TYPE_ALERT_INFO = 20,
-    MIMI_TYPE_OPEN_FILE_DIALOG_INFO = 21,
-    MIMI_TYPE_SAVE_FILE_DIALOG_INFO = 22,
-    MIMI_TYPE_LAUNCH_INFO = 23,
-    MIMI_TYPE_TRASH_INFO = 24,
-    MIMI_TYPE_NOTIFICATION_INFO = 25,
-    MIMI_TYPE_TIMER_CREATE_INFO = 26,
-    MIMI_TYPE_TRAY_INFO = 27,
-    MIMI_TYPE_FILE_DROP_INFO = 28,
-    MIMI_TYPE_MENU_ITEM = 29,
-    MIMI_TYPE_SIDEBAR_SECTION = 32,
-    MIMI_TYPE_SIDEBAR_ITEM = 33,
-    MIMI_TYPE_IMAGE_PIXELS = 34,
-    MIMI_TYPE_LIST_CREATE_INFO = 35,
-    MIMI_TYPE_TABLE_COLUMN = 36,
-    MIMI_TYPE_TABLE_CREATE_INFO = 37,
-    MIMI_TYPE_TREE_ITEM = 38,
-    MIMI_TYPE_TREE_CREATE_INFO = 39,
-    MIMI_TYPE_DRAWN_CREATE_INFO = 40,
-    MIMI_TYPE_ALERT_BUTTON = 30,
-    MIMI_TYPE_FILE_FILTER = 31,
-    MIMI_TYPE_EVENT_DATA_INSTANCE_READY = 100,
-    MIMI_TYPE_EVENT_DATA_NODE_DESTROYED = 101,
-    MIMI_TYPE_EVENT_DATA_CLICKED = 102,
-    MIMI_TYPE_EVENT_DATA_DOUBLE_CLICKED = 103,
-    MIMI_TYPE_EVENT_DATA_TEXT_CHANGED = 104,
-    MIMI_TYPE_EVENT_DATA_TOGGLED = 105,
-    MIMI_TYPE_EVENT_DATA_NUMBER_CHANGED = 106,
-    MIMI_TYPE_EVENT_DATA_SELECTION_CHANGED = 107,
-    MIMI_TYPE_EVENT_DATA_COLOR_CHANGED = 108,
-    MIMI_TYPE_EVENT_DATA_SUBMITTED = 109,
-    MIMI_TYPE_EVENT_DATA_SEARCHED = 110,
-    MIMI_TYPE_EVENT_DATA_SUGGESTION_CHOSEN = 111,
-    MIMI_TYPE_EVENT_DATA_FOCUS_CHANGED = 112,
-    MIMI_TYPE_EVENT_DATA_HOVER_CHANGED = 113,
-    MIMI_TYPE_EVENT_DATA_KEY_PRESSED = 114,
-    MIMI_TYPE_EVENT_DATA_SCROLLED = 115,
-    MIMI_TYPE_EVENT_DATA_POPOVER_SHOWN_CHANGED = 116,
-    MIMI_TYPE_EVENT_DATA_TAB_CLOSE_REQUESTED = 117,
-    MIMI_TYPE_EVENT_DATA_TAB_MOVED = 118,
-    MIMI_TYPE_EVENT_DATA_NEW_TAB_REQUESTED = 119,
-    MIMI_TYPE_EVENT_DATA_WINDOW_CLOSE_REQUESTED = 120,
-    MIMI_TYPE_EVENT_DATA_WINDOW_RESIZED = 121,
-    MIMI_TYPE_EVENT_DATA_WINDOW_ACTIVE_CHANGED = 122,
-    MIMI_TYPE_EVENT_DATA_WINDOW_FULL_SCREEN_CHANGED = 123,
-    MIMI_TYPE_EVENT_DATA_WINDOW_MAXIMIZED_CHANGED = 124,
-    MIMI_TYPE_EVENT_DATA_WINDOW_FRAME_CHANGED = 125,
-    MIMI_TYPE_EVENT_DATA_NODE_RESIZED = 126,
-    MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN = 127,
-    MIMI_TYPE_EVENT_DATA_MENU_OPENING = 128,
-    MIMI_TYPE_EVENT_DATA_FILES_DROPPED = 129,
-    MIMI_TYPE_EVENT_DATA_FILE_DROP_HOVER_CHANGED = 130,
-    MIMI_TYPE_EVENT_DATA_SIDEBAR_SHOWN_CHANGED = 131,
-    MIMI_TYPE_EVENT_DATA_SIDEBAR_ITEM_ACTIVATED = 132,
-    MIMI_TYPE_EVENT_DATA_ROW_SELECTION_CHANGED = 133,
-    MIMI_TYPE_EVENT_DATA_ROW_ACTIVATED = 134,
-    MIMI_TYPE_EVENT_DATA_ROWS_MOVED = 135,
-    MIMI_TYPE_EVENT_DATA_TABLE_SORT_CHANGED = 136,
-    MIMI_TYPE_EVENT_DATA_TREE_ROW_EXPANDED_CHANGED = 137,
-    MIMI_TYPE_EVENT_DATA_DRAWN_POINTER = 138,
-    MIMI_TYPE_EVENT_DATA_DRAWN_ACTION = 139,
-    MIMI_TYPE_EVENT_DATA_SURFACE_READY = 140,
-    MIMI_TYPE_EVENT_DATA_SURFACE_RESIZED = 141,
-    MIMI_TYPE_EVENT_DATA_SURFACE_KEY = 142,
-    MIMI_TYPE_EVENT_DATA_SURFACE_TEXT = 143,
-    MIMI_TYPE_EVENT_DATA_SURFACE_PREEDIT = 144,
-    MIMI_TYPE_EVENT_DATA_SURFACE_DELETE_SURROUNDING = 145,
-    MIMI_TYPE_EVENT_DATA_SURFACE_POINTER_MOVED = 146,
-    MIMI_TYPE_EVENT_DATA_SURFACE_POINTER_LEFT = 147,
-    MIMI_TYPE_EVENT_DATA_SURFACE_BUTTON = 148,
-    MIMI_TYPE_EVENT_DATA_SURFACE_SCROLL = 149,
-    MIMI_TYPE_EVENT_DATA_SURFACE_MOTION = 150,
-    MIMI_TYPE_EVENT_DATA_SURFACE_RAW_MOTION = 151,
-    MIMI_TYPE_EVENT_DATA_POINTER_LOCK_ENDED = 152,
-    MIMI_TYPE_EVENT_DATA_KEYBOARD_GRAB_ENDED = 153,
-    MIMI_TYPE_EVENT_DATA_ALERT_ANSWERED = 200,
-    MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED = 201,
-    MIMI_TYPE_EVENT_DATA_CLIPBOARD_TEXT_RECEIVED = 202,
-    MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED = 203,
-    MIMI_TYPE_EVENT_DATA_TIMER_FIRED = 300,
-    MIMI_TYPE_EVENT_DATA_POSTED = 301,
-    MIMI_TYPE_EVENT_DATA_LANGUAGE_CHANGED = 302,
-    MIMI_TYPE_EVENT_DATA_NOTIFICATION_ACTIVATED = 303,
-    MIMI_TYPE_EVENT_DATA_REOPENED = 304,
-    MIMI_TYPE_EVENT_DATA_INSTANCE_ENDED = 305
+  MIMI_TYPE_UNKNOWN = 0,
+  MIMI_TYPE_INSTANCE_CREATE_INFO = 1,
+  MIMI_TYPE_DEBUG_MESSENGER_CREATE_INFO = 2,
+  MIMI_TYPE_DEBUG_MESSENGER_CALLBACK_DATA = 3,
+  MIMI_TYPE_EXTENSION_PROPERTIES = 4,
+  MIMI_TYPE_NODE_CREATE_INFO = 10,
+  MIMI_TYPE_WINDOW_CREATE_INFO = 11,
+  MIMI_TYPE_SCROLL_VIEW_CREATE_INFO = 12,
+  MIMI_TYPE_LAYOUT_INFO = 13,
+  MIMI_TYPE_ALERT_INFO = 20,
+  MIMI_TYPE_OPEN_FILE_DIALOG_INFO = 21,
+  MIMI_TYPE_SAVE_FILE_DIALOG_INFO = 22,
+  MIMI_TYPE_LAUNCH_INFO = 23,
+  MIMI_TYPE_TRASH_INFO = 24,
+  MIMI_TYPE_NOTIFICATION_INFO = 25,
+  MIMI_TYPE_TIMER_CREATE_INFO = 26,
+  MIMI_TYPE_TRAY_INFO = 27,
+  MIMI_TYPE_FILE_DROP_INFO = 28,
+  MIMI_TYPE_MENU_ITEM = 29,
+  MIMI_TYPE_SIDEBAR_SECTION = 32,
+  MIMI_TYPE_SIDEBAR_ITEM = 33,
+  MIMI_TYPE_IMAGE_PIXELS = 34,
+  MIMI_TYPE_LIST_CREATE_INFO = 35,
+  MIMI_TYPE_TABLE_COLUMN = 36,
+  MIMI_TYPE_TABLE_CREATE_INFO = 37,
+  MIMI_TYPE_TREE_ITEM = 38,
+  MIMI_TYPE_TREE_CREATE_INFO = 39,
+  MIMI_TYPE_DRAWN_CREATE_INFO = 40,
+  MIMI_TYPE_ALERT_BUTTON = 30,
+  MIMI_TYPE_FILE_FILTER = 31,
+  MIMI_TYPE_EVENT_DATA_INSTANCE_READY = 100,
+  MIMI_TYPE_EVENT_DATA_NODE_DESTROYED = 101,
+  MIMI_TYPE_EVENT_DATA_CLICKED = 102,
+  MIMI_TYPE_EVENT_DATA_DOUBLE_CLICKED = 103,
+  MIMI_TYPE_EVENT_DATA_TEXT_CHANGED = 104,
+  MIMI_TYPE_EVENT_DATA_TOGGLED = 105,
+  MIMI_TYPE_EVENT_DATA_NUMBER_CHANGED = 106,
+  MIMI_TYPE_EVENT_DATA_SELECTION_CHANGED = 107,
+  MIMI_TYPE_EVENT_DATA_COLOR_CHANGED = 108,
+  MIMI_TYPE_EVENT_DATA_SUBMITTED = 109,
+  MIMI_TYPE_EVENT_DATA_SEARCHED = 110,
+  MIMI_TYPE_EVENT_DATA_SUGGESTION_CHOSEN = 111,
+  MIMI_TYPE_EVENT_DATA_FOCUS_CHANGED = 112,
+  MIMI_TYPE_EVENT_DATA_HOVER_CHANGED = 113,
+  MIMI_TYPE_EVENT_DATA_KEY_PRESSED = 114,
+  MIMI_TYPE_EVENT_DATA_SCROLLED = 115,
+  MIMI_TYPE_EVENT_DATA_POPOVER_SHOWN_CHANGED = 116,
+  MIMI_TYPE_EVENT_DATA_TAB_CLOSE_REQUESTED = 117,
+  MIMI_TYPE_EVENT_DATA_TAB_MOVED = 118,
+  MIMI_TYPE_EVENT_DATA_NEW_TAB_REQUESTED = 119,
+  MIMI_TYPE_EVENT_DATA_WINDOW_CLOSE_REQUESTED = 120,
+  MIMI_TYPE_EVENT_DATA_WINDOW_RESIZED = 121,
+  MIMI_TYPE_EVENT_DATA_WINDOW_ACTIVE_CHANGED = 122,
+  MIMI_TYPE_EVENT_DATA_WINDOW_FULL_SCREEN_CHANGED = 123,
+  MIMI_TYPE_EVENT_DATA_WINDOW_MAXIMIZED_CHANGED = 124,
+  MIMI_TYPE_EVENT_DATA_WINDOW_FRAME_CHANGED = 125,
+  MIMI_TYPE_EVENT_DATA_NODE_RESIZED = 126,
+  MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN = 127,
+  MIMI_TYPE_EVENT_DATA_MENU_OPENING = 128,
+  MIMI_TYPE_EVENT_DATA_FILES_DROPPED = 129,
+  MIMI_TYPE_EVENT_DATA_FILE_DROP_HOVER_CHANGED = 130,
+  MIMI_TYPE_EVENT_DATA_SIDEBAR_SHOWN_CHANGED = 131,
+  MIMI_TYPE_EVENT_DATA_SIDEBAR_ITEM_ACTIVATED = 132,
+  MIMI_TYPE_EVENT_DATA_ROW_SELECTION_CHANGED = 133,
+  MIMI_TYPE_EVENT_DATA_ROW_ACTIVATED = 134,
+  MIMI_TYPE_EVENT_DATA_ROWS_MOVED = 135,
+  MIMI_TYPE_EVENT_DATA_TABLE_SORT_CHANGED = 136,
+  MIMI_TYPE_EVENT_DATA_TREE_ROW_EXPANDED_CHANGED = 137,
+  MIMI_TYPE_EVENT_DATA_DRAWN_POINTER = 138,
+  MIMI_TYPE_EVENT_DATA_DRAWN_ACTION = 139,
+  MIMI_TYPE_EVENT_DATA_SURFACE_READY = 140,
+  MIMI_TYPE_EVENT_DATA_SURFACE_RESIZED = 141,
+  MIMI_TYPE_EVENT_DATA_SURFACE_KEY = 142,
+  MIMI_TYPE_EVENT_DATA_SURFACE_TEXT = 143,
+  MIMI_TYPE_EVENT_DATA_SURFACE_PREEDIT = 144,
+  MIMI_TYPE_EVENT_DATA_SURFACE_DELETE_SURROUNDING = 145,
+  MIMI_TYPE_EVENT_DATA_SURFACE_POINTER_MOVED = 146,
+  MIMI_TYPE_EVENT_DATA_SURFACE_POINTER_LEFT = 147,
+  MIMI_TYPE_EVENT_DATA_SURFACE_BUTTON = 148,
+  MIMI_TYPE_EVENT_DATA_SURFACE_SCROLL = 149,
+  MIMI_TYPE_EVENT_DATA_SURFACE_MOTION = 150,
+  MIMI_TYPE_EVENT_DATA_SURFACE_RAW_MOTION = 151,
+  MIMI_TYPE_EVENT_DATA_POINTER_LOCK_ENDED = 152,
+  MIMI_TYPE_EVENT_DATA_KEYBOARD_GRAB_ENDED = 153,
+  MIMI_TYPE_EVENT_DATA_ALERT_ANSWERED = 200,
+  MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED = 201,
+  MIMI_TYPE_EVENT_DATA_CLIPBOARD_TEXT_RECEIVED = 202,
+  MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED = 203,
+  MIMI_TYPE_EVENT_DATA_TIMER_FIRED = 300,
+  MIMI_TYPE_EVENT_DATA_POSTED = 301,
+  MIMI_TYPE_EVENT_DATA_LANGUAGE_CHANGED = 302,
+  MIMI_TYPE_EVENT_DATA_NOTIFICATION_ACTIVATED = 303,
+  MIMI_TYPE_EVENT_DATA_REOPENED = 304,
+  MIMI_TYPE_EVENT_DATA_INSTANCE_ENDED = 305
 };
 
 /**
@@ -1639,26 +1639,26 @@ enum {
  */
 typedef int32_t MimiWindowSizing;
 enum {
-    /**
-     * `size` is its content's size; the user may resize it.
-     */
-    MIMI_WINDOW_SIZING_FIXED = 0,
-    /**
-     * `size.width` wide, and as tall as its content when it shows.
-     */
-    MIMI_WINDOW_SIZING_FIT_CONTENT_HEIGHT = 1,
-    /**
-     * `size.width` wide, and as tall as its content, always, as a dialog.
-     */
-    MIMI_WINDOW_SIZING_FOLLOW_CONTENT_HEIGHT = 2,
-    /**
-     * As `FOLLOW_CONTENT_HEIGHT` until the user resizes it.
-     */
-    MIMI_WINDOW_SIZING_FOLLOW_CONTENT_HEIGHT_UNTIL_RESIZED = 3,
-    /**
-     * `size` is a fraction (0 to 1) of the screen's work area.
-     */
-    MIMI_WINDOW_SIZING_SCREEN_FRACTION = 4
+  /**
+   * `size` is its content's size; the user may resize it.
+   */
+  MIMI_WINDOW_SIZING_FIXED = 0,
+  /**
+   * `size.width` wide, and as tall as its content when it shows.
+   */
+  MIMI_WINDOW_SIZING_FIT_CONTENT_HEIGHT = 1,
+  /**
+   * `size.width` wide, and as tall as its content, always, as a dialog.
+   */
+  MIMI_WINDOW_SIZING_FOLLOW_CONTENT_HEIGHT = 2,
+  /**
+   * As `FOLLOW_CONTENT_HEIGHT` until the user resizes it.
+   */
+  MIMI_WINDOW_SIZING_FOLLOW_CONTENT_HEIGHT_UNTIL_RESIZED = 3,
+  /**
+   * `size` is a fraction (0 to 1) of the screen's work area.
+   */
+  MIMI_WINDOW_SIZING_SCREEN_FRACTION = 4
 };
 
 /**
@@ -1666,14 +1666,14 @@ enum {
  */
 typedef int32_t MimiModality;
 enum {
-    /**
-     * The owner window: a sheet on macOS. Without an owner, the app.
-     */
-    MIMI_MODALITY_OWNER = 0,
-    /**
-     * The whole app.
-     */
-    MIMI_MODALITY_APPLICATION = 1
+  /**
+   * The owner window: a sheet on macOS. Without an owner, the app.
+   */
+  MIMI_MODALITY_OWNER = 0,
+  /**
+   * The whole app.
+   */
+  MIMI_MODALITY_APPLICATION = 1
 };
 
 /**
@@ -1707,7 +1707,8 @@ typedef MimiFlags64 MimiInstanceCreateFlags;
 /**
  * It keeps running while no window is open, until `mimiRequestExit`.
  */
-#define MIMI_INSTANCE_CREATE_RUNS_WITHOUT_WINDOWS_BIT ((MimiInstanceCreateFlags)0x2)
+#define MIMI_INSTANCE_CREATE_RUNS_WITHOUT_WINDOWS_BIT \
+  ((MimiInstanceCreateFlags)0x2)
 /**
  * The host owns the loop: the platform starts as the instance is made,
  * and the host's loop turns it, the platform's own (a GTK, Qt or AppKit
@@ -1722,13 +1723,17 @@ typedef MimiFlags64 MimiInstanceCreateFlags;
  * How serious a message is; as flags, which ones the messenger hears.
  */
 typedef MimiFlags64 MimiDebugMessageSeverityFlags;
-#define MIMI_DEBUG_MESSAGE_SEVERITY_VERBOSE_BIT ((MimiDebugMessageSeverityFlags)0x1)
-#define MIMI_DEBUG_MESSAGE_SEVERITY_INFO_BIT ((MimiDebugMessageSeverityFlags)0x10)
-#define MIMI_DEBUG_MESSAGE_SEVERITY_WARNING_BIT ((MimiDebugMessageSeverityFlags)0x100)
+#define MIMI_DEBUG_MESSAGE_SEVERITY_VERBOSE_BIT \
+  ((MimiDebugMessageSeverityFlags)0x1)
+#define MIMI_DEBUG_MESSAGE_SEVERITY_INFO_BIT \
+  ((MimiDebugMessageSeverityFlags)0x10)
+#define MIMI_DEBUG_MESSAGE_SEVERITY_WARNING_BIT \
+  ((MimiDebugMessageSeverityFlags)0x100)
 /**
  * A call failed.
  */
-#define MIMI_DEBUG_MESSAGE_SEVERITY_ERROR_BIT ((MimiDebugMessageSeverityFlags)0x1000)
+#define MIMI_DEBUG_MESSAGE_SEVERITY_ERROR_BIT \
+  ((MimiDebugMessageSeverityFlags)0x1000)
 
 /**
  * Which of a `MimiLayoutInfo`'s fields to apply.
@@ -1908,31 +1913,41 @@ typedef struct MimiEventDataFocusChanged MimiEventDataFocusChanged;
 typedef struct MimiEventDataHoverChanged MimiEventDataHoverChanged;
 typedef struct MimiEventDataKeyPressed MimiEventDataKeyPressed;
 typedef struct MimiEventDataScrolled MimiEventDataScrolled;
-typedef struct MimiEventDataPopoverShownChanged MimiEventDataPopoverShownChanged;
+typedef struct MimiEventDataPopoverShownChanged
+    MimiEventDataPopoverShownChanged;
 typedef struct MimiEventDataTabCloseRequested MimiEventDataTabCloseRequested;
 typedef struct MimiEventDataTabMoved MimiEventDataTabMoved;
 typedef struct MimiEventDataNewTabRequested MimiEventDataNewTabRequested;
-typedef struct MimiEventDataWindowCloseRequested MimiEventDataWindowCloseRequested;
+typedef struct MimiEventDataWindowCloseRequested
+    MimiEventDataWindowCloseRequested;
 typedef struct MimiEventDataWindowResized MimiEventDataWindowResized;
-typedef struct MimiEventDataWindowActiveChanged MimiEventDataWindowActiveChanged;
-typedef struct MimiEventDataWindowFullScreenChanged MimiEventDataWindowFullScreenChanged;
-typedef struct MimiEventDataWindowMaximizedChanged MimiEventDataWindowMaximizedChanged;
+typedef struct MimiEventDataWindowActiveChanged
+    MimiEventDataWindowActiveChanged;
+typedef struct MimiEventDataWindowFullScreenChanged
+    MimiEventDataWindowFullScreenChanged;
+typedef struct MimiEventDataWindowMaximizedChanged
+    MimiEventDataWindowMaximizedChanged;
 typedef struct MimiEventDataWindowFrameChanged MimiEventDataWindowFrameChanged;
 typedef struct MimiEventDataNodeResized MimiEventDataNodeResized;
 typedef struct MimiEventDataMenuItemChosen MimiEventDataMenuItemChosen;
 typedef struct MimiEventDataMenuOpening MimiEventDataMenuOpening;
 typedef struct MimiEventDataFilesDropped MimiEventDataFilesDropped;
-typedef struct MimiEventDataFileDropHoverChanged MimiEventDataFileDropHoverChanged;
-typedef struct MimiEventDataSidebarShownChanged MimiEventDataSidebarShownChanged;
-typedef struct MimiEventDataSidebarItemActivated MimiEventDataSidebarItemActivated;
+typedef struct MimiEventDataFileDropHoverChanged
+    MimiEventDataFileDropHoverChanged;
+typedef struct MimiEventDataSidebarShownChanged
+    MimiEventDataSidebarShownChanged;
+typedef struct MimiEventDataSidebarItemActivated
+    MimiEventDataSidebarItemActivated;
 typedef struct MimiEventDataAlertAnswered MimiEventDataAlertAnswered;
 typedef struct MimiEventDataFileDialogAnswered MimiEventDataFileDialogAnswered;
-typedef struct MimiEventDataClipboardTextReceived MimiEventDataClipboardTextReceived;
+typedef struct MimiEventDataClipboardTextReceived
+    MimiEventDataClipboardTextReceived;
 typedef struct MimiEventDataRequestFinished MimiEventDataRequestFinished;
 typedef struct MimiEventDataTimerFired MimiEventDataTimerFired;
 typedef struct MimiEventDataPosted MimiEventDataPosted;
 typedef struct MimiEventDataLanguageChanged MimiEventDataLanguageChanged;
-typedef struct MimiEventDataNotificationActivated MimiEventDataNotificationActivated;
+typedef struct MimiEventDataNotificationActivated
+    MimiEventDataNotificationActivated;
 typedef struct MimiEventDataReopened MimiEventDataReopened;
 typedef struct MimiImagePixels MimiImagePixels;
 typedef struct MimiApplicationInfo MimiApplicationInfo;
@@ -1963,7 +1978,8 @@ typedef struct MimiSaveFileDialogInfo MimiSaveFileDialogInfo;
 typedef struct MimiLaunchInfo MimiLaunchInfo;
 typedef struct MimiTrashInfo MimiTrashInfo;
 typedef struct MimiNotificationInfo MimiNotificationInfo;
-typedef struct MimiEventDataRowSelectionChanged MimiEventDataRowSelectionChanged;
+typedef struct MimiEventDataRowSelectionChanged
+    MimiEventDataRowSelectionChanged;
 typedef struct MimiEventDataRowActivated MimiEventDataRowActivated;
 typedef struct MimiEventDataRowsMoved MimiEventDataRowsMoved;
 typedef struct MimiSidebarItem MimiSidebarItem;
@@ -1974,8 +1990,10 @@ typedef struct MimiEventDataSurfaceResized MimiEventDataSurfaceResized;
 typedef struct MimiEventDataSurfaceKey MimiEventDataSurfaceKey;
 typedef struct MimiEventDataSurfaceText MimiEventDataSurfaceText;
 typedef struct MimiEventDataSurfacePreedit MimiEventDataSurfacePreedit;
-typedef struct MimiEventDataSurfaceDeleteSurrounding MimiEventDataSurfaceDeleteSurrounding;
-typedef struct MimiEventDataSurfacePointerMoved MimiEventDataSurfacePointerMoved;
+typedef struct MimiEventDataSurfaceDeleteSurrounding
+    MimiEventDataSurfaceDeleteSurrounding;
+typedef struct MimiEventDataSurfacePointerMoved
+    MimiEventDataSurfacePointerMoved;
 typedef struct MimiEventDataSurfacePointerLeft MimiEventDataSurfacePointerLeft;
 typedef struct MimiEventDataSurfaceButton MimiEventDataSurfaceButton;
 typedef struct MimiEventDataSurfaceScroll MimiEventDataSurfaceScroll;
@@ -1989,7 +2007,8 @@ typedef struct MimiEventDataTableSortChanged MimiEventDataTableSortChanged;
 typedef struct MimiTimerCreateInfo MimiTimerCreateInfo;
 typedef struct MimiTreeItem MimiTreeItem;
 typedef struct MimiTreeCreateInfo MimiTreeCreateInfo;
-typedef struct MimiEventDataTreeRowExpandedChanged MimiEventDataTreeRowExpandedChanged;
+typedef struct MimiEventDataTreeRowExpandedChanged
+    MimiEventDataTreeRowExpandedChanged;
 typedef struct MimiBaseInStructure MimiBaseInStructure;
 typedef struct MimiExtent2Df MimiExtent2Df;
 typedef struct MimiOffset2Df MimiOffset2Df;
@@ -2003,22 +2022,24 @@ typedef struct MimiWindowCreateInfo MimiWindowCreateInfo;
  * frame: its size or the platform's look changed, or `mimiRedraw` asked.
  * `userData` is the widget's.
  */
-typedef void (*PFN_mimiDrawCallback)(MimiNode node, MimiCanvas canvas, MimiExtent2Df size, void *userData);
+typedef void (*PFN_mimiDrawCallback)(MimiNode node, MimiCanvas canvas,
+                                     MimiExtent2Df size, void* userData);
 
 /**
  * Called with each event, on the instance's thread: see
  * `MimiEventDataBaseHeader`. The event and what it points to live until
  * it returns.
  */
-typedef void (*PFN_mimiEventCallback)(const MimiEventDataBaseHeader *event, void *userData);
+typedef void (*PFN_mimiEventCallback)(const MimiEventDataBaseHeader* event,
+                                      void* userData);
 
 /**
  * Called with each message, on whichever thread the call it's about was
  * made: it must make no `mimi*` calls.
  */
-typedef void (*PFN_mimiDebugMessengerCallback)(MimiDebugMessageSeverityFlags messageSeverity,
-                                               const MimiDebugMessengerCallbackData *callbackData,
-                                               void *userData);
+typedef void (*PFN_mimiDebugMessengerCallback)(
+    MimiDebugMessageSeverityFlags messageSeverity,
+    const MimiDebugMessengerCallbackData* callbackData, void* userData);
 
 /**
  * Any function, type-erased, as `mimiGetInstanceProcAddr` gives it: cast
@@ -2036,7 +2057,8 @@ typedef void (*PFN_mimiVoidFunction)(void);
  * and everything in it are destroyed, each node sending `NODE_DESTROYED`.
  * `userData` is the list's.
  */
-typedef void (*PFN_mimiBuildRowCallback)(MimiNode list, MimiNode row, MimiRowKey key, void *userData);
+typedef void (*PFN_mimiBuildRowCallback)(MimiNode list, MimiNode row,
+                                         MimiRowKey key, void* userData);
 
 /**
  * Builds a cell's content as the platform shows its row, as
@@ -2044,18 +2066,16 @@ typedef void (*PFN_mimiBuildRowCallback)(MimiNode list, MimiNode row, MimiRowKey
  * own container for it, and `column` its column's index. `userData` is
  * the table's.
  */
-typedef void (*PFN_mimiBuildCellCallback)(MimiNode table,
-                                          MimiNode cell,
-                                          MimiRowKey key,
-                                          uint32_t column,
-                                          void *userData);
+typedef void (*PFN_mimiBuildCellCallback)(MimiNode table, MimiNode cell,
+                                          MimiRowKey key, uint32_t column,
+                                          void* userData);
 
 /**
  * A size, in points.
  */
 struct MimiExtent2Df {
-    float width;
-    float height;
+  float width;
+  float height;
 };
 
 /**
@@ -2063,34 +2083,34 @@ struct MimiExtent2Df {
  * out from the start.
  */
 struct MimiDrawnCreateInfo {
-    MimiStructureType type;
-    const void *next;
-    MimiNode parent;
-    /**
-     * Given back in its events and to `pfnDraw`.
-     */
-    void *userData;
-    /**
-     * Its natural size, in points, which its layout may change.
-     */
-    MimiExtent2Df size;
-    /**
-     * The accessibility actions it takes. Its role, label and value are
-     * any node's: `mimiSetA11yRole`, `MIMI_TEXT_PROPERTY_A11Y_*`.
-     */
-    MimiDrawnActionFlags actionFlags;
-    /**
-     * Required.
-     */
-    PFN_mimiDrawCallback pfnDraw;
+  MimiStructureType type;
+  const void* next;
+  MimiNode parent;
+  /**
+   * Given back in its events and to `pfnDraw`.
+   */
+  void* userData;
+  /**
+   * Its natural size, in points, which its layout may change.
+   */
+  MimiExtent2Df size;
+  /**
+   * The accessibility actions it takes. Its role, label and value are
+   * any node's: `mimiSetA11yRole`, `MIMI_TEXT_PROPERTY_A11Y_*`.
+   */
+  MimiDrawnActionFlags actionFlags;
+  /**
+   * Required.
+   */
+  PFN_mimiDrawCallback pfnDraw;
 };
 
 /**
  * A position, in points.
  */
 struct MimiOffset2Df {
-    float x;
-    float y;
+  float x;
+  float y;
 };
 
 /**
@@ -2098,15 +2118,15 @@ struct MimiOffset2Df {
  * `position` is in its own points, from its top left.
  */
 struct MimiEventDataDrawnPointer {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    MimiPointerKind kind;
-    MimiOffset2Df position;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  MimiPointerKind kind;
+  MimiOffset2Df position;
 };
 
 /**
@@ -2115,23 +2135,23 @@ struct MimiEventDataDrawnPointer {
  * otherwise, and lives until the callback returns.
  */
 struct MimiEventDataDrawnAction {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    MimiDrawnAction action;
-    const char *value;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  MimiDrawnAction action;
+  const char* value;
 };
 
 /**
  * One step of a path, in the widget's points.
  */
 struct MimiPathElement {
-    MimiPathVerb verb;
-    MimiOffset2Df points[3];
+  MimiPathVerb verb;
+  MimiOffset2Df points[3];
 };
 
 /**
@@ -2139,17 +2159,17 @@ struct MimiPathElement {
  * own struct (`MIMI_TYPE_EVENT_DATA_CLICKED`: `MimiEventDataClicked`).
  */
 struct MimiEventDataBaseHeader {
-    MimiStructureType type;
-    const void *next;
+  MimiStructureType type;
+  const void* next;
 };
 
 /**
  * The instance has started: make the windows. The first event.
  */
 struct MimiEventDataInstanceReady {
-    MimiStructureType type;
-    const void *next;
-    MimiInstance instance;
+  MimiStructureType type;
+  const void* next;
+  MimiInstance instance;
 };
 
 /**
@@ -2159,9 +2179,9 @@ struct MimiEventDataInstanceReady {
  * last event. A running instance's end is `mimiRunInstance` returning.
  */
 struct MimiEventDataInstanceEnded {
-    MimiStructureType type;
-    const void *next;
-    MimiInstance instance;
+  MimiStructureType type;
+  const void* next;
+  MimiInstance instance;
 };
 
 /**
@@ -2171,17 +2191,17 @@ struct MimiEventDataInstanceEnded {
  * object without a case per event type.
  */
 struct MimiEventDataNodeHeader {
-    MimiStructureType type;
-    const void *next;
-    /**
-     * The node the event is about; `MIMI_NULL_HANDLE` in an event about
-     * none.
-     */
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
+  MimiStructureType type;
+  const void* next;
+  /**
+   * The node the event is about; `MIMI_NULL_HANDLE` in an event about
+   * none.
+   */
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
 };
 
 /**
@@ -2192,18 +2212,18 @@ struct MimiEventDataNodeHeader {
  * an extension's answers too.
  */
 struct MimiEventDataRequestHeader {
-    MimiStructureType type;
-    const void *next;
-    /**
-     * The request answered; `MIMI_NULL_HANDLE` in an event that answers
-     * none.
-     */
-    MimiRequest request;
-    /**
-     * The `userData` the request was made with.
-     */
-    void *userData;
-    MimiRequestOutcome outcome;
+  MimiStructureType type;
+  const void* next;
+  /**
+   * The request answered; `MIMI_NULL_HANDLE` in an event that answers
+   * none.
+   */
+  MimiRequest request;
+  /**
+   * The `userData` the request was made with.
+   */
+  void* userData;
+  MimiRequestOutcome outcome;
 };
 
 /**
@@ -2212,13 +2232,13 @@ struct MimiEventDataRequestHeader {
  * here. It comes after the call or the turn that destroyed it.
  */
 struct MimiEventDataNodeDestroyed {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
 };
 
 /**
@@ -2226,13 +2246,13 @@ struct MimiEventDataNodeDestroyed {
  * (`MIMI_BOOL_PROPERTY_CLICKABLE`) was clicked.
  */
 struct MimiEventDataClicked {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
 };
 
 /**
@@ -2240,55 +2260,55 @@ struct MimiEventDataClicked {
  * was double-clicked.
  */
 struct MimiEventDataDoubleClicked {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
 };
 
 /**
  * The user changed a text field's text.
  */
 struct MimiEventDataTextChanged {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    const char *text;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  const char* text;
 };
 
 /**
  * The user turned a checkbox, a switch or a toggle button on or off.
  */
 struct MimiEventDataToggled {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    MimiBool32 checked;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  MimiBool32 checked;
 };
 
 /**
  * The user changed a slider's or a number field's value.
  */
 struct MimiEventDataNumberChanged {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    double value;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  double value;
 };
 
 /**
@@ -2296,94 +2316,94 @@ struct MimiEventDataNumberChanged {
  * a document tab: `index` is which.
  */
 struct MimiEventDataSelectionChanged {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    uint32_t index;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  uint32_t index;
 };
 
 /**
  * A colour: one of the platform's (`semantic`), or a fixed one.
  */
 struct MimiColor {
-    MimiSemanticColor semantic;
-    uint8_t r;
-    uint8_t g;
-    uint8_t b;
-    uint8_t a;
+  MimiSemanticColor semantic;
+  uint8_t r;
+  uint8_t g;
+  uint8_t b;
+  uint8_t a;
 };
 
 /**
  * The user chose a colour in a colour well.
  */
 struct MimiEventDataColorChanged {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    MimiColor color;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  MimiColor color;
 };
 
 /**
  * Return in a text field.
  */
 struct MimiEventDataSubmitted {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
 };
 
 /**
  * A search field searches, when its platform does: `text` is what for.
  */
 struct MimiEventDataSearched {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    const char *text;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  const char* text;
 };
 
 /**
  * The user picked a search field's suggestion: `index` is which.
  */
 struct MimiEventDataSuggestionChosen {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    uint32_t index;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  uint32_t index;
 };
 
 /**
  * The node took the keyboard focus, or lost it.
  */
 struct MimiEventDataFocusChanged {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    MimiBool32 focused;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  MimiBool32 focused;
 };
 
 /**
@@ -2391,14 +2411,14 @@ struct MimiEventDataFocusChanged {
  * (`MIMI_BOOL_PROPERTY_REPORTS_HOVER`), or left.
  */
 struct MimiEventDataHoverChanged {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    MimiBool32 hovered;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  MimiBool32 hovered;
 };
 
 /**
@@ -2406,28 +2426,28 @@ struct MimiEventDataHoverChanged {
  * place in the list the app gave.
  */
 struct MimiEventDataKeyPressed {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    uint32_t index;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  uint32_t index;
 };
 
 /**
  * A scroll view's offset changed, by the user or `mimiScrollTo`.
  */
 struct MimiEventDataScrolled {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    MimiOffset2Df offset;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  MimiOffset2Df offset;
 };
 
 /**
@@ -2435,14 +2455,14 @@ struct MimiEventDataScrolled {
  * showed.
  */
 struct MimiEventDataPopoverShownChanged {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    MimiBool32 shown;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  MimiBool32 shown;
 };
 
 /**
@@ -2450,14 +2470,14 @@ struct MimiEventDataPopoverShownChanged {
  * until the app takes it away.
  */
 struct MimiEventDataTabCloseRequested {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    uint32_t index;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  uint32_t index;
 };
 
 /**
@@ -2465,28 +2485,28 @@ struct MimiEventDataTabCloseRequested {
  * shown there already, and the titles and the chosen tab follow.
  */
 struct MimiEventDataTabMoved {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    uint32_t fromIndex;
-    uint32_t toIndex;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  uint32_t fromIndex;
+  uint32_t toIndex;
 };
 
 /**
  * The user asked for a new document tab.
  */
 struct MimiEventDataNewTabRequested {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
 };
 
 /**
@@ -2495,41 +2515,41 @@ struct MimiEventDataNewTabRequested {
  * was made with `MIMI_WINDOW_CREATE_DESTROY_ON_CLOSE_BIT`.
  */
 struct MimiEventDataWindowCloseRequested {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
 };
 
 /**
  * A window's content was resized, by the user or the platform.
  */
 struct MimiEventDataWindowResized {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    MimiExtent2Df size;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  MimiExtent2Df size;
 };
 
 /**
  * A window became the active one, taking keys, or stopped being it.
  */
 struct MimiEventDataWindowActiveChanged {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    MimiBool32 active;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  MimiBool32 active;
 };
 
 /**
@@ -2537,14 +2557,14 @@ struct MimiEventDataWindowActiveChanged {
  * out; not sent for the app's own `MIMI_BOOL_PROPERTY_FULL_SCREEN`.
  */
 struct MimiEventDataWindowFullScreenChanged {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    MimiBool32 fullScreen;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  MimiBool32 fullScreen;
 };
 
 /**
@@ -2552,22 +2572,22 @@ struct MimiEventDataWindowFullScreenChanged {
  * for the app's own `MIMI_BOOL_PROPERTY_MAXIMIZED`.
  */
 struct MimiEventDataWindowMaximizedChanged {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    MimiBool32 maximized;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  MimiBool32 maximized;
 };
 
 /**
  * A rectangle, in points.
  */
 struct MimiRect2Df {
-    MimiOffset2Df offset;
-    MimiExtent2Df extent;
+  MimiOffset2Df offset;
+  MimiExtent2Df extent;
 };
 
 /**
@@ -2575,15 +2595,15 @@ struct MimiRect2Df {
  * or resized it: what `mimiGetWindowFrame` gives.
  */
 struct MimiEventDataWindowFrameChanged {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    MimiRect2Df frame;
-    MimiBool32 hasPosition;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  MimiRect2Df frame;
+  MimiBool32 hasPosition;
 };
 
 /**
@@ -2591,14 +2611,14 @@ struct MimiEventDataWindowFrameChanged {
  * another size: sent once when the property is set, then on each change.
  */
 struct MimiEventDataNodeResized {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    MimiExtent2Df size;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  MimiExtent2Df size;
 };
 
 /**
@@ -2607,34 +2627,34 @@ struct MimiEventDataNodeResized {
  * `MIMI_NULL_HANDLE` for the app's menu bar and the tray.
  */
 struct MimiEventDataMenuItemChosen {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    MimiMenuTarget menu;
-    /**
-     * The `id` the item was given.
-     */
-    uint32_t itemId;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  MimiMenuTarget menu;
+  /**
+   * The `id` the item was given.
+   */
+  uint32_t itemId;
 };
 
 /**
- * A menu the app builds as it opens (`MIMI_BOOL_PROPERTY_BUILDS_CONTEXT_MENU`, `…_BUTTON_MENU`) is
- * opening: set it with `mimiSetMenu` before returning, and that's the menu
- * shown.
+ * A menu the app builds as it opens (`MIMI_BOOL_PROPERTY_BUILDS_CONTEXT_MENU`,
+ * `…_BUTTON_MENU`) is opening: set it with `mimiSetMenu` before returning, and
+ * that's the menu shown.
  */
 struct MimiEventDataMenuOpening {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    MimiMenuTarget menu;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  MimiMenuTarget menu;
 };
 
 /**
@@ -2642,29 +2662,29 @@ struct MimiEventDataMenuOpening {
  * The paths live until the callback returns.
  */
 struct MimiEventDataFilesDropped {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    uint32_t pathCount;
-    const char *const *paths;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  uint32_t pathCount;
+  const char* const* paths;
 };
 
 /**
  * Files the node takes are over it, or have left.
  */
 struct MimiEventDataFileDropHoverChanged {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    MimiBool32 hovering;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  MimiBool32 hovering;
 };
 
 /**
@@ -2673,14 +2693,14 @@ struct MimiEventDataFileDropHoverChanged {
  * `MIMI_BOOL_PROPERTY_SIDEBAR_SHOWN`.
  */
 struct MimiEventDataSidebarShownChanged {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    MimiBool32 shown;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  MimiBool32 shown;
 };
 
 /**
@@ -2689,14 +2709,14 @@ struct MimiEventDataSidebarShownChanged {
  * sections. Choosing one is `MIMI_TYPE_EVENT_DATA_SELECTION_CHANGED`.
  */
 struct MimiEventDataSidebarItemActivated {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    uint32_t index;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  uint32_t index;
 };
 
 /**
@@ -2705,18 +2725,18 @@ struct MimiEventDataSidebarItemActivated {
  * ended first), it's 0.
  */
 struct MimiEventDataAlertAnswered {
-    MimiStructureType type;
-    const void *next;
-    /**
-     * The request answered: its handle ends with this event.
-     */
-    MimiRequest request;
-    /**
-     * The `userData` the request was made with.
-     */
-    void *userData;
-    MimiRequestOutcome outcome;
-    uint32_t buttonIndex;
+  MimiStructureType type;
+  const void* next;
+  /**
+   * The request answered: its handle ends with this event.
+   */
+  MimiRequest request;
+  /**
+   * The `userData` the request was made with.
+   */
+  void* userData;
+  MimiRequestOutcome outcome;
+  uint32_t buttonIndex;
 };
 
 /**
@@ -2725,19 +2745,19 @@ struct MimiEventDataAlertAnswered {
  * returns.
  */
 struct MimiEventDataFileDialogAnswered {
-    MimiStructureType type;
-    const void *next;
-    /**
-     * The request answered: its handle ends with this event.
-     */
-    MimiRequest request;
-    /**
-     * The `userData` the request was made with.
-     */
-    void *userData;
-    MimiRequestOutcome outcome;
-    uint32_t pathCount;
-    const char *const *paths;
+  MimiStructureType type;
+  const void* next;
+  /**
+   * The request answered: its handle ends with this event.
+   */
+  MimiRequest request;
+  /**
+   * The `userData` the request was made with.
+   */
+  void* userData;
+  MimiRequestOutcome outcome;
+  uint32_t pathCount;
+  const char* const* paths;
 };
 
 /**
@@ -2745,18 +2765,18 @@ struct MimiEventDataFileDialogAnswered {
  * none.
  */
 struct MimiEventDataClipboardTextReceived {
-    MimiStructureType type;
-    const void *next;
-    /**
-     * The request answered: its handle ends with this event.
-     */
-    MimiRequest request;
-    /**
-     * The `userData` the request was made with.
-     */
-    void *userData;
-    MimiRequestOutcome outcome;
-    const char *text;
+  MimiStructureType type;
+  const void* next;
+  /**
+   * The request answered: its handle ends with this event.
+   */
+  MimiRequest request;
+  /**
+   * The `userData` the request was made with.
+   */
+  void* userData;
+  MimiRequestOutcome outcome;
+  const char* text;
 };
 
 /**
@@ -2764,47 +2784,47 @@ struct MimiEventDataClipboardTextReceived {
  * `outcome` says how, and with `MIMI_REQUEST_OUTCOME_FAILED`, `message` why.
  */
 struct MimiEventDataRequestFinished {
-    MimiStructureType type;
-    const void *next;
-    /**
-     * The request answered: its handle ends with this event.
-     */
-    MimiRequest request;
-    /**
-     * The `userData` the request was made with.
-     */
-    void *userData;
-    /**
-     * Which kind of request it was.
-     */
-    MimiRequestOutcome outcome;
-    MimiRequestType requestType;
-    const char *message;
+  MimiStructureType type;
+  const void* next;
+  /**
+   * The request answered: its handle ends with this event.
+   */
+  MimiRequest request;
+  /**
+   * The `userData` the request was made with.
+   */
+  void* userData;
+  /**
+   * Which kind of request it was.
+   */
+  MimiRequestOutcome outcome;
+  MimiRequestType requestType;
+  const char* message;
 };
 
 /**
  * A timer's time came.
  */
 struct MimiEventDataTimerFired {
-    MimiStructureType type;
-    const void *next;
-    MimiTimer timer;
-    /**
-     * The `userData` the timer was made with.
-     */
-    void *userData;
+  MimiStructureType type;
+  const void* next;
+  MimiTimer timer;
+  /**
+   * The `userData` the timer was made with.
+   */
+  void* userData;
 };
 
 /**
  * What `mimiPostEvent` posted, from whichever thread, now on the instance's.
  */
 struct MimiEventDataPosted {
-    MimiStructureType type;
-    const void *next;
-    /**
-     * The `userData` it was posted with.
-     */
-    void *userData;
+  MimiStructureType type;
+  const void* next;
+  /**
+   * The `userData` it was posted with.
+   */
+  void* userData;
 };
 
 /**
@@ -2812,9 +2832,9 @@ struct MimiEventDataPosted {
  * shown again. `language` is a BCP 47 tag.
  */
 struct MimiEventDataLanguageChanged {
-    MimiStructureType type;
-    const void *next;
-    const char *language;
+  MimiStructureType type;
+  const void* next;
+  const char* language;
 };
 
 /**
@@ -2822,9 +2842,9 @@ struct MimiEventDataLanguageChanged {
  * with.
  */
 struct MimiEventDataNotificationActivated {
-    MimiStructureType type;
-    const void *next;
-    const char *id;
+  MimiStructureType type;
+  const void* next;
+  const char* id;
 };
 
 /**
@@ -2833,12 +2853,12 @@ struct MimiEventDataNotificationActivated {
  * new launch's arguments and the files, which live until the callback returns.
  */
 struct MimiEventDataReopened {
-    MimiStructureType type;
-    const void *next;
-    uint32_t argumentCount;
-    const char *const *arguments;
-    uint32_t fileCount;
-    const char *const *files;
+  MimiStructureType type;
+  const void* next;
+  uint32_t argumentCount;
+  const char* const* arguments;
+  uint32_t fileCount;
+  const char* const* files;
 };
 
 /**
@@ -2846,40 +2866,40 @@ struct MimiEventDataReopened {
  * RGBA8, top row first.
  */
 struct MimiImagePixels {
-    MimiStructureType type;
-    const void *next;
-    uint32_t width;
-    uint32_t height;
-    /**
-     * Bytes from one row's start to the next's; 0: `width * 4`, rows
-     * packed. More skips the rest of each row, so a part of a larger
-     * image needs no copy.
-     */
-    uint32_t rowPitch;
-    /**
-     * Pixels to a point; 0: 1. An image made at its window's scale
-     * factor is shown pixel for pixel.
-     */
-    float scale;
-    const uint8_t *data;
+  MimiStructureType type;
+  const void* next;
+  uint32_t width;
+  uint32_t height;
+  /**
+   * Bytes from one row's start to the next's; 0: `width * 4`, rows
+   * packed. More skips the rest of each row, so a part of a larger
+   * image needs no copy.
+   */
+  uint32_t rowPitch;
+  /**
+   * Pixels to a point; 0: 1. An image made at its window's scale
+   * factor is shown pixel for pixel.
+   */
+  float scale;
+  const uint8_t* data;
 };
 
 /**
  * The app, as the platform knows it.
  */
 struct MimiApplicationInfo {
-    /**
-     * Its id, reverse-DNS (`com.example.App`); NULL: none.
-     */
-    const char *id;
-    /**
-     * Its name, as the platform shows it; NULL: the executable's.
-     */
-    const char *name;
-    /**
-     * The API version the app was written for: `MIMI_CURRENT_API_VERSION`.
-     */
-    MimiVersion apiVersion;
+  /**
+   * Its id, reverse-DNS (`com.example.App`); NULL: none.
+   */
+  const char* id;
+  /**
+   * Its name, as the platform shows it; NULL: the executable's.
+   */
+  const char* name;
+  /**
+   * The API version the app was written for: `MIMI_CURRENT_API_VERSION`.
+   */
+  MimiVersion apiVersion;
 };
 
 /**
@@ -2887,30 +2907,30 @@ struct MimiApplicationInfo {
  * on `next` to hear about errors, creating the instance's own included.
  */
 struct MimiInstanceCreateInfo {
-    MimiStructureType type;
-    const void *next;
-    MimiInstanceCreateFlags flags;
-    MimiApplicationInfo applicationInfo;
-    /**
-     * Its icon in the user's icon theme, by name, as Linux apps give
-     * theirs; `iconFile` where there's no theme. NULL: none.
-     */
-    const char *iconName;
-    /**
-     * Its icon, an image file. NULL: none.
-     */
-    const char *iconFile;
-    uint32_t enabledExtensionCount;
-    const char *const *enabledExtensionNames;
-    /**
-     * Hears every event, as it happens: required. Events reach the app
-     * only this way, in every mode.
-     */
-    PFN_mimiEventCallback pfnEventCallback;
-    /**
-     * Passed to `pfnEventCallback`.
-     */
-    void *userData;
+  MimiStructureType type;
+  const void* next;
+  MimiInstanceCreateFlags flags;
+  MimiApplicationInfo applicationInfo;
+  /**
+   * Its icon in the user's icon theme, by name, as Linux apps give
+   * theirs; `iconFile` where there's no theme. NULL: none.
+   */
+  const char* iconName;
+  /**
+   * Its icon, an image file. NULL: none.
+   */
+  const char* iconFile;
+  uint32_t enabledExtensionCount;
+  const char* const* enabledExtensionNames;
+  /**
+   * Hears every event, as it happens: required. Events reach the app
+   * only this way, in every mode.
+   */
+  PFN_mimiEventCallback pfnEventCallback;
+  /**
+   * Passed to `pfnEventCallback`.
+   */
+  void* userData;
 };
 
 /**
@@ -2918,31 +2938,31 @@ struct MimiInstanceCreateInfo {
  * the callback returns.
  */
 struct MimiDebugMessengerCallbackData {
-    MimiStructureType type;
-    const void *next;
-    /**
-     * What was found, which never changes meaning while the words of
-     * `message` may: `"MIMI-SetTextProperty-kind"`. Silence a message, or
-     * assert on one in a test, by its id.
-     */
-    const char *messageId;
-    /**
-     * The function the message is about (`"mimiCreateNode"`).
-     */
-    const char *functionName;
-    const char *message;
-    /**
-     * What the function returned: `MIMI_SUCCESS` for a warning.
-     */
-    MimiResult result;
-    /**
-     * The node the message is about; `MIMI_NULL_HANDLE`: none.
-     */
-    MimiNode node;
-    /**
-     * That node's name, from `mimiSetNodeDebugName`; NULL: none.
-     */
-    const char *nodeName;
+  MimiStructureType type;
+  const void* next;
+  /**
+   * What was found, which never changes meaning while the words of
+   * `message` may: `"MIMI-SetTextProperty-kind"`. Silence a message, or
+   * assert on one in a test, by its id.
+   */
+  const char* messageId;
+  /**
+   * The function the message is about (`"mimiCreateNode"`).
+   */
+  const char* functionName;
+  const char* message;
+  /**
+   * What the function returned: `MIMI_SUCCESS` for a warning.
+   */
+  MimiResult result;
+  /**
+   * The node the message is about; `MIMI_NULL_HANDLE`: none.
+   */
+  MimiNode node;
+  /**
+   * That node's name, from `mimiSetNodeDebugName`; NULL: none.
+   */
+  const char* nodeName;
 };
 
 /**
@@ -2950,59 +2970,59 @@ struct MimiDebugMessengerCallbackData {
  * `MimiInstanceCreateInfo`. Without one, warnings and errors go to stderr.
  */
 struct MimiDebugMessengerCreateInfo {
-    MimiStructureType type;
-    const void *next;
-    /**
-     * Which severities it hears; 0: warnings and errors.
-     */
-    MimiDebugMessageSeverityFlags messageSeverities;
-    PFN_mimiDebugMessengerCallback pfnUserCallback;
-    void *userData;
+  MimiStructureType type;
+  const void* next;
+  /**
+   * Which severities it hears; 0: warnings and errors.
+   */
+  MimiDebugMessageSeverityFlags messageSeverities;
+  PFN_mimiDebugMessengerCallback pfnUserCallback;
+  void* userData;
 };
 
 /**
  * An extension this library has.
  */
 struct MimiExtensionProperties {
-    MimiStructureType type;
-    void *next;
-    char extensionName[MIMI_MAX_EXTENSION_NAME_SIZE];
-    uint32_t extensionVersion;
+  MimiStructureType type;
+  void* next;
+  char extensionName[MIMI_MAX_EXTENSION_NAME_SIZE];
+  uint32_t extensionVersion;
 };
 
 /**
  * A language's translations: Fluent source, as in a `.ftl` file.
  */
 struct MimiLocale {
-    /**
-     * Its BCP 47 tag (`en-US`, `pt-BR`).
-     */
-    const char *language;
-    const char *source;
+  /**
+   * Its BCP 47 tag (`en-US`, `pt-BR`).
+   */
+  const char* language;
+  const char* source;
 };
 
 /**
  * A translation's argument: `{ $name }` in the Fluent message.
  */
 struct MimiTranslationArg {
-    const char *name;
-    MimiTranslationArgType argType;
-    /**
-     * For `MIMI_TRANSLATION_ARG_TYPE_STRING`.
-     */
-    const char *string;
-    /**
-     * For `NUMBER` and `DATE`.
-     */
-    double number;
+  const char* name;
+  MimiTranslationArgType argType;
+  /**
+   * For `MIMI_TRANSLATION_ARG_TYPE_STRING`.
+   */
+  const char* string;
+  /**
+   * For `NUMBER` and `DATE`.
+   */
+  double number;
 };
 
 /**
  * A length: `mimiLengthPoints(8)`, `mimiLengthSpacing(MIMI_SPACING_MD)`.
  */
 struct MimiLength {
-    MimiLengthUnit unit;
-    float value;
+  MimiLengthUnit unit;
+  float value;
 };
 
 /**
@@ -3010,10 +3030,10 @@ struct MimiLength {
  * text's direction.
  */
 struct MimiEdges {
-    MimiLength top;
-    MimiLength end;
-    MimiLength bottom;
-    MimiLength start;
+  MimiLength top;
+  MimiLength end;
+  MimiLength bottom;
+  MimiLength start;
 };
 
 /**
@@ -3021,8 +3041,8 @@ struct MimiEdges {
  * `1fr`.
  */
 struct MimiTrack {
-    MimiLength min;
-    MimiLength max;
+  MimiLength min;
+  MimiLength max;
 };
 
 /**
@@ -3032,41 +3052,41 @@ struct MimiTrack {
  * it.
  */
 struct MimiLayoutInfo {
-    MimiStructureType type;
-    const void *next;
-    MimiLayoutFlags mask;
-    MimiLayoutDirection direction;
-    MimiBool32 wrap;
-    MimiLength gap;
-    MimiLength rowGap;
-    MimiLength columnGap;
-    MimiEdges padding;
-    MimiEdges margin;
-    MimiLength width;
-    MimiLength height;
-    MimiLength minWidth;
-    MimiLength minHeight;
-    MimiLength maxWidth;
-    MimiLength maxHeight;
-    MimiLength basis;
-    /**
-     * How much of the free space it takes; nodes start at 0.
-     */
-    float grow;
-    /**
-     * How much it gives up when space is short; nodes start at 1.
-     */
-    float shrink;
-    MimiAlign alignItems;
-    MimiAlign alignSelf;
-    MimiJustify justifyContent;
-    MimiPosition position;
-    MimiEdges inset;
-    uint32_t gridRowCount;
-    const MimiTrack *gridRows;
-    uint32_t gridColumnCount;
-    const MimiTrack *gridColumns;
-    MimiBool32 hidden;
+  MimiStructureType type;
+  const void* next;
+  MimiLayoutFlags mask;
+  MimiLayoutDirection direction;
+  MimiBool32 wrap;
+  MimiLength gap;
+  MimiLength rowGap;
+  MimiLength columnGap;
+  MimiEdges padding;
+  MimiEdges margin;
+  MimiLength width;
+  MimiLength height;
+  MimiLength minWidth;
+  MimiLength minHeight;
+  MimiLength maxWidth;
+  MimiLength maxHeight;
+  MimiLength basis;
+  /**
+   * How much of the free space it takes; nodes start at 0.
+   */
+  float grow;
+  /**
+   * How much it gives up when space is short; nodes start at 1.
+   */
+  float shrink;
+  MimiAlign alignItems;
+  MimiAlign alignSelf;
+  MimiJustify justifyContent;
+  MimiPosition position;
+  MimiEdges inset;
+  uint32_t gridRowCount;
+  const MimiTrack* gridRows;
+  uint32_t gridColumnCount;
+  const MimiTrack* gridColumns;
+  MimiBool32 hidden;
 };
 
 /**
@@ -3074,25 +3094,25 @@ struct MimiLayoutInfo {
  * out from the start.
  */
 struct MimiListCreateInfo {
-    MimiStructureType type;
-    const void *next;
-    /**
-     * The node it's appended to as it's made; `MIMI_NULL_HANDLE`: in no
-     * tree yet.
-     */
-    MimiNode parent;
-    /**
-     * Given back in its events and to `pfnBuildRow`.
-     */
-    void *userData;
-    /**
-     * Where the user can drag rows within it; 0: rows don't move.
-     */
-    MimiRowMoveFlags moveFlags;
-    /**
-     * Required.
-     */
-    PFN_mimiBuildRowCallback pfnBuildRow;
+  MimiStructureType type;
+  const void* next;
+  /**
+   * The node it's appended to as it's made; `MIMI_NULL_HANDLE`: in no
+   * tree yet.
+   */
+  MimiNode parent;
+  /**
+   * Given back in its events and to `pfnBuildRow`.
+   */
+  void* userData;
+  /**
+   * Where the user can drag rows within it; 0: rows don't move.
+   */
+  MimiRowMoveFlags moveFlags;
+  /**
+   * Required.
+   */
+  PFN_mimiBuildRowCallback pfnBuildRow;
 };
 
 /**
@@ -3100,13 +3120,13 @@ struct MimiListCreateInfo {
  * a modifier to come is a bit in `modifiers`.
  */
 struct MimiShortcut {
-    MimiKey key;
-    /**
-     * The character, for `MIMI_KEY_CHARACTER` (a Unicode code point); the
-     * number, for `MIMI_KEY_FUNCTION`.
-     */
-    uint32_t character;
-    MimiShortcutModifierFlags modifiers;
+  MimiKey key;
+  /**
+   * The character, for `MIMI_KEY_CHARACTER` (a Unicode code point); the
+   * number, for `MIMI_KEY_FUNCTION`.
+   */
+  uint32_t character;
+  MimiShortcutModifierFlags modifiers;
 };
 
 /**
@@ -3115,58 +3135,58 @@ struct MimiShortcut {
  * icon) by a struct chained on it.
  */
 struct MimiMenuItem {
-    MimiStructureType type;
-    const void *next;
-    /**
-     * An item's or a submenu's title.
-     */
-    const char *title;
-    MimiMenuItemKind kind;
-    /**
-     * What choosing the item reports, in `MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN`.
-     */
-    uint32_t id;
-    MimiMenuCheck check;
-    MimiMenuRole role;
-    /**
-     * Its shortcut, shown in the menu (in a menu bar it also chooses the
-     * item); a zeroed one (`MIMI_KEY_CHARACTER`, character 0) is none.
-     */
-    MimiShortcut shortcut;
-    MimiBool32 disabled;
+  MimiStructureType type;
+  const void* next;
+  /**
+   * An item's or a submenu's title.
+   */
+  const char* title;
+  MimiMenuItemKind kind;
+  /**
+   * What choosing the item reports, in `MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN`.
+   */
+  uint32_t id;
+  MimiMenuCheck check;
+  MimiMenuRole role;
+  /**
+   * Its shortcut, shown in the menu (in a menu bar it also chooses the
+   * item); a zeroed one (`MIMI_KEY_CHARACTER`, character 0) is none.
+   */
+  MimiShortcut shortcut;
+  MimiBool32 disabled;
 };
 
 /**
  * The tray icon: `mimiSetTray`.
  */
 struct MimiTrayInfo {
-    MimiStructureType type;
-    const void *next;
-    const char *title;
-    /**
-     * Its icon in the user's icon theme, by name; `iconFile` where there's
-     * no theme.
-     */
-    const char *iconName;
-    const char *iconFile;
-    const char *tooltip;
-    uint32_t itemCount;
-    const MimiMenuItem *items;
+  MimiStructureType type;
+  const void* next;
+  const char* title;
+  /**
+   * Its icon in the user's icon theme, by name; `iconFile` where there's
+   * no theme.
+   */
+  const char* iconName;
+  const char* iconFile;
+  const char* tooltip;
+  uint32_t itemCount;
+  const MimiMenuItem* items;
 };
 
 /**
  * What a container takes dropped on it from the platform's file manager.
  */
 struct MimiFileDropInfo {
-    MimiStructureType type;
-    const void *next;
-    MimiFileDropFlags flags;
-    /**
-     * Files with these extensions (without the dot), unless
-     * `MIMI_FILE_DROP_ANY_FILE_BIT` takes any.
-     */
-    uint32_t extensionCount;
-    const char *const *extensions;
+  MimiStructureType type;
+  const void* next;
+  MimiFileDropFlags flags;
+  /**
+   * Files with these extensions (without the dot), unless
+   * `MIMI_FILE_DROP_ANY_FILE_BIT` takes any.
+   */
+  uint32_t extensionCount;
+  const char* const* extensions;
 };
 
 /**
@@ -3175,47 +3195,47 @@ struct MimiFileDropInfo {
  * tree built top-down takes one call per node.
  */
 struct MimiNodeCreateInfo {
-    MimiStructureType type;
-    const void *next;
-    MimiNodeKind kind;
-    /**
-     * The node it's appended to as it's made, as `mimiAppendChildren`
-     * would; `MIMI_NULL_HANDLE`: in no tree yet.
-     */
-    MimiNode parent;
-    /**
-     * Given back in its events.
-     */
-    void *userData;
-    /**
-     * Its text, for kinds that have one: a text's text; a button's, a
-     * checkbox's or a switch's label; a text field's
-     * value; a group's title; an icon's name in the platform's set; a file
-     * icon's file. NULL for other kinds.
-     */
-    const char *text;
+  MimiStructureType type;
+  const void* next;
+  MimiNodeKind kind;
+  /**
+   * The node it's appended to as it's made, as `mimiAppendChildren`
+   * would; `MIMI_NULL_HANDLE`: in no tree yet.
+   */
+  MimiNode parent;
+  /**
+   * Given back in its events.
+   */
+  void* userData;
+  /**
+   * Its text, for kinds that have one: a text's text; a button's, a
+   * checkbox's or a switch's label; a text field's
+   * value; a group's title; an icon's name in the platform's set; a file
+   * icon's file. NULL for other kinds.
+   */
+  const char* text;
 };
 
 /**
  * What `mimiCreateScrollView` makes: the scroll view and its content.
  */
 struct MimiScrollViewCreateInfo {
-    MimiStructureType type;
-    const void *next;
-    MimiScrollAxes axes;
-    /**
-     * The node the scroll view is appended to as it's made;
-     * `MIMI_NULL_HANDLE`: in no tree yet.
-     */
-    MimiNode parent;
-    /**
-     * Given back in the scroll view's events.
-     */
-    void *userData;
-    /**
-     * Given back in its content's events.
-     */
-    void *contentUserData;
+  MimiStructureType type;
+  const void* next;
+  MimiScrollAxes axes;
+  /**
+   * The node the scroll view is appended to as it's made;
+   * `MIMI_NULL_HANDLE`: in no tree yet.
+   */
+  MimiNode parent;
+  /**
+   * Given back in the scroll view's events.
+   */
+  void* userData;
+  /**
+   * Given back in its content's events.
+   */
+  void* contentUserData;
 };
 
 /**
@@ -3223,49 +3243,49 @@ struct MimiScrollViewCreateInfo {
  * and ends.
  */
 struct MimiInsets {
-    float top;
-    float end;
-    float bottom;
-    float start;
+  float top;
+  float end;
+  float bottom;
+  float start;
 };
 
 /**
  * One of an alert's buttons.
  */
 struct MimiAlertButton {
-    MimiStructureType type;
-    const void *next;
-    const char *title;
-    /**
-     * It destroys something (Delete): drawn so where the platform's alerts
-     * draw one. At most one button is.
-     */
-    MimiBool32 destructive;
+  MimiStructureType type;
+  const void* next;
+  const char* title;
+  /**
+   * It destroys something (Delete): drawn so where the platform's alerts
+   * draw one. At most one button is.
+   */
+  MimiBool32 destructive;
 };
 
 /**
  * What `mimiShowAlert` shows.
  */
 struct MimiAlertInfo {
-    MimiStructureType type;
-    const void *next;
-    /**
-     * The window it shows on; `MIMI_NULL_HANDLE`: the focused one.
-     */
-    MimiNode window;
-    /**
-     * Given back in its answer.
-     */
-    void *userData;
-    const char *title;
-    const char *message;
-    MimiAlertStyle style;
-    /**
-     * In order of importance, the first the default. None: the platform's
-     * OK.
-     */
-    uint32_t buttonCount;
-    const MimiAlertButton *buttons;
+  MimiStructureType type;
+  const void* next;
+  /**
+   * The window it shows on; `MIMI_NULL_HANDLE`: the focused one.
+   */
+  MimiNode window;
+  /**
+   * Given back in its answer.
+   */
+  void* userData;
+  const char* title;
+  const char* message;
+  MimiAlertStyle style;
+  /**
+   * In order of importance, the first the default. None: the platform's
+   * OK.
+   */
+  uint32_t buttonCount;
+  const MimiAlertButton* buttons;
 };
 
 /**
@@ -3273,95 +3293,95 @@ struct MimiAlertInfo {
  * the dot); none: every file, as an "All files" choice.
  */
 struct MimiFileFilter {
-    MimiStructureType type;
-    const void *next;
-    const char *name;
-    uint32_t extensionCount;
-    const char *const *extensions;
+  MimiStructureType type;
+  const void* next;
+  const char* name;
+  uint32_t extensionCount;
+  const char* const* extensions;
 };
 
 /**
  * What `mimiShowOpenFileDialog` asks for.
  */
 struct MimiOpenFileDialogInfo {
-    MimiStructureType type;
-    const void *next;
-    MimiNode window;
-    void *userData;
-    MimiOpenFileDialogFlags flags;
-    const char *title;
-    /**
-     * Where it starts, if it's there.
-     */
-    const char *startFolder;
-    /**
-     * The kinds of file it offers, the first chosen to start with.
-     */
-    uint32_t filterCount;
-    const MimiFileFilter *filters;
+  MimiStructureType type;
+  const void* next;
+  MimiNode window;
+  void* userData;
+  MimiOpenFileDialogFlags flags;
+  const char* title;
+  /**
+   * Where it starts, if it's there.
+   */
+  const char* startFolder;
+  /**
+   * The kinds of file it offers, the first chosen to start with.
+   */
+  uint32_t filterCount;
+  const MimiFileFilter* filters;
 };
 
 /**
  * What `mimiShowSaveFileDialog` asks for.
  */
 struct MimiSaveFileDialogInfo {
-    MimiStructureType type;
-    const void *next;
-    MimiNode window;
-    void *userData;
-    const char *title;
-    /**
-     * The name it suggests.
-     */
-    const char *name;
-    const char *startFolder;
-    /**
-     * The kinds of file it offers to save as, the first chosen to start
-     * with.
-     */
-    uint32_t filterCount;
-    const MimiFileFilter *filters;
+  MimiStructureType type;
+  const void* next;
+  MimiNode window;
+  void* userData;
+  const char* title;
+  /**
+   * The name it suggests.
+   */
+  const char* name;
+  const char* startFolder;
+  /**
+   * The kinds of file it offers to save as, the first chosen to start
+   * with.
+   */
+  uint32_t filterCount;
+  const MimiFileFilter* filters;
 };
 
 /**
  * What `mimiLaunch` opens.
  */
 struct MimiLaunchInfo {
-    MimiStructureType type;
-    const void *next;
-    MimiNode window;
-    void *userData;
-    MimiLaunchTarget targetType;
-    const char *target;
+  MimiStructureType type;
+  const void* next;
+  MimiNode window;
+  void* userData;
+  MimiLaunchTarget targetType;
+  const char* target;
 };
 
 /**
  * What `mimiMoveToTrash` moves.
  */
 struct MimiTrashInfo {
-    MimiStructureType type;
-    const void *next;
-    MimiNode window;
-    void *userData;
-    uint32_t pathCount;
-    const char *const *paths;
+  MimiStructureType type;
+  const void* next;
+  MimiNode window;
+  void* userData;
+  uint32_t pathCount;
+  const char* const* paths;
 };
 
 /**
  * What `mimiShowNotification` shows.
  */
 struct MimiNotificationInfo {
-    MimiStructureType type;
-    const void *next;
-    void *userData;
-    /**
-     * What it's known by: showing another with the same id replaces it,
-     * `mimiWithdrawNotification` takes it away, and a click on it sends
-     * `MIMI_TYPE_EVENT_DATA_NOTIFICATION_ACTIVATED` with it.
-     */
-    const char *id;
-    const char *title;
-    const char *body;
+  MimiStructureType type;
+  const void* next;
+  void* userData;
+  /**
+   * What it's known by: showing another with the same id replaces it,
+   * `mimiWithdrawNotification` takes it away, and a click on it sends
+   * `MIMI_TYPE_EVENT_DATA_NOTIFICATION_ACTIVATED` with it.
+   */
+  const char* id;
+  const char* title;
+  const char* body;
 };
 
 /**
@@ -3370,29 +3390,29 @@ struct MimiNotificationInfo {
  * app's own `mimiSetRowSelection`.
  */
 struct MimiEventDataRowSelectionChanged {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    uint32_t rowCount;
-    const MimiRowKey *rows;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  uint32_t rowCount;
+  const MimiRowKey* rows;
 };
 
 /**
  * The user activated a row: a double-click, or Return.
  */
 struct MimiEventDataRowActivated {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    MimiRowKey row;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  MimiRowKey row;
 };
 
 /**
@@ -3402,43 +3422,43 @@ struct MimiEventDataRowActivated {
  * or leaves them. The keys live until the callback returns.
  */
 struct MimiEventDataRowsMoved {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    uint32_t rowCount;
-    const MimiRowKey *rows;
-    MimiRowDrop drop;
-    MimiRowKey targetRow;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  uint32_t rowCount;
+  const MimiRowKey* rows;
+  MimiRowDrop drop;
+  MimiRowKey targetRow;
 };
 
 /**
  * One item of a sidebar.
  */
 struct MimiSidebarItem {
-    MimiStructureType type;
-    const void *next;
-    const char *title;
-    /**
-     * Its icon in the platform's own set (an SF Symbol, a symbolic theme
-     * icon, a Segoe Fluent Icons glyph); NULL or empty: none.
-     */
-    const char *icon;
-    /**
-     * A second line under the title, in the platform's secondary style;
-     * NULL or empty: none.
-     */
-    const char *subtitle;
-    /**
-     * Its context menu (none: no menu), shown the platform's way on the
-     * item. Choosing an item sends `MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN`
-     * from the sidebar, so ids are unique across its items.
-     */
-    uint32_t menuItemCount;
-    const MimiMenuItem *menuItems;
+  MimiStructureType type;
+  const void* next;
+  const char* title;
+  /**
+   * Its icon in the platform's own set (an SF Symbol, a symbolic theme
+   * icon, a Segoe Fluent Icons glyph); NULL or empty: none.
+   */
+  const char* icon;
+  /**
+   * A second line under the title, in the platform's secondary style;
+   * NULL or empty: none.
+   */
+  const char* subtitle;
+  /**
+   * Its context menu (none: no menu), shown the platform's way on the
+   * item. Choosing an item sends `MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN`
+   * from the sidebar, so ids are unique across its items.
+   */
+  uint32_t menuItemCount;
+  const MimiMenuItem* menuItems;
 };
 
 /**
@@ -3446,11 +3466,11 @@ struct MimiSidebarItem {
  * or empty.
  */
 struct MimiSidebarSection {
-    MimiStructureType type;
-    const void *next;
-    const char *title;
-    uint32_t itemCount;
-    const MimiSidebarItem *items;
+  MimiStructureType type;
+  const void* next;
+  const char* title;
+  uint32_t itemCount;
+  const MimiSidebarItem* items;
 };
 
 /**
@@ -3459,9 +3479,9 @@ struct MimiSidebarSection {
  * it's laid out.
  */
 struct MimiSurfaceSize {
-    uint32_t width;
-    uint32_t height;
-    float scale;
+  uint32_t width;
+  uint32_t height;
+  float scale;
 };
 
 /**
@@ -3470,14 +3490,14 @@ struct MimiSurfaceSize {
  * before any `SURFACE_RESIZED`; its size may still be empty.
  */
 struct MimiEventDataSurfaceReady {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    MimiSurfaceSize size;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  MimiSurfaceSize size;
 };
 
 /**
@@ -3485,14 +3505,14 @@ struct MimiEventDataSurfaceReady {
  * surface for it. `mimiGetSurfaceSize` gives it on any thread too.
  */
 struct MimiEventDataSurfaceResized {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    MimiSurfaceSize size;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  MimiSurfaceSize size;
 };
 
 /**
@@ -3501,39 +3521,39 @@ struct MimiEventDataSurfaceResized {
  * isn't reported: it's the input method's, as in a text field.
  */
 struct MimiEventDataSurfaceKey {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    MimiKeyCode keyCode;
-    /**
-     * The platform's own code for the key: a macOS virtual key code, a
-     * Linux evdev code, a Windows scan code (`0xE0` in the high byte for
-     * extended keys).
-     */
-    uint32_t nativeCode;
-    MimiBool32 pressed;
-    /**
-     * The platform's own repeat of a key held down.
-     */
-    MimiBool32 repeat;
-    MimiKeyModifierFlags modifiers;
-    /**
-     * On a surface that takes text, what the key typed, with Shift, Caps
-     * Lock, AltGr or Option and a dead key composed in; NULL for a key
-     * that types nothing, a release, or a surface that doesn't take text.
-     * It lives until the callback returns.
-     */
-    const char *text;
-    /**
-     * The character the key types with no modifiers held, in the
-     * keyboard's layout (what a shortcut names it by), as a Unicode code
-     * point; 0 for a key that types none.
-     */
-    uint32_t unmodified;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  MimiKeyCode keyCode;
+  /**
+   * The platform's own code for the key: a macOS virtual key code, a
+   * Linux evdev code, a Windows scan code (`0xE0` in the high byte for
+   * extended keys).
+   */
+  uint32_t nativeCode;
+  MimiBool32 pressed;
+  /**
+   * The platform's own repeat of a key held down.
+   */
+  MimiBool32 repeat;
+  MimiKeyModifierFlags modifiers;
+  /**
+   * On a surface that takes text, what the key typed, with Shift, Caps
+   * Lock, AltGr or Option and a dead key composed in; NULL for a key
+   * that types nothing, a release, or a surface that doesn't take text.
+   * It lives until the callback returns.
+   */
+  const char* text;
+  /**
+   * The character the key types with no modifiers held, in the
+   * keyboard's layout (what a shortcut names it by), as a Unicode code
+   * point; 0 for a key that types none.
+   */
+  uint32_t unmodified;
 };
 
 /**
@@ -3541,14 +3561,14 @@ struct MimiEventDataSurfaceKey {
  * single key typed. It lives until the callback returns.
  */
 struct MimiEventDataSurfaceText {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    const char *text;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  const char* text;
 };
 
 /**
@@ -3558,15 +3578,15 @@ struct MimiEventDataSurfaceText {
  * `cursor` is where its own caret is, in bytes into `text`; -1: none.
  */
 struct MimiEventDataSurfacePreedit {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    const char *text;
-    int32_t cursor;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  const char* text;
+  int32_t cursor;
 };
 
 /**
@@ -3575,15 +3595,15 @@ struct MimiEventDataSurfacePreedit {
  * deletes before what comes next.
  */
 struct MimiEventDataSurfaceDeleteSurrounding {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    uint32_t before;
-    uint32_t after;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  uint32_t before;
+  uint32_t after;
 };
 
 /**
@@ -3591,28 +3611,28 @@ struct MimiEventDataSurfaceDeleteSurrounding {
  * in points from its top left. Not sent while the pointer is locked.
  */
 struct MimiEventDataSurfacePointerMoved {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    MimiOffset2Df position;
-    MimiKeyModifierFlags modifiers;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  MimiOffset2Df position;
+  MimiKeyModifierFlags modifiers;
 };
 
 /**
  * The pointer left the surface.
  */
 struct MimiEventDataSurfacePointerLeft {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
 };
 
 /**
@@ -3620,21 +3640,21 @@ struct MimiEventDataSurfacePointerLeft {
  * surface's top left.
  */
 struct MimiEventDataSurfaceButton {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    MimiMouseButton button;
-    /**
-     * For `MIMI_MOUSE_BUTTON_OTHER`, the platform's number for it.
-     */
-    uint32_t otherButton;
-    MimiBool32 pressed;
-    MimiOffset2Df position;
-    MimiKeyModifierFlags modifiers;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  MimiMouseButton button;
+  /**
+   * For `MIMI_MOUSE_BUTTON_OTHER`, the platform's number for it.
+   */
+  uint32_t otherButton;
+  MimiBool32 pressed;
+  MimiOffset2Df position;
+  MimiKeyModifierFlags modifiers;
 };
 
 /**
@@ -3642,16 +3662,16 @@ struct MimiEventDataSurfaceButton {
  * (down, right), with the user's scrolling direction applied.
  */
 struct MimiEventDataSurfaceScroll {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    MimiScrollUnit unit;
-    MimiOffset2Df delta;
-    MimiKeyModifierFlags modifiers;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  MimiScrollUnit unit;
+  MimiOffset2Df delta;
+  MimiKeyModifierFlags modifiers;
 };
 
 /**
@@ -3659,14 +3679,14 @@ struct MimiEventDataSurfaceScroll {
  * as the cursor would be.
  */
 struct MimiEventDataSurfaceMotion {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    MimiOffset2Df delta;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  MimiOffset2Df delta;
 };
 
 /**
@@ -3675,14 +3695,14 @@ struct MimiEventDataSurfaceMotion {
  * for an app that applies its own (a game's camera).
  */
 struct MimiEventDataSurfaceRawMotion {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    MimiOffset2Df delta;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  MimiOffset2Df delta;
 };
 
 /**
@@ -3691,13 +3711,13 @@ struct MimiEventDataSurfaceRawMotion {
  * is false now.
  */
 struct MimiEventDataPointerLockEnded {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
 };
 
 /**
@@ -3705,31 +3725,31 @@ struct MimiEventDataPointerLockEnded {
  * `MIMI_BOOL_PROPERTY_KEYBOARD_GRAB` is false now.
  */
 struct MimiEventDataKeyboardGrabEnded {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
 };
 
 /**
  * One of a table's columns.
  */
 struct MimiTableColumn {
-    MimiStructureType type;
-    const void *next;
-    /**
-     * Its header's title; `mimiSetTableColumnTitle` changes it.
-     */
-    const char *title;
-    /**
-     * How wide it starts, in points; 0: as wide as the platform makes a
-     * column. The user can resize it, as the platform lets them.
-     */
-    float width;
-    MimiTableColumnFlags flags;
+  MimiStructureType type;
+  const void* next;
+  /**
+   * Its header's title; `mimiSetTableColumnTitle` changes it.
+   */
+  const char* title;
+  /**
+   * How wide it starts, in points; 0: as wide as the platform makes a
+   * column. The user can resize it, as the platform lets them.
+   */
+  float width;
+  MimiTableColumnFlags flags;
 };
 
 /**
@@ -3737,22 +3757,22 @@ struct MimiTableColumn {
  * it out from the start.
  */
 struct MimiTableCreateInfo {
-    MimiStructureType type;
-    const void *next;
-    MimiNode parent;
-    /**
-     * Given back in its events and to `pfnBuildCell`.
-     */
-    void *userData;
-    /**
-     * Its columns, in order: one or more.
-     */
-    uint32_t columnCount;
-    const MimiTableColumn *columns;
-    /**
-     * Required.
-     */
-    PFN_mimiBuildCellCallback pfnBuildCell;
+  MimiStructureType type;
+  const void* next;
+  MimiNode parent;
+  /**
+   * Given back in its events and to `pfnBuildCell`.
+   */
+  void* userData;
+  /**
+   * Its columns, in order: one or more.
+   */
+  uint32_t columnCount;
+  const MimiTableColumn* columns;
+  /**
+   * Required.
+   */
+  PFN_mimiBuildCellCallback pfnBuildCell;
 };
 
 /**
@@ -3761,47 +3781,47 @@ struct MimiTableCreateInfo {
  * the app's own `mimiSetTableSort`.
  */
 struct MimiEventDataTableSortChanged {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    uint32_t column;
-    MimiSortOrder order;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  uint32_t column;
+  MimiSortOrder order;
 };
 
 /**
  * What `mimiCreateTimer` makes.
  */
 struct MimiTimerCreateInfo {
-    MimiStructureType type;
-    const void *next;
-    MimiTimerCreateFlags flags;
-    /**
-     * How long until it fires, in milliseconds; 0: at the next turn. A
-     * repeating timer's is at least 1: at 0 it would fire every turn, and
-     * the loop would never rest.
-     */
-    uint32_t intervalMilliseconds;
-    /**
-     * Given back in its `MIMI_TYPE_EVENT_DATA_TIMER_FIRED` events.
-     */
-    void *userData;
+  MimiStructureType type;
+  const void* next;
+  MimiTimerCreateFlags flags;
+  /**
+   * How long until it fires, in milliseconds; 0: at the next turn. A
+   * repeating timer's is at least 1: at 0 it would fire every turn, and
+   * the loop would never rest.
+   */
+  uint32_t intervalMilliseconds;
+  /**
+   * Given back in its `MIMI_TYPE_EVENT_DATA_TIMER_FIRED` events.
+   */
+  void* userData;
 };
 
 /**
  * One of a tree's rows, among its parent's.
  */
 struct MimiTreeItem {
-    MimiStructureType type;
-    const void *next;
-    /**
-     * Its key, unique in the tree.
-     */
-    MimiRowKey key;
-    MimiTreeItemFlags flags;
+  MimiStructureType type;
+  const void* next;
+  /**
+   * Its key, unique in the tree.
+   */
+  MimiRowKey key;
+  MimiTreeItemFlags flags;
 };
 
 /**
@@ -3809,22 +3829,22 @@ struct MimiTreeItem {
  * out from the start.
  */
 struct MimiTreeCreateInfo {
-    MimiStructureType type;
-    const void *next;
-    MimiNode parent;
-    /**
-     * Given back in its events and to `pfnBuildRow`.
-     */
-    void *userData;
-    /**
-     * Where the user can drag rows within it: onto a row (into a folder),
-     * between rows (among a folder's rows); 0: rows don't move.
-     */
-    MimiRowMoveFlags moveFlags;
-    /**
-     * Required. The row's own container is what the platform indents.
-     */
-    PFN_mimiBuildRowCallback pfnBuildRow;
+  MimiStructureType type;
+  const void* next;
+  MimiNode parent;
+  /**
+   * Given back in its events and to `pfnBuildRow`.
+   */
+  void* userData;
+  /**
+   * Where the user can drag rows within it: onto a row (into a folder),
+   * between rows (among a folder's rows); 0: rows don't move.
+   */
+  MimiRowMoveFlags moveFlags;
+  /**
+   * Required. The row's own container is what the platform indents.
+   */
+  PFN_mimiBuildRowCallback pfnBuildRow;
 };
 
 /**
@@ -3833,15 +3853,15 @@ struct MimiTreeCreateInfo {
  * sent for the app's own `mimiSetTreeExpanded`.
  */
 struct MimiEventDataTreeRowExpandedChanged {
-    MimiStructureType type;
-    const void *next;
-    MimiNode node;
-    /**
-     * The `userData` the node was made with.
-     */
-    void *nodeUserData;
-    MimiRowKey row;
-    MimiBool32 expanded;
+  MimiStructureType type;
+  const void* next;
+  MimiNode node;
+  /**
+   * The `userData` the node was made with.
+   */
+  void* nodeUserData;
+  MimiRowKey row;
+  MimiBool32 expanded;
 };
 
 /**
@@ -3849,8 +3869,8 @@ struct MimiEventDataTreeRowExpandedChanged {
  * chains.
  */
 struct MimiBaseInStructure {
-    MimiStructureType type;
-    const MimiBaseInStructure *next;
+  MimiStructureType type;
+  const MimiBaseInStructure* next;
 };
 
 /**
@@ -3858,221 +3878,266 @@ struct MimiBaseInStructure {
  * made in, with its content.
  */
 struct MimiWindowCreateInfo {
-    MimiStructureType type;
-    const void *next;
-    MimiWindowCreateFlags flags;
-    /**
-     * Given back in its events.
-     */
-    void *userData;
-    const char *title;
-    /**
-     * Its content's size, in points, as `sizing` says.
-     */
-    MimiExtent2Df size;
-    MimiWindowSizing sizing;
+  MimiStructureType type;
+  const void* next;
+  MimiWindowCreateFlags flags;
+  /**
+   * Given back in its events.
+   */
+  void* userData;
+  const char* title;
+  /**
+   * Its content's size, in points, as `sizing` says.
+   */
+  MimiExtent2Df size;
+  MimiWindowSizing sizing;
 };
 
 typedef MimiResult (*PFN_mimiCreateDrawn)(MimiInstance instance,
-                                          const MimiDrawnCreateInfo *createInfo,
-                                          MimiNode *drawn);
+                                          const MimiDrawnCreateInfo* createInfo,
+                                          MimiNode* drawn);
 typedef MimiResult (*PFN_mimiSetDrawnSize)(MimiNode node, MimiExtent2Df size);
 typedef MimiResult (*PFN_mimiRedraw)(MimiNode node);
 typedef MimiResult (*PFN_mimiCanvasDrawRect)(MimiCanvas canvas,
-                                             const MimiRect2Df *rect,
+                                             const MimiRect2Df* rect,
                                              float cornerRadius,
                                              MimiColor color,
                                              float strokeWidth);
 typedef MimiResult (*PFN_mimiCanvasDrawEllipse)(MimiCanvas canvas,
-                                                const MimiRect2Df *rect,
+                                                const MimiRect2Df* rect,
                                                 MimiColor color,
                                                 float strokeWidth);
 typedef MimiResult (*PFN_mimiCanvasDrawPath)(MimiCanvas canvas,
                                              uint32_t elementCount,
-                                             const MimiPathElement *elements,
+                                             const MimiPathElement* elements,
                                              MimiColor color,
                                              float strokeWidth);
-typedef MimiResult (*PFN_mimiGetEventNode)(const MimiEventDataBaseHeader *event,
-                                           MimiEventDataNodeHeader *header);
-typedef MimiResult (*PFN_mimiGetEventRequest)(const MimiEventDataBaseHeader *event,
-                                              MimiEventDataRequestHeader *header);
-typedef MimiResult (*PFN_mimiSetImagePixels)(MimiNode image, const MimiImagePixels *pixels);
-typedef MimiResult (*PFN_mimiSetVectorIcon)(MimiNode node, const char *pathData, const MimiRect2Df *viewBox);
+typedef MimiResult (*PFN_mimiGetEventNode)(const MimiEventDataBaseHeader* event,
+                                           MimiEventDataNodeHeader* header);
+typedef MimiResult (*PFN_mimiGetEventRequest)(
+    const MimiEventDataBaseHeader* event, MimiEventDataRequestHeader* header);
+typedef MimiResult (*PFN_mimiSetImagePixels)(MimiNode image,
+                                             const MimiImagePixels* pixels);
+typedef MimiResult (*PFN_mimiSetVectorIcon)(MimiNode node, const char* pathData,
+                                            const MimiRect2Df* viewBox);
 typedef MimiVersion (*PFN_mimiGetApiVersion)(void);
-typedef MimiResult (*PFN_mimiEnumerateInstanceExtensionProperties)(uint32_t propertyCapacityInput,
-                                                                   uint32_t *propertyCountOutput,
-                                                                   MimiExtensionProperties *properties);
-typedef MimiResult (*PFN_mimiGetInstanceProcAddr)(MimiInstance instance,
-                                                  const char *name,
-                                                  PFN_mimiVoidFunction *function);
-typedef MimiResult (*PFN_mimiCreateInstance)(const MimiInstanceCreateInfo *createInfo,
-                                             MimiInstance *instance);
-typedef MimiResult (*PFN_mimiPumpEvents)(MimiInstance instance, int64_t timeoutNs);
+typedef MimiResult (*PFN_mimiEnumerateInstanceExtensionProperties)(
+    uint32_t propertyCapacityInput, uint32_t* propertyCountOutput,
+    MimiExtensionProperties* properties);
+typedef MimiResult (*PFN_mimiGetInstanceProcAddr)(
+    MimiInstance instance, const char* name, PFN_mimiVoidFunction* function);
+typedef MimiResult (*PFN_mimiCreateInstance)(
+    const MimiInstanceCreateInfo* createInfo, MimiInstance* instance);
+typedef MimiResult (*PFN_mimiPumpEvents)(MimiInstance instance,
+                                         int64_t timeoutNs);
 typedef MimiResult (*PFN_mimiRunInstance)(MimiInstance instance);
 typedef MimiResult (*PFN_mimiRequestExit)(MimiInstance instance);
 typedef MimiResult (*PFN_mimiDestroyInstance)(MimiInstance instance);
 typedef MimiResult (*PFN_mimiSetLocales)(MimiInstance instance,
                                          uint32_t localeCount,
-                                         const MimiLocale *locales,
-                                         const char *fallbackLanguage);
-typedef MimiResult (*PFN_mimiSetLanguage)(MimiInstance instance, const char *language);
+                                         const MimiLocale* locales,
+                                         const char* fallbackLanguage);
+typedef MimiResult (*PFN_mimiSetLanguage)(MimiInstance instance,
+                                          const char* language);
 typedef MimiResult (*PFN_mimiGetLanguage)(MimiInstance instance,
                                           uint32_t languageCapacityInput,
-                                          uint32_t *languageCountOutput,
-                                          char *language);
-typedef MimiResult (*PFN_mimiTranslate)(MimiInstance instance,
-                                        const char *id,
+                                          uint32_t* languageCountOutput,
+                                          char* language);
+typedef MimiResult (*PFN_mimiTranslate)(MimiInstance instance, const char* id,
                                         uint32_t argCount,
-                                        const MimiTranslationArg *args,
+                                        const MimiTranslationArg* args,
                                         uint32_t textCapacityInput,
-                                        uint32_t *textCountOutput,
-                                        char *text);
-typedef MimiResult (*PFN_mimiSetLayout)(MimiNode node, const MimiLayoutInfo *layoutInfo);
-typedef MimiResult (*PFN_mimiGetNodeFrame)(MimiNode node, MimiRect2Df *frame);
+                                        uint32_t* textCountOutput, char* text);
+typedef MimiResult (*PFN_mimiSetLayout)(MimiNode node,
+                                        const MimiLayoutInfo* layoutInfo);
+typedef MimiResult (*PFN_mimiGetNodeFrame)(MimiNode node, MimiRect2Df* frame);
 typedef MimiResult (*PFN_mimiCreateList)(MimiInstance instance,
-                                         const MimiListCreateInfo *createInfo,
-                                         MimiNode *list);
-typedef MimiResult (*PFN_mimiSetRows)(MimiNode node, uint32_t rowCount, const MimiRowKey *rows);
-typedef MimiResult (*PFN_mimiInsertRows)(MimiNode node,
-                                         uint32_t index,
+                                         const MimiListCreateInfo* createInfo,
+                                         MimiNode* list);
+typedef MimiResult (*PFN_mimiSetRows)(MimiNode node, uint32_t rowCount,
+                                      const MimiRowKey* rows);
+typedef MimiResult (*PFN_mimiInsertRows)(MimiNode node, uint32_t index,
                                          uint32_t rowCount,
-                                         const MimiRowKey *rows);
-typedef MimiResult (*PFN_mimiRemoveRows)(MimiNode node, uint32_t rowCount, const MimiRowKey *rows);
-typedef MimiResult (*PFN_mimiSetMenu)(MimiNode node,
-                                      MimiMenuTarget menu,
+                                         const MimiRowKey* rows);
+typedef MimiResult (*PFN_mimiRemoveRows)(MimiNode node, uint32_t rowCount,
+                                         const MimiRowKey* rows);
+typedef MimiResult (*PFN_mimiSetMenu)(MimiNode node, MimiMenuTarget menu,
                                       uint32_t itemCount,
-                                      const MimiMenuItem *items);
-typedef MimiResult (*PFN_mimiSetMenuBar)(MimiInstance instance,
-                                         MimiNode window,
+                                      const MimiMenuItem* items);
+typedef MimiResult (*PFN_mimiSetMenuBar)(MimiInstance instance, MimiNode window,
                                          uint32_t itemCount,
-                                         const MimiMenuItem *items);
-typedef MimiResult (*PFN_mimiSetTray)(MimiInstance instance, const MimiTrayInfo *trayInfo);
+                                         const MimiMenuItem* items);
+typedef MimiResult (*PFN_mimiSetTray)(MimiInstance instance,
+                                      const MimiTrayInfo* trayInfo);
 typedef MimiResult (*PFN_mimiRemoveTray)(MimiInstance instance);
-typedef MimiResult (*PFN_mimiGetTrayShown)(MimiInstance instance, MimiBool32 *shown);
-typedef MimiResult (*PFN_mimiSetFileDrop)(MimiNode node, const MimiFileDropInfo *dropInfo);
+typedef MimiResult (*PFN_mimiGetTrayShown)(MimiInstance instance,
+                                           MimiBool32* shown);
+typedef MimiResult (*PFN_mimiSetFileDrop)(MimiNode node,
+                                          const MimiFileDropInfo* dropInfo);
 typedef MimiResult (*PFN_mimiCreateNode)(MimiInstance instance,
-                                         const MimiNodeCreateInfo *createInfo,
-                                         MimiNode *node);
-typedef MimiResult (*PFN_mimiCreateScrollView)(MimiInstance instance,
-                                               const MimiScrollViewCreateInfo *createInfo,
-                                               MimiNode *scrollView,
-                                               MimiNode *content);
-typedef MimiResult (*PFN_mimiSetNodeDebugName)(MimiNode node, const char *name);
+                                         const MimiNodeCreateInfo* createInfo,
+                                         MimiNode* node);
+typedef MimiResult (*PFN_mimiCreateScrollView)(
+    MimiInstance instance, const MimiScrollViewCreateInfo* createInfo,
+    MimiNode* scrollView, MimiNode* content);
+typedef MimiResult (*PFN_mimiSetNodeDebugName)(MimiNode node, const char* name);
 typedef MimiResult (*PFN_mimiDestroyNode)(MimiNode node);
-typedef MimiResult (*PFN_mimiAppendChildren)(MimiNode parent, uint32_t childCount, const MimiNode *children);
-typedef MimiResult (*PFN_mimiInsertChild)(MimiNode parent, MimiNode child, uint32_t index);
-typedef MimiResult (*PFN_mimiGetParent)(MimiNode node, MimiNode *parent);
+typedef MimiResult (*PFN_mimiAppendChildren)(MimiNode parent,
+                                             uint32_t childCount,
+                                             const MimiNode* children);
+typedef MimiResult (*PFN_mimiInsertChild)(MimiNode parent, MimiNode child,
+                                          uint32_t index);
+typedef MimiResult (*PFN_mimiGetParent)(MimiNode node, MimiNode* parent);
 typedef MimiResult (*PFN_mimiEnumerateChildren)(MimiNode node,
                                                 uint32_t childCapacityInput,
-                                                uint32_t *childCountOutput,
-                                                MimiNode *children);
-typedef MimiResult (*PFN_mimiGetNodeInstance)(MimiNode node, MimiInstance *instance);
-typedef MimiResult (*PFN_mimiGetNodeKind)(MimiNode node, MimiNodeKind *kind);
-typedef MimiResult (*PFN_mimiSetTextProperty)(MimiNode node, MimiTextProperty property, const char *value);
-typedef MimiResult (*PFN_mimiSetBoolProperty)(MimiNode node, MimiBoolProperty property, MimiBool32 value);
-typedef MimiResult (*PFN_mimiSetNumberProperty)(MimiNode node, MimiNumberProperty property, double value);
-typedef MimiResult (*PFN_mimiSetNumberRange)(MimiNode node, double min, double max, double step);
-typedef MimiResult (*PFN_mimiSetEnumProperty)(MimiNode node, MimiEnumProperty property, int32_t value);
-typedef MimiResult (*PFN_mimiSetColorProperty)(MimiNode node, MimiColorProperty property, MimiColor value);
+                                                uint32_t* childCountOutput,
+                                                MimiNode* children);
+typedef MimiResult (*PFN_mimiGetNodeInstance)(MimiNode node,
+                                              MimiInstance* instance);
+typedef MimiResult (*PFN_mimiGetNodeKind)(MimiNode node, MimiNodeKind* kind);
+typedef MimiResult (*PFN_mimiSetTextProperty)(MimiNode node,
+                                              MimiTextProperty property,
+                                              const char* value);
+typedef MimiResult (*PFN_mimiSetBoolProperty)(MimiNode node,
+                                              MimiBoolProperty property,
+                                              MimiBool32 value);
+typedef MimiResult (*PFN_mimiSetNumberProperty)(MimiNode node,
+                                                MimiNumberProperty property,
+                                                double value);
+typedef MimiResult (*PFN_mimiSetNumberRange)(MimiNode node, double min,
+                                             double max, double step);
+typedef MimiResult (*PFN_mimiSetEnumProperty)(MimiNode node,
+                                              MimiEnumProperty property,
+                                              int32_t value);
+typedef MimiResult (*PFN_mimiSetColorProperty)(MimiNode node,
+                                               MimiColorProperty property,
+                                               MimiColor value);
 typedef MimiResult (*PFN_mimiSetStringsProperty)(MimiNode node,
                                                  MimiStringsProperty property,
                                                  uint32_t valueCount,
-                                                 const char *const *values);
-typedef MimiResult (*PFN_mimiSetIndexProperty)(MimiNode node, MimiIndexProperty property, int32_t index);
-typedef MimiResult (*PFN_mimiSetSuggestions)(MimiNode node,
-                                             uint32_t count,
-                                             const char *const *titles,
-                                             const char *const *details);
-typedef MimiResult (*PFN_mimiSetKeys)(MimiNode node, uint32_t keyCount, const MimiShortcut *keys);
+                                                 const char* const* values);
+typedef MimiResult (*PFN_mimiSetIndexProperty)(MimiNode node,
+                                               MimiIndexProperty property,
+                                               int32_t index);
+typedef MimiResult (*PFN_mimiSetSuggestions)(MimiNode node, uint32_t count,
+                                             const char* const* titles,
+                                             const char* const* details);
+typedef MimiResult (*PFN_mimiSetKeys)(MimiNode node, uint32_t keyCount,
+                                      const MimiShortcut* keys);
 typedef MimiResult (*PFN_mimiSetA11yRole)(MimiNode node, MimiA11yRole role);
 typedef MimiResult (*PFN_mimiSetA11yLabelledBy)(MimiNode node, MimiNode label);
 typedef MimiResult (*PFN_mimiFocusNode)(MimiNode node);
-typedef MimiResult (*PFN_mimiGetFocusedNode)(MimiNode window, MimiNode *focused);
-typedef MimiResult (*PFN_mimiSelectText)(MimiNode node, uint32_t start, uint32_t end);
+typedef MimiResult (*PFN_mimiGetFocusedNode)(MimiNode window,
+                                             MimiNode* focused);
+typedef MimiResult (*PFN_mimiSelectText)(MimiNode node, uint32_t start,
+                                         uint32_t end);
 typedef MimiResult (*PFN_mimiSetTabIndex)(MimiNode node, int32_t tabIndex);
 typedef MimiResult (*PFN_mimiScrollIntoView)(MimiNode node);
-typedef MimiResult (*PFN_mimiScrollTo)(MimiNode scrollView, MimiOffset2Df offset);
-typedef MimiResult (*PFN_mimiGetScrollOffset)(MimiNode node, MimiOffset2Df *offset);
-typedef MimiResult (*PFN_mimiGetVisibleRect)(MimiNode node, MimiRect2Df *rect);
-typedef MimiResult (*PFN_mimiGetTextAreaInsets)(MimiInstance instance, MimiInsets *insets);
+typedef MimiResult (*PFN_mimiScrollTo)(MimiNode scrollView,
+                                       MimiOffset2Df offset);
+typedef MimiResult (*PFN_mimiGetScrollOffset)(MimiNode node,
+                                              MimiOffset2Df* offset);
+typedef MimiResult (*PFN_mimiGetVisibleRect)(MimiNode node, MimiRect2Df* rect);
+typedef MimiResult (*PFN_mimiGetTextAreaInsets)(MimiInstance instance,
+                                                MimiInsets* insets);
 typedef MimiResult (*PFN_mimiShowAlert)(MimiInstance instance,
-                                        const MimiAlertInfo *alertInfo,
-                                        MimiRequest *request);
+                                        const MimiAlertInfo* alertInfo,
+                                        MimiRequest* request);
 typedef MimiResult (*PFN_mimiCancelRequest)(MimiRequest request);
-typedef MimiResult (*PFN_mimiShowOpenFileDialog)(MimiInstance instance,
-                                                 const MimiOpenFileDialogInfo *dialogInfo,
-                                                 MimiRequest *request);
-typedef MimiResult (*PFN_mimiShowSaveFileDialog)(MimiInstance instance,
-                                                 const MimiSaveFileDialogInfo *dialogInfo,
-                                                 MimiRequest *request);
-typedef MimiResult (*PFN_mimiSetClipboardText)(MimiInstance instance, const char *text);
+typedef MimiResult (*PFN_mimiShowOpenFileDialog)(
+    MimiInstance instance, const MimiOpenFileDialogInfo* dialogInfo,
+    MimiRequest* request);
+typedef MimiResult (*PFN_mimiShowSaveFileDialog)(
+    MimiInstance instance, const MimiSaveFileDialogInfo* dialogInfo,
+    MimiRequest* request);
+typedef MimiResult (*PFN_mimiSetClipboardText)(MimiInstance instance,
+                                               const char* text);
 typedef MimiResult (*PFN_mimiRequestClipboardText)(MimiInstance instance,
-                                                   void *userData,
-                                                   MimiRequest *request);
+                                                   void* userData,
+                                                   MimiRequest* request);
 typedef MimiResult (*PFN_mimiLaunch)(MimiInstance instance,
-                                     const MimiLaunchInfo *launchInfo,
-                                     MimiRequest *request);
+                                     const MimiLaunchInfo* launchInfo,
+                                     MimiRequest* request);
 typedef MimiResult (*PFN_mimiMoveToTrash)(MimiInstance instance,
-                                          const MimiTrashInfo *trashInfo,
-                                          MimiRequest *request);
-typedef MimiResult (*PFN_mimiShowNotification)(MimiInstance instance,
-                                               const MimiNotificationInfo *notificationInfo,
-                                               MimiRequest *request);
-typedef MimiResult (*PFN_mimiWithdrawNotification)(MimiInstance instance, const char *id);
-typedef MimiResult (*PFN_mimiCaptureWindow)(MimiNode window,
-                                            const char *path,
-                                            void *userData,
-                                            MimiRequest *request);
-typedef MimiResult (*PFN_mimiShowFatalError)(const char *title, const char *message);
-typedef MimiResult (*PFN_mimiResultToString)(MimiResult value, char buffer[MIMI_MAX_RESULT_STRING_SIZE]);
-typedef MimiResult (*PFN_mimiSetRowSelection)(MimiNode node, uint32_t rowCount, const MimiRowKey *rows);
+                                          const MimiTrashInfo* trashInfo,
+                                          MimiRequest* request);
+typedef MimiResult (*PFN_mimiShowNotification)(
+    MimiInstance instance, const MimiNotificationInfo* notificationInfo,
+    MimiRequest* request);
+typedef MimiResult (*PFN_mimiWithdrawNotification)(MimiInstance instance,
+                                                   const char* id);
+typedef MimiResult (*PFN_mimiCaptureWindow)(MimiNode window, const char* path,
+                                            void* userData,
+                                            MimiRequest* request);
+typedef MimiResult (*PFN_mimiShowFatalError)(const char* title,
+                                             const char* message);
+typedef MimiResult (*PFN_mimiResultToString)(
+    MimiResult value, char buffer[MIMI_MAX_RESULT_STRING_SIZE]);
+typedef MimiResult (*PFN_mimiSetRowSelection)(MimiNode node, uint32_t rowCount,
+                                              const MimiRowKey* rows);
 typedef MimiResult (*PFN_mimiScrollToRow)(MimiNode node, MimiRowKey row);
-typedef MimiResult (*PFN_mimiSetRowFiles)(MimiNode node,
-                                          uint32_t rowCount,
-                                          const MimiRowKey *rows,
-                                          const char *const *paths);
-typedef MimiResult (*PFN_mimiSetSidebarSections)(MimiNode sidebar,
-                                                 uint32_t sectionCount,
-                                                 const MimiSidebarSection *sections);
-typedef MimiResult (*PFN_mimiAcquireSurface)(MimiNode node, MimiSurface *surface);
+typedef MimiResult (*PFN_mimiSetRowFiles)(MimiNode node, uint32_t rowCount,
+                                          const MimiRowKey* rows,
+                                          const char* const* paths);
+typedef MimiResult (*PFN_mimiSetSidebarSections)(
+    MimiNode sidebar, uint32_t sectionCount,
+    const MimiSidebarSection* sections);
+typedef MimiResult (*PFN_mimiAcquireSurface)(MimiNode node,
+                                             MimiSurface* surface);
 typedef MimiResult (*PFN_mimiReleaseSurface)(MimiSurface surface);
-typedef MimiResult (*PFN_mimiGetSurfaceSize)(MimiSurface surface, MimiSurfaceSize *size);
+typedef MimiResult (*PFN_mimiGetSurfaceSize)(MimiSurface surface,
+                                             MimiSurfaceSize* size);
 typedef MimiResult (*PFN_mimiSetCursorImage)(MimiNode node,
-                                             const MimiImagePixels *pixels,
+                                             const MimiImagePixels* pixels,
                                              MimiOffset2Df hotspot);
-typedef MimiResult (*PFN_mimiSetTextCursor)(MimiNode node, const MimiRect2Df *rect);
+typedef MimiResult (*PFN_mimiSetTextCursor)(MimiNode node,
+                                            const MimiRect2Df* rect);
 typedef MimiResult (*PFN_mimiCreateTable)(MimiInstance instance,
-                                          const MimiTableCreateInfo *createInfo,
-                                          MimiNode *table);
-typedef MimiResult (*PFN_mimiSetTableSort)(MimiNode table, uint32_t column, MimiSortOrder order);
-typedef MimiResult (*PFN_mimiSetTableColumnTitle)(MimiNode table, uint32_t column, const char *title);
+                                          const MimiTableCreateInfo* createInfo,
+                                          MimiNode* table);
+typedef MimiResult (*PFN_mimiSetTableSort)(MimiNode table, uint32_t column,
+                                           MimiSortOrder order);
+typedef MimiResult (*PFN_mimiSetTableColumnTitle)(MimiNode table,
+                                                  uint32_t column,
+                                                  const char* title);
 typedef MimiResult (*PFN_mimiCreateTimer)(MimiInstance instance,
-                                          const MimiTimerCreateInfo *createInfo,
-                                          MimiTimer *timer);
+                                          const MimiTimerCreateInfo* createInfo,
+                                          MimiTimer* timer);
 typedef MimiResult (*PFN_mimiDestroyTimer)(MimiTimer timer);
-typedef MimiResult (*PFN_mimiPostEvent)(MimiInstance instance, void *userData);
+typedef MimiResult (*PFN_mimiPostEvent)(MimiInstance instance, void* userData);
 typedef MimiResult (*PFN_mimiCreateTree)(MimiInstance instance,
-                                         const MimiTreeCreateInfo *createInfo,
-                                         MimiNode *tree);
-typedef MimiResult (*PFN_mimiSetTreeRoots)(MimiNode tree, uint32_t itemCount, const MimiTreeItem *items);
-typedef MimiResult (*PFN_mimiSetTreeChildren)(MimiNode tree,
-                                              MimiRowKey parent,
+                                         const MimiTreeCreateInfo* createInfo,
+                                         MimiNode* tree);
+typedef MimiResult (*PFN_mimiSetTreeRoots)(MimiNode tree, uint32_t itemCount,
+                                           const MimiTreeItem* items);
+typedef MimiResult (*PFN_mimiSetTreeChildren)(MimiNode tree, MimiRowKey parent,
                                               uint32_t itemCount,
-                                              const MimiTreeItem *items);
-typedef MimiResult (*PFN_mimiSetTreeRowLoading)(MimiNode tree, MimiRowKey row, MimiBool32 loading);
-typedef MimiResult (*PFN_mimiSetTreeExpanded)(MimiNode tree, uint32_t rowCount, const MimiRowKey *rows);
-typedef MimiResult (*PFN_mimiCreateWindow)(MimiInstance instance,
-                                           const MimiWindowCreateInfo *createInfo,
-                                           MimiNode *window);
-typedef MimiResult (*PFN_mimiSetWindowSize)(MimiNode window, MimiExtent2Df size);
-typedef MimiResult (*PFN_mimiGetWindowSize)(MimiNode window, MimiExtent2Df *size);
-typedef MimiResult (*PFN_mimiSetWindowMinSize)(MimiNode window, MimiExtent2Df minSize);
-typedef MimiResult (*PFN_mimiSetWindowFrame)(MimiNode window, MimiRect2Df frame, MimiBool32 hasPosition);
-typedef MimiResult (*PFN_mimiGetWindowFrame)(MimiNode window, MimiRect2Df *frame, MimiBool32 *hasPosition);
+                                              const MimiTreeItem* items);
+typedef MimiResult (*PFN_mimiSetTreeRowLoading)(MimiNode tree, MimiRowKey row,
+                                                MimiBool32 loading);
+typedef MimiResult (*PFN_mimiSetTreeExpanded)(MimiNode tree, uint32_t rowCount,
+                                              const MimiRowKey* rows);
+typedef MimiResult (*PFN_mimiCreateWindow)(
+    MimiInstance instance, const MimiWindowCreateInfo* createInfo,
+    MimiNode* window);
+typedef MimiResult (*PFN_mimiSetWindowSize)(MimiNode window,
+                                            MimiExtent2Df size);
+typedef MimiResult (*PFN_mimiGetWindowSize)(MimiNode window,
+                                            MimiExtent2Df* size);
+typedef MimiResult (*PFN_mimiSetWindowMinSize)(MimiNode window,
+                                               MimiExtent2Df minSize);
+typedef MimiResult (*PFN_mimiSetWindowFrame)(MimiNode window, MimiRect2Df frame,
+                                             MimiBool32 hasPosition);
+typedef MimiResult (*PFN_mimiGetWindowFrame)(MimiNode window,
+                                             MimiRect2Df* frame,
+                                             MimiBool32* hasPosition);
 typedef MimiResult (*PFN_mimiPresentWindow)(MimiNode window);
 typedef MimiResult (*PFN_mimiCenterWindow)(MimiNode window);
-typedef MimiResult (*PFN_mimiGetWorkArea)(MimiInstance instance, MimiNode window, MimiExtent2Df *workArea);
-typedef MimiResult (*PFN_mimiSetWindowModal)(MimiNode window, MimiNode owner, MimiModality modality);
+typedef MimiResult (*PFN_mimiGetWorkArea)(MimiInstance instance,
+                                          MimiNode window,
+                                          MimiExtent2Df* workArea);
+typedef MimiResult (*PFN_mimiSetWindowModal)(MimiNode window, MimiNode owner,
+                                             MimiModality modality);
 
 /**
  * Makes a drawn widget: a control the app draws, measured at `size`,
@@ -4083,8 +4148,8 @@ typedef MimiResult (*PFN_mimiSetWindowModal)(MimiNode window, MimiNode owner, Mi
  * `drawn` is valid for a write.
  */
 MIMI_API MimiResult mimiCreateDrawn(MimiInstance instance,
-                                    const MimiDrawnCreateInfo *createInfo,
-                                    MimiNode *drawn);
+                                    const MimiDrawnCreateInfo* createInfo,
+                                    MimiNode* drawn);
 
 /**
  * Changes a drawn widget's natural size, as its content changed.
@@ -4104,9 +4169,8 @@ MIMI_API MimiResult mimiRedraw(MimiNode node);
  * `rect` points to a rectangle.
  */
 MIMI_API MimiResult mimiCanvasDrawRect(MimiCanvas canvas,
-                                       const MimiRect2Df *rect,
-                                       float cornerRadius,
-                                       MimiColor color,
+                                       const MimiRect2Df* rect,
+                                       float cornerRadius, MimiColor color,
                                        float strokeWidth);
 
 /**
@@ -4116,9 +4180,8 @@ MIMI_API MimiResult mimiCanvasDrawRect(MimiCanvas canvas,
  * `rect` points to a rectangle.
  */
 MIMI_API MimiResult mimiCanvasDrawEllipse(MimiCanvas canvas,
-                                          const MimiRect2Df *rect,
-                                          MimiColor color,
-                                          float strokeWidth);
+                                          const MimiRect2Df* rect,
+                                          MimiColor color, float strokeWidth);
 
 /**
  * Draws a path of lines and curves, filled or its outline, as
@@ -4126,11 +4189,9 @@ MIMI_API MimiResult mimiCanvasDrawEllipse(MimiCanvas canvas,
  *
  * `elements` points to `elementCount` elements.
  */
-MIMI_API MimiResult mimiCanvasDrawPath(MimiCanvas canvas,
-                                       uint32_t elementCount,
-                                       const MimiPathElement *elements,
-                                       MimiColor color,
-                                       float strokeWidth);
+MIMI_API MimiResult mimiCanvasDrawPath(MimiCanvas canvas, uint32_t elementCount,
+                                       const MimiPathElement* elements,
+                                       MimiColor color, float strokeWidth);
 
 /**
  * The node an event is about, with its `userData`, as `header`: for any
@@ -4142,7 +4203,8 @@ MIMI_API MimiResult mimiCanvasDrawPath(MimiCanvas canvas,
  * `event` points to an event the callback was given, while the callback
  * runs; `header` is valid for a write.
  */
-MIMI_API MimiResult mimiGetEventNode(const MimiEventDataBaseHeader *event, MimiEventDataNodeHeader *header);
+MIMI_API MimiResult mimiGetEventNode(const MimiEventDataBaseHeader* event,
+                                     MimiEventDataNodeHeader* header);
 
 /**
  * The request an event answers, with its `userData` and outcome, as
@@ -4154,8 +4216,8 @@ MIMI_API MimiResult mimiGetEventNode(const MimiEventDataBaseHeader *event, MimiE
  * `event` points to an event the callback was given, while the callback
  * runs; `header` is valid for a write.
  */
-MIMI_API MimiResult mimiGetEventRequest(const MimiEventDataBaseHeader *event,
-                                        MimiEventDataRequestHeader *header);
+MIMI_API MimiResult mimiGetEventRequest(const MimiEventDataBaseHeader* event,
+                                        MimiEventDataRequestHeader* header);
 
 /**
  * Shows pixels from memory in an image; they're copied, so `pixels` and
@@ -4165,7 +4227,8 @@ MIMI_API MimiResult mimiGetEventRequest(const MimiEventDataBaseHeader *event,
  * `pixels` points to a valid `MimiImagePixels`, whose `data` holds
  * `height` rows of `rowPitch` bytes (the last needs only `width * 4`).
  */
-MIMI_API MimiResult mimiSetImagePixels(MimiNode image, const MimiImagePixels *pixels);
+MIMI_API MimiResult mimiSetImagePixels(MimiNode image,
+                                       const MimiImagePixels* pixels);
 
 /**
  * Gives an icon, or a button, an icon drawn from SVG path data
@@ -4177,7 +4240,8 @@ MIMI_API MimiResult mimiSetImagePixels(MimiNode image, const MimiImagePixels *pi
  * `pathData` is null or a NUL-terminated string; `viewBox` is null or
  * points to a rectangle.
  */
-MIMI_API MimiResult mimiSetVectorIcon(MimiNode node, const char *pathData, const MimiRect2Df *viewBox);
+MIMI_API MimiResult mimiSetVectorIcon(MimiNode node, const char* pathData,
+                                      const MimiRect2Df* viewBox);
 
 /**
  * The API version this library has: any thread may ask, with or without
@@ -4194,9 +4258,9 @@ MIMI_API MimiVersion mimiGetApiVersion(void);
  * `propertyCountOutput` is valid for a write; `properties` holds
  * `propertyCapacityInput` structs, their `type` set.
  */
-MIMI_API MimiResult mimiEnumerateInstanceExtensionProperties(uint32_t propertyCapacityInput,
-                                                             uint32_t *propertyCountOutput,
-                                                             MimiExtensionProperties *properties);
+MIMI_API MimiResult mimiEnumerateInstanceExtensionProperties(
+    uint32_t propertyCapacityInput, uint32_t* propertyCountOutput,
+    MimiExtensionProperties* properties);
 
 /**
  * A function by name (`"mimiCreateNode"`, `"mimiCreateChartACME"`), for
@@ -4213,8 +4277,8 @@ MIMI_API MimiResult mimiEnumerateInstanceExtensionProperties(uint32_t propertyCa
  * `name` is a NUL-terminated string; `function` is valid for a write.
  */
 MIMI_API MimiResult mimiGetInstanceProcAddr(MimiInstance instance,
-                                            const char *name,
-                                            PFN_mimiVoidFunction *function);
+                                            const char* name,
+                                            PFN_mimiVoidFunction* function);
 
 /**
  * Makes the instance: checks the app's API version and the extensions it
@@ -4227,7 +4291,8 @@ MIMI_API MimiResult mimiGetInstanceProcAddr(MimiInstance instance,
  * `createInfo` points to a valid `MimiInstanceCreateInfo`; `instance` is
  * valid for a write.
  */
-MIMI_API MimiResult mimiCreateInstance(const MimiInstanceCreateInfo *createInfo, MimiInstance *instance);
+MIMI_API MimiResult mimiCreateInstance(const MimiInstanceCreateInfo* createInfo,
+                                       MimiInstance* instance);
 
 /**
  * Turns an embedded instance's platform loop from the host's own: what's
@@ -4276,10 +4341,9 @@ MIMI_API MimiResult mimiDestroyInstance(MimiInstance instance);
  *
  * `locales` points to `localeCount` locales.
  */
-MIMI_API MimiResult mimiSetLocales(MimiInstance instance,
-                                   uint32_t localeCount,
-                                   const MimiLocale *locales,
-                                   const char *fallbackLanguage);
+MIMI_API MimiResult mimiSetLocales(MimiInstance instance, uint32_t localeCount,
+                                   const MimiLocale* locales,
+                                   const char* fallbackLanguage);
 
 /**
  * Shows the app in `language`, if it has translations for it, over the
@@ -4287,7 +4351,8 @@ MIMI_API MimiResult mimiSetLocales(MimiInstance instance,
  *
  * `language` is null or a NUL-terminated string.
  */
-MIMI_API MimiResult mimiSetLanguage(MimiInstance instance, const char *language);
+MIMI_API MimiResult mimiSetLanguage(MimiInstance instance,
+                                    const char* language);
 
 /**
  * The app's language, a BCP 47 tag, by the two-call idiom.
@@ -4297,8 +4362,8 @@ MIMI_API MimiResult mimiSetLanguage(MimiInstance instance, const char *language)
  */
 MIMI_API MimiResult mimiGetLanguage(MimiInstance instance,
                                     uint32_t languageCapacityInput,
-                                    uint32_t *languageCountOutput,
-                                    char *language);
+                                    uint32_t* languageCountOutput,
+                                    char* language);
 
 /**
  * The message `id` in the app's language, with its arguments, by the
@@ -4310,13 +4375,11 @@ MIMI_API MimiResult mimiGetLanguage(MimiInstance instance,
  * `textCountOutput` is valid for a write; `text` holds
  * `textCapacityInput` bytes.
  */
-MIMI_API MimiResult mimiTranslate(MimiInstance instance,
-                                  const char *id,
+MIMI_API MimiResult mimiTranslate(MimiInstance instance, const char* id,
                                   uint32_t argCount,
-                                  const MimiTranslationArg *args,
+                                  const MimiTranslationArg* args,
                                   uint32_t textCapacityInput,
-                                  uint32_t *textCountOutput,
-                                  char *text);
+                                  uint32_t* textCountOutput, char* text);
 
 /**
  * Changes the parts of a node's layout `layoutInfo.mask` names, and
@@ -4324,7 +4387,8 @@ MIMI_API MimiResult mimiTranslate(MimiInstance instance,
  *
  * `layoutInfo` points to a valid `MimiLayoutInfo`.
  */
-MIMI_API MimiResult mimiSetLayout(MimiNode node, const MimiLayoutInfo *layoutInfo);
+MIMI_API MimiResult mimiSetLayout(MimiNode node,
+                                  const MimiLayoutInfo* layoutInfo);
 
 /**
  * Where a node was laid out, in points from its window's content's top
@@ -4332,7 +4396,7 @@ MIMI_API MimiResult mimiSetLayout(MimiNode node, const MimiLayoutInfo *layoutInf
  *
  * `frame` is valid for a write.
  */
-MIMI_API MimiResult mimiGetNodeFrame(MimiNode node, MimiRect2Df *frame);
+MIMI_API MimiResult mimiGetNodeFrame(MimiNode node, MimiRect2Df* frame);
 
 /**
  * Makes a list: the platform's own list control, which scrolls,
@@ -4345,8 +4409,8 @@ MIMI_API MimiResult mimiGetNodeFrame(MimiNode node, MimiRect2Df *frame);
  * `list` is valid for a write.
  */
 MIMI_API MimiResult mimiCreateList(MimiInstance instance,
-                                   const MimiListCreateInfo *createInfo,
-                                   MimiNode *list);
+                                   const MimiListCreateInfo* createInfo,
+                                   MimiNode* list);
 
 /**
  * A list's or table's rows, by key, in order: the platform builds those it
@@ -4354,7 +4418,8 @@ MIMI_API MimiResult mimiCreateList(MimiInstance instance,
  *
  * `rows` points to `rowCount` keys.
  */
-MIMI_API MimiResult mimiSetRows(MimiNode node, uint32_t rowCount, const MimiRowKey *rows);
+MIMI_API MimiResult mimiSetRows(MimiNode node, uint32_t rowCount,
+                                const MimiRowKey* rows);
 
 /**
  * Inserts rows in a list or table before the row at `index` (its row
@@ -4364,7 +4429,8 @@ MIMI_API MimiResult mimiSetRows(MimiNode node, uint32_t rowCount, const MimiRowK
  *
  * `rows` points to `rowCount` keys.
  */
-MIMI_API MimiResult mimiInsertRows(MimiNode node, uint32_t index, uint32_t rowCount, const MimiRowKey *rows);
+MIMI_API MimiResult mimiInsertRows(MimiNode node, uint32_t index,
+                                   uint32_t rowCount, const MimiRowKey* rows);
 
 /**
  * Removes the rows with these keys from a list or table, with their
@@ -4372,7 +4438,8 @@ MIMI_API MimiResult mimiInsertRows(MimiNode node, uint32_t index, uint32_t rowCo
  *
  * `rows` points to `rowCount` keys.
  */
-MIMI_API MimiResult mimiRemoveRows(MimiNode node, uint32_t rowCount, const MimiRowKey *rows);
+MIMI_API MimiResult mimiRemoveRows(MimiNode node, uint32_t rowCount,
+                                   const MimiRowKey* rows);
 
 /**
  * Sets a node's context menu (any node) or button menu (a menu button's or
@@ -4381,10 +4448,8 @@ MIMI_API MimiResult mimiRemoveRows(MimiNode node, uint32_t rowCount, const MimiR
  *
  * `items` points to `itemCount` items.
  */
-MIMI_API MimiResult mimiSetMenu(MimiNode node,
-                                MimiMenuTarget menu,
-                                uint32_t itemCount,
-                                const MimiMenuItem *items);
+MIMI_API MimiResult mimiSetMenu(MimiNode node, MimiMenuTarget menu,
+                                uint32_t itemCount, const MimiMenuItem* items);
 
 /**
  * Sets the app's menu bar (`window` `MIMI_NULL_HANDLE`) or a window's own
@@ -4396,10 +4461,9 @@ MIMI_API MimiResult mimiSetMenu(MimiNode node,
  *
  * `items` points to `itemCount` items.
  */
-MIMI_API MimiResult mimiSetMenuBar(MimiInstance instance,
-                                   MimiNode window,
+MIMI_API MimiResult mimiSetMenuBar(MimiInstance instance, MimiNode window,
                                    uint32_t itemCount,
-                                   const MimiMenuItem *items);
+                                   const MimiMenuItem* items);
 
 /**
  * Shows the app's tray icon (a status item on macOS, an icon in the
@@ -4408,7 +4472,8 @@ MIMI_API MimiResult mimiSetMenuBar(MimiInstance instance,
  *
  * `trayInfo` points to a valid `MimiTrayInfo`.
  */
-MIMI_API MimiResult mimiSetTray(MimiInstance instance, const MimiTrayInfo *trayInfo);
+MIMI_API MimiResult mimiSetTray(MimiInstance instance,
+                                const MimiTrayInfo* trayInfo);
 
 /**
  * Takes the tray icon away. Without one, it does nothing.
@@ -4421,7 +4486,7 @@ MIMI_API MimiResult mimiRemoveTray(MimiInstance instance);
  *
  * `shown` is valid for a write.
  */
-MIMI_API MimiResult mimiGetTrayShown(MimiInstance instance, MimiBool32 *shown);
+MIMI_API MimiResult mimiGetTrayShown(MimiInstance instance, MimiBool32* shown);
 
 /**
  * Lets a container take files and folders dropped on it from the
@@ -4430,7 +4495,8 @@ MIMI_API MimiResult mimiGetTrayShown(MimiInstance instance, MimiBool32 *shown);
  *
  * `dropInfo` is null or points to a valid `MimiFileDropInfo`.
  */
-MIMI_API MimiResult mimiSetFileDrop(MimiNode node, const MimiFileDropInfo *dropInfo);
+MIMI_API MimiResult mimiSetFileDrop(MimiNode node,
+                                    const MimiFileDropInfo* dropInfo);
 
 /**
  * Makes a node, last in `createInfo->parent` or in no tree yet. If it
@@ -4442,22 +4508,21 @@ MIMI_API MimiResult mimiSetFileDrop(MimiNode node, const MimiFileDropInfo *dropI
  * `node` is valid for a write.
  */
 MIMI_API MimiResult mimiCreateNode(MimiInstance instance,
-                                   const MimiNodeCreateInfo *createInfo,
-                                   MimiNode *node);
+                                   const MimiNodeCreateInfo* createInfo,
+                                   MimiNode* node);
 
 /**
  * Makes a scroll view along `axes`, last in `createInfo->parent` or in no
- * tree yet, and the container it scrolls: append to `*content`. The content keeps its natural length along the scrolling
- * axes and stretches across the other; it's a column unless it scrolls
- * only sideways.
+ * tree yet, and the container it scrolls: append to `*content`. The content
+ * keeps its natural length along the scrolling axes and stretches across the
+ * other; it's a column unless it scrolls only sideways.
  *
  * `createInfo` points to a valid `MimiScrollViewCreateInfo`; `scrollView`
  * and `content` are valid for writes.
  */
-MIMI_API MimiResult mimiCreateScrollView(MimiInstance instance,
-                                         const MimiScrollViewCreateInfo *createInfo,
-                                         MimiNode *scrollView,
-                                         MimiNode *content);
+MIMI_API MimiResult mimiCreateScrollView(
+    MimiInstance instance, const MimiScrollViewCreateInfo* createInfo,
+    MimiNode* scrollView, MimiNode* content);
 
 /**
  * Names a node for the debug messenger's messages only: a message about it
@@ -4466,7 +4531,7 @@ MIMI_API MimiResult mimiCreateScrollView(MimiInstance instance,
  *
  * `name` is null or a NUL-terminated string.
  */
-MIMI_API MimiResult mimiSetNodeDebugName(MimiNode node, const char *name);
+MIMI_API MimiResult mimiSetNodeDebugName(MimiNode node, const char* name);
 
 /**
  * Destroys a node and everything in it. Each sends
@@ -4483,20 +4548,22 @@ MIMI_API MimiResult mimiDestroyNode(MimiNode node);
  *
  * `children` points to `childCount` nodes.
  */
-MIMI_API MimiResult mimiAppendChildren(MimiNode parent, uint32_t childCount, const MimiNode *children);
+MIMI_API MimiResult mimiAppendChildren(MimiNode parent, uint32_t childCount,
+                                       const MimiNode* children);
 
 /**
  * Puts `child` in `parent` at `index`, clamped to where nodes of its sort
  * go (see `mimiAppendChildren`), moving it from where it was.
  */
-MIMI_API MimiResult mimiInsertChild(MimiNode parent, MimiNode child, uint32_t index);
+MIMI_API MimiResult mimiInsertChild(MimiNode parent, MimiNode child,
+                                    uint32_t index);
 
 /**
  * A node's parent: `MIMI_NULL_HANDLE` for a window, or a node in no tree.
  *
  * `parent` is valid for a write.
  */
-MIMI_API MimiResult mimiGetParent(MimiNode node, MimiNode *parent);
+MIMI_API MimiResult mimiGetParent(MimiNode node, MimiNode* parent);
 
 /**
  * A node's children, in order, by the two-call idiom.
@@ -4506,8 +4573,8 @@ MIMI_API MimiResult mimiGetParent(MimiNode node, MimiNode *parent);
  */
 MIMI_API MimiResult mimiEnumerateChildren(MimiNode node,
                                           uint32_t childCapacityInput,
-                                          uint32_t *childCountOutput,
-                                          MimiNode *children);
+                                          uint32_t* childCountOutput,
+                                          MimiNode* children);
 
 /**
  * The instance a node belongs to, so code handed only a node (a helper
@@ -4516,47 +4583,58 @@ MIMI_API MimiResult mimiEnumerateChildren(MimiNode node,
  *
  * `instance` is valid for a write.
  */
-MIMI_API MimiResult mimiGetNodeInstance(MimiNode node, MimiInstance *instance);
+MIMI_API MimiResult mimiGetNodeInstance(MimiNode node, MimiInstance* instance);
 
 /**
  * What a node is.
  *
  * `kind` is valid for a write.
  */
-MIMI_API MimiResult mimiGetNodeKind(MimiNode node, MimiNodeKind *kind);
+MIMI_API MimiResult mimiGetNodeKind(MimiNode node, MimiNodeKind* kind);
 
 /**
  * Sets one of a node's texts.
  *
  * `value` is null or a NUL-terminated string.
  */
-MIMI_API MimiResult mimiSetTextProperty(MimiNode node, MimiTextProperty property, const char *value);
+MIMI_API MimiResult mimiSetTextProperty(MimiNode node,
+                                        MimiTextProperty property,
+                                        const char* value);
 
 /**
  * Sets one of a node's flags.
  */
-MIMI_API MimiResult mimiSetBoolProperty(MimiNode node, MimiBoolProperty property, MimiBool32 value);
+MIMI_API MimiResult mimiSetBoolProperty(MimiNode node,
+                                        MimiBoolProperty property,
+                                        MimiBool32 value);
 
 /**
  * Sets one of a node's numbers.
  */
-MIMI_API MimiResult mimiSetNumberProperty(MimiNode node, MimiNumberProperty property, double value);
+MIMI_API MimiResult mimiSetNumberProperty(MimiNode node,
+                                          MimiNumberProperty property,
+                                          double value);
 
 /**
  * A slider's or number field's range, and its step (0: the platform's).
  * Set it before its value, which it clamps.
  */
-MIMI_API MimiResult mimiSetNumberRange(MimiNode node, double min, double max, double step);
+MIMI_API MimiResult mimiSetNumberRange(MimiNode node, double min, double max,
+                                       double step);
 
 /**
  * Sets one of a node's choices: `value` is of the enum `property` names.
  */
-MIMI_API MimiResult mimiSetEnumProperty(MimiNode node, MimiEnumProperty property, int32_t value);
+MIMI_API MimiResult mimiSetEnumProperty(MimiNode node,
+                                        MimiEnumProperty property,
+                                        int32_t value);
 
 /**
  * Sets one of a node's colours.
  */
-MIMI_API MimiResult mimiSetColorProperty(MimiNode node, MimiColorProperty property, MimiColor value);
+MIMI_API MimiResult mimiSetColorProperty(MimiNode node,
+                                         MimiColorProperty property,
+                                         MimiColor value);
 
 /**
  * Sets one of a node's lists of strings.
@@ -4566,12 +4644,14 @@ MIMI_API MimiResult mimiSetColorProperty(MimiNode node, MimiColorProperty proper
 MIMI_API MimiResult mimiSetStringsProperty(MimiNode node,
                                            MimiStringsProperty property,
                                            uint32_t valueCount,
-                                           const char *const *values);
+                                           const char* const* values);
 
 /**
  * Sets one of a node's indexes; -1 is none.
  */
-MIMI_API MimiResult mimiSetIndexProperty(MimiNode node, MimiIndexProperty property, int32_t index);
+MIMI_API MimiResult mimiSetIndexProperty(MimiNode node,
+                                         MimiIndexProperty property,
+                                         int32_t index);
 
 /**
  * What a search field suggests for its text: titles, and as many details
@@ -4581,10 +4661,9 @@ MIMI_API MimiResult mimiSetIndexProperty(MimiNode node, MimiIndexProperty proper
  *
  * `titles` points to `count` strings, and `details` is null or does too.
  */
-MIMI_API MimiResult mimiSetSuggestions(MimiNode node,
-                                       uint32_t count,
-                                       const char *const *titles,
-                                       const char *const *details);
+MIMI_API MimiResult mimiSetSuggestions(MimiNode node, uint32_t count,
+                                       const char* const* titles,
+                                       const char* const* details);
 
 /**
  * The keys a container takes while it, or a control in it, has keyboard
@@ -4595,7 +4674,8 @@ MIMI_API MimiResult mimiSetSuggestions(MimiNode node,
  *
  * `keys` points to `keyCount` shortcuts.
  */
-MIMI_API MimiResult mimiSetKeys(MimiNode node, uint32_t keyCount, const MimiShortcut *keys);
+MIMI_API MimiResult mimiSetKeys(MimiNode node, uint32_t keyCount,
+                                const MimiShortcut* keys);
 
 /**
  * Makes the node read out as `role` to assistive technology, in place of
@@ -4621,7 +4701,7 @@ MIMI_API MimiResult mimiFocusNode(MimiNode node);
  *
  * `focused` is valid for a write.
  */
-MIMI_API MimiResult mimiGetFocusedNode(MimiNode window, MimiNode *focused);
+MIMI_API MimiResult mimiGetFocusedNode(MimiNode window, MimiNode* focused);
 
 /**
  * Focuses a text field or text area and selects its text from `start` to
@@ -4656,7 +4736,7 @@ MIMI_API MimiResult mimiScrollTo(MimiNode scrollView, MimiOffset2Df offset);
  *
  * `offset` is valid for a write.
  */
-MIMI_API MimiResult mimiGetScrollOffset(MimiNode node, MimiOffset2Df *offset);
+MIMI_API MimiResult mimiGetScrollOffset(MimiNode node, MimiOffset2Df* offset);
 
 /**
  * The part of a node that shows, in its window's coordinates: its frame
@@ -4665,7 +4745,7 @@ MIMI_API MimiResult mimiGetScrollOffset(MimiNode node, MimiOffset2Df *offset);
  *
  * `rect` is valid for a write.
  */
-MIMI_API MimiResult mimiGetVisibleRect(MimiNode node, MimiRect2Df *rect);
+MIMI_API MimiResult mimiGetVisibleRect(MimiNode node, MimiRect2Df* rect);
 
 /**
  * Where a text area's first line starts on this platform, in points from
@@ -4674,7 +4754,8 @@ MIMI_API MimiResult mimiGetVisibleRect(MimiNode node, MimiRect2Df *rect);
  *
  * `insets` is valid for a write.
  */
-MIMI_API MimiResult mimiGetTextAreaInsets(MimiInstance instance, MimiInsets *insets);
+MIMI_API MimiResult mimiGetTextAreaInsets(MimiInstance instance,
+                                          MimiInsets* insets);
 
 /**
  * Shows an alert; `MIMI_TYPE_EVENT_DATA_ALERT_ANSWERED` says which button
@@ -4684,8 +4765,8 @@ MIMI_API MimiResult mimiGetTextAreaInsets(MimiInstance instance, MimiInsets *ins
  * valid for a write.
  */
 MIMI_API MimiResult mimiShowAlert(MimiInstance instance,
-                                  const MimiAlertInfo *alertInfo,
-                                  MimiRequest *request);
+                                  const MimiAlertInfo* alertInfo,
+                                  MimiRequest* request);
 
 /**
  * Cancels a request that's still waiting: its answer comes after this
@@ -4699,26 +4780,26 @@ MIMI_API MimiResult mimiShowAlert(MimiInstance instance,
 MIMI_API MimiResult mimiCancelRequest(MimiRequest request);
 
 /**
- * Asks for files or folders to open; `MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED`
- * has them.
+ * Asks for files or folders to open;
+ * `MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED` has them.
  *
- * `dialogInfo` points to a valid `MimiOpenFileDialogInfo`; `request` is null or valid
- * for a write.
+ * `dialogInfo` points to a valid `MimiOpenFileDialogInfo`; `request` is null or
+ * valid for a write.
  */
-MIMI_API MimiResult mimiShowOpenFileDialog(MimiInstance instance,
-                                           const MimiOpenFileDialogInfo *dialogInfo,
-                                           MimiRequest *request);
+MIMI_API MimiResult mimiShowOpenFileDialog(
+    MimiInstance instance, const MimiOpenFileDialogInfo* dialogInfo,
+    MimiRequest* request);
 
 /**
  * Asks where to save a file; `MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED` has
  * the path.
  *
- * `dialogInfo` points to a valid `MimiSaveFileDialogInfo`; `request` is null or valid
- * for a write.
+ * `dialogInfo` points to a valid `MimiSaveFileDialogInfo`; `request` is null or
+ * valid for a write.
  */
-MIMI_API MimiResult mimiShowSaveFileDialog(MimiInstance instance,
-                                           const MimiSaveFileDialogInfo *dialogInfo,
-                                           MimiRequest *request);
+MIMI_API MimiResult mimiShowSaveFileDialog(
+    MimiInstance instance, const MimiSaveFileDialogInfo* dialogInfo,
+    MimiRequest* request);
 
 /**
  * Puts text on the clipboard. If the platform refuses it, the messenger
@@ -4726,7 +4807,8 @@ MIMI_API MimiResult mimiShowSaveFileDialog(MimiInstance instance,
  *
  * `text` is a NUL-terminated string.
  */
-MIMI_API MimiResult mimiSetClipboardText(MimiInstance instance, const char *text);
+MIMI_API MimiResult mimiSetClipboardText(MimiInstance instance,
+                                         const char* text);
 
 /**
  * Asks for the clipboard's text; `MIMI_TYPE_EVENT_DATA_CLIPBOARD_TEXT_RECEIVED`
@@ -4734,7 +4816,9 @@ MIMI_API MimiResult mimiSetClipboardText(MimiInstance instance, const char *text
  *
  * `request` is null or valid for a write.
  */
-MIMI_API MimiResult mimiRequestClipboardText(MimiInstance instance, void *userData, MimiRequest *request);
+MIMI_API MimiResult mimiRequestClipboardText(MimiInstance instance,
+                                             void* userData,
+                                             MimiRequest* request);
 
 /**
  * Opens a file, folder or link as the platform does;
@@ -4743,7 +4827,9 @@ MIMI_API MimiResult mimiRequestClipboardText(MimiInstance instance, void *userDa
  * `launchInfo` points to a valid `MimiLaunchInfo`; `request` is null or valid
  * for a write.
  */
-MIMI_API MimiResult mimiLaunch(MimiInstance instance, const MimiLaunchInfo *launchInfo, MimiRequest *request);
+MIMI_API MimiResult mimiLaunch(MimiInstance instance,
+                               const MimiLaunchInfo* launchInfo,
+                               MimiRequest* request);
 
 /**
  * Moves files and folders to the trash; `MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED`
@@ -4753,26 +4839,27 @@ MIMI_API MimiResult mimiLaunch(MimiInstance instance, const MimiLaunchInfo *laun
  * for a write.
  */
 MIMI_API MimiResult mimiMoveToTrash(MimiInstance instance,
-                                    const MimiTrashInfo *trashInfo,
-                                    MimiRequest *request);
+                                    const MimiTrashInfo* trashInfo,
+                                    MimiRequest* request);
 
 /**
  * Shows a notification, as the platform shows an app's;
  * `MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED` says whether it could.
  *
- * `notificationInfo` points to a valid `MimiNotificationInfo`; `request` is null or valid
- * for a write.
+ * `notificationInfo` points to a valid `MimiNotificationInfo`; `request` is
+ * null or valid for a write.
  */
-MIMI_API MimiResult mimiShowNotification(MimiInstance instance,
-                                         const MimiNotificationInfo *notificationInfo,
-                                         MimiRequest *request);
+MIMI_API MimiResult mimiShowNotification(
+    MimiInstance instance, const MimiNotificationInfo* notificationInfo,
+    MimiRequest* request);
 
 /**
  * Takes away the notification shown with this id, if it's still there.
  *
  * `id` is a NUL-terminated string.
  */
-MIMI_API MimiResult mimiWithdrawNotification(MimiInstance instance, const char *id);
+MIMI_API MimiResult mimiWithdrawNotification(MimiInstance instance,
+                                             const char* id);
 
 /**
  * Captures a window's content as the platform draws it, offscreen, and
@@ -4782,10 +4869,8 @@ MIMI_API MimiResult mimiWithdrawNotification(MimiInstance instance, const char *
  * `path` is a NUL-terminated string; `request` is null or valid for a
  * write.
  */
-MIMI_API MimiResult mimiCaptureWindow(MimiNode window,
-                                      const char *path,
-                                      void *userData,
-                                      MimiRequest *request);
+MIMI_API MimiResult mimiCaptureWindow(MimiNode window, const char* path,
+                                      void* userData, MimiRequest* request);
 
 /**
  * Tells the user the app can't go on, the platform's own way (a dialog
@@ -4794,7 +4879,7 @@ MIMI_API MimiResult mimiCaptureWindow(MimiNode window,
  *
  * `title` and `message` are NUL-terminated strings.
  */
-MIMI_API MimiResult mimiShowFatalError(const char *title, const char *message);
+MIMI_API MimiResult mimiShowFatalError(const char* title, const char* message);
 
 /**
  * Writes a result's name (`"MIMI_ERROR_HANDLE_INVALID"`) into `buffer`,
@@ -4804,7 +4889,8 @@ MIMI_API MimiResult mimiShowFatalError(const char *title, const char *message);
  *
  * `buffer` is null or holds `MIMI_MAX_RESULT_STRING_SIZE` bytes.
  */
-MIMI_API MimiResult mimiResultToString(MimiResult value, char buffer[MIMI_MAX_RESULT_STRING_SIZE]);
+MIMI_API MimiResult
+mimiResultToString(MimiResult value, char buffer[MIMI_MAX_RESULT_STRING_SIZE]);
 
 /**
  * Selects the rows with these keys in a list, table or tree; none: no row
@@ -4813,7 +4899,8 @@ MIMI_API MimiResult mimiResultToString(MimiResult value, char buffer[MIMI_MAX_RE
  *
  * `rows` points to `rowCount` keys.
  */
-MIMI_API MimiResult mimiSetRowSelection(MimiNode node, uint32_t rowCount, const MimiRowKey *rows);
+MIMI_API MimiResult mimiSetRowSelection(MimiNode node, uint32_t rowCount,
+                                        const MimiRowKey* rows);
 
 /**
  * Scrolls a list, table or tree just enough to show the row with this
@@ -4832,10 +4919,9 @@ MIMI_API MimiResult mimiScrollToRow(MimiNode node, MimiRowKey row);
  *
  * `rows` and `paths` each point to `rowCount` items.
  */
-MIMI_API MimiResult mimiSetRowFiles(MimiNode node,
-                                    uint32_t rowCount,
-                                    const MimiRowKey *rows,
-                                    const char *const *paths);
+MIMI_API MimiResult mimiSetRowFiles(MimiNode node, uint32_t rowCount,
+                                    const MimiRowKey* rows,
+                                    const char* const* paths);
 
 /**
  * Sets a sidebar's items, in sections, in order; set them again when they
@@ -4848,7 +4934,7 @@ MIMI_API MimiResult mimiSetRowFiles(MimiNode node,
  */
 MIMI_API MimiResult mimiSetSidebarSections(MimiNode sidebar,
                                            uint32_t sectionCount,
-                                           const MimiSidebarSection *sections);
+                                           const MimiSidebarSection* sections);
 
 /**
  * Acquires a GPU surface's native surface, once it's ready
@@ -4859,7 +4945,7 @@ MIMI_API MimiResult mimiSetSidebarSections(MimiNode sidebar,
  *
  * `surface` is valid for a write.
  */
-MIMI_API MimiResult mimiAcquireSurface(MimiNode node, MimiSurface *surface);
+MIMI_API MimiResult mimiAcquireSurface(MimiNode node, MimiSurface* surface);
 
 /**
  * Releases a surface `mimiAcquireSurface` gave, once what the app made on
@@ -4874,7 +4960,8 @@ MIMI_API MimiResult mimiReleaseSurface(MimiSurface surface);
  *
  * `size` is valid for a write.
  */
-MIMI_API MimiResult mimiGetSurfaceSize(MimiSurface surface, MimiSurfaceSize *size);
+MIMI_API MimiResult mimiGetSurfaceSize(MimiSurface surface,
+                                       MimiSurfaceSize* size);
 
 /**
  * Shows an image of the app's as the cursor over a GPU surface, at its
@@ -4883,7 +4970,9 @@ MIMI_API MimiResult mimiGetSurfaceSize(MimiSurface surface, MimiSurfaceSize *siz
  *
  * `pixels` points to a valid `MimiImagePixels`.
  */
-MIMI_API MimiResult mimiSetCursorImage(MimiNode node, const MimiImagePixels *pixels, MimiOffset2Df hotspot);
+MIMI_API MimiResult mimiSetCursorImage(MimiNode node,
+                                       const MimiImagePixels* pixels,
+                                       MimiOffset2Df hotspot);
 
 /**
  * Where a GPU surface that takes text has its caret, in points from its
@@ -4892,7 +4981,7 @@ MIMI_API MimiResult mimiSetCursorImage(MimiNode node, const MimiImagePixels *pix
  *
  * `rect` is null or points to a rectangle.
  */
-MIMI_API MimiResult mimiSetTextCursor(MimiNode node, const MimiRect2Df *rect);
+MIMI_API MimiResult mimiSetTextCursor(MimiNode node, const MimiRect2Df* rect);
 
 /**
  * Makes a table: the platform's own table control, with a header over its
@@ -4905,22 +4994,24 @@ MIMI_API MimiResult mimiSetTextCursor(MimiNode node, const MimiRect2Df *rect);
  * its chain; `table` is valid for a write.
  */
 MIMI_API MimiResult mimiCreateTable(MimiInstance instance,
-                                    const MimiTableCreateInfo *createInfo,
-                                    MimiNode *table);
+                                    const MimiTableCreateInfo* createInfo,
+                                    MimiNode* table);
 
 /**
  * Shows a table sorted by one of its sortable columns, which way, without
  * sorting anything: the rows are the app's to order (`mimiSetRows`). Not
  * reported back as `TABLE_SORT_CHANGED`.
  */
-MIMI_API MimiResult mimiSetTableSort(MimiNode table, uint32_t column, MimiSortOrder order);
+MIMI_API MimiResult mimiSetTableSort(MimiNode table, uint32_t column,
+                                     MimiSortOrder order);
 
 /**
  * Changes a column's title: a new language, say.
  *
  * `title` is a NUL-terminated string.
  */
-MIMI_API MimiResult mimiSetTableColumnTitle(MimiNode table, uint32_t column, const char *title);
+MIMI_API MimiResult mimiSetTableColumnTitle(MimiNode table, uint32_t column,
+                                            const char* title);
 
 /**
  * Makes a timer, running from now: it sends
@@ -4932,8 +5023,8 @@ MIMI_API MimiResult mimiSetTableColumnTitle(MimiNode table, uint32_t column, con
  * for a write.
  */
 MIMI_API MimiResult mimiCreateTimer(MimiInstance instance,
-                                    const MimiTimerCreateInfo *createInfo,
-                                    MimiTimer *timer);
+                                    const MimiTimerCreateInfo* createInfo,
+                                    MimiTimer* timer);
 
 /**
  * Stops a timer and lets go of it. `MIMI_NULL_HANDLE` does nothing.
@@ -4946,7 +5037,7 @@ MIMI_API MimiResult mimiDestroyTimer(MimiTimer timer);
  * it, while the instance exists and its run hasn't ended; what's posted
  * before the run ends is delivered before `mimiRunInstance` returns.
  */
-MIMI_API MimiResult mimiPostEvent(MimiInstance instance, void *userData);
+MIMI_API MimiResult mimiPostEvent(MimiInstance instance, void* userData);
 
 /**
  * Makes a tree: the platform's own tree control, which draws disclosures,
@@ -4958,8 +5049,8 @@ MIMI_API MimiResult mimiPostEvent(MimiInstance instance, void *userData);
  * `tree` is valid for a write.
  */
 MIMI_API MimiResult mimiCreateTree(MimiInstance instance,
-                                   const MimiTreeCreateInfo *createInfo,
-                                   MimiNode *tree);
+                                   const MimiTreeCreateInfo* createInfo,
+                                   MimiNode* tree);
 
 /**
  * Sets a tree's top rows, in order. A key that was under another row
@@ -4968,7 +5059,8 @@ MIMI_API MimiResult mimiCreateTree(MimiInstance instance,
  *
  * `items` points to `itemCount` items.
  */
-MIMI_API MimiResult mimiSetTreeRoots(MimiNode tree, uint32_t itemCount, const MimiTreeItem *items);
+MIMI_API MimiResult mimiSetTreeRoots(MimiNode tree, uint32_t itemCount,
+                                     const MimiTreeItem* items);
 
 /**
  * Sets the children of one of a tree's rows that opens, in order: when
@@ -4978,10 +5070,9 @@ MIMI_API MimiResult mimiSetTreeRoots(MimiNode tree, uint32_t itemCount, const Mi
  *
  * `items` points to `itemCount` items.
  */
-MIMI_API MimiResult mimiSetTreeChildren(MimiNode tree,
-                                        MimiRowKey parent,
+MIMI_API MimiResult mimiSetTreeChildren(MimiNode tree, MimiRowKey parent,
                                         uint32_t itemCount,
-                                        const MimiTreeItem *items);
+                                        const MimiTreeItem* items);
 
 /**
  * Says a row's children are being read (a folder on a network share):
@@ -4989,7 +5080,8 @@ MIMI_API MimiResult mimiSetTreeChildren(MimiNode tree,
  * row's disclosure is, so a folder read quicker opens without one
  * flashing. Set it back when `mimiSetTreeChildren` has them.
  */
-MIMI_API MimiResult mimiSetTreeRowLoading(MimiNode tree, MimiRowKey row, MimiBool32 loading);
+MIMI_API MimiResult mimiSetTreeRowLoading(MimiNode tree, MimiRowKey row,
+                                          MimiBool32 loading);
 
 /**
  * Opens these rows, closing the others. A key stays while its row is in a
@@ -4998,7 +5090,8 @@ MIMI_API MimiResult mimiSetTreeRowLoading(MimiNode tree, MimiRowKey row, MimiBoo
  *
  * `rows` points to `rowCount` keys.
  */
-MIMI_API MimiResult mimiSetTreeExpanded(MimiNode tree, uint32_t rowCount, const MimiRowKey *rows);
+MIMI_API MimiResult mimiSetTreeExpanded(MimiNode tree, uint32_t rowCount,
+                                        const MimiRowKey* rows);
 
 /**
  * Makes a window, empty: append its content to it. It shows at the end of
@@ -5008,8 +5101,8 @@ MIMI_API MimiResult mimiSetTreeExpanded(MimiNode tree, uint32_t rowCount, const 
  * for a write.
  */
 MIMI_API MimiResult mimiCreateWindow(MimiInstance instance,
-                                     const MimiWindowCreateInfo *createInfo,
-                                     MimiNode *window);
+                                     const MimiWindowCreateInfo* createInfo,
+                                     MimiNode* window);
 
 /**
  * Resizes a window's content, in points. One that follows its content's
@@ -5022,12 +5115,13 @@ MIMI_API MimiResult mimiSetWindowSize(MimiNode window, MimiExtent2Df size);
  *
  * `size` is valid for a write.
  */
-MIMI_API MimiResult mimiGetWindowSize(MimiNode window, MimiExtent2Df *size);
+MIMI_API MimiResult mimiGetWindowSize(MimiNode window, MimiExtent2Df* size);
 
 /**
  * The least size the user can resize a window's content to, in points.
  */
-MIMI_API MimiResult mimiSetWindowMinSize(MimiNode window, MimiExtent2Df minSize);
+MIMI_API MimiResult mimiSetWindowMinSize(MimiNode window,
+                                         MimiExtent2Df minSize);
 
 /**
  * Puts a window where a frame from `mimiGetWindowFrame` (or
@@ -5035,7 +5129,8 @@ MIMI_API MimiResult mimiSetWindowMinSize(MimiNode window, MimiExtent2Df minSize)
  * its windows: the position is the platform's own, to hand back, not to
  * compute with. Without `hasPosition`, only the size.
  */
-MIMI_API MimiResult mimiSetWindowFrame(MimiNode window, MimiRect2Df frame, MimiBool32 hasPosition);
+MIMI_API MimiResult mimiSetWindowFrame(MimiNode window, MimiRect2Df frame,
+                                       MimiBool32 hasPosition);
 
 /**
  * A window's restored frame: its content size, and where the platform
@@ -5043,7 +5138,8 @@ MIMI_API MimiResult mimiSetWindowFrame(MimiNode window, MimiRect2Df frame, MimiB
  *
  * `frame` and `hasPosition` are valid for writes.
  */
-MIMI_API MimiResult mimiGetWindowFrame(MimiNode window, MimiRect2Df *frame, MimiBool32 *hasPosition);
+MIMI_API MimiResult mimiGetWindowFrame(MimiNode window, MimiRect2Df* frame,
+                                       MimiBool32* hasPosition);
 
 /**
  * Brings a window forward and makes it the active one.
@@ -5061,13 +5157,15 @@ MIMI_API MimiResult mimiCenterWindow(MimiNode window);
  *
  * `workArea` is valid for a write.
  */
-MIMI_API MimiResult mimiGetWorkArea(MimiInstance instance, MimiNode window, MimiExtent2Df *workArea);
+MIMI_API MimiResult mimiGetWorkArea(MimiInstance instance, MimiNode window,
+                                    MimiExtent2Df* workArea);
 
 /**
  * Makes a window modal, before it shows: blocking `owner` (a sheet on
  * macOS) or, with `MIMI_MODALITY_APPLICATION` or no owner, the whole app.
  */
-MIMI_API MimiResult mimiSetWindowModal(MimiNode window, MimiNode owner, MimiModality modality);
+MIMI_API MimiResult mimiSetWindowModal(MimiNode window, MimiNode owner,
+                                       MimiModality modality);
 
 #if defined(__cplusplus)
 #define MIMI_INLINE inline
@@ -5076,74 +5174,68 @@ MIMI_API MimiResult mimiSetWindowModal(MimiNode window, MimiNode owner, MimiModa
 #endif
 
 /** A length in points. */
-MIMI_INLINE MimiLength mimiLengthPoints(float points)
-{
-    MimiLength length;
-    length.unit = MIMI_LENGTH_UNIT_POINTS;
-    length.value = points;
-    return length;
+MIMI_INLINE MimiLength mimiLengthPoints(float points) {
+  MimiLength length;
+  length.unit = MIMI_LENGTH_UNIT_POINTS;
+  length.value = points;
+  return length;
 }
 
 /** One of the platform's spacings. */
-MIMI_INLINE MimiLength mimiLengthSpacing(MimiSpacing spacing)
-{
-    MimiLength length;
-    length.unit = MIMI_LENGTH_UNIT_SPACING;
-    length.value = (float)spacing;
-    return length;
+MIMI_INLINE MimiLength mimiLengthSpacing(MimiSpacing spacing) {
+  MimiLength length;
+  length.unit = MIMI_LENGTH_UNIT_SPACING;
+  length.value = (float)spacing;
+  return length;
 }
 
 /** A percentage of the container's length. */
-MIMI_INLINE MimiLength mimiLengthPercent(float percent)
-{
-    MimiLength length;
-    length.unit = MIMI_LENGTH_UNIT_PERCENT;
-    length.value = percent;
-    return length;
+MIMI_INLINE MimiLength mimiLengthPercent(float percent) {
+  MimiLength length;
+  length.unit = MIMI_LENGTH_UNIT_PERCENT;
+  length.value = percent;
+  return length;
 }
 
 /** A fraction of a grid's free space. */
-MIMI_INLINE MimiLength mimiLengthFr(float fraction)
-{
-    MimiLength length;
-    length.unit = MIMI_LENGTH_UNIT_FR;
-    length.value = fraction;
-    return length;
+MIMI_INLINE MimiLength mimiLengthFr(float fraction) {
+  MimiLength length;
+  length.unit = MIMI_LENGTH_UNIT_FR;
+  length.value = fraction;
+  return length;
 }
 
 /** The same length on every side. */
-MIMI_INLINE MimiEdges mimiEdgesAll(MimiLength length)
-{
-    MimiEdges edges;
-    edges.top = length;
-    edges.end = length;
-    edges.bottom = length;
-    edges.start = length;
-    return edges;
+MIMI_INLINE MimiEdges mimiEdgesAll(MimiLength length) {
+  MimiEdges edges;
+  edges.top = length;
+  edges.end = length;
+  edges.bottom = length;
+  edges.start = length;
+  return edges;
 }
 
 /** A fixed colour. */
-MIMI_INLINE MimiColor mimiColorRgba(uint8_t r, uint8_t g, uint8_t b, uint8_t a)
-{
-    MimiColor color;
-    color.semantic = MIMI_SEMANTIC_COLOR_NONE;
-    color.r = r;
-    color.g = g;
-    color.b = b;
-    color.a = a;
-    return color;
+MIMI_INLINE MimiColor mimiColorRgba(uint8_t r, uint8_t g, uint8_t b,
+                                    uint8_t a) {
+  MimiColor color;
+  color.semantic = MIMI_SEMANTIC_COLOR_NONE;
+  color.r = r;
+  color.g = g;
+  color.b = b;
+  color.a = a;
+  return color;
 }
 
 /** One of the platform's own colours. */
-MIMI_INLINE MimiColor mimiColorSemantic(MimiSemanticColor semantic)
-{
-    MimiColor color;
-    color.semantic = semantic;
-    color.r = 0;
-    color.g = 0;
-    color.b = 0;
-    color.a = 0;
-    return color;
+MIMI_INLINE MimiColor mimiColorSemantic(MimiSemanticColor semantic) {
+  MimiColor color;
+  color.semantic = semantic;
+  color.r = 0;
+  color.g = 0;
+  color.b = 0;
+  color.a = 0;
+  return color;
 }
 
 #if defined(__cplusplus)

@@ -200,7 +200,11 @@ crates.io, tag `vX.Y.Z+ghfixN`: it rebuilds them without publishing.
   touch them). CI's test workflow checks it. C and C++ written by hand
   (`crates/mitsuami-ffi/examples/counter.c`, the Kirigami shim's
   `cpp/shim.{h,cpp}`) are clang-format's, Google style (`.clang-format`):
-  `clang-format -i` them; CI checks with clang-format 23.1.5. clang-tidy
+  `clang-format -i` them; CI checks with clang-format 23.1.5. The C API's
+  generated headers are laid out by mitsuami-ffi-gen with that same
+  clang-format (`CLANG_FORMAT`, or on PATH; `pipx install
+  clang-format==23.1.5`): without it the header tests can't tell a stale
+  header and say so, and `MITSUAMI_UPDATE_SNAPSHOTS=1` refuses. clang-tidy
   (`.clang-tidy`: the static analyzer, findings as errors) lints them in
   mitsuami-ffi's `header` test and mitsuami-kirigami's `shim` test, where
   it's installed; a finding that's the analyzer's mistake takes a
