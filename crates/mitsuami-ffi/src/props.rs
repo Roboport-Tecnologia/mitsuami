@@ -422,7 +422,10 @@ pub const MIMI_STRINGS_PROPERTY_TAB_ICONS: MimiStringsProperty = 3;
 
 /// A node's index that `mimiSetIndexProperty` sets.
 pub type MimiIndexProperty = i32;
-/// The chosen option, tab or document tab.
+/// The chosen option, tab, document tab or sidebar item; none (-1) only
+/// where the platform can show none (a sidebar can,
+/// though GTK chooses its first item as the window shows, which the app
+/// hears as the user's choice: `SELECTION_CHANGED`).
 pub const MIMI_INDEX_PROPERTY_SELECTED: MimiIndexProperty = 1;
 
 /// A key on the keyboard, for shortcuts.

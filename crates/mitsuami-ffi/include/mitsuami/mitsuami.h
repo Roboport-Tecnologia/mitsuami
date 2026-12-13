@@ -1127,7 +1127,10 @@ enum {
 typedef int32_t MimiIndexProperty;
 enum {
   /**
-   * The chosen option, tab or document tab.
+   * The chosen option, tab, document tab or sidebar item; none (-1) only
+   * where the platform can show none (a sidebar can,
+   * though GTK chooses its first item as the window shows, which the app
+   * hears as the user's choice: `SELECTION_CHANGED`).
    */
   MIMI_INDEX_PROPERTY_SELECTED = 1
 };
@@ -2365,8 +2368,14 @@ struct MimiEventDataNumberChanged {
 };
 
 /**
- * The user chose an option of a drop-down or a radio group, a tab, or
- * a document tab: `index` is which.
+ * The user chose an option of a drop-down or a radio group, a tab, a
+ * document tab, or a sidebar's item: `index` is which (a sidebar's counts
+ * its items across its sections). Not sent for the app's own
+ * `MIMI_INDEX_PROPERTY_SELECTED`. A sidebar with no item chosen when its
+ * window shows may send it for its first item on GTK, which focuses a
+ * window's first control as it shows it, and a list that takes focus
+ * selects the row focus lands on, as the user's choice: the app hears it
+ * as one.
  */
 struct MimiEventDataSelectionChanged {
   MimiStructureType type;
