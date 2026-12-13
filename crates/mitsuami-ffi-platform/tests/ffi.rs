@@ -342,6 +342,16 @@ async fn a_surface_s_handles_come_from_its_platform_s_extension(app: TestApp) {
         // One platform's at most; on a test display (headless, Broadway),
         // none.
         assert!(results.iter().filter(|r| **r == MIMI_SUCCESS).count() <= 1, "{results:?}");
+        // Which one, the surface says: no need to try each.
+        let mut platform = -1;
+        assert_eq!(unsafe { mimiGetSurfacePlatform(held, &mut platform) }, MIMI_SUCCESS);
+        let expected = match results {
+            [MIMI_SUCCESS, _, _] => MIMI_SURFACE_PLATFORM_WAYLAND,
+            [_, MIMI_SUCCESS, _] => MIMI_SURFACE_PLATFORM_XLIB,
+            [_, _, MIMI_SUCCESS] => MIMI_SURFACE_PLATFORM_XCB,
+            _ => MIMI_SURFACE_PLATFORM_UNKNOWN,
+        };
+        assert_eq!(platform, expected);
         for r in results {
             assert!(r == MIMI_SUCCESS || r == MIMI_ERROR_FEATURE_UNSUPPORTED, "{r}");
         }

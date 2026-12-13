@@ -845,6 +845,14 @@ async fn graphemes_are_counted_for_c(_app: TestApp) {
     assert_eq!(count(0), (MIMI_SUCCESS, 0));
     // Not between characters: refused.
     assert_eq!(count(name.find('\u{1F1E7}').unwrap() + 1).0, MIMI_ERROR_VALIDATION_FAILURE);
+    // Key codes are named as in Rust, the W3C's names.
+    let mut name = [0 as c_char; MIMI_MAX_KEY_CODE_STRING_SIZE];
+    assert_eq!(unsafe { mimiKeyCodeToString(MIMI_KEY_CODE_KEY_W, name.as_mut_ptr()) }, MIMI_SUCCESS);
+    assert_eq!(unsafe { c_text(name.as_ptr()) }, "KeyW");
+    assert_eq!(unsafe { mimiKeyCodeToString(MIMI_KEY_CODE_ARROW_LEFT, name.as_mut_ptr()) }, MIMI_SUCCESS);
+    assert_eq!(unsafe { c_text(name.as_ptr()) }, "ArrowLeft");
+    assert_eq!(unsafe { mimiKeyCodeToString(99_999, name.as_mut_ptr()) }, MIMI_SUCCESS);
+    assert_eq!(unsafe { c_text(name.as_ptr()) }, "Unidentified");
     // Any thread, no instance needed.
     let elsewhere = std::thread::spawn(|| {
         let mut n = 0;

@@ -124,6 +124,9 @@ macro_rules! key_codes {
         }
 
         impl KeyCode {
+            /// Every key with a name, in order.
+            pub const ALL: &[KeyCode] = &[$(KeyCode::$name,)*];
+
             /// Its W3C `code` name.
             pub fn name(self) -> &'static str {
                 match self {

@@ -88,6 +88,11 @@ typedef uint64_t MimiFlags64;
  * The size of the buffer `mimiResultToString` writes.
  */
 #define MIMI_MAX_RESULT_STRING_SIZE ((size_t)64)
+/**
+ * How large a key code's name is, with its NUL: what
+ * `mimiKeyCodeToString`'s buffer holds.
+ */
+#define MIMI_MAX_KEY_CODE_STRING_SIZE ((size_t)32)
 #define MIMI_TRUE ((MimiBool32)1)
 #define MIMI_FALSE ((MimiBool32)0)
 
@@ -1361,6 +1366,23 @@ enum {
    * After the last row; `targetRow` is 0.
    */
   MIMI_ROW_DROP_AT_END = 2
+};
+
+/**
+ * Which platform's native surface a GPU surface is: which platform
+ * extension's getter gives its handles (`mimiGetWaylandSurfaceROP`…).
+ */
+typedef int32_t MimiSurfacePlatform;
+enum {
+  /**
+   * One this library doesn't name.
+   */
+  MIMI_SURFACE_PLATFORM_UNKNOWN = 0,
+  MIMI_SURFACE_PLATFORM_WAYLAND = 1,
+  MIMI_SURFACE_PLATFORM_XCB = 2,
+  MIMI_SURFACE_PLATFORM_XLIB = 3,
+  MIMI_SURFACE_PLATFORM_APPKIT = 4,
+  MIMI_SURFACE_PLATFORM_WIN32 = 5
 };
 
 /**
@@ -4161,6 +4183,10 @@ typedef MimiResult (*PFN_mimiAcquireSurface)(MimiNode node,
 typedef MimiResult (*PFN_mimiReleaseSurface)(MimiSurface surface);
 typedef MimiResult (*PFN_mimiGetSurfaceSize)(MimiSurface surface,
                                              MimiSurfaceSize* size);
+typedef MimiResult (*PFN_mimiGetSurfacePlatform)(MimiSurface surface,
+                                                 MimiSurfacePlatform* platform);
+typedef MimiResult (*PFN_mimiKeyCodeToString)(
+    MimiKeyCode code, char buffer[MIMI_MAX_KEY_CODE_STRING_SIZE]);
 typedef MimiResult (*PFN_mimiSetCursorImage)(MimiNode node,
                                              const MimiImagePixels* pixels,
                                              MimiOffset2Df hotspot);
@@ -5094,6 +5120,27 @@ MIMI_API MimiResult mimiReleaseSurface(MimiSurface surface);
  */
 MIMI_API MimiResult mimiGetSurfaceSize(MimiSurface surface,
                                        MimiSurfaceSize* size);
+
+/**
+ * Which platform an acquired surface's native surface is, so the app
+ * asks that platform's extension for its handles rather than trying
+ * each, every refusal an error to the messenger. Any thread may call it.
+ *
+ * `platform` is valid for a write.
+ */
+MIMI_API MimiResult mimiGetSurfacePlatform(MimiSurface surface,
+                                           MimiSurfacePlatform* platform);
+
+/**
+ * Writes a key code's W3C name (`"KeyW"`, `"ArrowLeft"`) into `buffer`,
+ * which holds `MIMI_MAX_KEY_CODE_STRING_SIZE` bytes, as `KeyCode::name`
+ * gives it in Rust: one this library doesn't know is `"Unidentified"`.
+ * Any thread may call it.
+ *
+ * `buffer` is null or holds `MIMI_MAX_KEY_CODE_STRING_SIZE` bytes.
+ */
+MIMI_API MimiResult mimiKeyCodeToString(
+    MimiKeyCode code, char buffer[MIMI_MAX_KEY_CODE_STRING_SIZE]);
 
 /**
  * Shows an image of the app's as the cursor over a GPU surface, at its

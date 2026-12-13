@@ -105,6 +105,7 @@
         <type name="MimiLaunchTarget" category="enum"/>
         <type name="MimiResult" category="enum"/>
         <type name="MimiRowDrop" category="enum"/>
+        <type name="MimiSurfacePlatform" category="enum"/>
         <type name="MimiKeyCode" category="enum"/>
         <type name="MimiMouseButton" category="enum"/>
         <type name="MimiScrollUnit" category="enum"/>
@@ -1067,6 +1068,7 @@
     <enums name="API Constants" comment="Constants that aren't an enum's">
         <enum value="128" name="MIMI_MAX_EXTENSION_NAME_SIZE" type="size_t" comment="The size of `MimiExtensionProperties.extensionName`."/>
         <enum value="64" name="MIMI_MAX_RESULT_STRING_SIZE" type="size_t" comment="The size of the buffer `mimiResultToString` writes."/>
+        <enum value="32" name="MIMI_MAX_KEY_CODE_STRING_SIZE" type="size_t" comment="How large a key code's name is, with its NUL: what `mimiKeyCodeToString`'s buffer holds."/>
         <enum value="1" name="MIMI_TRUE" type="MimiBool32" comment=""/>
         <enum value="0" name="MIMI_FALSE" type="MimiBool32" comment=""/>
     </enums>
@@ -1519,6 +1521,14 @@
         <enum value="0" name="MIMI_ROW_DROP_ONTO_ROW" comment="Onto `targetRow`."/>
         <enum value="1" name="MIMI_ROW_DROP_BEFORE_ROW" comment="Between rows, before `targetRow`."/>
         <enum value="2" name="MIMI_ROW_DROP_AT_END" comment="After the last row; `targetRow` is 0."/>
+    </enums>
+    <enums name="MimiSurfacePlatform" type="enum" comment="Which platform's native surface a GPU surface is: which platform extension's getter gives its handles (`mimiGetWaylandSurfaceROP`…).">
+        <enum value="0" name="MIMI_SURFACE_PLATFORM_UNKNOWN" comment="One this library doesn't name."/>
+        <enum value="1" name="MIMI_SURFACE_PLATFORM_WAYLAND" comment=""/>
+        <enum value="2" name="MIMI_SURFACE_PLATFORM_XCB" comment=""/>
+        <enum value="3" name="MIMI_SURFACE_PLATFORM_XLIB" comment=""/>
+        <enum value="4" name="MIMI_SURFACE_PLATFORM_APPKIT" comment=""/>
+        <enum value="5" name="MIMI_SURFACE_PLATFORM_WIN32" comment=""/>
     </enums>
     <enums name="MimiKeyCode" type="enum" comment="A key by where it is on the keyboard, whatever the layout says it types: the W3C UI Events `code` names (`KEY_A` is the key right of Caps Lock, also on an AZERTY keyboard).">
         <enum value="0" name="MIMI_KEY_CODE_UNIDENTIFIED" comment="A key without a name here: the event's `nativeCode` says which."/>
@@ -2568,6 +2578,22 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
 
 `size` is valid for a write.</comment>
         </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_RUNTIME_FAILURE" thread="any">
+            <proto><type>MimiResult</type> <name>mimiGetSurfacePlatform</name></proto>
+            <param><type>MimiSurface</type> <name>surface</name></param>
+            <param><type>MimiSurfacePlatform</type>* <name>platform</name></param>
+            <comment>Which platform an acquired surface's native surface is, so the app asks that platform's extension for its handles rather than trying each, every refusal an error to the messenger. Any thread may call it.
+
+`platform` is valid for a write.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE" thread="any">
+            <proto><type>MimiResult</type> <name>mimiKeyCodeToString</name></proto>
+            <param><type>MimiKeyCode</type> <name>code</name></param>
+            <param><type>char</type> <name>buffer</name>[<enum>MIMI_MAX_KEY_CODE_STRING_SIZE</enum>]</param>
+            <comment>Writes a key code's W3C name (`&quot;KeyW&quot;`, `&quot;ArrowLeft&quot;`) into `buffer`, which holds `MIMI_MAX_KEY_CODE_STRING_SIZE` bytes, as `KeyCode::name` gives it in Rust: one this library doesn't know is `&quot;Unidentified&quot;`. Any thread may call it.
+
+`buffer` is null or holds `MIMI_MAX_KEY_CODE_STRING_SIZE` bytes.</comment>
+        </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetCursorImage</name></proto>
             <param kinds="MIMI_NODE_KIND_GPU_SURFACE"><type>MimiNode</type> <name>node</name></param>
@@ -2849,6 +2875,7 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <type name="MimiLaunchTarget"/>
             <type name="MimiResult"/>
             <type name="MimiRowDrop"/>
+            <type name="MimiSurfacePlatform"/>
             <type name="MimiKeyCode"/>
             <type name="MimiMouseButton"/>
             <type name="MimiScrollUnit"/>
@@ -2976,6 +3003,7 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <type name="MimiWindowCreateInfo"/>
             <enum name="MIMI_MAX_EXTENSION_NAME_SIZE"/>
             <enum name="MIMI_MAX_RESULT_STRING_SIZE"/>
+            <enum name="MIMI_MAX_KEY_CODE_STRING_SIZE"/>
             <enum name="MIMI_TRUE"/>
             <enum name="MIMI_FALSE"/>
             <command name="mimiCreateDrawn"/>
@@ -3067,6 +3095,8 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <command name="mimiAcquireSurface"/>
             <command name="mimiReleaseSurface"/>
             <command name="mimiGetSurfaceSize"/>
+            <command name="mimiGetSurfacePlatform"/>
+            <command name="mimiKeyCodeToString"/>
             <command name="mimiSetCursorImage"/>
             <command name="mimiSetTextCursor"/>
             <command name="mimiCreateTable"/>

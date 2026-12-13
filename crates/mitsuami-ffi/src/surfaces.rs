@@ -39,6 +39,21 @@ impl From<SurfaceSize> for MimiSurfaceSize {
     }
 }
 
+/// How large a key code's name is, with its NUL: what
+/// `mimiKeyCodeToString`'s buffer holds.
+pub const MIMI_MAX_KEY_CODE_STRING_SIZE: usize = 32;
+
+/// Which platform's native surface a GPU surface is: which platform
+/// extension's getter gives its handles (`mimiGetWaylandSurfaceROP`…).
+pub type MimiSurfacePlatform = i32;
+/// One this library doesn't name.
+pub const MIMI_SURFACE_PLATFORM_UNKNOWN: MimiSurfacePlatform = 0;
+pub const MIMI_SURFACE_PLATFORM_WAYLAND: MimiSurfacePlatform = 1;
+pub const MIMI_SURFACE_PLATFORM_XCB: MimiSurfacePlatform = 2;
+pub const MIMI_SURFACE_PLATFORM_XLIB: MimiSurfacePlatform = 3;
+pub const MIMI_SURFACE_PLATFORM_APPKIT: MimiSurfacePlatform = 4;
+pub const MIMI_SURFACE_PLATFORM_WIN32: MimiSurfacePlatform = 5;
+
 /// A key by where it is on the keyboard, whatever the layout says it types:
 /// the W3C UI Events `code` names (`KEY_A` is the key right of Caps Lock,
 /// also on an AZERTY keyboard).
@@ -763,6 +778,63 @@ pub unsafe extern "C" fn mimiGetSurfaceSize(surface: MimiSurface, size: *mut Mim
         *out = handle.size().into();
         Ok(())
     })
+}
+
+/// Which platform an acquired surface's native surface is, so the app
+/// asks that platform's extension for its handles rather than trying
+/// each, every refusal an error to the messenger. Any thread may call it.
+///
+/// # Safety
+/// `platform` is valid for a write.
+///
+/// @thread any
+/// @errors VALIDATION_FAILURE HANDLE_INVALID RUNTIME_FAILURE
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiGetSurfacePlatform(
+    surface: MimiSurface,
+    platform: *mut MimiSurfacePlatform,
+) -> MimiResult {
+    api("mimiGetSurfacePlatform", &[("surface", surface.0)], || {
+        use mitsuami::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+        let out = unsafe { out_ref(platform, "platform")? };
+        let handle = acquired(surface)?;
+        *out = match handle.window_handle().map(|w| w.as_raw()) {
+            Ok(RawWindowHandle::Wayland(_)) => MIMI_SURFACE_PLATFORM_WAYLAND,
+            Ok(RawWindowHandle::Xcb(_)) => MIMI_SURFACE_PLATFORM_XCB,
+            Ok(RawWindowHandle::Xlib(_)) => MIMI_SURFACE_PLATFORM_XLIB,
+            Ok(RawWindowHandle::AppKit(_)) => MIMI_SURFACE_PLATFORM_APPKIT,
+            Ok(RawWindowHandle::Win32(_)) => MIMI_SURFACE_PLATFORM_WIN32,
+            _ => MIMI_SURFACE_PLATFORM_UNKNOWN,
+        };
+        Ok(())
+    })
+}
+
+/// Writes a key code's W3C name (`"KeyW"`, `"ArrowLeft"`) into `buffer`,
+/// which holds `MIMI_MAX_KEY_CODE_STRING_SIZE` bytes, as `KeyCode::name`
+/// gives it in Rust: one this library doesn't know is `"Unidentified"`.
+/// Any thread may call it.
+///
+/// # Safety
+/// `buffer` is null or holds `MIMI_MAX_KEY_CODE_STRING_SIZE` bytes.
+///
+/// @thread any
+/// @errors VALIDATION_FAILURE
+/// @param buffer array=MIMI_MAX_KEY_CODE_STRING_SIZE
+/// @global
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiKeyCodeToString(code: MimiKeyCode, buffer: *mut c_char) -> MimiResult {
+    if buffer.is_null() {
+        return MIMI_ERROR_VALIDATION_FAILURE;
+    }
+    let name = KeyCode::ALL.iter().find(|k| key_code(**k) == code).map_or("Unidentified", |k| k.name());
+    let bytes = name.as_bytes();
+    let len = bytes.len().min(MIMI_MAX_KEY_CODE_STRING_SIZE - 1);
+    unsafe {
+        std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer.cast(), len);
+        *buffer.add(len) = 0;
+    }
+    MIMI_SUCCESS
 }
 
 /// The native surface an acquired handle holds: for the platforms' surface
