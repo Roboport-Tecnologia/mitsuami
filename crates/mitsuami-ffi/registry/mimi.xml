@@ -37,12 +37,21 @@
         <type category="basetype">typedef <type>uint64_t</type> <name>MimiVersion</name>;<comment>A version: `MIMI_MAKE_VERSION(major, minor, patch)`.</comment></type>
         <type category="basetype">typedef <type>uint64_t</type> <name>MimiFlags64</name>;<comment></comment></type>
         <type category="bitmask" bitvalues="MimiDrawnActionFlagBits">typedef <type>MimiFlags64</type> <name>MimiDrawnActionFlags</name>;<comment>The accessibility actions a drawn widget takes, each sent as `MIMI_TYPE_EVENT_DATA_DRAWN_ACTION`.</comment></type>
+        <type category="bitmask" bitvalues="MimiDrawnCreateFlagBits">typedef <type>MimiFlags64</type> <name>MimiDrawnCreateFlags</name>;<comment>`MimiDrawnCreateInfo`'s flags: none yet.</comment></type>
         <type category="bitmask" bitvalues="MimiInstanceCreateFlagBits">typedef <type>MimiFlags64</type> <name>MimiInstanceCreateFlags</name>;<comment>How the instance starts.</comment></type>
         <type category="bitmask" bitvalues="MimiDebugMessageSeverityFlagBits">typedef <type>MimiFlags64</type> <name>MimiDebugMessageSeverityFlags</name>;<comment>How serious a message is; as flags, which ones the messenger hears.</comment></type>
         <type category="bitmask" bitvalues="MimiLayoutFlagBits">typedef <type>MimiFlags64</type> <name>MimiLayoutFlags</name>;<comment>Which of a `MimiLayoutInfo`'s fields to apply.</comment></type>
+        <type category="bitmask" bitvalues="MimiTrayFlagBits">typedef <type>MimiFlags64</type> <name>MimiTrayFlags</name>;<comment>`MimiTrayInfo`'s flags: none yet.</comment></type>
         <type category="bitmask" bitvalues="MimiFileDropFlagBits">typedef <type>MimiFlags64</type> <name>MimiFileDropFlags</name>;<comment>What a node takes dropped on it.</comment></type>
+        <type category="bitmask" bitvalues="MimiNodeCreateFlagBits">typedef <type>MimiFlags64</type> <name>MimiNodeCreateFlags</name>;<comment>`MimiNodeCreateInfo`'s flags: none yet.</comment></type>
+        <type category="bitmask" bitvalues="MimiScrollViewCreateFlagBits">typedef <type>MimiFlags64</type> <name>MimiScrollViewCreateFlags</name>;<comment>`MimiScrollViewCreateInfo`'s flags: none yet.</comment></type>
         <type category="bitmask" bitvalues="MimiShortcutModifierFlagBits">typedef <type>MimiFlags64</type> <name>MimiShortcutModifierFlags</name>;<comment>The modifiers a shortcut holds down: a new modifier is a new bit.</comment></type>
+        <type category="bitmask" bitvalues="MimiAlertFlagBits">typedef <type>MimiFlags64</type> <name>MimiAlertFlags</name>;<comment>`MimiAlertInfo`'s flags: none yet.</comment></type>
         <type category="bitmask" bitvalues="MimiOpenFileDialogFlagBits">typedef <type>MimiFlags64</type> <name>MimiOpenFileDialogFlags</name>;<comment>How an open dialog asks.</comment></type>
+        <type category="bitmask" bitvalues="MimiSaveFileDialogFlagBits">typedef <type>MimiFlags64</type> <name>MimiSaveFileDialogFlags</name>;<comment>`MimiSaveFileDialogInfo`'s flags: none yet.</comment></type>
+        <type category="bitmask" bitvalues="MimiLaunchFlagBits">typedef <type>MimiFlags64</type> <name>MimiLaunchFlags</name>;<comment>`MimiLaunchInfo`'s flags: none yet.</comment></type>
+        <type category="bitmask" bitvalues="MimiTrashFlagBits">typedef <type>MimiFlags64</type> <name>MimiTrashFlags</name>;<comment>`MimiTrashInfo`'s flags: none yet.</comment></type>
+        <type category="bitmask" bitvalues="MimiNotificationFlagBits">typedef <type>MimiFlags64</type> <name>MimiNotificationFlags</name>;<comment>`MimiNotificationInfo`'s flags: none yet.</comment></type>
         <type category="bitmask" bitvalues="MimiRowMoveFlagBits">typedef <type>MimiFlags64</type> <name>MimiRowMoveFlags</name>;<comment>Where a list's or tree's rows can be dragged to, within it.</comment></type>
         <type category="bitmask" bitvalues="MimiRowsCreateFlagBits">typedef <type>MimiFlags64</type> <name>MimiRowsCreateFlags</name>;<comment>How a list, table or tree is made beyond its rows: the bits of its create info's `flags`.</comment></type>
         <type category="bitmask" bitvalues="MimiKeyModifierFlagBits">typedef <type>MimiFlags64</type> <name>MimiKeyModifierFlags</name>;<comment>The modifier keys held with an input event. `META` is Command on macOS, the Super (Windows) key elsewhere.</comment></type>
@@ -129,6 +138,7 @@
             <comment>What `mimiCreateDrawn` makes. Chain a `MimiLayoutInfo` on `next` to lay it out from the start.</comment>
             <member values="MIMI_TYPE_DRAWN_CREATE_INFO"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiDrawnCreateFlags</type> <name>flags</name><comment>Reserved: 0.</comment></member>
             <member optional="true"><type>MimiNode</type> <name>parent</name></member>
             <member optional="true"><type>void</type>* <name>userData</name><comment>Given back in its events and to `pfnDraw`.</comment></member>
             <member><type>MimiExtent2Df</type> <name>size</name><comment>Its natural size, in points, which its layout may change.</comment></member>
@@ -693,6 +703,7 @@
             <comment>The tray icon: `mimiSetTray`.</comment>
             <member values="MIMI_TYPE_TRAY_INFO"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiTrayFlags</type> <name>flags</name><comment>Reserved: 0.</comment></member>
             <member optional="true" len="null-terminated">const <type>char</type>* <name>title</name></member>
             <member optional="true" len="null-terminated">const <type>char</type>* <name>iconName</name><comment>Its icon in the user's icon theme, by name; `iconFile` where there's no theme.</comment></member>
             <member optional="true" len="null-terminated">const <type>char</type>* <name>iconFile</name></member>
@@ -712,6 +723,7 @@
             <comment>What `mimiCreateNode` makes. Chain a `MimiLayoutInfo` on `next` to lay it out from the start, and give it a `parent` to put it in its place: a tree built top-down takes one call per node.</comment>
             <member values="MIMI_TYPE_NODE_CREATE_INFO"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNodeCreateFlags</type> <name>flags</name><comment>Reserved: 0.</comment></member>
             <member><type>MimiNodeKind</type> <name>kind</name></member>
             <member optional="true"><type>MimiNode</type> <name>parent</name><comment>The node it's appended to as it's made, as `mimiAppendChildren` would; `MIMI_NULL_HANDLE`: in no tree yet.</comment></member>
             <member optional="true"><type>void</type>* <name>userData</name><comment>Given back in its events.</comment></member>
@@ -721,6 +733,7 @@
             <comment>What `mimiCreateScrollView` makes: the scroll view and its content.</comment>
             <member values="MIMI_TYPE_SCROLL_VIEW_CREATE_INFO"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiScrollViewCreateFlags</type> <name>flags</name><comment>Reserved: 0.</comment></member>
             <member><type>MimiScrollAxes</type> <name>axes</name></member>
             <member optional="true"><type>MimiNode</type> <name>parent</name><comment>The node the scroll view is appended to as it's made; `MIMI_NULL_HANDLE`: in no tree yet.</comment></member>
             <member optional="true"><type>void</type>* <name>userData</name><comment>Given back in the scroll view's events.</comment></member>
@@ -733,8 +746,10 @@
             <member><type>float</type> <name>bottom</name></member>
             <member><type>float</type> <name>start</name></member>
         </type>
-        <type category="struct" name="MimiPlatformMetrics">
-            <comment>What the platform sizes and shows things by now, as the Rust API's widgets read it: for what the app draws or lays out itself to match (a drawn widget as tall as a line of body text). Font sizes are in points, the scale in pixels to a point.</comment>
+        <type category="struct" name="MimiPlatformMetrics" returnedonly="true">
+            <comment>What the platform sizes and shows things by now, as the Rust API's widgets read it: for what the app draws or lays out itself to match (a drawn widget as tall as a line of body text). Font sizes are in points, the scale in pixels to a point. The app sets `type`; what's chained on `next` is filled in too, as metrics come.</comment>
+            <member values="MIMI_TYPE_PLATFORM_METRICS"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true"><type>void</type>* <name>next</name></member>
             <member><type>float</type> <name>scaleFactor</name></member>
             <member><type>float</type> <name>bodySize</name><comment>Each text style's font size: `MIMI_TEXT_STYLE_BODY`'s, and so on.</comment></member>
             <member><type>float</type> <name>largeTitleSize</name></member>
@@ -758,6 +773,7 @@
             <comment>What `mimiShowAlert` shows.</comment>
             <member values="MIMI_TYPE_ALERT_INFO"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiAlertFlags</type> <name>flags</name><comment>Reserved: 0.</comment></member>
             <member optional="true"><type>MimiNode</type> <name>window</name><comment>The window it shows on; `MIMI_NULL_HANDLE`: the focused one.</comment></member>
             <member optional="true"><type>void</type>* <name>userData</name><comment>Given back in its answer.</comment></member>
             <member optional="true" len="null-terminated">const <type>char</type>* <name>title</name></member>
@@ -790,6 +806,7 @@
             <comment>What `mimiShowSaveFileDialog` asks for.</comment>
             <member values="MIMI_TYPE_SAVE_FILE_DIALOG_INFO"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiSaveFileDialogFlags</type> <name>flags</name><comment>Reserved: 0.</comment></member>
             <member optional="true"><type>MimiNode</type> <name>window</name></member>
             <member optional="true"><type>void</type>* <name>userData</name></member>
             <member optional="true" len="null-terminated">const <type>char</type>* <name>title</name></member>
@@ -802,6 +819,7 @@
             <comment>What `mimiLaunch` opens.</comment>
             <member values="MIMI_TYPE_LAUNCH_INFO"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiLaunchFlags</type> <name>flags</name><comment>Reserved: 0.</comment></member>
             <member optional="true"><type>MimiNode</type> <name>window</name></member>
             <member optional="true"><type>void</type>* <name>userData</name></member>
             <member><type>MimiLaunchTarget</type> <name>targetType</name></member>
@@ -811,6 +829,7 @@
             <comment>What `mimiMoveToTrash` moves.</comment>
             <member values="MIMI_TYPE_TRASH_INFO"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiTrashFlags</type> <name>flags</name><comment>Reserved: 0.</comment></member>
             <member optional="true"><type>MimiNode</type> <name>window</name></member>
             <member optional="true"><type>void</type>* <name>userData</name></member>
             <member><type>uint32_t</type> <name>pathCount</name></member>
@@ -820,6 +839,7 @@
             <comment>What `mimiShowNotification` shows.</comment>
             <member values="MIMI_TYPE_NOTIFICATION_INFO"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNotificationFlags</type> <name>flags</name><comment>Reserved: 0.</comment></member>
             <member optional="true"><type>void</type>* <name>userData</name></member>
             <member optional="true" len="null-terminated">const <type>char</type>* <name>id</name><comment>What it's known by: showing another with the same id replaces it, `mimiWithdrawNotification` takes it away, and a click on it sends `MIMI_TYPE_EVENT_DATA_NOTIFICATION_ACTIVATED` with it.</comment></member>
             <member optional="true" len="null-terminated">const <type>char</type>* <name>title</name></member>
@@ -1720,6 +1740,7 @@
         <enum value="38" name="MIMI_TYPE_TREE_ITEM" comment=""/>
         <enum value="39" name="MIMI_TYPE_TREE_CREATE_INFO" comment=""/>
         <enum value="40" name="MIMI_TYPE_DRAWN_CREATE_INFO" comment=""/>
+        <enum value="41" name="MIMI_TYPE_PLATFORM_METRICS" comment=""/>
         <enum value="30" name="MIMI_TYPE_ALERT_BUTTON" comment=""/>
         <enum value="31" name="MIMI_TYPE_FILE_FILTER" comment=""/>
         <enum value="100" name="MIMI_TYPE_EVENT_DATA_INSTANCE_READY" comment=""/>
@@ -1804,6 +1825,8 @@
         <enum value="0x4" name="MIMI_DRAWN_ACTION_DECREMENT_BIT" comment=""/>
         <enum value="0x8" name="MIMI_DRAWN_ACTION_SET_VALUE_BIT" comment="Set its value to a text assistive technology gives."/>
     </enums>
+    <enums name="MimiDrawnCreateFlagBits" type="bitmask">
+    </enums>
     <enums name="MimiInstanceCreateFlagBits" type="bitmask">
         <enum value="0x1" name="MIMI_INSTANCE_CREATE_SINGLE_INSTANCE_BIT" comment="One process per app id and user session: launching it again hands the launch to the running one, and the new one ends."/>
         <enum value="0x2" name="MIMI_INSTANCE_CREATE_RUNS_WITHOUT_WINDOWS_BIT" comment="It keeps running while no window is open, until `mimiRequestExit`."/>
@@ -1844,18 +1867,34 @@
         <enum value="0x2000000" name="MIMI_LAYOUT_ASPECT_RATIO_BIT" comment="`aspectRatio`: its width over its height, kept as it's laid out."/>
         <enum value="0x4000000" name="MIMI_LAYOUT_JUSTIFY_SELF_BIT" comment="`justifySelf`: where a grid's child sits across its cell."/>
     </enums>
+    <enums name="MimiTrayFlagBits" type="bitmask">
+    </enums>
     <enums name="MimiFileDropFlagBits" type="bitmask">
         <enum value="0x1" name="MIMI_FILE_DROP_FOLDERS_BIT" comment=""/>
         <enum value="0x2" name="MIMI_FILE_DROP_ANY_FILE_BIT" comment="Any file, whatever its extension."/>
+    </enums>
+    <enums name="MimiNodeCreateFlagBits" type="bitmask">
+    </enums>
+    <enums name="MimiScrollViewCreateFlagBits" type="bitmask">
     </enums>
     <enums name="MimiShortcutModifierFlagBits" type="bitmask">
         <enum value="0x1" name="MIMI_SHORTCUT_MODIFIER_PRIMARY_BIT" comment="⌘ on macOS, Ctrl elsewhere."/>
         <enum value="0x2" name="MIMI_SHORTCUT_MODIFIER_SHIFT_BIT" comment=""/>
         <enum value="0x4" name="MIMI_SHORTCUT_MODIFIER_ALT_BIT" comment="⌥ on macOS, Alt elsewhere."/>
     </enums>
+    <enums name="MimiAlertFlagBits" type="bitmask">
+    </enums>
     <enums name="MimiOpenFileDialogFlagBits" type="bitmask">
         <enum value="0x1" name="MIMI_OPEN_FILE_DIALOG_FOLDERS_BIT" comment="Folders, not files."/>
         <enum value="0x2" name="MIMI_OPEN_FILE_DIALOG_MULTIPLE_BIT" comment="More than one."/>
+    </enums>
+    <enums name="MimiSaveFileDialogFlagBits" type="bitmask">
+    </enums>
+    <enums name="MimiLaunchFlagBits" type="bitmask">
+    </enums>
+    <enums name="MimiTrashFlagBits" type="bitmask">
+    </enums>
+    <enums name="MimiNotificationFlagBits" type="bitmask">
     </enums>
     <enums name="MimiRowMoveFlagBits" type="bitmask">
         <enum value="0x1" name="MIMI_ROW_MOVE_ONTO_ROWS_BIT" comment="Onto another row (into a folder, say)."/>
@@ -2878,12 +2917,21 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <type name="MimiVersion"/>
             <type name="MimiFlags64"/>
             <type name="MimiDrawnActionFlags"/>
+            <type name="MimiDrawnCreateFlags"/>
             <type name="MimiInstanceCreateFlags"/>
             <type name="MimiDebugMessageSeverityFlags"/>
             <type name="MimiLayoutFlags"/>
+            <type name="MimiTrayFlags"/>
             <type name="MimiFileDropFlags"/>
+            <type name="MimiNodeCreateFlags"/>
+            <type name="MimiScrollViewCreateFlags"/>
             <type name="MimiShortcutModifierFlags"/>
+            <type name="MimiAlertFlags"/>
             <type name="MimiOpenFileDialogFlags"/>
+            <type name="MimiSaveFileDialogFlags"/>
+            <type name="MimiLaunchFlags"/>
+            <type name="MimiTrashFlags"/>
+            <type name="MimiNotificationFlags"/>
             <type name="MimiRowMoveFlags"/>
             <type name="MimiRowsCreateFlags"/>
             <type name="MimiKeyModifierFlags"/>

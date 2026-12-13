@@ -17,6 +17,11 @@ extern "C" {
 
 #define MIMI_TYPE_GTK_VIEW_CREATE_INFO_ROP ((MimiStructureType)1000001001)
 
+/**
+ * `MimiGtkViewCreateInfoROP`'s flags: none yet.
+ */
+typedef MimiFlags64 MimiGtkViewCreateFlagsROP;
+
 typedef struct MimiGtkViewCreateInfoROP MimiGtkViewCreateInfoROP;
 
 /**
@@ -46,6 +51,10 @@ typedef void* (*PFN_mimiCreateGtkViewCallbackROP)(void* userData);
 struct MimiGtkViewCreateInfoROP {
   MimiStructureType type;
   const void* next;
+  /**
+   * Reserved: 0.
+   */
+  MimiGtkViewCreateFlagsROP flags;
   MimiNode parent;
   /**
    * Given back in its events and to `pfnCreate`.

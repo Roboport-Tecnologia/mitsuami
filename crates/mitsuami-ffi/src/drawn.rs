@@ -54,12 +54,17 @@ pub const MIMI_POINTER_KIND_UP: MimiPointerKind = 2;
 pub type PFN_mimiDrawCallback =
     Option<unsafe extern "C" fn(node: MimiNode, canvas: MimiCanvas, size: MimiExtent2Df, userData: *mut c_void)>;
 
+/// `MimiDrawnCreateInfo`'s flags: none yet.
+pub type MimiDrawnCreateFlags = MimiFlags64;
+
 /// What `mimiCreateDrawn` makes. Chain a `MimiLayoutInfo` on `next` to lay it
 /// out from the start.
 #[repr(C)]
 pub struct MimiDrawnCreateInfo {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
+    /// Reserved: 0.
+    pub flags: MimiDrawnCreateFlags,
     /// @optional
     pub parent: MimiNode,
     /// Given back in its events and to `pfnDraw`.
@@ -282,6 +287,7 @@ pub unsafe extern "C" fn mimiCreateDrawn(
     api("mimiCreateDrawn", &[("instance", instance.0)], || {
         let out = unsafe { out_ref(drawn, "drawn")? };
         let (info, chain) = unsafe { input(createInfo, "createInfo", &[MIMI_TYPE_LAYOUT_INFO])? };
+        crate::reserved_flags(info.flags, "createInfo.flags")?;
         let ui = nodes::instance_ui(instance)?;
         let draw = info.pfnDraw.ok_or_else(|| Error::of("createInfo.pfnDraw", "null", "createInfo.pfnDraw is NULL"))?;
         let size = size_of(info.size, "createInfo.size")?;

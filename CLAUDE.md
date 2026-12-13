@@ -40,6 +40,9 @@ app can. A feature isn't done until it's in both, in the same change:
 - The reactive layer and `view!` are the only exceptions: they're Rust's
   way of writing a UI, which bindings write in their own language over
   the C calls.
+- Once 1.0 is released, the C API only grows as
+  `crates/mitsuami-ffi/DESIGN.md` §15 allows: new calls, values, flag bits
+  and chained structs, never a changed layout or signature.
 - The `mimi*` calls are primitives, Vulkan-style; ergonomics are the
   bindings' (libmitsuami's C and C++ wrappers, mitsuamia's C#), generated
   from the registry. Tell their sessions what changed in the API.

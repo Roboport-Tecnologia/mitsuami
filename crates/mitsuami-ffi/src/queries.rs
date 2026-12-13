@@ -49,10 +49,15 @@ pub unsafe extern "C" fn mimiGetFocusedNode(window: MimiNode, focused: *mut Mimi
 /// What the platform sizes and shows things by now, as the Rust API's
 /// widgets read it: for what the app draws or lays out itself to match
 /// (a drawn widget as tall as a line of body text). Font sizes are in
-/// points, the scale in pixels to a point.
+/// points, the scale in pixels to a point. The app sets `type`; what's
+/// chained on `next` is filled in too, as metrics come.
+///
+/// @returnedonly
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MimiPlatformMetrics {
+    pub r#type: MimiStructureType,
+    pub next: *mut c_void,
     pub scaleFactor: f32,
     /// Each text style's font size: `MIMI_TEXT_STYLE_BODY`'s, and so on.
     pub bodySize: f32,
@@ -81,9 +86,18 @@ pub unsafe extern "C" fn mimiGetPlatformMetrics(
 ) -> MimiResult {
     api("mimiGetPlatformMetrics", &[("instance", instance.0)], || {
         let out = unsafe { out_ref(metrics, "metrics")? };
+        if out.r#type != MIMI_TYPE_PLATFORM_METRICS {
+            return Err(Error::of(
+                "metrics",
+                "type",
+                format!("metrics.type is {}, not MIMI_TYPE_PLATFORM_METRICS", out.r#type),
+            ));
+        }
         let m = nodes::instance_ui(instance)?.metrics();
         let f = &m.font_sizes;
         *out = MimiPlatformMetrics {
+            r#type: out.r#type,
+            next: out.next,
             scaleFactor: m.scale_factor,
             bodySize: f.body,
             largeTitleSize: f.large_title,

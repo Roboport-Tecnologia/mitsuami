@@ -4,7 +4,7 @@
 use std::ffi::c_void;
 
 use mitsuami_ffi::extend::{self, Extension};
-use mitsuami_ffi::{MimiInstance, MimiNode, MimiResult, MimiStructureType};
+use mitsuami_ffi::{MimiFlags64, MimiInstance, MimiNode, MimiResult, MimiStructureType};
 
 pub static EXTENSION: Extension = Extension {
     name: "MIMI_ROP_winui_native",
@@ -83,11 +83,16 @@ pub type PFN_mimiWinUiTweakCallbackROP =
 /// tree, and they fail with `MIMI_ERROR_CALL_ORDER_INVALID`.
 pub type PFN_mimiCreateWinUiViewCallbackROP = Option<unsafe extern "C" fn(userData: *mut c_void) -> *mut c_void>;
 
+/// `MimiWinUiViewCreateInfoROP`'s flags: none yet.
+pub type MimiWinUiViewCreateFlagsROP = MimiFlags64;
+
 /// What `mimiCreateWinUiViewROP` makes.
 #[repr(C)]
 pub struct MimiWinUiViewCreateInfoROP {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
+    /// Reserved: 0.
+    pub flags: MimiWinUiViewCreateFlagsROP,
     /// @optional
     pub parent: MimiNode,
     /// Given back in its events and to `pfnCreate`.
@@ -148,6 +153,7 @@ pub unsafe extern "C" fn mimiCreateWinUiViewROP(
     extend::extension_api(&EXTENSION, "mimiCreateWinUiViewROP", &[("instance", instance.0)], || {
         let out = unsafe { extend::out_ref(view, "view")? };
         let (info, _) = unsafe { extend::input(createInfo, "createInfo", &[])? };
+        extend::reserved_flags(info.flags, "createInfo.flags")?;
         let create = info
             .pfnCreate
             .ok_or_else(|| extend::Error::of("createInfo.pfnCreate", "null", "createInfo.pfnCreate is NULL"))?;

@@ -49,6 +49,7 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
                 let info = MimiDrawnCreateInfo {
                     r#type: MIMI_TYPE_DRAWN_CREATE_INFO,
                     next: std::ptr::null(),
+                    flags: 0,
                     parent: window,
                     userData: &RUNS[run as usize - 1] as *const u32 as *mut c_void,
                     size: MimiExtent2Df { width: 50.0, height: 20.0 },

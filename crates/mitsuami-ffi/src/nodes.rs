@@ -121,6 +121,9 @@ pub(crate) fn kind_of(kind: WidgetKind) -> MimiNodeKind {
     }
 }
 
+/// `MimiNodeCreateInfo`'s flags: none yet.
+pub type MimiNodeCreateFlags = MimiFlags64;
+
 /// What `mimiCreateNode` makes. Chain a `MimiLayoutInfo` on `next` to lay it
 /// out from the start, and give it a `parent` to put it in its place: a
 /// tree built top-down takes one call per node.
@@ -128,6 +131,8 @@ pub(crate) fn kind_of(kind: WidgetKind) -> MimiNodeKind {
 pub struct MimiNodeCreateInfo {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
+    /// Reserved: 0.
+    pub flags: MimiNodeCreateFlags,
     pub kind: MimiNodeKind,
     /// The node it's appended to as it's made, as `mimiAppendChildren`
     /// would; `MIMI_NULL_HANDLE`: in no tree yet.
@@ -149,11 +154,16 @@ pub const MIMI_SCROLL_AXES_VERTICAL: MimiScrollAxes = 0;
 pub const MIMI_SCROLL_AXES_HORIZONTAL: MimiScrollAxes = 1;
 pub const MIMI_SCROLL_AXES_BOTH: MimiScrollAxes = 2;
 
+/// `MimiScrollViewCreateInfo`'s flags: none yet.
+pub type MimiScrollViewCreateFlags = MimiFlags64;
+
 /// What `mimiCreateScrollView` makes: the scroll view and its content.
 #[repr(C)]
 pub struct MimiScrollViewCreateInfo {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
+    /// Reserved: 0.
+    pub flags: MimiScrollViewCreateFlags,
     pub axes: MimiScrollAxes,
     /// The node the scroll view is appended to as it's made;
     /// `MIMI_NULL_HANDLE`: in no tree yet.
@@ -232,7 +242,9 @@ pub unsafe extern "C" fn mimiCreateNode(
     api("mimiCreateNode", &[("instance", instance.0)], || {
         let out = unsafe { out_ref(node, "node")? };
         let (info, chain) = unsafe { input(createInfo, "createInfo", &[MIMI_TYPE_LAYOUT_INFO])? };
+        crate::reserved_flags(info.flags, "createInfo.flags")?;
         let ui = instance_ui(instance)?;
+        crate::reserved_flags(info.flags, "createInfo.flags")?;
         if info.kind == MIMI_NODE_KIND_DRAWN {
             return Err(Error::of("createInfo.kind", "own-call", "a drawn widget is made by mimiCreateDrawn"));
         }
@@ -325,6 +337,7 @@ pub unsafe extern "C" fn mimiCreateScrollView(
         let scroll_out = unsafe { out_ref(scrollView, "scrollView")? };
         let content_out = unsafe { out_ref(content, "content")? };
         let (info, _) = unsafe { input(createInfo, "createInfo", &[])? };
+        crate::reserved_flags(info.flags, "createInfo.flags")?;
         let ui = instance_ui(instance)?;
         let axes = match info.axes {
             MIMI_SCROLL_AXES_VERTICAL => ScrollAxes::Vertical,

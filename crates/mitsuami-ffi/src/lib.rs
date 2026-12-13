@@ -420,6 +420,15 @@ pub(crate) fn c_string(text: &str) -> std::ffi::CString {
     std::ffi::CString::new(&text[..end]).expect("no NUL left")
 }
 
+/// An error unless a reserved `flags` field is 0: it has no bits yet, and
+/// a later version's may mean what this one can't do.
+pub(crate) fn reserved_flags(flags: MimiFlags64, what: &str) -> Result<()> {
+    if flags != 0 {
+        return Err(Error::of(what, "reserved", format!("{what} is {flags:#x}: it's reserved, and takes 0")));
+    }
+    Ok(())
+}
+
 /// An error unless this thread has the instance: the one calls are made on.
 pub(crate) fn on_instance_thread() -> Result<()> {
     let ours = STATE.with(|s| s.borrow().is_some());

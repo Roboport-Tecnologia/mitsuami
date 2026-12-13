@@ -1599,6 +1599,7 @@ enum {
   MIMI_TYPE_TREE_ITEM = 38,
   MIMI_TYPE_TREE_CREATE_INFO = 39,
   MIMI_TYPE_DRAWN_CREATE_INFO = 40,
+  MIMI_TYPE_PLATFORM_METRICS = 41,
   MIMI_TYPE_ALERT_BUTTON = 30,
   MIMI_TYPE_FILE_FILTER = 31,
   MIMI_TYPE_EVENT_DATA_INSTANCE_READY = 100,
@@ -1729,6 +1730,11 @@ typedef MimiFlags64 MimiDrawnActionFlags;
 #define MIMI_DRAWN_ACTION_SET_VALUE_BIT ((MimiDrawnActionFlags)0x8)
 
 /**
+ * `MimiDrawnCreateInfo`'s flags: none yet.
+ */
+typedef MimiFlags64 MimiDrawnCreateFlags;
+
+/**
  * How the instance starts.
  */
 typedef MimiFlags64 MimiInstanceCreateFlags;
@@ -1829,6 +1835,11 @@ typedef MimiFlags64 MimiLayoutFlags;
 #define MIMI_LAYOUT_JUSTIFY_SELF_BIT ((MimiLayoutFlags)0x4000000)
 
 /**
+ * `MimiTrayInfo`'s flags: none yet.
+ */
+typedef MimiFlags64 MimiTrayFlags;
+
+/**
  * What a node takes dropped on it.
  */
 typedef MimiFlags64 MimiFileDropFlags;
@@ -1837,6 +1848,16 @@ typedef MimiFlags64 MimiFileDropFlags;
  * Any file, whatever its extension.
  */
 #define MIMI_FILE_DROP_ANY_FILE_BIT ((MimiFileDropFlags)0x2)
+
+/**
+ * `MimiNodeCreateInfo`'s flags: none yet.
+ */
+typedef MimiFlags64 MimiNodeCreateFlags;
+
+/**
+ * `MimiScrollViewCreateInfo`'s flags: none yet.
+ */
+typedef MimiFlags64 MimiScrollViewCreateFlags;
 
 /**
  * The modifiers a shortcut holds down: a new modifier is a new bit.
@@ -1853,6 +1874,11 @@ typedef MimiFlags64 MimiShortcutModifierFlags;
 #define MIMI_SHORTCUT_MODIFIER_ALT_BIT ((MimiShortcutModifierFlags)0x4)
 
 /**
+ * `MimiAlertInfo`'s flags: none yet.
+ */
+typedef MimiFlags64 MimiAlertFlags;
+
+/**
  * How an open dialog asks.
  */
 typedef MimiFlags64 MimiOpenFileDialogFlags;
@@ -1864,6 +1890,26 @@ typedef MimiFlags64 MimiOpenFileDialogFlags;
  * More than one.
  */
 #define MIMI_OPEN_FILE_DIALOG_MULTIPLE_BIT ((MimiOpenFileDialogFlags)0x2)
+
+/**
+ * `MimiSaveFileDialogInfo`'s flags: none yet.
+ */
+typedef MimiFlags64 MimiSaveFileDialogFlags;
+
+/**
+ * `MimiLaunchInfo`'s flags: none yet.
+ */
+typedef MimiFlags64 MimiLaunchFlags;
+
+/**
+ * `MimiTrashInfo`'s flags: none yet.
+ */
+typedef MimiFlags64 MimiTrashFlags;
+
+/**
+ * `MimiNotificationInfo`'s flags: none yet.
+ */
+typedef MimiFlags64 MimiNotificationFlags;
 
 /**
  * Where a list's or tree's rows can be dragged to, within it.
@@ -2151,6 +2197,10 @@ struct MimiExtent2Df {
 struct MimiDrawnCreateInfo {
   MimiStructureType type;
   const void* next;
+  /**
+   * Reserved: 0.
+   */
+  MimiDrawnCreateFlags flags;
   MimiNode parent;
   /**
    * Given back in its events and to `pfnDraw`.
@@ -3292,6 +3342,10 @@ struct MimiMenuItem {
 struct MimiTrayInfo {
   MimiStructureType type;
   const void* next;
+  /**
+   * Reserved: 0.
+   */
+  MimiTrayFlags flags;
   const char* title;
   /**
    * Its icon in the user's icon theme, by name; `iconFile` where there's
@@ -3327,6 +3381,10 @@ struct MimiFileDropInfo {
 struct MimiNodeCreateInfo {
   MimiStructureType type;
   const void* next;
+  /**
+   * Reserved: 0.
+   */
+  MimiNodeCreateFlags flags;
   MimiNodeKind kind;
   /**
    * The node it's appended to as it's made, as `mimiAppendChildren`
@@ -3352,6 +3410,10 @@ struct MimiNodeCreateInfo {
 struct MimiScrollViewCreateInfo {
   MimiStructureType type;
   const void* next;
+  /**
+   * Reserved: 0.
+   */
+  MimiScrollViewCreateFlags flags;
   MimiScrollAxes axes;
   /**
    * The node the scroll view is appended to as it's made;
@@ -3383,9 +3445,12 @@ struct MimiInsets {
  * What the platform sizes and shows things by now, as the Rust API's
  * widgets read it: for what the app draws or lays out itself to match
  * (a drawn widget as tall as a line of body text). Font sizes are in
- * points, the scale in pixels to a point.
+ * points, the scale in pixels to a point. The app sets `type`; what's
+ * chained on `next` is filled in too, as metrics come.
  */
 struct MimiPlatformMetrics {
+  MimiStructureType type;
+  void* next;
   float scaleFactor;
   /**
    * Each text style's font size: `MIMI_TEXT_STYLE_BODY`'s, and so on.
@@ -3425,6 +3490,10 @@ struct MimiAlertButton {
 struct MimiAlertInfo {
   MimiStructureType type;
   const void* next;
+  /**
+   * Reserved: 0.
+   */
+  MimiAlertFlags flags;
   /**
    * The window it shows on; `MIMI_NULL_HANDLE`: the focused one.
    */
@@ -3484,6 +3553,10 @@ struct MimiOpenFileDialogInfo {
 struct MimiSaveFileDialogInfo {
   MimiStructureType type;
   const void* next;
+  /**
+   * Reserved: 0.
+   */
+  MimiSaveFileDialogFlags flags;
   MimiNode window;
   void* userData;
   const char* title;
@@ -3510,6 +3583,10 @@ struct MimiSaveFileDialogInfo {
 struct MimiLaunchInfo {
   MimiStructureType type;
   const void* next;
+  /**
+   * Reserved: 0.
+   */
+  MimiLaunchFlags flags;
   MimiNode window;
   void* userData;
   MimiLaunchTarget targetType;
@@ -3522,6 +3599,10 @@ struct MimiLaunchInfo {
 struct MimiTrashInfo {
   MimiStructureType type;
   const void* next;
+  /**
+   * Reserved: 0.
+   */
+  MimiTrashFlags flags;
   MimiNode window;
   void* userData;
   uint32_t pathCount;
@@ -3538,6 +3619,10 @@ struct MimiTrashInfo {
 struct MimiNotificationInfo {
   MimiStructureType type;
   const void* next;
+  /**
+   * Reserved: 0.
+   */
+  MimiNotificationFlags flags;
   void* userData;
   /**
    * What it's known by: showing another with the same id replaces it,

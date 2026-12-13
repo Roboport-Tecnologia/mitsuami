@@ -2,6 +2,7 @@
 <registry>
     <comment>The MIMI_ROP_gtk_native extension to mitsuami's C API: a fragment to merge with mimi.xml. Generated from the crate's Rust source by mitsuami-ffi-gen: don't edit.</comment>
     <types>
+        <type category="bitmask" bitvalues="MimiGtkViewCreateFlagBitsROP">typedef <type>MimiFlags64</type> <name>MimiGtkViewCreateFlagsROP</name>;<comment>`MimiGtkViewCreateInfoROP`'s flags: none yet.</comment></type>
         <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiGtkTweakCallbackROP</name>)(<type>MimiNode</type> <name>node</name>, <type>void</type>* <name>widget</name>, <type>void</type>* <name>userData</name>);<comment>Runs on a node's `GtkWidget *` (`widget`, borrowed for the call): the control itself, a list's or text area's own view and not the scrolled window around it, a group's card. `userData` is the one it was set with.
 
 It may make no mimi calls: the platform runs it while it changes the tree, and they fail with `MIMI_ERROR_CALL_ORDER_INVALID`.</comment></type>
@@ -12,12 +13,15 @@ It may make no mimi calls: the platform runs it while it changes the tree, and t
             <comment>What `mimiCreateGtkViewROP` makes.</comment>
             <member values="MIMI_TYPE_GTK_VIEW_CREATE_INFO_ROP"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiGtkViewCreateFlagsROP</type> <name>flags</name><comment>Reserved: 0.</comment></member>
             <member optional="true"><type>MimiNode</type> <name>parent</name></member>
             <member optional="true"><type>void</type>* <name>userData</name><comment>Given back in its events and to `pfnCreate`.</comment></member>
             <member><type>PFN_mimiCreateGtkViewCallbackROP</type> <name>pfnCreate</name><comment>Required.</comment></member>
         </type>
     </types>
     <enums name="API Constants" comment="Constants that aren't an enum's">
+    </enums>
+    <enums name="MimiGtkViewCreateFlagBitsROP" type="bitmask">
     </enums>
     <commands>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED">
@@ -43,6 +47,7 @@ It may make no mimi calls: the platform runs it while it changes the tree, and t
                 <enum value="1" name="MIMI_ROP_gtk_native_SPEC_VERSION"/>
                 <enum value="&quot;MIMI_ROP_gtk_native&quot;" name="MIMI_ROP_GTK_NATIVE_EXTENSION_NAME"/>
                 <enum value="1000001001" extends="MimiStructureType" name="MIMI_TYPE_GTK_VIEW_CREATE_INFO_ROP"/>
+                <type name="MimiGtkViewCreateFlagsROP"/>
                 <type name="PFN_mimiGtkTweakCallbackROP"/>
                 <type name="PFN_mimiCreateGtkViewCallbackROP"/>
                 <type name="MimiGtkViewCreateInfoROP"/>

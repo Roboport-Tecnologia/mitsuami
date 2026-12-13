@@ -522,6 +522,7 @@ fn make(instance: &Instance, kind: MimiNodeKind, text: &CStr, tag: &'static CStr
     let info = MimiNodeCreateInfo {
         r#type: MIMI_TYPE_NODE_CREATE_INFO,
         next: std::ptr::null(),
+        flags: 0,
         kind,
         parent: MimiNode::NULL,
         userData: tag.as_ptr() as *mut c_void,
@@ -666,6 +667,7 @@ async fn the_first_event_is_ready_and_names_the_instance(app: TestApp) {
     let node_info = MimiNodeCreateInfo {
         r#type: MIMI_TYPE_NODE_CREATE_INFO,
         next: std::ptr::null(),
+        flags: 0,
         kind: MIMI_NODE_KIND_TEXT,
         parent: MimiNode::NULL,
         userData: std::ptr::null_mut(),
@@ -884,6 +886,7 @@ async fn nodes_go_only_where_the_tree_holds_them(app: TestApp) {
     let mut info = MimiNodeCreateInfo {
         r#type: MIMI_TYPE_NODE_CREATE_INFO,
         next: std::ptr::null(),
+        flags: 0,
         kind: MIMI_NODE_KIND_TEXT,
         parent: column,
         userData: c"made in place".as_ptr() as *mut c_void,
@@ -906,6 +909,7 @@ async fn nodes_go_only_where_the_tree_holds_them(app: TestApp) {
     let scroll_info = MimiScrollViewCreateInfo {
         r#type: MIMI_TYPE_SCROLL_VIEW_CREATE_INFO,
         next: std::ptr::null(),
+        flags: 0,
         axes: MIMI_SCROLL_AXES_VERTICAL,
         parent: column,
         userData: std::ptr::null_mut(),
@@ -969,6 +973,7 @@ async fn nodes_go_only_where_the_tree_holds_them(app: TestApp) {
     let scroll_info = MimiScrollViewCreateInfo {
         r#type: MIMI_TYPE_SCROLL_VIEW_CREATE_INFO,
         next: std::ptr::null(),
+        flags: 0,
         axes: MIMI_SCROLL_AXES_VERTICAL,
         parent: MimiNode::NULL,
         userData: c"scroll".as_ptr() as *mut c_void,
@@ -989,6 +994,7 @@ async fn only_kinds_made_this_way_are_made_this_way(app: TestApp) {
         let info = MimiNodeCreateInfo {
             r#type: MIMI_TYPE_NODE_CREATE_INFO,
             next: std::ptr::null(),
+            flags: 0,
             kind,
             parent: MimiNode::NULL,
             userData: std::ptr::null_mut(),
@@ -1002,6 +1008,7 @@ async fn only_kinds_made_this_way_are_made_this_way(app: TestApp) {
     let info = MimiNodeCreateInfo {
         r#type: MIMI_TYPE_NODE_CREATE_INFO,
         next: std::ptr::null(),
+        flags: 0,
         kind: MIMI_NODE_KIND_SEPARATOR,
         parent: MimiNode::NULL,
         userData: std::ptr::null_mut(),
@@ -1015,6 +1022,7 @@ async fn only_kinds_made_this_way_are_made_this_way(app: TestApp) {
     let info = MimiNodeCreateInfo {
         r#type: MIMI_TYPE_NODE_CREATE_INFO,
         next: (&grow as *const MimiLayoutInfo).cast(),
+        flags: 0,
         kind: MIMI_NODE_KIND_CONTAINER,
         parent: MimiNode::NULL,
         userData: std::ptr::null_mut(),
@@ -1040,6 +1048,21 @@ async fn properties_reach_the_node_and_bad_values_are_refused(app: TestApp) {
     starts(MIMI_NODE_KIND_TEXT_AREA, Prop::Lines(3));
     starts(MIMI_NODE_KIND_SLIDER, Prop::Range { min: 0.0, max: 100.0 });
     starts(MIMI_NODE_KIND_PROGRESS, Prop::Progress(None));
+    // A reserved field takes 0: a later version's bits may mean what this
+    // one can't do.
+    let reserved = MimiNodeCreateInfo {
+        r#type: MIMI_TYPE_NODE_CREATE_INFO,
+        next: std::ptr::null(),
+        flags: 1,
+        kind: MIMI_NODE_KIND_TEXT,
+        parent: MimiNode::NULL,
+        userData: std::ptr::null_mut(),
+        text: std::ptr::null(),
+    };
+    let mut none = MimiNode::NULL;
+    assert_eq!(unsafe { mimiCreateNode(instance.0, &reserved, &mut none) }, MIMI_ERROR_VALIDATION_FAILURE);
+    let message = last_message();
+    assert!(message.contains("createInfo.flags is 0x1: it's reserved"), "{message}");
     let props = |node: MimiNode| app.ui().props(node.id());
 
     assert_eq!(mimiSetBoolProperty(text, MIMI_BOOL_PROPERTY_ITALIC, MIMI_TRUE), MIMI_SUCCESS);
@@ -1518,6 +1541,7 @@ async fn messages_name_what_was_found_and_which_node(app: TestApp) {
     let mut info = MimiNodeCreateInfo {
         r#type: MIMI_TYPE_NODE_CREATE_INFO,
         next: std::ptr::null(),
+        flags: 0,
         kind: MIMI_NODE_KIND_BUTTON,
         parent: column,
         userData: std::ptr::null_mut(),
@@ -1786,6 +1810,7 @@ unsafe extern "C" fn build_row(list: MimiNode, row: MimiNode, key: MimiRowKey, _
     let info = MimiNodeCreateInfo {
         r#type: MIMI_TYPE_NODE_CREATE_INFO,
         next: std::ptr::null(),
+        flags: 0,
         kind: MIMI_NODE_KIND_TEXT,
         parent: row,
         userData: c"cell".as_ptr() as *mut c_void,
@@ -2029,6 +2054,7 @@ unsafe extern "C" fn build_cell(table: MimiNode, cell: MimiNode, key: MimiRowKey
     let info = MimiNodeCreateInfo {
         r#type: MIMI_TYPE_NODE_CREATE_INFO,
         next: std::ptr::null(),
+        flags: 0,
         kind: MIMI_NODE_KIND_TEXT,
         parent: cell,
         userData: std::ptr::null_mut(),
@@ -2242,6 +2268,7 @@ async fn a_drawn_widget_draws_and_hears_the_pointer_and_assistive_technology(app
     let info = MimiDrawnCreateInfo {
         r#type: MIMI_TYPE_DRAWN_CREATE_INFO,
         next: std::ptr::null(),
+        flags: 0,
         parent: MimiNode::NULL,
         userData: c"rating".as_ptr() as *mut c_void,
         size: MimiExtent2Df { width: 100.0, height: 20.0 },
@@ -2476,6 +2503,7 @@ async fn an_alert_answers_once_with_the_button_chosen(app: TestApp) {
     let mut info = MimiAlertInfo {
         r#type: MIMI_TYPE_ALERT_INFO,
         next: std::ptr::null(),
+        flags: 0,
         window: MimiNode::NULL,
         userData: c"delete group".as_ptr() as *mut c_void,
         title: c"Delete the group?".as_ptr(),
@@ -2550,6 +2578,7 @@ async fn file_dialogs_answer_with_paths_or_none(app: TestApp) {
     let save = MimiSaveFileDialogInfo {
         r#type: MIMI_TYPE_SAVE_FILE_DIALOG_INFO,
         next: std::ptr::null(),
+        flags: 0,
         window: MimiNode::NULL,
         userData: c"save".as_ptr() as *mut c_void,
         title: std::ptr::null(),
@@ -2595,7 +2624,11 @@ async fn file_dialogs_answer_with_paths_or_none(app: TestApp) {
 async fn services_report_how_they_went(app: TestApp) {
     let instance = Instance::attach(app.ui());
     // The platform's metrics, as the widgets read them.
-    let mut metrics = MimiPlatformMetrics::default();
+    let mut metrics = MimiPlatformMetrics {
+        r#type: MIMI_TYPE_PLATFORM_METRICS,
+        next: std::ptr::null_mut(),
+        ..unsafe { std::mem::zeroed() }
+    };
     assert_eq!(unsafe { mimiGetPlatformMetrics(instance.0, &mut metrics) }, MIMI_SUCCESS);
     let theirs = app.ui().metrics();
     assert_eq!((metrics.bodySize, metrics.captionSize), (theirs.font_sizes.body, theirs.font_sizes.caption));
@@ -2626,6 +2659,7 @@ async fn services_report_how_they_went(app: TestApp) {
     let launch = |target: &'static CStr, target_type, tag: &'static CStr| MimiLaunchInfo {
         r#type: MIMI_TYPE_LAUNCH_INFO,
         next: std::ptr::null(),
+        flags: 0,
         window: MimiNode::NULL,
         userData: tag.as_ptr() as *mut c_void,
         targetType: target_type,
@@ -2643,6 +2677,7 @@ async fn services_report_how_they_went(app: TestApp) {
     let trash = MimiTrashInfo {
         r#type: MIMI_TYPE_TRASH_INFO,
         next: std::ptr::null(),
+        flags: 0,
         window: MimiNode::NULL,
         userData: c"trash".as_ptr() as *mut c_void,
         pathCount: 1,
@@ -2667,6 +2702,7 @@ async fn services_report_how_they_went(app: TestApp) {
     let notification = MimiNotificationInfo {
         r#type: MIMI_TYPE_NOTIFICATION_INFO,
         next: std::ptr::null(),
+        flags: 0,
         userData: c"notify".as_ptr() as *mut c_void,
         id: c"build-42".as_ptr(),
         title: c"Build finished".as_ptr(),
@@ -2686,6 +2722,7 @@ async fn requests_left_pending_are_cancelled_when_the_instance_ends(app: TestApp
     let info = MimiAlertInfo {
         r#type: MIMI_TYPE_ALERT_INFO,
         next: std::ptr::null(),
+        flags: 0,
         window: MimiNode::NULL,
         userData: c"unanswered".as_ptr() as *mut c_void,
         title: c"Still there?".as_ptr(),
@@ -2715,6 +2752,7 @@ async fn a_request_cancelled_answers_once_cancelled(app: TestApp) {
     let info = MimiAlertInfo {
         r#type: MIMI_TYPE_ALERT_INFO,
         next: std::ptr::null(),
+        flags: 0,
         window: MimiNode::NULL,
         userData: c"called off".as_ptr() as *mut c_void,
         title: c"Wait for it?".as_ptr(),
@@ -3074,6 +3112,7 @@ async fn menus_report_the_item_chosen(app: TestApp) {
     let tray = MimiTrayInfo {
         r#type: MIMI_TYPE_TRAY_INFO,
         next: std::ptr::null(),
+        flags: 0,
         title: c"Test".as_ptr(),
         iconName: c"folder".as_ptr(),
         iconFile: std::ptr::null(),
@@ -3186,6 +3225,7 @@ async fn random_calls(app: &TestApp, instance: &Instance, seed: u64, steps: u32)
                 let info = MimiNodeCreateInfo {
                     r#type: if rng.below(10) == 0 { rng.pick(&[0, 99]) } else { MIMI_TYPE_NODE_CREATE_INFO },
                     next: std::ptr::null(),
+                    flags: 0,
                     kind: if rng.below(10) == 0 { rng.pick(&[-1, 0, 32, 37, 39]) } else { 1 + rng.below(31) as i32 },
                     // Sometimes made in place, wherever it may or may not go.
                     parent: if rng.below(4) == 0 { node } else { MimiNode::NULL },

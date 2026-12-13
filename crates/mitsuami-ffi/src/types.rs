@@ -105,6 +105,7 @@ pub const MIMI_TYPE_TABLE_CREATE_INFO: MimiStructureType = 37;
 pub const MIMI_TYPE_TREE_ITEM: MimiStructureType = 38;
 pub const MIMI_TYPE_TREE_CREATE_INFO: MimiStructureType = 39;
 pub const MIMI_TYPE_DRAWN_CREATE_INFO: MimiStructureType = 40;
+pub const MIMI_TYPE_PLATFORM_METRICS: MimiStructureType = 41;
 pub const MIMI_TYPE_ALERT_BUTTON: MimiStructureType = 30;
 pub const MIMI_TYPE_FILE_FILTER: MimiStructureType = 31;
 pub const MIMI_TYPE_EVENT_DATA_INSTANCE_READY: MimiStructureType = 100;
@@ -252,6 +253,7 @@ pub fn structure_type_name(value: MimiStructureType) -> Option<&'static str> {
         MIMI_TYPE_TREE_ITEM => "MIMI_TYPE_TREE_ITEM",
         MIMI_TYPE_TREE_CREATE_INFO => "MIMI_TYPE_TREE_CREATE_INFO",
         MIMI_TYPE_DRAWN_CREATE_INFO => "MIMI_TYPE_DRAWN_CREATE_INFO",
+        MIMI_TYPE_PLATFORM_METRICS => "MIMI_TYPE_PLATFORM_METRICS",
         MIMI_TYPE_ALERT_BUTTON => "MIMI_TYPE_ALERT_BUTTON",
         MIMI_TYPE_FILE_FILTER => "MIMI_TYPE_FILE_FILTER",
         MIMI_TYPE_EVENT_DATA_INSTANCE_READY => "MIMI_TYPE_EVENT_DATA_INSTANCE_READY",

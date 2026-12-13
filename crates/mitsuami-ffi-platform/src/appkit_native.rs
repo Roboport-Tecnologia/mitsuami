@@ -4,7 +4,7 @@
 use std::ffi::c_void;
 
 use mitsuami_ffi::extend::{self, Extension};
-use mitsuami_ffi::{MimiInstance, MimiNode, MimiResult, MimiStructureType};
+use mitsuami_ffi::{MimiFlags64, MimiInstance, MimiNode, MimiResult, MimiStructureType};
 
 pub static EXTENSION: Extension = Extension {
     name: "MIMI_ROP_appkit_native",
@@ -33,11 +33,16 @@ pub type PFN_mimiAppKitTweakCallbackROP =
 /// tree, and they fail with `MIMI_ERROR_CALL_ORDER_INVALID`.
 pub type PFN_mimiCreateAppKitViewCallbackROP = Option<unsafe extern "C" fn(userData: *mut c_void) -> *mut c_void>;
 
+/// `MimiAppKitViewCreateInfoROP`'s flags: none yet.
+pub type MimiAppKitViewCreateFlagsROP = MimiFlags64;
+
 /// What `mimiCreateAppKitViewROP` makes.
 #[repr(C)]
 pub struct MimiAppKitViewCreateInfoROP {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
+    /// Reserved: 0.
+    pub flags: MimiAppKitViewCreateFlagsROP,
     /// @optional
     pub parent: MimiNode,
     /// Given back in its events and to `pfnCreate`.
@@ -98,6 +103,7 @@ pub unsafe extern "C" fn mimiCreateAppKitViewROP(
     extend::extension_api(&EXTENSION, "mimiCreateAppKitViewROP", &[("instance", instance.0)], || {
         let out = unsafe { extend::out_ref(view, "view")? };
         let (info, _) = unsafe { extend::input(createInfo, "createInfo", &[])? };
+        extend::reserved_flags(info.flags, "createInfo.flags")?;
         let create = info
             .pfnCreate
             .ok_or_else(|| extend::Error::of("createInfo.pfnCreate", "null", "createInfo.pfnCreate is NULL"))?;

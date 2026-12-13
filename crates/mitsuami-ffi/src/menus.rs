@@ -66,11 +66,16 @@ pub struct MimiMenuItem {
     pub disabled: MimiBool32,
 }
 
+/// `MimiTrayInfo`'s flags: none yet.
+pub type MimiTrayFlags = MimiFlags64;
+
 /// The tray icon: `mimiSetTray`.
 #[repr(C)]
 pub struct MimiTrayInfo {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
+    /// Reserved: 0.
+    pub flags: MimiTrayFlags,
     pub title: *const c_char,
     /// Its icon in the user's icon theme, by name; `iconFile` where there's
     /// no theme.
@@ -363,6 +368,7 @@ pub unsafe extern "C" fn mimiSetMenuBar(
 pub unsafe extern "C" fn mimiSetTray(instance: MimiInstance, trayInfo: *const MimiTrayInfo) -> MimiResult {
     api("mimiSetTray", &[("instance", instance.0)], || {
         let (info, _) = unsafe { input(trayInfo, "trayInfo", &[])? };
+        crate::reserved_flags(info.flags, "trayInfo.flags")?;
         let ui = nodes::instance_ui(instance)?;
         let title = unsafe { text(info.title, "trayInfo.title")? };
         let icon_name = unsafe { text(info.iconName, "trayInfo.iconName")? };

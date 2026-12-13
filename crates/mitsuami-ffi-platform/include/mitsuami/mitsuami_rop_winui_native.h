@@ -94,6 +94,11 @@ enum {
   MIMI_FULL_SCREEN_MENU_BAR_AT_TOP_EDGE_ROP = 1000003432
 };
 
+/**
+ * `MimiWinUiViewCreateInfoROP`'s flags: none yet.
+ */
+typedef MimiFlags64 MimiWinUiViewCreateFlagsROP;
+
 typedef struct MimiWinUiViewCreateInfoROP MimiWinUiViewCreateInfoROP;
 
 /**
@@ -122,6 +127,10 @@ typedef void* (*PFN_mimiCreateWinUiViewCallbackROP)(void* userData);
 struct MimiWinUiViewCreateInfoROP {
   MimiStructureType type;
   const void* next;
+  /**
+   * Reserved: 0.
+   */
+  MimiWinUiViewCreateFlagsROP flags;
   MimiNode parent;
   /**
    * Given back in its events and to `pfnCreate`.

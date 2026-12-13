@@ -2,6 +2,7 @@
 <registry>
     <comment>The MIMI_ROP_winui_native extension to mitsuami's C API: a fragment to merge with mimi.xml. Generated from the crate's Rust source by mitsuami-ffi-gen: don't edit.</comment>
     <types>
+        <type category="bitmask" bitvalues="MimiWinUiViewCreateFlagBitsROP">typedef <type>MimiFlags64</type> <name>MimiWinUiViewCreateFlagsROP</name>;<comment>`MimiWinUiViewCreateInfoROP`'s flags: none yet.</comment></type>
         <type name="MimiMenuBarPlaceROP" category="enum"/>
         <type name="MimiToolbarPlaceROP" category="enum"/>
         <type name="MimiWindowPlacementROP" category="enum"/>
@@ -16,6 +17,7 @@ It may make no mimi calls: the platform runs it while it changes the tree, and t
             <comment>What `mimiCreateWinUiViewROP` makes.</comment>
             <member values="MIMI_TYPE_WIN_UI_VIEW_CREATE_INFO_ROP"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiWinUiViewCreateFlagsROP</type> <name>flags</name><comment>Reserved: 0.</comment></member>
             <member optional="true"><type>MimiNode</type> <name>parent</name></member>
             <member optional="true"><type>void</type>* <name>userData</name><comment>Given back in its events and to `pfnCreate`.</comment></member>
             <member><type>PFN_mimiCreateWinUiViewCallbackROP</type> <name>pfnCreate</name><comment>Required.</comment></member>
@@ -42,6 +44,8 @@ It may make no mimi calls: the platform runs it while it changes the tree, and t
     <enums name="MimiFullScreenMenuBarROP" type="enum" comment="A menu bar in the title bar in full screen, as `mitsuami::winui::FullScreenMenuBar`.">
         <enum value="1000003431" name="MIMI_FULL_SCREEN_MENU_BAR_HIDDEN_ROP" comment="Hidden with the title bar: the default."/>
         <enum value="1000003432" name="MIMI_FULL_SCREEN_MENU_BAR_AT_TOP_EDGE_ROP" comment="Shown over the content while the pointer is at the screen's top edge, as macOS shows its menu bar in full screen."/>
+    </enums>
+    <enums name="MimiWinUiViewCreateFlagBitsROP" type="bitmask">
     </enums>
     <commands>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED">
@@ -108,6 +112,7 @@ It may make no mimi calls: the platform runs it while it changes the tree, and t
                 <enum value="1" name="MIMI_ROP_winui_native_SPEC_VERSION"/>
                 <enum value="&quot;MIMI_ROP_winui_native&quot;" name="MIMI_ROP_WINUI_NATIVE_EXTENSION_NAME"/>
                 <enum value="1000003001" extends="MimiStructureType" name="MIMI_TYPE_WIN_UI_VIEW_CREATE_INFO_ROP"/>
+                <type name="MimiWinUiViewCreateFlagsROP"/>
                 <type name="MimiMenuBarPlaceROP"/>
                 <type name="MimiToolbarPlaceROP"/>
                 <type name="MimiWindowPlacementROP"/>

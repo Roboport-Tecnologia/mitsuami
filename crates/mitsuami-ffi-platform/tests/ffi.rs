@@ -104,6 +104,7 @@ fn node(instance: &Instance, kind: MimiNodeKind, text: &CStr) -> MimiNode {
     let info = MimiNodeCreateInfo {
         r#type: MIMI_TYPE_NODE_CREATE_INFO,
         next: std::ptr::null(),
+        flags: 0,
         kind,
         parent: MimiNode::NULL,
         userData: std::ptr::null_mut(),
@@ -189,6 +190,7 @@ mod gtk {
         let info = MimiGtkViewCreateInfoROP {
             r#type: MIMI_TYPE_GTK_VIEW_CREATE_INFO_ROP,
             next: std::ptr::null(),
+            flags: 0,
             parent: column,
             userData: std::ptr::null_mut(),
             pfnCreate: Some(make_label),
@@ -335,6 +337,7 @@ mod qt {
         let info = MimiQtViewCreateInfoROP {
             r#type: MIMI_TYPE_QT_VIEW_CREATE_INFO_ROP,
             next: std::ptr::null(),
+            flags: 0,
             parent: column,
             userData: std::ptr::null_mut(),
             pfnCreate: Some(make_item),
@@ -500,6 +503,7 @@ unsafe extern "C" fn build_row(list: MimiNode, row: MimiNode, key: MimiRowKey, _
     let info = MimiNodeCreateInfo {
         r#type: MIMI_TYPE_NODE_CREATE_INFO,
         next: std::ptr::null(),
+        flags: 0,
         kind: MIMI_NODE_KIND_TEXT,
         parent: row,
         userData: std::ptr::null_mut(),

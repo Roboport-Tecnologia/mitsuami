@@ -4,7 +4,7 @@
 use std::ffi::c_void;
 
 use mitsuami_ffi::extend::{self, Extension};
-use mitsuami_ffi::{MimiInstance, MimiNode, MimiResult, MimiStructureType};
+use mitsuami_ffi::{MimiFlags64, MimiInstance, MimiNode, MimiResult, MimiStructureType};
 
 pub static EXTENSION: Extension = Extension {
     name: "MIMI_ROP_gtk_native",
@@ -34,11 +34,16 @@ pub type PFN_mimiGtkTweakCallbackROP =
 /// tree, and they fail with `MIMI_ERROR_CALL_ORDER_INVALID`.
 pub type PFN_mimiCreateGtkViewCallbackROP = Option<unsafe extern "C" fn(userData: *mut c_void) -> *mut c_void>;
 
+/// `MimiGtkViewCreateInfoROP`'s flags: none yet.
+pub type MimiGtkViewCreateFlagsROP = MimiFlags64;
+
 /// What `mimiCreateGtkViewROP` makes.
 #[repr(C)]
 pub struct MimiGtkViewCreateInfoROP {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
+    /// Reserved: 0.
+    pub flags: MimiGtkViewCreateFlagsROP,
     /// @optional
     pub parent: MimiNode,
     /// Given back in its events and to `pfnCreate`.
@@ -98,6 +103,7 @@ pub unsafe extern "C" fn mimiCreateGtkViewROP(
     extend::extension_api(&EXTENSION, "mimiCreateGtkViewROP", &[("instance", instance.0)], || {
         let out = unsafe { extend::out_ref(view, "view")? };
         let (info, _) = unsafe { extend::input(createInfo, "createInfo", &[])? };
+        extend::reserved_flags(info.flags, "createInfo.flags")?;
         let create = info
             .pfnCreate
             .ok_or_else(|| extend::Error::of("createInfo.pfnCreate", "null", "createInfo.pfnCreate is NULL"))?;

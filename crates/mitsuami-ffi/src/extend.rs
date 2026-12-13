@@ -232,6 +232,11 @@ pub fn extension_api_mid_turn(
     crate::mid_turn_allowed(|| extension_api(extension, name, handles, f))
 }
 
+/// An error unless a reserved `flags` field is 0.
+pub fn reserved_flags(flags: crate::MimiFlags64, what: &str) -> Result<()> {
+    crate::reserved_flags(flags, what)
+}
+
 /// An error once the instance has started (its loop runs, or an embedded
 /// one is on the host's): for choices the platform reads as it starts.
 pub fn before_run(what: &str) -> Result<()> {

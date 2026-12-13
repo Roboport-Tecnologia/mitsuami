@@ -54,11 +54,16 @@ pub struct MimiAlertButton {
     pub destructive: MimiBool32,
 }
 
+/// `MimiAlertInfo`'s flags: none yet.
+pub type MimiAlertFlags = MimiFlags64;
+
 /// What `mimiShowAlert` shows.
 #[repr(C)]
 pub struct MimiAlertInfo {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
+    /// Reserved: 0.
+    pub flags: MimiAlertFlags,
     /// The window it shows on; `MIMI_NULL_HANDLE`: the focused one.
     ///
     /// @optional
@@ -116,11 +121,16 @@ pub struct MimiOpenFileDialogInfo {
     pub filters: *const MimiFileFilter,
 }
 
+/// `MimiSaveFileDialogInfo`'s flags: none yet.
+pub type MimiSaveFileDialogFlags = MimiFlags64;
+
 /// What `mimiShowSaveFileDialog` asks for.
 #[repr(C)]
 pub struct MimiSaveFileDialogInfo {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
+    /// Reserved: 0.
+    pub flags: MimiSaveFileDialogFlags,
     /// @optional
     pub window: MimiNode,
     pub userData: *mut c_void,
@@ -150,11 +160,16 @@ pub const MIMI_LAUNCH_TARGET_PATH: MimiLaunchTarget = 0;
 /// A link, in the user's browser or the app for its scheme.
 pub const MIMI_LAUNCH_TARGET_URL: MimiLaunchTarget = 1;
 
+/// `MimiLaunchInfo`'s flags: none yet.
+pub type MimiLaunchFlags = MimiFlags64;
+
 /// What `mimiLaunch` opens.
 #[repr(C)]
 pub struct MimiLaunchInfo {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
+    /// Reserved: 0.
+    pub flags: MimiLaunchFlags,
     /// @optional
     pub window: MimiNode,
     pub userData: *mut c_void,
@@ -162,11 +177,16 @@ pub struct MimiLaunchInfo {
     pub target: *const c_char,
 }
 
+/// `MimiTrashInfo`'s flags: none yet.
+pub type MimiTrashFlags = MimiFlags64;
+
 /// What `mimiMoveToTrash` moves.
 #[repr(C)]
 pub struct MimiTrashInfo {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
+    /// Reserved: 0.
+    pub flags: MimiTrashFlags,
     /// @optional
     pub window: MimiNode,
     pub userData: *mut c_void,
@@ -179,11 +199,16 @@ pub struct MimiTrashInfo {
     pub paths: *const *const c_char,
 }
 
+/// `MimiNotificationInfo`'s flags: none yet.
+pub type MimiNotificationFlags = MimiFlags64;
+
 /// What `mimiShowNotification` shows.
 #[repr(C)]
 pub struct MimiNotificationInfo {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
+    /// Reserved: 0.
+    pub flags: MimiNotificationFlags,
     pub userData: *mut c_void,
     /// What it's known by: showing another with the same id replaces it,
     /// `mimiWithdrawNotification` takes it away, and a click on it sends
@@ -417,6 +442,7 @@ pub unsafe extern "C" fn mimiShowAlert(
 ) -> MimiResult {
     api("mimiShowAlert", &[("instance", instance.0)], || {
         let (info, _) = unsafe { input(alertInfo, "alertInfo", &[])? };
+        crate::reserved_flags(info.flags, "alertInfo.flags")?;
         let ui = nodes::instance_ui(instance)?;
         let window = owner(info.window)?;
         let title = unsafe { text(info.title, "alertInfo.title")? };
@@ -668,6 +694,7 @@ pub unsafe extern "C" fn mimiShowSaveFileDialog(
 ) -> MimiResult {
     api("mimiShowSaveFileDialog", &[("instance", instance.0)], || {
         let (info, _) = unsafe { input(dialogInfo, "dialogInfo", &[])? };
+        crate::reserved_flags(info.flags, "dialogInfo.flags")?;
         let ui = nodes::instance_ui(instance)?;
         let window = owner(info.window)?;
         let title = unsafe { text(info.title, "dialogInfo.title")? };
@@ -777,6 +804,7 @@ pub unsafe extern "C" fn mimiLaunch(
 ) -> MimiResult {
     api("mimiLaunch", &[("instance", instance.0)], || {
         let (info, _) = unsafe { input(launchInfo, "launchInfo", &[])? };
+        crate::reserved_flags(info.flags, "launchInfo.flags")?;
         let ui = nodes::instance_ui(instance)?;
         let window = owner(info.window)?;
         if info.target.is_null() || unsafe { *info.target } == 0 {
@@ -818,6 +846,7 @@ pub unsafe extern "C" fn mimiMoveToTrash(
 ) -> MimiResult {
     api("mimiMoveToTrash", &[("instance", instance.0)], || {
         let (info, _) = unsafe { input(trashInfo, "trashInfo", &[])? };
+        crate::reserved_flags(info.flags, "trashInfo.flags")?;
         let ui = nodes::instance_ui(instance)?;
         let window = owner(info.window)?;
         let paths = unsafe { array(info.paths, info.pathCount, "trashInfo.paths")? }
@@ -852,6 +881,7 @@ pub unsafe extern "C" fn mimiShowNotification(
 ) -> MimiResult {
     api("mimiShowNotification", &[("instance", instance.0)], || {
         let (info, _) = unsafe { input(notificationInfo, "notificationInfo", &[])? };
+        crate::reserved_flags(info.flags, "notificationInfo.flags")?;
         let ui = nodes::instance_ui(instance)?;
         let id = unsafe { text(info.id, "notificationInfo.id")? };
         let title = unsafe { text(info.title, "notificationInfo.title")? };

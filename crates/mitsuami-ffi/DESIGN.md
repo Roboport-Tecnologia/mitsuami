@@ -97,8 +97,9 @@ MimiStructureType type;   /* MIMI_TYPE_WINDOW_CREATE_INFO, ... */
 const void *next;       /* NULL, or the next struct in the chain */
 ```
 
-(`void *next` in structs the library fills.) A struct can't grow; a new
-release adds a new struct the app chains on `next`. The library checks
+(`void *next` in structs the library fills.) A struct the app allocates
+can't grow; a new release adds a new struct the app chains on `next`
+(§15 says what else may change, and what can't). The library checks
 `type` on every struct, so a struct of the wrong kind or an uninitialised
 one is `MIMI_ERROR_VALIDATION_FAILURE`, not a crash.
 
@@ -954,3 +955,64 @@ on `mimi*` through libmitsuami's `mitsuami_helpers.h` (2026-12-13).
    the menu bar in full screen). What the Rust test kit's locators do is
    `MIMI_ROP_testing`'s, version 2 (§10). Platform metrics changing
    reach neither: the core lays out again, and neither API hears of it.
+
+## 15. Compatibility
+
+Once 1.0 is released, the API changes in only these ways. A minor version
+adds; a patch fixes; anything else waits for 2.0, a new soname
+(`libmitsuami.so.2`) beside the old one. Until then (2026-12-13) nothing
+is released, and the rules are what the shape review that drafted them
+made true: every create and request info has `flags`, and every struct
+the app allocates that may grow has `type` and `next`.
+
+**What a minor version may add:**
+- Functions, structs, handles, node kinds, properties, event types,
+  request types, result codes, and values of any enum.
+- Bits of a `flags` field. Each create and request info has one, reserved
+  as 0 until its first bit; a library that doesn't know a bit refuses it
+  (`MIMI_ERROR_VALIDATION_FAILURE`), and an app can't meet an older
+  library anyway (§10).
+- Structs to chain on an existing one's `next`, each with its own
+  structure type: how a struct the app allocates grows (§4). Layout's next
+  fields are a chained struct with a mask of its own, as `MimiLayoutInfo`'s
+  are its mask's.
+- Members at the end of a struct only the library allocates and passes by
+  pointer, never in an array (events, `MimiDebugMessengerCallbackData`):
+  an app built for the older version reads the part it knows.
+- Registry attributes and elements (`default`, `mirrors`, `<helpers>`):
+  they describe the ABI without changing it, and a binding's generator
+  ignores what it doesn't know.
+
+**What never changes within 1.x:**
+- A function's name, parameters, or what a documented call does. A fix
+  that makes a call do what its documentation says is a patch.
+- The layout of a struct the app allocates (create and request infos,
+  outputs the app passes to be filled: `MimiPlatformMetrics`,
+  `MimiExtensionProperties`): no member added, removed, moved or retyped.
+- Value structs without `type` (`MimiLength`, `MimiEdges`, `MimiColor`,
+  `MimiExtent2Df`, `MimiShortcut`…): fixed for good. A different shape is
+  a new type.
+- A callback's signature (`PFN_*`): what it would need more of comes in
+  an event, or in a new member of a chained struct with a new callback.
+- Numbers: a value, once given, keeps its meaning.
+
+**What an app must take:** values it doesn't know in what the library
+gives it. An event type it doesn't know is ignored; a request type,
+outcome, key code or result code it doesn't know is handled as the
+nearest it does (`MIMI_FAILED` for any error).
+
+**Numbers.** The core's values run a thousand at a time, each laid out as
+its first thousand: structure types below 100, node events 101 to 199,
+requests' answers 200 to 299, the instance's events from 300. When one
+range fills, the core goes on in the next thousand (1101 to 1199 are
+node events), up to the extensions' 1,000,000,000; a node event is still
+one whose value modulo 1000 is 101 to 199 (§7). Each extension has one
+thousand (§10): an extension that outgrows it is followed by a new one,
+as Vulkan's are.
+
+**Extensions** version on their own (`extensionVersion`), by the same
+rules. One that must change incompatibly is replaced by another of a new
+name (`MIMI_ROP_testing2`), which a library can list beside the old.
+Which extensions 1.0 settles: the core's, and those libmitsuami ships:
+mitsuami-ffi-platform's and `MIMI_ROP_extras`.
+

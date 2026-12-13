@@ -17,6 +17,11 @@ extern "C" {
 
 #define MIMI_TYPE_APP_KIT_VIEW_CREATE_INFO_ROP ((MimiStructureType)1000002001)
 
+/**
+ * `MimiAppKitViewCreateInfoROP`'s flags: none yet.
+ */
+typedef MimiFlags64 MimiAppKitViewCreateFlagsROP;
+
 typedef struct MimiAppKitViewCreateInfoROP MimiAppKitViewCreateInfoROP;
 
 /**
@@ -45,6 +50,10 @@ typedef void* (*PFN_mimiCreateAppKitViewCallbackROP)(void* userData);
 struct MimiAppKitViewCreateInfoROP {
   MimiStructureType type;
   const void* next;
+  /**
+   * Reserved: 0.
+   */
+  MimiAppKitViewCreateFlagsROP flags;
   MimiNode parent;
   /**
    * Given back in its events and to `pfnCreate`.
