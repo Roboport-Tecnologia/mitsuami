@@ -263,10 +263,11 @@ pub unsafe extern "C" fn mimiSetWinUiPropertyROP(
         let value = unsafe { extend::text(value, "value")? };
         // A style of one setter, which XAML's parser makes as markup does:
         // the property found on the element's type, the value converted.
+        // `x:` is declared, as a page declares it, for `{x:Null}`.
         let class = object.GetRuntimeClassName().map_err(|e| xaml_error("element", e))?.to_string_lossy();
         let (namespace, ty) = class.rsplit_once('.').unwrap_or(("Microsoft.UI.Xaml.Controls", &class));
         let xaml = format!(
-            r#"<Style xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:t="using:{namespace}" TargetType="t:{ty}"><Setter Property="{}" Value="{}"/></Style>"#,
+            r#"<Style xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:t="using:{namespace}" TargetType="t:{ty}"><Setter Property="{}" Value="{}"/></Style>"#,
             attribute(&name),
             attribute(&value)
         );
@@ -275,7 +276,16 @@ pub unsafe extern "C" fn mimiSetWinUiPropertyROP(
             style.Setters()?.cast::<IVector<w::SetterBase>>()?.GetAt(0)?.cast()
         })()
         .map_err(|e| xaml_error("name and value", e))?;
-        let set = (|| object.cast::<w::DependencyObject>()?.SetValue(&setter.Property()?, &setter.Value()?))();
+        let set = (|| {
+            // `{x:Null}`'s value is null, which windows-rs reads as an error
+            // that succeeded.
+            let value = match setter.Value() {
+                Ok(value) => Some(value),
+                Err(e) if e.code().is_ok() => None,
+                Err(e) => return Err(e),
+            };
+            object.cast::<w::DependencyObject>()?.SetValue(&setter.Property()?, value.as_ref())
+        })();
         set.map_err(|e| xaml_error("name and value", e))
     })
 }

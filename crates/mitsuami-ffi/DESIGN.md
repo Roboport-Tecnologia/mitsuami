@@ -926,9 +926,17 @@ on `mimi*` through libmitsuami's `mitsuami_helpers.h` (2026-12-13).
    couldn't. Then the platform extensions. (Done, 2026-12-12: the
    platforms' are mitsuami-ffi-platform's modules, one extension each,
    with surfaces' handles in plain pointers and ids so their headers
-   need no platform headers. On AppKit and WinUI the tests list and
-   enable them and acquire a surface, but call none of their functions
-   yet.)
+   need no platform headers. On AppKit the tests list and enable them
+   and acquire a surface, but call none of their functions yet. On WinUI
+   they also run (2026-12-13, `tests/ffi.rs`'s `winui` module): a tweak
+   gets its node's element after its props, a view hosts the app's
+   element and lets it go with its node, and C sets XAML properties by
+   name, attached ones and `{StaticResource …}` and `{x:Null}` included,
+   and merges resources. They found `x:` undeclared in the setter's
+   markup and `{x:Null}` refused as an error, both fixed.
+   `{ThemeResource …}` still doesn't take, though the function's
+   comment offers it: XAML resolves a theme resource only once a style
+   is applied, so its value can't be lifted out of a setter.)
    With the generator a crate, what the wrappers (§12b) need of the
    ABI: `mimiGetNodeInstance`, the core's tables of which kinds take
    which props and send which events (§13), the check they give every

@@ -16,7 +16,7 @@ thread_local! {
     static HEARD: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
 
-// Only Linux's native views and tweaks are tested here.
+// Linux's and Windows' native views and tweaks are tested here.
 fn heard() -> Vec<String> {
     HEARD.with(|h| h.take())
 }
@@ -126,6 +126,11 @@ async fn the_platform_s_extensions_are_listed_and_enabled(app: TestApp) {
     #[cfg(all(target_os = "linux", not(feature = "kde")))]
     assert_eq!(
         mitsuami_ffi_platform::gtk_native::mimiSetGtkTweakROP(text, None, std::ptr::null_mut()),
+        MIMI_ERROR_FUNCTION_UNSUPPORTED
+    );
+    #[cfg(windows)]
+    assert_eq!(
+        mitsuami_ffi_platform::winui_native::mimiSetWinUiTweakROP(text, None, std::ptr::null_mut()),
         MIMI_ERROR_FUNCTION_UNSUPPORTED
     );
     let _ = text;
@@ -262,6 +267,144 @@ mod gtk {
             other
         };
         assert_eq!(mimiSetGtkTweakROP(other, None, std::ptr::null_mut()), MIMI_ERROR_VALIDATION_FAILURE);
+    }
+}
+
+#[cfg(windows)]
+mod winui {
+    use super::*;
+    use mitsuami::winui::bindings as w;
+    use mitsuami::winui::windows_core::{IInspectable, Interface};
+    use mitsuami_ffi_platform::winui_native::*;
+
+    unsafe extern "C" fn tweaked(_node: MimiNode, element: *mut c_void, _user: *mut c_void) {
+        let element = unsafe { IInspectable::from_raw_borrowed(&element) }.expect("the node's element");
+        let class = element.GetRuntimeClassName().unwrap().to_string_lossy();
+        // A tweak sets the element's properties by name: mid-turn, which
+        // these may. Not its size, which is the core's layout.
+        let set = unsafe { mimiSetWinUiPropertyROP(element.as_raw(), c"CornerRadius".as_ptr(), c"8".as_ptr()) };
+        assert_eq!(set, MIMI_SUCCESS);
+        HEARD.with(|h| h.borrow_mut().push(format!("tweaked {class}")));
+    }
+
+    /// A tweak gets the node's own element, after its props and again when
+    /// they change, and sets what it sets by name.
+    #[mitsuami_test::test]
+    async fn a_tweak_runs_on_the_node_s_element_after_its_props(app: TestApp) {
+        let instance = Instance::attach(app.ui(), true);
+        let button = node(&instance, MIMI_NODE_KIND_BUTTON, c"Share");
+        app.mount(move || Adopt(button));
+        assert_eq!(mimiSetWinUiTweakROP(button, Some(tweaked), std::ptr::null_mut()), MIMI_SUCCESS);
+        app.settle().await;
+        if app.is_headless() {
+            // Headless has no elements to tweak.
+            assert!(heard().is_empty());
+            return;
+        }
+        let once = ["tweaked Microsoft.UI.Xaml.Controls.Button"];
+        assert_eq!(heard(), once);
+        let label = c"Share again";
+        assert_eq!(unsafe { mimiSetTextProperty(button, MIMI_TEXT_PROPERTY_LABEL, label.as_ptr()) }, MIMI_SUCCESS);
+        app.settle().await;
+        assert_eq!(heard(), once);
+        // Taken away, it runs no more.
+        assert_eq!(mimiSetWinUiTweakROP(button, None, std::ptr::null_mut()), MIMI_SUCCESS);
+        assert_eq!(unsafe { mimiSetTextProperty(button, MIMI_TEXT_PROPERTY_LABEL, c"Again".as_ptr()) }, MIMI_SUCCESS);
+        app.settle().await;
+        assert!(heard().is_empty());
+    }
+
+    thread_local! {
+        static MADE: RefCell<Option<mitsuami::winui::windows_core::Weak<w::TextBlock>>> = const { RefCell::new(None) };
+    }
+
+    unsafe extern "C" fn make_text(_user: *mut c_void) -> *mut c_void {
+        HEARD.with(|h| h.borrow_mut().push("created".into()));
+        let text = w::TextBlock::new().unwrap();
+        text.cast::<w::ITextBlock>().unwrap().SetText("native").unwrap();
+        MADE.with(|m| *m.borrow_mut() = Some(text.downgrade().unwrap()));
+        // As C makes it: a reference the node takes.
+        text.cast::<IInspectable>().unwrap().into_raw()
+    }
+
+    /// A view hosts the app's element once the platform makes the node, and
+    /// lets it go with the node.
+    #[mitsuami_test::test]
+    async fn a_view_hosts_the_app_s_element_and_frees_it_with_the_node(app: TestApp) {
+        let instance = Instance::attach(app.ui(), true);
+        let column = node(&instance, MIMI_NODE_KIND_CONTAINER, c"");
+        let info = MimiWinUiViewCreateInfoROP {
+            r#type: MIMI_TYPE_WIN_UI_VIEW_CREATE_INFO_ROP,
+            next: std::ptr::null(),
+            flags: 0,
+            parent: column,
+            userData: std::ptr::null_mut(),
+            pfnCreate: Some(make_text),
+        };
+        let mut view = MimiNode::NULL;
+        assert_eq!(unsafe { mimiCreateWinUiViewROP(instance.0, &info, &mut view) }, MIMI_SUCCESS);
+        let mut kind = 0;
+        assert_eq!(unsafe { mimiGetNodeKind(view, &mut kind) }, MIMI_SUCCESS);
+        assert_eq!(kind, MIMI_NODE_KIND_NATIVE_VIEW);
+        app.mount(move || Adopt(column));
+        app.settle().await;
+        if app.is_headless() {
+            assert!(heard().is_empty());
+            return;
+        }
+        assert_eq!(heard(), ["created"]);
+        let made = MADE.with(|m| m.borrow_mut().take()).expect("the view's element");
+        let text = made.upgrade().expect("the element, while its node lives");
+        assert_eq!(text.cast::<w::ITextBlock>().unwrap().Text().unwrap(), "native");
+        drop(text);
+        // The node holds the only reference: destroying it frees the element.
+        assert_eq!(mimiDestroyNode(view), MIMI_SUCCESS);
+        app.settle().await;
+        assert!(made.upgrade().is_none(), "the element outlived its node");
+        // Drawn widgets and views have no element of mitsuami's to tweak.
+        let mut other = MimiNode::NULL;
+        assert_eq!(unsafe { mimiCreateWinUiViewROP(instance.0, &info, &mut other) }, MIMI_SUCCESS);
+        assert_eq!(mimiSetWinUiTweakROP(other, None, std::ptr::null_mut()), MIMI_ERROR_VALIDATION_FAILURE);
+    }
+
+    /// C sets XAML properties by name, in markup's syntax, and merges
+    /// resources, and hears why what XAML refuses didn't take.
+    #[mitsuami_test::test]
+    async fn xaml_properties_and_resources_are_set_by_name(app: TestApp) {
+        let _instance = Instance::attach(app.ui(), true);
+        if app.is_headless() {
+            return;
+        }
+        let text = w::TextBlock::new().unwrap();
+        let element = text.cast::<IInspectable>().unwrap();
+        let set = |name: &CStr, value: &CStr| unsafe {
+            mimiSetWinUiPropertyROP(element.as_raw(), name.as_ptr(), value.as_ptr())
+        };
+        assert_eq!(set(c"Text", c"Tab\there <&>"), MIMI_SUCCESS);
+        assert_eq!(set(c"FontSize", c"20"), MIMI_SUCCESS);
+        assert_eq!(set(c"MaxLines", c"2"), MIMI_SUCCESS);
+        assert_eq!(set(c"Margin", c"4,0,4,0"), MIMI_SUCCESS);
+        // An attached property, and a markup extension.
+        assert_eq!(set(c"ToolTipService.ToolTip", c"A hint"), MIMI_SUCCESS);
+        assert_eq!(set(c"Style", c"{StaticResource CaptionTextBlockStyle}"), MIMI_SUCCESS);
+        assert_eq!(set(c"Tag", c"{x:Null}"), MIMI_SUCCESS);
+        let read = text.cast::<w::ITextBlock>().unwrap();
+        assert_eq!(read.Text().unwrap(), "Tab\there <&>");
+        assert_eq!(read.FontSize().unwrap(), 20.0);
+        assert_eq!(read.MaxLines().unwrap(), 2);
+        // What XAML refuses.
+        assert_eq!(set(c"NoSuchProperty", c"1"), MIMI_ERROR_VALIDATION_FAILURE);
+        assert_eq!(set(c"FontSize", c"large"), MIMI_ERROR_VALIDATION_FAILURE);
+        let null = unsafe { mimiSetWinUiPropertyROP(std::ptr::null_mut(), c"Text".as_ptr(), c"x".as_ptr()) };
+        assert_eq!(null, MIMI_ERROR_VALIDATION_FAILURE);
+
+        let merge = |xaml: &CStr| unsafe { mimiMergeWinUiResourcesROP(element.as_raw(), xaml.as_ptr()) };
+        let dictionary = c"<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\"><x:Double x:Key=\"Gap\">8</x:Double></ResourceDictionary>";
+        assert_eq!(merge(dictionary), MIMI_SUCCESS);
+        let merged = text.cast::<w::FrameworkElement>().unwrap().Resources().unwrap().MergedDictionaries().unwrap();
+        assert_eq!(merged.Size().unwrap(), 1);
+        assert_eq!(merge(c"<ResourceDictionary"), MIMI_ERROR_VALIDATION_FAILURE);
+        assert_eq!(merged.Size().unwrap(), 1);
     }
 }
 
