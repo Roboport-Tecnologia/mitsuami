@@ -4,6 +4,7 @@
 //! and every argument it can't take is an error, never a crash.
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::ffi::{CStr, CString, c_char, c_void};
 
 use mitsuami::core::style::Style;
@@ -629,6 +630,74 @@ fn clone_form(instance: &Instance) -> MimiNode {
     assert_eq!(mimiSetEnumProperty(clone, MIMI_ENUM_PROPERTY_BUTTON_ROLE, MIMI_BUTTON_ROLE_DEFAULT), MIMI_SUCCESS);
     assert_eq!(append(column, &[title, url, bare, clone]), MIMI_SUCCESS);
     column
+}
+
+/// A node shows the registry's default for each bool property it takes,
+/// where the platform reads one back: a binding skips a set equal to the
+/// default, so a platform that starts otherwise needs `platform` there.
+/// AppKit's stepper wraps unless told, and `WRAP_AROUND` said `MIMI_FALSE`
+/// (mitsuamia, 2026-12-13).
+#[mitsuami_test::test]
+async fn new_nodes_show_the_registrys_bool_defaults(app: TestApp) {
+    let registry = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/registry/mimi.xml")).unwrap();
+    let attr = |line: &str, name: &str| {
+        let start = line.find(&format!(" {name}=\""))? + name.len() + 3;
+        Some(line[start..start + line[start..].find('"')?].to_string())
+    };
+    let enums = || registry.lines().filter(|l| l.trim_start().starts_with("<enum value="));
+    // Kinds `mimiCreateNode` makes alone, by name.
+    let kinds: HashMap<String, MimiNodeKind> = enums()
+        .filter(|l| attr(l, "create").as_deref() == Some("mimiCreateNode"))
+        .filter_map(|l| Some((attr(l, "name")?, attr(l, "value")?.parse().ok()?)))
+        .collect();
+    // Each bool property's default for each kind that takes it.
+    let mut expected: Vec<(String, String, bool)> = Vec::new();
+    for line in enums().filter(|l| attr(l, "name").is_some_and(|n| n.starts_with("MIMI_BOOL_PROPERTY_"))) {
+        let (name, default) = (attr(line, "name").unwrap(), attr(line, "default").unwrap_or_default());
+        let per_kind = attr(line, "defaults").unwrap_or_default();
+        for kind in attr(line, "kinds").unwrap_or_default().split(',').filter(|k| kinds.contains_key(*k)) {
+            let own = per_kind.split(' ').find_map(|d| d.strip_prefix(kind)?.strip_prefix('='));
+            match own.unwrap_or(&default) {
+                "MIMI_TRUE" => expected.push((name.clone(), kind.to_string(), true)),
+                "MIMI_FALSE" => expected.push((name.clone(), kind.to_string(), false)),
+                _ => {}
+            }
+        }
+    }
+    let values: HashMap<String, i64> =
+        enums().filter_map(|l| Some((attr(l, "name")?, attr(l, "value")?.parse().ok()?))).collect();
+
+    let instance = Instance::attach(app.ui());
+    let column = make(&instance, MIMI_NODE_KIND_CONTAINER, c"", c"column");
+    let mut made: HashMap<String, MimiNode> = HashMap::new();
+    for kind in expected.iter().map(|(_, k, _)| k) {
+        if made.contains_key(kind) {
+            continue;
+        }
+        let node = make(&instance, kinds[kind], c"", c"node");
+        // Kinds that go elsewhere (a sidebar in a window) are left out.
+        if append(column, &[node]) != MIMI_SUCCESS {
+            assert_eq!(mimiDestroyNode(node), MIMI_SUCCESS);
+            continue;
+        }
+        made.insert(kind.clone(), node);
+    }
+    app.mount(move || Adopt(column));
+    app.settle().await;
+    let mut wrong = Vec::new();
+    for (property, kind, on) in &expected {
+        // Some turn on what isn't a prop (a menu built as it opens).
+        let Some(want) = mitsuami_ffi::facts::bool_property(values[property], *on) else { continue };
+        let Some(node) = made.get(kind) else { continue };
+        let Some(state) = app.ui().native_state(node.id()) else { continue };
+        let shown = state.props.iter().find(|p| std::mem::discriminant(*p) == std::mem::discriminant(&want));
+        if let Some(shown) = shown
+            && *shown != want
+        {
+            wrong.push(format!("{kind} shows {shown:?}, but {property} says {on}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 #[mitsuami_test::test]

@@ -208,6 +208,12 @@ pub fn command_kinds(command: &str, param: &str) -> Option<Vec<i64>> {
     Some(kinds().into_iter().filter(|(_, k)| takes.takes(*k)).map(|(n, _)| i64::from(n)).collect())
 }
 
+/// The core's prop a bool property sets to `on`, for tests that compare
+/// the registry's defaults with what a platform shows.
+pub fn bool_property(property: i64, on: bool) -> Option<Prop> {
+    crate::props::bool_prop(i32::try_from(property).ok()?, on).ok().flatten()
+}
+
 /// The `MimiMenuTarget` a struct's menu's choices come with, as its
 /// `@target` says: the event the platform reports a sidebar's items' with,
 /// as `MENU_ITEM_CHOSEN` maps it, or the target the tray's are sent with.

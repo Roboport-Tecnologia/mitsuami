@@ -670,7 +670,8 @@ enum {
   MIMI_BOOL_PROPERTY_MIXED = 19,
   /**
    * A number field goes from its maximum to its minimum when stepped past
-   * it, and back.
+   * it, and back. Unset, the platform's: AppKit's stepper wraps, GTK's,
+   * Qt's and WinUI's stop. Numbers typed past an end are clamped.
    */
   MIMI_BOOL_PROPERTY_WRAP_AROUND = 20,
   /**

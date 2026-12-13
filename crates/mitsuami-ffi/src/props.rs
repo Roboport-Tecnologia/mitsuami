@@ -172,9 +172,10 @@ pub const MIMI_BOOL_PROPERTY_SIDEBAR_SHOWN: MimiBoolProperty = 18;
 /// @default MIMI_FALSE
 pub const MIMI_BOOL_PROPERTY_MIXED: MimiBoolProperty = 19;
 /// A number field goes from its maximum to its minimum when stepped past
-/// it, and back.
+/// it, and back. Unset, the platform's: AppKit's stepper wraps, GTK's,
+/// Qt's and WinUI's stop. Numbers typed past an end are clamped.
 ///
-/// @default MIMI_FALSE
+/// @default platform
 pub const MIMI_BOOL_PROPERTY_WRAP_AROUND: MimiBoolProperty = 20;
 /// A text in italics.
 ///
