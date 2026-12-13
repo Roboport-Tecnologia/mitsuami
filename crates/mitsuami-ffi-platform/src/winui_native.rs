@@ -11,11 +11,28 @@ pub static EXTENSION: Extension = Extension {
     version: 1,
     number: 4,
     requires: &[],
-    functions: &[mitsuami_ffi::function!(mimiSetWinUiTweakROP), mitsuami_ffi::function!(mimiCreateWinUiViewROP)],
+    functions: &[
+        mitsuami_ffi::function!(mimiSetWinUiTweakROP),
+        mitsuami_ffi::function!(mimiCreateWinUiViewROP),
+        mitsuami_ffi::function!(mimiSetMenuBarPlaceROP),
+    ],
     kinds: &[],
 };
 
 pub const MIMI_TYPE_WIN_UI_VIEW_CREATE_INFO_ROP: MimiStructureType = 1000003001;
+
+/// Where the app's windows put the menu bar `mimiSetMenuBar` gives them,
+/// as `mitsuami::winui::MenuBarPlace`.
+pub type MimiMenuBarPlaceROP = i32;
+/// A bar under the title bar, Windows' default.
+pub const MIMI_MENU_BAR_PLACE_BELOW_TITLE_BAR_ROP: MimiMenuBarPlaceROP = 0;
+/// A bar in the title bar, after the title.
+pub const MIMI_MENU_BAR_PLACE_IN_TITLE_BAR_ROP: MimiMenuBarPlaceROP = 1;
+/// A bar in the title bar, before the title.
+pub const MIMI_MENU_BAR_PLACE_IN_TITLE_BAR_START_ROP: MimiMenuBarPlaceROP = 2;
+/// A button at the title bar's start that opens the menus, as Visual
+/// Studio's compact menu, leaving the title bar room for document tabs.
+pub const MIMI_MENU_BAR_PLACE_BUTTON_IN_TITLE_BAR_ROP: MimiMenuBarPlaceROP = 3;
 
 /// Runs on a node's `UIElement` (`element`, its `IInspectable *`, borrowed
 /// for the call). `userData` is the one it was set with.
@@ -113,6 +130,34 @@ pub unsafe extern "C" fn mimiCreateWinUiViewROP(
             }
         });
         *out = crate::create_view(instance, info.parent, info.userData, native)?;
+        Ok(())
+    })
+}
+
+/// Where the app's windows put their menu bar, for all of them: set it
+/// after making the instance and before running it (`mimiRunInstance`),
+/// as WinUI takes it when it starts.
+///
+/// @errors node FUNCTION_UNSUPPORTED
+#[unsafe(no_mangle)]
+pub extern "C" fn mimiSetMenuBarPlaceROP(instance: MimiInstance, place: MimiMenuBarPlaceROP) -> MimiResult {
+    extend::extension_api(&EXTENSION, "mimiSetMenuBarPlaceROP", &[("instance", instance.0)], || {
+        use mitsuami::winui::MenuBarPlace;
+        extend::instance_ui(instance)?;
+        let place = match place {
+            MIMI_MENU_BAR_PLACE_BELOW_TITLE_BAR_ROP => MenuBarPlace::BelowTitleBar,
+            MIMI_MENU_BAR_PLACE_IN_TITLE_BAR_ROP => MenuBarPlace::InTitleBar,
+            MIMI_MENU_BAR_PLACE_IN_TITLE_BAR_START_ROP => MenuBarPlace::InTitleBarStart,
+            MIMI_MENU_BAR_PLACE_BUTTON_IN_TITLE_BAR_ROP => MenuBarPlace::ButtonInTitleBar,
+            other => {
+                return Err(extend::Error::of(
+                    "place",
+                    "enum",
+                    format!("place is {other}, which isn't a MimiMenuBarPlaceROP"),
+                ));
+            }
+        };
+        mitsuami::winui::set_menu_bar_place(place);
         Ok(())
     })
 }
