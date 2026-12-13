@@ -52,6 +52,9 @@ mod focus;
 #[path = "../../gpu-surface/src/main.rs"]
 mod gpu_surface;
 #[allow(dead_code, unused_attributes)]
+#[path = "../../../crates/mitsuami/examples/grid.rs"]
+mod grid;
+#[allow(dead_code, unused_attributes)]
 #[path = "../../../crates/mitsuami/examples/group.rs"]
 mod group;
 #[allow(dead_code, unused_attributes)]
@@ -215,6 +218,7 @@ const SECTIONS: [(&str, &[Example]); 7] = [
         "Containers",
         &[
             example("Group", || AnyView::new(group::settings())),
+            example("Grid", || AnyView::new(grid::page())),
             example("Separator", || AnyView::new(separator::page())),
             example("List", || AnyView::new(list::page())),
             example("Moving rows", || AnyView::new(row_moves::page())),
