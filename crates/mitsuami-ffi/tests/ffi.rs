@@ -1765,6 +1765,8 @@ fn list_info(moves: MimiRowMoveFlags) -> MimiListCreateInfo {
         parent: MimiNode::NULL,
         userData: c"list".as_ptr() as *mut c_void,
         moveFlags: moves,
+        flags: 0,
+        estimatedRowHeight: 0.0,
         pfnBuildRow: Some(build_row),
     }
 }
@@ -1925,9 +1927,16 @@ async fn a_list_builds_the_rows_it_shows_and_reports_what_the_user_does(app: Tes
     let twice = [1u64, 1];
     assert_eq!(unsafe { mimiSetRows(list, 2, twice.as_ptr()) }, MIMI_ERROR_VALIDATION_FAILURE);
     assert!(last_message().contains("[MIMI-SetRows-rows-unique]"));
+    // Unknown flags and an estimate below 0 are refused.
+    let mut none = MimiNode::NULL;
+    let mut bad = list_info(0);
+    bad.flags = 0x80;
+    assert_eq!(unsafe { mimiCreateList(instance.0, &bad, &mut none) }, MIMI_ERROR_VALIDATION_FAILURE);
+    let mut bad = list_info(0);
+    bad.estimatedRowHeight = -1.0;
+    assert_eq!(unsafe { mimiCreateList(instance.0, &bad, &mut none) }, MIMI_ERROR_VALIDATION_FAILURE);
     let mut info = list_info(0);
     info.pfnBuildRow = None;
-    let mut none = MimiNode::NULL;
     assert_eq!(unsafe { mimiCreateList(instance.0, &info, &mut none) }, MIMI_ERROR_VALIDATION_FAILURE);
     let text = make(&instance, MIMI_NODE_KIND_TEXT, c"x", c"x");
     assert_eq!(unsafe { mimiSetRows(text, 2, fewer.as_ptr()) }, MIMI_ERROR_VALIDATION_FAILURE);
@@ -1974,12 +1983,16 @@ async fn a_table_builds_cells_under_its_columns_and_reports_sorts(app: TestApp) 
         next: (&sized as *const MimiLayoutInfo).cast(),
         parent: MimiNode::NULL,
         userData: c"table".as_ptr() as *mut c_void,
+        flags: MIMI_ROWS_CREATE_NO_ROW_ANIMATIONS_BIT,
+        estimatedRowHeight: 24.0,
         columnCount: 3,
         columns: columns.as_ptr(),
         pfnBuildCell: Some(build_cell),
     };
     let mut table = MimiNode::NULL;
     assert_eq!(unsafe { mimiCreateTable(instance.0, &info, &mut table) }, MIMI_SUCCESS);
+    // Its rows' estimated height reaches the platform, to size its scroll bar.
+    assert!(app.ui().props(table.id()).contains(&Prop::EstimatedRowHeight(24.0)));
     app.mount(move || Adopt(table));
     let keys = [7u64, 8];
     assert_eq!(unsafe { mimiSetRows(table, 2, keys.as_ptr()) }, MIMI_SUCCESS);
@@ -2047,6 +2060,8 @@ async fn a_tree_nests_rows_read_as_they_open(app: TestApp) {
         parent: MimiNode::NULL,
         userData: c"tree".as_ptr() as *mut c_void,
         moveFlags: 0,
+        flags: 0,
+        estimatedRowHeight: 0.0,
         pfnBuildRow: Some(build_row),
     };
     let mut tree = MimiNode::NULL;

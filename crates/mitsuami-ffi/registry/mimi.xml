@@ -44,6 +44,7 @@
         <type category="bitmask" bitvalues="MimiShortcutModifierFlagBits">typedef <type>MimiFlags64</type> <name>MimiShortcutModifierFlags</name>;<comment>The modifiers a shortcut holds down: a new modifier is a new bit.</comment></type>
         <type category="bitmask" bitvalues="MimiOpenFileDialogFlagBits">typedef <type>MimiFlags64</type> <name>MimiOpenFileDialogFlags</name>;<comment>How an open dialog asks.</comment></type>
         <type category="bitmask" bitvalues="MimiRowMoveFlagBits">typedef <type>MimiFlags64</type> <name>MimiRowMoveFlags</name>;<comment>Where a list's or tree's rows can be dragged to, within it.</comment></type>
+        <type category="bitmask" bitvalues="MimiRowsCreateFlagBits">typedef <type>MimiFlags64</type> <name>MimiRowsCreateFlags</name>;<comment>How a list, table or tree is made beyond its rows: the bits of its create info's `flags`.</comment></type>
         <type category="bitmask" bitvalues="MimiKeyModifierFlagBits">typedef <type>MimiFlags64</type> <name>MimiKeyModifierFlags</name>;<comment>The modifier keys held with an input event. `META` is Command on macOS, the Super (Windows) key elsewhere.</comment></type>
         <type category="bitmask" bitvalues="MimiTableColumnFlagBits">typedef <type>MimiFlags64</type> <name>MimiTableColumnFlags</name>;<comment>What a table's column does.</comment></type>
         <type category="bitmask" bitvalues="MimiTimerCreateFlagBits">typedef <type>MimiFlags64</type> <name>MimiTimerCreateFlags</name>;<comment>How a timer runs.</comment></type>
@@ -657,6 +658,8 @@
             <member optional="true"><type>MimiNode</type> <name>parent</name><comment>The node it's appended to as it's made; `MIMI_NULL_HANDLE`: in no tree yet.</comment></member>
             <member optional="true"><type>void</type>* <name>userData</name><comment>Given back in its events and to `pfnBuildRow`.</comment></member>
             <member><type>MimiRowMoveFlags</type> <name>moveFlags</name><comment>Where the user can drag rows within it; 0: rows don't move.</comment></member>
+            <member><type>MimiRowsCreateFlags</type> <name>flags</name><comment>`MIMI_ROWS_CREATE_*` bits.</comment></member>
+            <member><type>float</type> <name>estimatedRowHeight</name><comment>How high its rows are, about, in points, for the platform to size its scroll bar and scroll far without building the rows between (a history of thousands); 0: the platform's guess.</comment></member>
             <member><type>PFN_mimiBuildRowCallback</type> <name>pfnBuildRow</name><comment>Required.</comment></member>
         </type>
         <type category="struct" name="MimiShortcut">
@@ -1003,6 +1006,8 @@
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member optional="true"><type>MimiNode</type> <name>parent</name></member>
             <member optional="true"><type>void</type>* <name>userData</name><comment>Given back in its events and to `pfnBuildCell`.</comment></member>
+            <member><type>MimiRowsCreateFlags</type> <name>flags</name><comment>`MIMI_ROWS_CREATE_*` bits.</comment></member>
+            <member><type>float</type> <name>estimatedRowHeight</name><comment>How high its rows are, about, in points, for the platform to size its scroll bar and scroll far without building the rows between (a history of thousands); 0: the platform's guess.</comment></member>
             <member><type>uint32_t</type> <name>columnCount</name><comment>Its columns, in order: one or more.</comment></member>
             <member len="columnCount">const <type>MimiTableColumn</type>* <name>columns</name></member>
             <member><type>PFN_mimiBuildCellCallback</type> <name>pfnBuildCell</name><comment>Required.</comment></member>
@@ -1038,6 +1043,8 @@
             <member optional="true"><type>MimiNode</type> <name>parent</name></member>
             <member optional="true"><type>void</type>* <name>userData</name><comment>Given back in its events and to `pfnBuildRow`.</comment></member>
             <member><type>MimiRowMoveFlags</type> <name>moveFlags</name><comment>Where the user can drag rows within it: onto a row (into a folder), between rows (among a folder's rows); 0: rows don't move.</comment></member>
+            <member><type>MimiRowsCreateFlags</type> <name>flags</name><comment>`MIMI_ROWS_CREATE_*` bits.</comment></member>
+            <member><type>float</type> <name>estimatedRowHeight</name><comment>How high its rows are, about, in points, for the platform to size its scroll bar and scroll far without building the rows between (a history of thousands); 0: the platform's guess.</comment></member>
             <member><type>PFN_mimiBuildRowCallback</type> <name>pfnBuildRow</name><comment>Required. The row's own container is what the platform indents.</comment></member>
         </type>
         <type category="struct" name="MimiEventDataTreeRowExpandedChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_TREE">
@@ -1840,6 +1847,9 @@
     <enums name="MimiRowMoveFlagBits" type="bitmask">
         <enum value="0x1" name="MIMI_ROW_MOVE_ONTO_ROWS_BIT" comment="Onto another row (into a folder, say)."/>
         <enum value="0x2" name="MIMI_ROW_MOVE_BETWEEN_ROWS_BIT" comment="Between rows (to reorder them)."/>
+    </enums>
+    <enums name="MimiRowsCreateFlagBits" type="bitmask">
+        <enum value="0x1" name="MIMI_ROWS_CREATE_NO_ROW_ANIMATIONS_BIT" comment="Rows that come, go or move just take their places, with no animation: for rows set again whole (a refresh), which the platform would animate each time. Only WinUI's lists animate rows (sliding and fading in); the other platforms' show them so already. On WinUI it's a tweak of the list's (`mitsuami::winui::without_item_animations`), which a tweak the app sets on it (`mimiSetWinUiTweakROP`) replaces."/>
     </enums>
     <enums name="MimiKeyModifierFlagBits" type="bitmask">
         <enum value="0x1" name="MIMI_KEY_MODIFIER_SHIFT_BIT" comment=""/>
@@ -2814,6 +2824,7 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <type name="MimiShortcutModifierFlags"/>
             <type name="MimiOpenFileDialogFlags"/>
             <type name="MimiRowMoveFlags"/>
+            <type name="MimiRowsCreateFlags"/>
             <type name="MimiKeyModifierFlags"/>
             <type name="MimiTableColumnFlags"/>
             <type name="MimiTimerCreateFlags"/>

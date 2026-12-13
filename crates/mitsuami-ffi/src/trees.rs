@@ -39,6 +39,12 @@ pub struct MimiTreeCreateInfo {
     /// Where the user can drag rows within it: onto a row (into a folder),
     /// between rows (among a folder's rows); 0: rows don't move.
     pub moveFlags: MimiRowMoveFlags,
+    /// `MIMI_ROWS_CREATE_*` bits.
+    pub flags: MimiRowsCreateFlags,
+    /// How high its rows are, about, in points, for the platform to size
+    /// its scroll bar and scroll far without building the rows between
+    /// (a history of thousands); 0: the platform's guess.
+    pub estimatedRowHeight: f32,
     /// Required. The row's own container is what the platform indents.
     pub pfnBuildRow: PFN_mimiBuildRowCallback,
 }
@@ -159,6 +165,7 @@ pub unsafe extern "C" fn mimiCreateTree(
             .pfnBuildRow
             .ok_or_else(|| Error::of("createInfo.pfnBuildRow", "null", "createInfo.pfnBuildRow is NULL"))?;
         let moves = rows::moves(info.moveFlags, "createInfo.moveFlags")?;
+        let options = rows::RowOptions::read(info.flags, info.estimatedRowHeight)?;
         let layout = match chain.first() {
             Some((_, ptr)) => Some(unsafe { layout::read(ptr.cast(), "the chained MimiLayoutInfo")? }),
             None => None,
@@ -191,6 +198,13 @@ pub unsafe extern "C" fn mimiCreateTree(
             .selected(selected)
             .handle(handle.clone())
             .drag_files(move |key: &u64| files.with(|f| f.get(key).cloned()));
+            if let Some(height) = options.estimate {
+                built = built.estimated_row_height(height);
+            }
+            #[cfg(windows)]
+            if options.still {
+                built = built.native(mitsuami::winui::without_item_animations());
+            }
             let activated = me.clone();
             built = built.on_activate(move |row| rows::report_activated(activated.get(), row));
             if let Some(moves) = moves {

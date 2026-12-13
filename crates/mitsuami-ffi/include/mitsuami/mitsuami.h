@@ -1860,6 +1860,21 @@ typedef MimiFlags64 MimiRowMoveFlags;
 #define MIMI_ROW_MOVE_BETWEEN_ROWS_BIT ((MimiRowMoveFlags)0x2)
 
 /**
+ * How a list, table or tree is made beyond its rows: the bits of its
+ * create info's `flags`.
+ */
+typedef MimiFlags64 MimiRowsCreateFlags;
+/**
+ * Rows that come, go or move just take their places, with no animation:
+ * for rows set again whole (a refresh), which the platform would animate
+ * each time. Only WinUI's lists animate rows (sliding and fading in); the
+ * other platforms' show them so already. On WinUI it's a tweak of the
+ * list's (`mitsuami::winui::without_item_animations`), which a tweak the
+ * app sets on it (`mimiSetWinUiTweakROP`) replaces.
+ */
+#define MIMI_ROWS_CREATE_NO_ROW_ANIMATIONS_BIT ((MimiRowsCreateFlags)0x1)
+
+/**
  * The modifier keys held with an input event. `META` is Command on macOS,
  * the Super (Windows) key elsewhere.
  */
@@ -3160,6 +3175,16 @@ struct MimiListCreateInfo {
    */
   MimiRowMoveFlags moveFlags;
   /**
+   * `MIMI_ROWS_CREATE_*` bits.
+   */
+  MimiRowsCreateFlags flags;
+  /**
+   * How high its rows are, about, in points, for the platform to size
+   * its scroll bar and scroll far without building the rows between
+   * (a history of thousands); 0: the platform's guess.
+   */
+  float estimatedRowHeight;
+  /**
    * Required.
    */
   PFN_mimiBuildRowCallback pfnBuildRow;
@@ -3850,6 +3875,16 @@ struct MimiTableCreateInfo {
    */
   void* userData;
   /**
+   * `MIMI_ROWS_CREATE_*` bits.
+   */
+  MimiRowsCreateFlags flags;
+  /**
+   * How high its rows are, about, in points, for the platform to size
+   * its scroll bar and scroll far without building the rows between
+   * (a history of thousands); 0: the platform's guess.
+   */
+  float estimatedRowHeight;
+  /**
    * Its columns, in order: one or more.
    */
   uint32_t columnCount;
@@ -3926,6 +3961,16 @@ struct MimiTreeCreateInfo {
    * between rows (among a folder's rows); 0: rows don't move.
    */
   MimiRowMoveFlags moveFlags;
+  /**
+   * `MIMI_ROWS_CREATE_*` bits.
+   */
+  MimiRowsCreateFlags flags;
+  /**
+   * How high its rows are, about, in points, for the platform to size
+   * its scroll bar and scroll far without building the rows between
+   * (a history of thousands); 0: the platform's guess.
+   */
+  float estimatedRowHeight;
   /**
    * Required. The row's own container is what the platform indents.
    */

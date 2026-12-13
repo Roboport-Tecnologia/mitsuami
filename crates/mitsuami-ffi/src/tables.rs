@@ -57,6 +57,12 @@ pub struct MimiTableCreateInfo {
     pub parent: MimiNode,
     /// Given back in its events and to `pfnBuildCell`.
     pub userData: *mut c_void,
+    /// `MIMI_ROWS_CREATE_*` bits.
+    pub flags: MimiRowsCreateFlags,
+    /// How high its rows are, about, in points, for the platform to size
+    /// its scroll bar and scroll far without building the rows between
+    /// (a history of thousands); 0: the platform's guess.
+    pub estimatedRowHeight: f32,
     /// Its columns, in order: one or more.
     pub columnCount: u32,
     /// @len columnCount
@@ -150,6 +156,7 @@ pub unsafe extern "C" fn mimiCreateTable(
             Some((_, ptr)) => Some(unsafe { layout::read(ptr.cast(), "the chained MimiLayoutInfo")? }),
             None => None,
         };
+        let options = rows::RowOptions::read(info.flags, info.estimatedRowHeight)?;
         let parent = nodes::new_parent(&ui, info.parent, WidgetKind::Table)?;
         let user = info.userData as usize;
         let me = Rc::new(Cell::new(0u64));
@@ -193,6 +200,13 @@ pub unsafe extern "C" fn mimiCreateTable(
                 .handle(handle.clone())
                 .drag_files(move |key: &u64| files.with(|f| f.get(key).cloned()))
                 .on_activate(move |row| rows::report_activated(activated.get(), row));
+            if let Some(height) = options.estimate {
+                built = built.estimated_row_height(height);
+            }
+            #[cfg(windows)]
+            if options.still {
+                built = built.native(mitsuami::winui::without_item_animations());
+            }
             rows::report_selection(me.clone(), selected, set.clone());
             let sort_set = Rc::new(Cell::new(unsorted));
             report_sort(me.clone(), sort, sort_set.clone());

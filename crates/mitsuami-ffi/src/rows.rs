@@ -156,6 +156,49 @@ pub(crate) fn report_moved(id: u64, rows: Vec<u64>, to: RowDrop<u64>) {
     });
 }
 
+/// How a list, table or tree is made beyond its rows: the bits of its
+/// create info's `flags`.
+pub type MimiRowsCreateFlags = MimiFlags64;
+/// Rows that come, go or move just take their places, with no animation:
+/// for rows set again whole (a refresh), which the platform would animate
+/// each time. Only WinUI's lists animate rows (sliding and fading in); the
+/// other platforms' show them so already. On WinUI it's a tweak of the
+/// list's (`mitsuami::winui::without_item_animations`), which a tweak the
+/// app sets on it (`mimiSetWinUiTweakROP`) replaces.
+pub const MIMI_ROWS_CREATE_NO_ROW_ANIMATIONS_BIT: MimiRowsCreateFlags = 0x1;
+
+/// What a list's, table's or tree's create info says of its rows beyond
+/// them: whether they animate, and their estimated height (0: the
+/// platform's guess).
+pub(crate) struct RowOptions {
+    // Only WinUI's lists animate rows.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub still: bool,
+    pub estimate: Option<f32>,
+}
+
+impl RowOptions {
+    pub(crate) fn read(flags: MimiRowsCreateFlags, estimate: f32) -> Result<RowOptions> {
+        let known = MIMI_ROWS_CREATE_NO_ROW_ANIMATIONS_BIT;
+        if flags & !known != 0 {
+            return Err(Error::of(
+                "createInfo.flags",
+                "bits",
+                format!("createInfo.flags has unknown bits {:#x}", flags & !known),
+            ));
+        }
+        finite("createInfo.estimatedRowHeight", &[f64::from(estimate)])?;
+        if estimate < 0.0 {
+            return Err(Error::of(
+                "createInfo.estimatedRowHeight",
+                "negative",
+                "createInfo.estimatedRowHeight is negative: points, or 0 for the platform's",
+            ));
+        }
+        Ok(RowOptions { still: flags & known != 0, estimate: (estimate > 0.0).then_some(estimate) })
+    }
+}
+
 /// The moves `flags` allow, or none.
 pub(crate) fn moves(flags: MimiRowMoveFlags, what: &str) -> Result<Option<RowMoves>> {
     let known = MIMI_ROW_MOVE_ONTO_ROWS_BIT | MIMI_ROW_MOVE_BETWEEN_ROWS_BIT;
