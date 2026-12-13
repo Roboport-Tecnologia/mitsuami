@@ -389,6 +389,31 @@ pub extern "C" fn mimiSetTreeRowLoading(tree: MimiNode, row: MimiRowKey, loading
     })
 }
 
+/// The rows open now, by the user or by `mimiSetTreeExpanded`, by the
+/// two-call idiom: a row in a closed one keeps its place among them, as
+/// `mimiSetTreeExpanded` keeps it.
+///
+/// # Safety
+/// `rowCountOutput` is valid for a write; `rows` holds `rowCapacityInput`
+/// keys.
+///
+/// @errors node SIZE_INSUFFICIENT
+/// @param rows optional len=rowCapacityInput
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiGetTreeExpanded(
+    tree: MimiNode,
+    rowCapacityInput: u32,
+    rowCountOutput: *mut u32,
+    rows: *mut MimiRowKey,
+) -> MimiResult {
+    api("mimiGetTreeExpanded", &[("tree", tree.0)], || {
+        kinds::node("mimiGetTreeExpanded", "tree", tree)?;
+        with_tree(tree, |state| unsafe {
+            write_array(&state.expanded.get_untracked(), rowCapacityInput, rowCountOutput, rows)
+        })
+    })
+}
+
 /// Opens these rows, closing the others. A key stays while its row is in a
 /// closed one, so opening that shows it open again. Not reported back as
 /// `TREE_ROW_EXPANDED_CHANGED`.

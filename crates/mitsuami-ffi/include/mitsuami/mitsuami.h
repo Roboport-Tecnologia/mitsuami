@@ -4108,6 +4108,10 @@ typedef MimiResult (*PFN_mimiResultToString)(
     MimiResult value, char buffer[MIMI_MAX_RESULT_STRING_SIZE]);
 typedef MimiResult (*PFN_mimiSetRowSelection)(MimiNode node, uint32_t rowCount,
                                               const MimiRowKey* rows);
+typedef MimiResult (*PFN_mimiGetRowSelection)(MimiNode node,
+                                              uint32_t rowCapacityInput,
+                                              uint32_t* rowCountOutput,
+                                              MimiRowKey* rows);
 typedef MimiResult (*PFN_mimiScrollToRow)(MimiNode node, MimiRowKey row);
 typedef MimiResult (*PFN_mimiSetRowFiles)(MimiNode node, uint32_t rowCount,
                                           const MimiRowKey* rows,
@@ -4148,6 +4152,10 @@ typedef MimiResult (*PFN_mimiSetTreeChildren)(MimiNode tree, MimiRowKey parent,
                                               const MimiTreeItem* items);
 typedef MimiResult (*PFN_mimiSetTreeRowLoading)(MimiNode tree, MimiRowKey row,
                                                 MimiBool32 loading);
+typedef MimiResult (*PFN_mimiGetTreeExpanded)(MimiNode tree,
+                                              uint32_t rowCapacityInput,
+                                              uint32_t* rowCountOutput,
+                                              MimiRowKey* rows);
 typedef MimiResult (*PFN_mimiSetTreeExpanded)(MimiNode tree, uint32_t rowCount,
                                               const MimiRowKey* rows);
 typedef MimiResult (*PFN_mimiCreateWindow)(
@@ -4950,6 +4958,19 @@ MIMI_API MimiResult mimiSetRowSelection(MimiNode node, uint32_t rowCount,
                                         const MimiRowKey* rows);
 
 /**
+ * The rows of a list, table or tree selected now, by the user or by
+ * `mimiSetRowSelection`, by the two-call idiom: those the app selected
+ * before their rows came aren't, until they come.
+ *
+ * `rowCountOutput` is valid for a write; `rows` holds `rowCapacityInput`
+ * keys.
+ */
+MIMI_API MimiResult mimiGetRowSelection(MimiNode node,
+                                        uint32_t rowCapacityInput,
+                                        uint32_t* rowCountOutput,
+                                        MimiRowKey* rows);
+
+/**
  * Scrolls a list, table or tree just enough to show the row with this
  * key, shown yet or not; a key it doesn't have yet is scrolled to once it
  * has. A tree's row inside a closed one isn't shown: open its parents.
@@ -5130,6 +5151,19 @@ MIMI_API MimiResult mimiSetTreeChildren(MimiNode tree, MimiRowKey parent,
  */
 MIMI_API MimiResult mimiSetTreeRowLoading(MimiNode tree, MimiRowKey row,
                                           MimiBool32 loading);
+
+/**
+ * The rows open now, by the user or by `mimiSetTreeExpanded`, by the
+ * two-call idiom: a row in a closed one keeps its place among them, as
+ * `mimiSetTreeExpanded` keeps it.
+ *
+ * `rowCountOutput` is valid for a write; `rows` holds `rowCapacityInput`
+ * keys.
+ */
+MIMI_API MimiResult mimiGetTreeExpanded(MimiNode tree,
+                                        uint32_t rowCapacityInput,
+                                        uint32_t* rowCountOutput,
+                                        MimiRowKey* rows);
 
 /**
  * Opens these rows, closing the others. A key stays while its row is in a

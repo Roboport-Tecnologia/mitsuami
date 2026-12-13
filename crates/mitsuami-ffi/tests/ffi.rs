@@ -1776,10 +1776,21 @@ async fn a_list_builds_the_rows_it_shows_and_reports_what_the_user_does(app: Tes
     item(3).drag_onto(&item(2)).await;
     assert!(heard().contains(&"moved list [3] drop 0 2".to_string()));
     // What the app selects isn't reported back.
-    let picked = [3u64];
-    assert_eq!(unsafe { mimiSetRowSelection(list, 1, picked.as_ptr()) }, MIMI_SUCCESS);
+    // The selection reads back: the user's, then the app's, which isn't
+    // reported back; a key without its row yet isn't selected.
+    let selection = |list: MimiNode| {
+        let mut count = 0;
+        assert_eq!(unsafe { mimiGetRowSelection(list, 0, &mut count, std::ptr::null_mut()) }, MIMI_SUCCESS);
+        let mut rows = vec![0u64; count as usize];
+        assert_eq!(unsafe { mimiGetRowSelection(list, count, &mut count, rows.as_mut_ptr()) }, MIMI_SUCCESS);
+        rows
+    };
+    assert_eq!(selection(list), [2]);
+    let picked = [3u64, 77];
+    assert_eq!(unsafe { mimiSetRowSelection(list, 2, picked.as_ptr()) }, MIMI_SUCCESS);
     app.settle().await;
     assert!(!heard().iter().any(|e| e.starts_with("rows")));
+    assert_eq!(selection(list), [3]);
     assert!(app.ui().props(list.id()).iter().any(|p| matches!(p, Prop::Selected(_))));
 
     // Rows carry their files when dragged out.
@@ -2034,6 +2045,12 @@ async fn a_tree_nests_rows_read_as_they_open(app: TestApp) {
     assert_eq!(unsafe { mimiSetTreeExpanded(tree, 1, open.as_ptr()) }, MIMI_SUCCESS);
     app.settle().await;
     assert_eq!(names(), ["Item 1", "Item 2"], "closing 1 hides 10, which stays open inside it");
+    // What's open reads back, 10 too.
+    let mut count = 0;
+    assert_eq!(unsafe { mimiGetTreeExpanded(tree, 0, &mut count, std::ptr::null_mut()) }, MIMI_SUCCESS);
+    let mut open_now = vec![0u64; count as usize];
+    assert_eq!(unsafe { mimiGetTreeExpanded(tree, count, &mut count, open_now.as_mut_ptr()) }, MIMI_SUCCESS);
+    assert_eq!(open_now, [10]);
     // (Its rows' nodes go, as rows the platform lets go do.)
     assert!(!heard().iter().any(|e| e.starts_with("expanded")));
     app.get_by_role(Role::TreeItem, "Item 1").expand().await;

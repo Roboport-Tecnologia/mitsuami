@@ -324,6 +324,41 @@ pub unsafe extern "C" fn mimiSetRowSelection(node: MimiNode, rowCount: u32, rows
     })
 }
 
+/// The rows of a list, table or tree selected now, by the user or by
+/// `mimiSetRowSelection`, by the two-call idiom: those the app selected
+/// before their rows came aren't, until they come.
+///
+/// # Safety
+/// `rowCountOutput` is valid for a write; `rows` holds `rowCapacityInput`
+/// keys.
+///
+/// @errors node SIZE_INSUFFICIENT
+/// @param rows optional len=rowCapacityInput
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiGetRowSelection(
+    node: MimiNode,
+    rowCapacityInput: u32,
+    rowCountOutput: *mut u32,
+    rows: *mut MimiRowKey,
+) -> MimiResult {
+    api("mimiGetRowSelection", &[("node", node.0)], || {
+        kinds::node("mimiGetRowSelection", "node", node)?;
+        with_rows(node, "node", |_, _, state| {
+            let selected = state.selected.get_untracked();
+            let shown: Vec<u64> = match &state.tree {
+                Some(tree) => {
+                    tree.data.with_untracked(|d| selected.into_iter().filter(|k| d.parent.contains_key(k)).collect())
+                }
+                None => {
+                    let members = state.members.borrow();
+                    selected.into_iter().filter(|k| members.contains(k)).collect()
+                }
+            };
+            unsafe { write_array(&shown, rowCapacityInput, rowCountOutput, rows) }
+        })
+    })
+}
+
 /// Scrolls a list, table or tree just enough to show the row with this
 /// key, shown yet or not; a key it doesn't have yet is scrolled to once it
 /// has. A tree's row inside a closed one isn't shown: open its parents.

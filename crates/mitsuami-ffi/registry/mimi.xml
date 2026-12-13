@@ -2478,6 +2478,16 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
 
 `rows` points to `rowCount` keys.</comment>
         </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_SIZE_INSUFFICIENT">
+            <proto><type>MimiResult</type> <name>mimiGetRowSelection</name></proto>
+            <param kinds="MIMI_NODE_KIND_LIST,MIMI_NODE_KIND_TABLE,MIMI_NODE_KIND_TREE"><type>MimiNode</type> <name>node</name></param>
+            <param><type>uint32_t</type> <name>rowCapacityInput</name></param>
+            <param><type>uint32_t</type>* <name>rowCountOutput</name></param>
+            <param optional="true" len="rowCapacityInput"><type>MimiRowKey</type>* <name>rows</name></param>
+            <comment>The rows of a list, table or tree selected now, by the user or by `mimiSetRowSelection`, by the two-call idiom: those the app selected before their rows came aren't, until they come.
+
+`rowCountOutput` is valid for a write; `rows` holds `rowCapacityInput` keys.</comment>
+        </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiScrollToRow</name></proto>
             <param kinds="MIMI_NODE_KIND_LIST,MIMI_NODE_KIND_TABLE,MIMI_NODE_KIND_TREE"><type>MimiNode</type> <name>node</name></param>
@@ -2620,6 +2630,16 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <param><type>MimiRowKey</type> <name>row</name></param>
             <param><type>MimiBool32</type> <name>loading</name></param>
             <comment>Says a row's children are being read (a folder on a network share): once it has for half a second, the platform's spinner shows where the row's disclosure is, so a folder read quicker opens without one flashing. Set it back when `mimiSetTreeChildren` has them.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_SIZE_INSUFFICIENT">
+            <proto><type>MimiResult</type> <name>mimiGetTreeExpanded</name></proto>
+            <param kinds="MIMI_NODE_KIND_TREE"><type>MimiNode</type> <name>tree</name></param>
+            <param><type>uint32_t</type> <name>rowCapacityInput</name></param>
+            <param><type>uint32_t</type>* <name>rowCountOutput</name></param>
+            <param optional="true" len="rowCapacityInput"><type>MimiRowKey</type>* <name>rows</name></param>
+            <comment>The rows open now, by the user or by `mimiSetTreeExpanded`, by the two-call idiom: a row in a closed one keeps its place among them, as `mimiSetTreeExpanded` keeps it.
+
+`rowCountOutput` is valid for a write; `rows` holds `rowCapacityInput` keys.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetTreeExpanded</name></proto>
@@ -2995,6 +3015,7 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <command name="mimiShowFatalError"/>
             <command name="mimiResultToString"/>
             <command name="mimiSetRowSelection"/>
+            <command name="mimiGetRowSelection"/>
             <command name="mimiScrollToRow"/>
             <command name="mimiSetRowFiles"/>
             <command name="mimiSetSidebarSections"/>
@@ -3013,6 +3034,7 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <command name="mimiSetTreeRoots"/>
             <command name="mimiSetTreeChildren"/>
             <command name="mimiSetTreeRowLoading"/>
+            <command name="mimiGetTreeExpanded"/>
             <command name="mimiSetTreeExpanded"/>
             <command name="mimiCreateWindow"/>
             <command name="mimiSetWindowSize"/>
