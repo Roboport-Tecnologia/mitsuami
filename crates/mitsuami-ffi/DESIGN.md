@@ -871,10 +871,11 @@ compile with MSVC, warnings as errors, in its default C, C11 and C17 and
 as C++17, and clang-tidy finds nothing in them (`tests/header.rs`). So is macOS (2026-12-12, macOS 26.7,
 Apple clang 21): the same tests pass natively on AppKit, and the header
 and `counter.c` compile with `-Wall -Wextra -pedantic -Werror` as C99
-and C11. The `mitsuami_*` functions stay beside
-the new ones, in the same header, until phase 4 covers everything they
-do; then mitsuami-extras and the C showcase move to the new API and the
-old one is removed. Nothing is released, so nothing is deprecated first.
+and C11. The `mitsuami_*` functions were
+removed when the new API replaced them (2026-12-12): nothing was
+released, so nothing was deprecated first. mitsuami-extras moved to it
+in phase 4, and the C showcase (`mitsuami-c-showcase`) after, every page
+on `mimi*` through libmitsuami's `mitsuami_helpers.h` (2026-12-13).
 
 1. **Foundations** (done, 2026-12-12). Naming, handles, `MimiResult`, the
    messenger, structs with `type`/`next`, versions, the instance in run
@@ -933,7 +934,8 @@ old one is removed. Nothing is released, so nothing is deprecated first.
    property setter (§9), and the registry's facts about kinds (§12a)
    (done, 2026-12-12). The wrappers themselves, `mitsuami_helpers.h`
    and `mitsuami.hpp`, and the counter built in each, are libmitsuami's
-   work, as is `mitsuami_app.h` after the C showcase has moved.
+   work. `mitsuami_app.h` (§12b) waited for the C showcase to move,
+   which it has (2026-12-13); it's on hold.
 5. **Embedded mode.** `MIMI_INSTANCE_CREATE_EMBEDDED_BIT`: first under a
    host that runs the platform's loop, then `mimiPumpEvents`, backend by
    backend. (Done, 2026-12-12, for GTK, Qt and AppKit, each run
