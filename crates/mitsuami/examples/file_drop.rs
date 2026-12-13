@@ -9,7 +9,9 @@
 //! - "Anything" takes any file, but no folders.
 //! - What was dropped is listed under them, newest first. Dragging isn't
 //!   reachable from the keyboard or a screen reader, so "Add…" opens the
-//!   platform's file dialog as the other way in.
+//!   platform's file dialog as the other way in: disc images first, and
+//!   every file as a second filter, so one the types miss can still be
+//!   chosen. It opens in the folder the last files came from.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -37,16 +39,21 @@ fn zone(title: &'static str, hint: &'static str, drop: FileDrop, dropped: Signal
 
 pub fn window() -> impl View {
     let dropped = signal(Vec::<String>::new());
+    // Where the last files chosen were: the dialog opens there next.
+    let last_folder = signal(None::<PathBuf>);
     let add = move || {
         spawn_local(async move {
-            let files = open_file(
-                OpenFile::new()
-                    .title("Add disc images")
-                    .multiple()
-                    .filter(FileFilter::new("Disc images", ["iso", "cue"])),
-            )
-            .await;
+            let mut dialog = OpenFile::new()
+                .title("Add disc images")
+                .multiple()
+                .filter(FileFilter::new("Disc images", ["iso", "cue"]))
+                .filter(FileFilter::all("All files"));
+            if let Some(folder) = last_folder.get_untracked() {
+                dialog = dialog.start_folder(folder);
+            }
+            let files = open_file(dialog).await;
             if let Some(files) = files {
+                last_folder.set(files.first().and_then(|f| f.parent()).map(PathBuf::from));
                 dropped.update(|d| {
                     for path in files.iter().rev() {
                         d.insert(0, format!("Added: {}", path.display()));

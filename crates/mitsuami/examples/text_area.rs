@@ -6,7 +6,10 @@
 //! - A build log, in the monospace text style: Start adds a line every
 //!   few tenths of a second, and the log keeps its end in view
 //!   (`follows_end`). Scroll up and it stays where you are, as a terminal
-//!   does; scroll back to the end and it follows again.
+//!   does; scroll back to the end and it follows again. "Save…" opens the
+//!   platform's save dialog, named build.log, with log files first and every
+//!   file as a second filter, in the folder it last saved to, and writes the
+//!   log there.
 //! - A playground: how many lines tall it is, whether its lines wrap,
 //!   read-only, enabled, and what the text holds.
 //! - A raw platform setting, through `.native()`. Lines, wrapping, read-only
@@ -15,6 +18,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::path::PathBuf;
 use std::time::Duration;
 
 use mitsuami::prelude::*;
@@ -85,16 +89,41 @@ fn build_log() -> impl View {
             running.set(false);
         });
     };
+    // Where it was last saved, and what came of it.
+    let saved_in = signal(None::<PathBuf>);
+    let saved = signal(String::new());
+    let save = move || {
+        spawn_local(async move {
+            let mut dialog = SaveFile::new()
+                .title("Save build log")
+                .name("build.log")
+                .filter(FileFilter::new("Log files", ["log", "txt"]))
+                .filter(FileFilter::all("All files"));
+            if let Some(folder) = saved_in.get_untracked() {
+                dialog = dialog.start_folder(folder);
+            }
+            let Some(path) = save_file(dialog).await else { return };
+            saved.set(match std::fs::write(&path, log.get_untracked()) {
+                Ok(()) => format!("Saved to {}", path.display()),
+                Err(e) => format!("Not saved: {e}"),
+            });
+            saved_in.set(path.parent().map(PathBuf::from));
+        });
+    };
     view! {
         <Column gap=Spacing::Md>
             {heading("Build log")}
             <TextArea a11y_label="Build log" value=log lines=6 read_only=true line_wrap=false
                 text_style=TextStyle::Monospace follows_end=true/>
             <Row gap=Spacing::Md align=Align::Center>
-                <Text text_style=TextStyle::Caption grow=1.0>
-                    {move || format!("{} lines", log.get().lines().count())}
+                <Text text_style=TextStyle::Caption grow=1.0 max_lines=1u32>
+                    {move || match saved.get() {
+                        s if s.is_empty() => format!("{} lines", log.get().lines().count()),
+                        s => format!("{} lines. {s}", log.get().lines().count()),
+                    }}
                 </Text>
                 <Button enabled=move || !running.get() @click=move || log.set(String::new())>"Clear"</Button>
+                <Button enabled=move || !running.get() && !log.get().is_empty() @click=save>"Save…"</Button>
                 <Button @click=move || if running.get_untracked() { running.set(false) } else { start() }>
                     {move || if running.get() { "Stop" } else { "Start" }.to_string()}
                 </Button>
