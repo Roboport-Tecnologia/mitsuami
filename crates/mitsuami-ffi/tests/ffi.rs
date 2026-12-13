@@ -565,6 +565,8 @@ fn layout(mask: MimiLayoutFlags) -> MimiLayoutInfo {
         hidden: 0,
         gridRow: MimiGridPlacement::default(),
         gridColumn: MimiGridPlacement::default(),
+        aspectRatio: 0.0,
+        justifySelf: MIMI_ALIGN_AUTO,
     }
 }
 
@@ -1173,6 +1175,14 @@ async fn a_layout_changes_only_what_its_mask_names(app: TestApp) {
     placed.gridRow.start = 70_000;
     assert_eq!(unsafe { mimiSetLayout(cell, &placed) }, MIMI_ERROR_VALIDATION_FAILURE);
     assert!(last_message().contains("layoutInfo.gridRow.start is 70000"));
+    // Its aspect ratio, and where it sits across its cell.
+    let mut shaped = layout(MIMI_LAYOUT_ASPECT_RATIO_BIT | MIMI_LAYOUT_JUSTIFY_SELF_BIT);
+    (shaped.aspectRatio, shaped.justifySelf) = (1.5, MIMI_ALIGN_CENTER);
+    assert_eq!(unsafe { mimiSetLayout(cell, &shaped) }, MIMI_SUCCESS);
+    let s = style(cell);
+    assert_eq!((s.aspect_ratio, s.justify_self), (Some(1.5), Some(mitsuami::core::Align::Center)));
+    shaped.aspectRatio = -1.0;
+    assert_eq!(unsafe { mimiSetLayout(cell, &shaped) }, MIMI_ERROR_VALIDATION_FAILURE);
 }
 
 #[mitsuami_test::test]

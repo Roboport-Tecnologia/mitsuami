@@ -1819,6 +1819,14 @@ typedef MimiFlags64 MimiLayoutFlags;
  * `gridColumn`: the grid columns a child of a grid takes.
  */
 #define MIMI_LAYOUT_GRID_COLUMN_BIT ((MimiLayoutFlags)0x1000000)
+/**
+ * `aspectRatio`: its width over its height, kept as it's laid out.
+ */
+#define MIMI_LAYOUT_ASPECT_RATIO_BIT ((MimiLayoutFlags)0x2000000)
+/**
+ * `justifySelf`: where a grid's child sits across its cell.
+ */
+#define MIMI_LAYOUT_JUSTIFY_SELF_BIT ((MimiLayoutFlags)0x4000000)
 
 /**
  * What a node takes dropped on it.
@@ -3183,6 +3191,16 @@ struct MimiLayoutInfo {
   MimiBool32 hidden;
   MimiGridPlacement gridRow;
   MimiGridPlacement gridColumn;
+  /**
+   * Its width over its height (16/9: 1.78), which a side the layout
+   * leaves free follows; 0: none.
+   */
+  float aspectRatio;
+  /**
+   * In a grid's cell, where it sits along the row (`alignSelf` is
+   * along the column).
+   */
+  MimiAlign justifySelf;
 };
 
 /**

@@ -136,7 +136,11 @@ pub const MIMI_LAYOUT_HIDDEN_BIT: MimiLayoutFlags = 0x400000;
 pub const MIMI_LAYOUT_GRID_ROW_BIT: MimiLayoutFlags = 0x800000;
 /// `gridColumn`: the grid columns a child of a grid takes.
 pub const MIMI_LAYOUT_GRID_COLUMN_BIT: MimiLayoutFlags = 0x1000000;
-const ALL_BITS: MimiLayoutFlags = 0x1ffffff;
+/// `aspectRatio`: its width over its height, kept as it's laid out.
+pub const MIMI_LAYOUT_ASPECT_RATIO_BIT: MimiLayoutFlags = 0x2000000;
+/// `justifySelf`: where a grid's child sits across its cell.
+pub const MIMI_LAYOUT_JUSTIFY_SELF_BIT: MimiLayoutFlags = 0x4000000;
+const ALL_BITS: MimiLayoutFlags = 0x7ffffff;
 
 /// Where a grid's child goes along one of its axes, as CSS's `grid-row`
 /// and `grid-column`: from line `start` (1 is the first; a negative one
@@ -220,6 +224,16 @@ pub struct MimiLayoutInfo {
     pub gridRow: MimiGridPlacement,
     /// @mask MIMI_LAYOUT_GRID_COLUMN_BIT
     pub gridColumn: MimiGridPlacement,
+    /// Its width over its height (16/9: 1.78), which a side the layout
+    /// leaves free follows; 0: none.
+    ///
+    /// @mask MIMI_LAYOUT_ASPECT_RATIO_BIT
+    pub aspectRatio: f32,
+    /// In a grid's cell, where it sits along the row (`alignSelf` is
+    /// along the column).
+    ///
+    /// @mask MIMI_LAYOUT_JUSTIFY_SELF_BIT
+    pub justifySelf: MimiAlign,
 }
 
 in_structure!(MimiLayoutInfo = MIMI_TYPE_LAYOUT_INFO);
@@ -476,6 +490,22 @@ pub(crate) unsafe fn read(info: *const MimiLayoutInfo, what: &str) -> Result<Lay
                 _ => changes.push(Box::new(move |s| s.grid_column = placement)),
             }
         }
+    }
+    if on(MIMI_LAYOUT_ASPECT_RATIO_BIT) {
+        finite(&format!("{what}.aspectRatio"), &[f64::from(l.aspectRatio)])?;
+        if l.aspectRatio < 0.0 {
+            return Err(Error::of(
+                &format!("{what}.aspectRatio"),
+                "negative",
+                format!("{what}.aspectRatio is negative: a width over a height, or 0 for none"),
+            ));
+        }
+        let ratio = (l.aspectRatio > 0.0).then_some(l.aspectRatio);
+        changes.push(Box::new(move |s| s.aspect_ratio = ratio));
+    }
+    if on(MIMI_LAYOUT_JUSTIFY_SELF_BIT) {
+        let value = align(l.justifySelf, &format!("{what}.justifySelf"))?;
+        changes.push(Box::new(move |s| s.justify_self = value));
     }
     if on(MIMI_LAYOUT_HIDDEN_BIT) {
         let hidden = boolean(l.hidden);

@@ -657,6 +657,8 @@
             <member mask="MIMI_LAYOUT_HIDDEN_BIT"><type>MimiBool32</type> <name>hidden</name></member>
             <member mask="MIMI_LAYOUT_GRID_ROW_BIT"><type>MimiGridPlacement</type> <name>gridRow</name></member>
             <member mask="MIMI_LAYOUT_GRID_COLUMN_BIT"><type>MimiGridPlacement</type> <name>gridColumn</name></member>
+            <member mask="MIMI_LAYOUT_ASPECT_RATIO_BIT"><type>float</type> <name>aspectRatio</name><comment>Its width over its height (16/9: 1.78), which a side the layout leaves free follows; 0: none.</comment></member>
+            <member mask="MIMI_LAYOUT_JUSTIFY_SELF_BIT"><type>MimiAlign</type> <name>justifySelf</name><comment>In a grid's cell, where it sits along the row (`alignSelf` is along the column).</comment></member>
         </type>
         <type category="struct" name="MimiListCreateInfo">
             <comment>What `mimiCreateList` makes. Chain a `MimiLayoutInfo` on `next` to lay it out from the start.</comment>
@@ -1839,6 +1841,8 @@
         <enum value="0x400000" name="MIMI_LAYOUT_HIDDEN_BIT" comment="`hidden`: a hidden node takes no room, and keeps its layout for when it shows again."/>
         <enum value="0x800000" name="MIMI_LAYOUT_GRID_ROW_BIT" comment="`gridRow`: the grid rows a child of a grid takes."/>
         <enum value="0x1000000" name="MIMI_LAYOUT_GRID_COLUMN_BIT" comment="`gridColumn`: the grid columns a child of a grid takes."/>
+        <enum value="0x2000000" name="MIMI_LAYOUT_ASPECT_RATIO_BIT" comment="`aspectRatio`: its width over its height, kept as it's laid out."/>
+        <enum value="0x4000000" name="MIMI_LAYOUT_JUSTIFY_SELF_BIT" comment="`justifySelf`: where a grid's child sits across its cell."/>
     </enums>
     <enums name="MimiFileDropFlagBits" type="bitmask">
         <enum value="0x1" name="MIMI_FILE_DROP_FOLDERS_BIT" comment=""/>
