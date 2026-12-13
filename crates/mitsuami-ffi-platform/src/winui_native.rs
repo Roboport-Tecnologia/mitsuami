@@ -15,6 +15,8 @@ pub static EXTENSION: Extension = Extension {
         mitsuami_ffi::function!(mimiSetWinUiTweakROP),
         mitsuami_ffi::function!(mimiCreateWinUiViewROP),
         mitsuami_ffi::function!(mimiSetMenuBarPlaceROP),
+        mitsuami_ffi::function!(mimiSetWinUiPropertyROP),
+        mitsuami_ffi::function!(mimiMergeWinUiResourcesROP),
     ],
     kinds: &[],
 };
@@ -160,5 +162,101 @@ pub extern "C" fn mimiSetMenuBarPlaceROP(instance: MimiInstance, place: MimiMenu
         };
         mitsuami::winui::set_menu_bar_place(place);
         Ok(())
+    })
+}
+
+/// `text` for a XAML attribute's value: its markup characters escaped.
+fn attribute(text: &str) -> String {
+    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+
+/// A XAML element the app was given (a tweak's, an `IInspectable *`),
+/// borrowed for the call.
+///
+/// # Safety
+/// `element` is null or a live `IInspectable *`, on the UI thread.
+unsafe fn element(element: *mut c_void) -> extend::Result<mitsuami::winui::windows_core::IInspectable> {
+    use mitsuami::winui::windows_core::{IInspectable, Interface};
+    unsafe { IInspectable::from_raw_borrowed(&element) }
+        .cloned()
+        .ok_or_else(|| extend::Error::of("element", "null", "element is NULL"))
+}
+
+/// The error for XAML that didn't take, saying why.
+fn xaml_error(what: &str, e: mitsuami::winui::windows_core::Error) -> extend::Error {
+    extend::Error::of(what, "xaml", format!("{what} didn't take: {}", e.message()))
+}
+
+/// Sets a XAML property of an element (a tweak's, or one inside it) by its
+/// name, the value in XAML's own syntax (`"8"`, `"True"`, `"Left"`,
+/// `"4,0,4,0"`), as markup sets it: an attached one as
+/// `"ScrollViewer.IsScrollInertiaEnabled"`. XAML resolves the name on the
+/// element's type and converts the value, so C needs no COM. A property
+/// the type hasn't, or a value that isn't one of it, fails, saying why.
+/// A tweak may call it.
+///
+/// # Safety
+/// `element` is a live `IInspectable *` on the instance's thread; `name`
+/// and `value` are NUL-terminated strings.
+///
+/// @errors node FUNCTION_UNSUPPORTED
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiSetWinUiPropertyROP(
+    element: *mut c_void,
+    name: *const std::ffi::c_char,
+    value: *const std::ffi::c_char,
+) -> MimiResult {
+    extend::extension_api_mid_turn(&EXTENSION, "mimiSetWinUiPropertyROP", &[], || {
+        use mitsuami::winui::bindings as w;
+        use mitsuami::winui::windows_collections::IVector;
+        use mitsuami::winui::windows_core::Interface;
+        let object = unsafe { self::element(element)? };
+        let name = unsafe { extend::text(name, "name")? };
+        let value = unsafe { extend::text(value, "value")? };
+        // A style of one setter, which XAML's parser makes as markup does:
+        // the property found on the element's type, the value converted.
+        let class = object.GetRuntimeClassName().map_err(|e| xaml_error("element", e))?.to_string_lossy();
+        let (namespace, ty) = class.rsplit_once('.').unwrap_or(("Microsoft.UI.Xaml.Controls", &class));
+        let xaml = format!(
+            r#"<Style xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:t="using:{namespace}" TargetType="t:{ty}"><Setter Property="{}" Value="{}"/></Style>"#,
+            attribute(&name),
+            attribute(&value)
+        );
+        let setter = (|| -> mitsuami::winui::windows_core::Result<w::Setter> {
+            let style: w::Style = w::XamlReader::Load(&xaml)?.cast()?;
+            style.Setters()?.cast::<IVector<w::SetterBase>>()?.GetAt(0)?.cast()
+        })()
+        .map_err(|e| xaml_error("name and value", e))?;
+        let set = (|| object.cast::<w::DependencyObject>()?.SetValue(&setter.Property()?, &setter.Value()?))();
+        set.map_err(|e| xaml_error("name and value", e))
+    })
+}
+
+/// Merges a `ResourceDictionary`, in XAML, into an element's resources,
+/// as markup's `MergedDictionaries` does: theme resources the element and
+/// what's in it then take (a chosen tab in the content's colour). A tweak
+/// may call it.
+///
+/// # Safety
+/// `element` is a live `IInspectable *` on the instance's thread;
+/// `resourceDictionaryXaml` is a NUL-terminated string.
+///
+/// @errors node FUNCTION_UNSUPPORTED
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiMergeWinUiResourcesROP(
+    element: *mut c_void,
+    resourceDictionaryXaml: *const std::ffi::c_char,
+) -> MimiResult {
+    extend::extension_api_mid_turn(&EXTENSION, "mimiMergeWinUiResourcesROP", &[], || {
+        use mitsuami::winui::bindings as w;
+        use mitsuami::winui::windows_core::Interface;
+        let object = unsafe { self::element(element)? };
+        let xaml = unsafe { extend::text(resourceDictionaryXaml, "resourceDictionaryXaml")? };
+        let merged = (|| -> mitsuami::winui::windows_core::Result<()> {
+            let dictionary: w::ResourceDictionary = w::XamlReader::Load(&xaml)?.cast()?;
+            let resources = object.cast::<w::FrameworkElement>()?.Resources()?;
+            resources.MergedDictionaries()?.Append(&dictionary)
+        })();
+        merged.map_err(|e| xaml_error("resourceDictionaryXaml", e))
     })
 }

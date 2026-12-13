@@ -54,7 +54,11 @@ Microsoft.UI.Xaml.FocusState
 Microsoft.UI.Xaml.TextWrapping
 Microsoft.UI.Xaml.TextTrimming
 Microsoft.UI.Xaml.Style
-Microsoft.UI.Xaml.IStyle::put_BasedOn
+Microsoft.UI.Xaml.IStyle::{put_BasedOn, get_Setters}
+Microsoft.UI.Xaml.SetterBaseCollection
+Microsoft.UI.Xaml.SetterBase
+Microsoft.UI.Xaml.Setter
+Microsoft.UI.Xaml.ISetter::{get_Property, get_Value}
 Microsoft.UI.Xaml.TextAlignment
 Microsoft.UI.Xaml.CornerRadius
 Microsoft.UI.Xaml.IXamlRoot::get_RasterizationScale
@@ -394,7 +398,7 @@ Microsoft.UI.Xaml.Controls.Control::PaddingProperty
 Microsoft.UI.Xaml.FrameworkElement::MinWidthProperty
 Microsoft.UI.Xaml.Controls.Panel::BackgroundProperty
 Microsoft.UI.Xaml.DependencyProperty::UnsetValue
-Microsoft.UI.Xaml.IDependencyObject::{RegisterPropertyChangedCallback, UnregisterPropertyChangedCallback, ReadLocalValue, ClearValue}
+Microsoft.UI.Xaml.IDependencyObject::{RegisterPropertyChangedCallback, UnregisterPropertyChangedCallback, ReadLocalValue, ClearValue, SetValue}
 Microsoft.UI.Xaml.DependencyPropertyChangedCallback
 Microsoft.UI.Xaml.DependencyProperty::{}
 Microsoft.UI.Xaml.Controls.RatingControl::ValueProperty

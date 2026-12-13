@@ -89,6 +89,11 @@ typedef MimiResult (*PFN_mimiCreateWinUiViewROP)(
     MimiNode* view);
 typedef MimiResult (*PFN_mimiSetMenuBarPlaceROP)(MimiInstance instance,
                                                  MimiMenuBarPlaceROP place);
+typedef MimiResult (*PFN_mimiSetWinUiPropertyROP)(void* element,
+                                                  const char* name,
+                                                  const char* value);
+typedef MimiResult (*PFN_mimiMergeWinUiResourcesROP)(
+    void* element, const char* resourceDictionaryXaml);
 
 /**
  * Runs `pfnTweak` on a node's `WinUiWidget` after its other properties are
@@ -119,6 +124,33 @@ MIMI_API MimiResult mimiCreateWinUiViewROP(
  */
 MIMI_API MimiResult mimiSetMenuBarPlaceROP(MimiInstance instance,
                                            MimiMenuBarPlaceROP place);
+
+/**
+ * Sets a XAML property of an element (a tweak's, or one inside it) by its
+ * name, the value in XAML's own syntax (`"8"`, `"True"`, `"Left"`,
+ * `"4,0,4,0"`), as markup sets it: an attached one as
+ * `"ScrollViewer.IsScrollInertiaEnabled"`. XAML resolves the name on the
+ * element's type and converts the value, so C needs no COM. A property
+ * the type hasn't, or a value that isn't one of it, fails, saying why.
+ * A tweak may call it.
+ *
+ * `element` is a live `IInspectable *` on the instance's thread; `name`
+ * and `value` are NUL-terminated strings.
+ */
+MIMI_API MimiResult mimiSetWinUiPropertyROP(void* element, const char* name,
+                                            const char* value);
+
+/**
+ * Merges a `ResourceDictionary`, in XAML, into an element's resources,
+ * as markup's `MergedDictionaries` does: theme resources the element and
+ * what's in it then take (a chosen tab in the content's colour). A tweak
+ * may call it.
+ *
+ * `element` is a live `IInspectable *` on the instance's thread;
+ * `resourceDictionaryXaml` is a NUL-terminated string.
+ */
+MIMI_API MimiResult
+mimiMergeWinUiResourcesROP(void* element, const char* resourceDictionaryXaml);
 
 #if defined(__cplusplus)
 } /* extern "C" */

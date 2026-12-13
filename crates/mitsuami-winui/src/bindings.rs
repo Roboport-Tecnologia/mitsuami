@@ -8861,6 +8861,20 @@ impl windows_core::RuntimeType for IDependencyObject {
     const SIGNATURE: windows_core::imp::ConstBuffer = windows_core::imp::ConstBuffer::for_interface::<Self>();
 }
 impl IDependencyObject {
+    pub fn SetValue<P0, P1>(&self, dp: P0, value: P1) -> windows_core::Result<()>
+    where
+        P0: windows_core::Param<DependencyProperty>,
+        P1: windows_core::Param<windows_core::IInspectable>,
+    {
+        unsafe {
+            (windows_core::Interface::vtable(self).SetValue)(
+                windows_core::Interface::as_raw(self),
+                dp.param().abi(),
+                value.param().abi(),
+            )
+            .ok()
+        }
+    }
     pub fn ClearValue<P0>(&self, dp: P0) -> windows_core::Result<()>
     where
         P0: windows_core::Param<DependencyProperty>,
@@ -8918,7 +8932,11 @@ impl IDependencyObject {
 pub struct IDependencyObject_Vtbl {
     pub base__: windows_core::IInspectable_Vtbl,
     GetValue: usize,
-    SetValue: usize,
+    pub SetValue: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
     pub ClearValue: unsafe extern "system" fn(*mut core::ffi::c_void, *mut core::ffi::c_void) -> windows_core::HRESULT,
     pub ReadLocalValue: unsafe extern "system" fn(
         *mut core::ffi::c_void,
@@ -15297,6 +15315,54 @@ impl windows_core::RuntimeType for ISelectorItem {
 pub struct ISelectorItem_Vtbl {
     pub base__: windows_core::IInspectable_Vtbl,
 }
+windows_core::imp::define_interface!(ISetter, ISetter_Vtbl, 0xbbd6074d_686f_5ae1_b8de_5f16aa30b80a);
+impl windows_core::RuntimeType for ISetter {
+    const SIGNATURE: windows_core::imp::ConstBuffer = windows_core::imp::ConstBuffer::for_interface::<Self>();
+}
+impl ISetter {
+    pub fn Property(&self) -> windows_core::Result<DependencyProperty> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).Property)(windows_core::Interface::as_raw(self), &mut result__)
+                .and_then(|| windows_core::imp::Type::from_abi(result__))
+        }
+    }
+    pub fn Value(&self) -> windows_core::Result<windows_core::IInspectable> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).Value)(windows_core::Interface::as_raw(self), &mut result__)
+                .and_then(|| windows_core::imp::Type::from_abi(result__))
+        }
+    }
+}
+#[repr(C)]
+pub struct ISetter_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+    pub Property:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut *mut core::ffi::c_void) -> windows_core::HRESULT,
+    SetProperty: usize,
+    pub Value: unsafe extern "system" fn(*mut core::ffi::c_void, *mut *mut core::ffi::c_void) -> windows_core::HRESULT,
+}
+windows_core::imp::define_interface!(ISetterBase, ISetterBase_Vtbl, 0x5a7c1347_cda3_55be_bfef_5c7582213980);
+impl windows_core::RuntimeType for ISetterBase {
+    const SIGNATURE: windows_core::imp::ConstBuffer = windows_core::imp::ConstBuffer::for_interface::<Self>();
+}
+#[repr(C)]
+pub struct ISetterBase_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+}
+windows_core::imp::define_interface!(
+    ISetterBaseCollection,
+    ISetterBaseCollection_Vtbl,
+    0x63bf7c0f_b290_5c0c_9185_3338cd350d7f
+);
+impl windows_core::RuntimeType for ISetterBaseCollection {
+    const SIGNATURE: windows_core::imp::ConstBuffer = windows_core::imp::ConstBuffer::for_interface::<Self>();
+}
+#[repr(C)]
+pub struct ISetterBaseCollection_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+}
 windows_core::imp::define_interface!(IShellItem, IShellItem_Vtbl, 0x43826d1e_e718_42ee_bc55_a1e261c37bfe);
 windows_core::imp::interface_hierarchy!(IShellItem, windows_core::IUnknown);
 #[repr(C)]
@@ -15711,6 +15777,13 @@ impl windows_core::RuntimeType for IStyle {
     const SIGNATURE: windows_core::imp::ConstBuffer = windows_core::imp::ConstBuffer::for_interface::<Self>();
 }
 impl IStyle {
+    pub fn Setters(&self) -> windows_core::Result<SetterBaseCollection> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).Setters)(windows_core::Interface::as_raw(self), &mut result__)
+                .and_then(|| windows_core::imp::Type::from_abi(result__))
+        }
+    }
     pub fn SetBasedOn<P0>(&self, value: P0) -> windows_core::Result<()>
     where
         P0: windows_core::Param<Style>,
@@ -15728,7 +15801,8 @@ impl IStyle {
 pub struct IStyle_Vtbl {
     pub base__: windows_core::IInspectable_Vtbl,
     IsSealed: usize,
-    Setters: usize,
+    pub Setters:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut *mut core::ffi::c_void) -> windows_core::HRESULT,
     TargetType: usize,
     SetTargetType: usize,
     BasedOn: usize,
@@ -24072,6 +24146,75 @@ impl windows_core::RuntimeName for SelectorItem {
 }
 unsafe impl Send for SelectorItem {}
 unsafe impl Sync for SelectorItem {}
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Setter(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(Setter, windows_core::IUnknown, windows_core::IInspectable);
+windows_core::imp::required_hierarchy!(Setter, SetterBase, DependencyObject);
+impl windows_core::RuntimeType for Setter {
+    const SIGNATURE: windows_core::imp::ConstBuffer = windows_core::imp::ConstBuffer::for_class::<Self, ISetter>();
+}
+unsafe impl windows_core::Interface for Setter {
+    type Vtable = <ISetter as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID = <ISetter as windows_core::Interface>::IID;
+}
+impl core::ops::Deref for Setter {
+    type Target = ISetter;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+impl windows_core::RuntimeName for Setter {
+    const NAME: &'static str = "Microsoft.UI.Xaml.Setter";
+}
+unsafe impl Send for Setter {}
+unsafe impl Sync for Setter {}
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SetterBase(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(SetterBase, windows_core::IUnknown, windows_core::IInspectable);
+windows_core::imp::required_hierarchy!(SetterBase, DependencyObject);
+impl windows_core::RuntimeType for SetterBase {
+    const SIGNATURE: windows_core::imp::ConstBuffer = windows_core::imp::ConstBuffer::for_class::<Self, ISetterBase>();
+}
+unsafe impl windows_core::Interface for SetterBase {
+    type Vtable = <ISetterBase as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID = <ISetterBase as windows_core::Interface>::IID;
+}
+impl core::ops::Deref for SetterBase {
+    type Target = ISetterBase;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+impl windows_core::RuntimeName for SetterBase {
+    const NAME: &'static str = "Microsoft.UI.Xaml.SetterBase";
+}
+unsafe impl Send for SetterBase {}
+unsafe impl Sync for SetterBase {}
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SetterBaseCollection(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(SetterBaseCollection, windows_core::IUnknown, windows_core::IInspectable);
+impl windows_core::RuntimeType for SetterBaseCollection {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, ISetterBaseCollection>();
+}
+unsafe impl windows_core::Interface for SetterBaseCollection {
+    type Vtable = <ISetterBaseCollection as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID = <ISetterBaseCollection as windows_core::Interface>::IID;
+}
+impl core::ops::Deref for SetterBaseCollection {
+    type Target = ISetterBaseCollection;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+impl windows_core::RuntimeName for SetterBaseCollection {
+    const NAME: &'static str = "Microsoft.UI.Xaml.SetterBaseCollection";
+}
+unsafe impl Send for SetterBaseCollection {}
+unsafe impl Sync for SetterBaseCollection {}
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Size {

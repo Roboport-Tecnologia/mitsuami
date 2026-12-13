@@ -49,6 +49,23 @@ It may make no mimi calls: the platform runs it while it changes the tree, and t
             <param><type>MimiMenuBarPlaceROP</type> <name>place</name></param>
             <comment>Where the app's windows put their menu bar, for all of them: set it after making the instance and before running it (`mimiRunInstance`), as WinUI takes it when it starts.</comment>
         </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED">
+            <proto><type>MimiResult</type> <name>mimiSetWinUiPropertyROP</name></proto>
+            <param><type>void</type>* <name>element</name></param>
+            <param optional="true" len="null-terminated">const <type>char</type>* <name>name</name></param>
+            <param optional="true" len="null-terminated">const <type>char</type>* <name>value</name></param>
+            <comment>Sets a XAML property of an element (a tweak's, or one inside it) by its name, the value in XAML's own syntax (`&quot;8&quot;`, `&quot;True&quot;`, `&quot;Left&quot;`, `&quot;4,0,4,0&quot;`), as markup sets it: an attached one as `&quot;ScrollViewer.IsScrollInertiaEnabled&quot;`. XAML resolves the name on the element's type and converts the value, so C needs no COM. A property the type hasn't, or a value that isn't one of it, fails, saying why. A tweak may call it.
+
+`element` is a live `IInspectable *` on the instance's thread; `name` and `value` are NUL-terminated strings.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED">
+            <proto><type>MimiResult</type> <name>mimiMergeWinUiResourcesROP</name></proto>
+            <param><type>void</type>* <name>element</name></param>
+            <param optional="true" len="null-terminated">const <type>char</type>* <name>resourceDictionaryXaml</name></param>
+            <comment>Merges a `ResourceDictionary`, in XAML, into an element's resources, as markup's `MergedDictionaries` does: theme resources the element and what's in it then take (a chosen tab in the content's colour). A tweak may call it.
+
+`element` is a live `IInspectable *` on the instance's thread; `resourceDictionaryXaml` is a NUL-terminated string.</comment>
+        </command>
     </commands>
     <extensions>
         <extension name="MIMI_ROP_winui_native" number="4" type="instance" supported="mimi">
@@ -63,6 +80,8 @@ It may make no mimi calls: the platform runs it while it changes the tree, and t
                 <command name="mimiSetWinUiTweakROP"/>
                 <command name="mimiCreateWinUiViewROP"/>
                 <command name="mimiSetMenuBarPlaceROP"/>
+                <command name="mimiSetWinUiPropertyROP"/>
+                <command name="mimiMergeWinUiResourcesROP"/>
             </require>
         </extension>
     </extensions>
