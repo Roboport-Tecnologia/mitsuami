@@ -850,7 +850,7 @@ Kirigami, and a commit. Windows is tested too (2026-12-12, Windows 11):
 the core's tests (`tests/ffi.rs`, `tests/embedded.rs`) and the platform
 extensions' pass natively on WinUI, and the header and `counter.c`
 compile with MSVC, warnings as errors, in its default C, C11 and C17 and
-as C++17 (`tests/header.rs`). So is macOS (2026-12-12, macOS 26.7,
+as C++17, and clang-tidy finds nothing in them (`tests/header.rs`). So is macOS (2026-12-12, macOS 26.7,
 Apple clang 21): the same tests pass natively on AppKit, and the header
 and `counter.c` compile with `-Wall -Wextra -pedantic -Werror` as C99
 and C11. The `mitsuami_*` functions stay beside
