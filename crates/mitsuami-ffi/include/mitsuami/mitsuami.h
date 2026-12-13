@@ -2882,10 +2882,16 @@ struct MimiEventDataRequestFinished {
    */
   void* userData;
   /**
-   * Which kind of request it was.
+   * How it went.
    */
   MimiRequestOutcome outcome;
+  /**
+   * Which kind of request it was.
+   */
   MimiRequestType requestType;
+  /**
+   * With `MIMI_REQUEST_OUTCOME_FAILED`, why; else NULL.
+   */
   const char* message;
 };
 

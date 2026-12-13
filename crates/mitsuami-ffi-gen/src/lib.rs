@@ -1337,60 +1337,107 @@ fn prelude(api: &Api) -> String {
     )
 }
 
-/// After everything: small helpers, which are the header's, not the ABI's.
-const HELPERS: &str = r#"#if defined(__cplusplus)
-#define MIMI_INLINE inline
-#else
-#define MIMI_INLINE static inline
-#endif
-
-/** A length in points. */
-MIMI_INLINE MimiLength mimiLengthPoints(float points)
-{
-    MimiLength length;
-    length.unit = MIMI_LENGTH_UNIT_POINTS;
-    length.value = points;
-    return length;
+/// A field a helper sets: from a constant, or from its parameter.
+enum Set {
+    Constant(&'static str),
+    Param,
 }
 
-/** One of the platform's spacings. */
-MIMI_INLINE MimiLength mimiLengthSpacing(MimiSpacing spacing)
-{
-    MimiLength length;
-    length.unit = MIMI_LENGTH_UNIT_SPACING;
-    length.value = (float)spacing;
-    return length;
+/// One of the header's small helpers, which are the header's, not the
+/// ABI's: a struct filled in from its one parameter. Described as data, so
+/// the registry lists them (`<helpers>`) for bindings to make their own.
+struct Helper {
+    name: &'static str,
+    doc: &'static str,
+    returns: &'static str,
+    param: (&'static str, &'static str),
+    sets: &'static [(&'static str, Set)],
 }
 
-/** A percentage of the container's length. */
-MIMI_INLINE MimiLength mimiLengthPercent(float percent)
-{
-    MimiLength length;
-    length.unit = MIMI_LENGTH_UNIT_PERCENT;
-    length.value = percent;
-    return length;
+const HELPERS: &[Helper] = &[
+    Helper {
+        name: "mimiLengthPoints",
+        doc: "A length in points.",
+        returns: "MimiLength",
+        param: ("float", "points"),
+        sets: &[("unit", Set::Constant("MIMI_LENGTH_UNIT_POINTS")), ("value", Set::Param)],
+    },
+    Helper {
+        name: "mimiLengthSpacing",
+        doc: "One of the platform's spacings.",
+        returns: "MimiLength",
+        param: ("MimiSpacing", "spacing"),
+        sets: &[("unit", Set::Constant("MIMI_LENGTH_UNIT_SPACING")), ("value", Set::Param)],
+    },
+    Helper {
+        name: "mimiLengthPercent",
+        doc: "A percentage of the container's length.",
+        returns: "MimiLength",
+        param: ("float", "percent"),
+        sets: &[("unit", Set::Constant("MIMI_LENGTH_UNIT_PERCENT")), ("value", Set::Param)],
+    },
+    Helper {
+        name: "mimiLengthFr",
+        doc: "A fraction of a grid's free space.",
+        returns: "MimiLength",
+        param: ("float", "fraction"),
+        sets: &[("unit", Set::Constant("MIMI_LENGTH_UNIT_FR")), ("value", Set::Param)],
+    },
+    Helper {
+        name: "mimiEdgesAll",
+        doc: "The same length on every side.",
+        returns: "MimiEdges",
+        param: ("MimiLength", "length"),
+        sets: &[("top", Set::Param), ("end", Set::Param), ("bottom", Set::Param), ("start", Set::Param)],
+    },
+    Helper {
+        name: "mimiColorSemantic",
+        doc: "One of the platform's own colours.",
+        returns: "MimiColor",
+        param: ("MimiSemanticColor", "semantic"),
+        sets: &[
+            ("semantic", Set::Param),
+            ("r", Set::Constant("0")),
+            ("g", Set::Constant("0")),
+            ("b", Set::Constant("0")),
+            ("a", Set::Constant("0")),
+        ],
+    },
+];
+
+/// After everything: the helpers, in C. `mimiColorRgba`, of four
+/// parameters, is written out; the rest come from [`HELPERS`].
+fn helpers_c() -> String {
+    let mut c = String::from(
+        "#if defined(__cplusplus)\n#define MIMI_INLINE inline\n#else\n#define MIMI_INLINE static inline\n#endif\n",
+    );
+    for h in HELPERS {
+        let (ty, param) = h.param;
+        let var = h.returns.trim_start_matches("Mimi").to_lowercase();
+        let _ = write!(
+            c,
+            "\n/** {} */\nMIMI_INLINE {} {}({ty} {param})\n{{\n    {} {var};\n",
+            h.doc, h.returns, h.name, h.returns
+        );
+        for (member, set) in h.sets {
+            let value = match set {
+                Set::Constant(v) => v.to_string(),
+                // A spacing is a float length's value.
+                Set::Param if ty == "MimiSpacing" => format!("(float){param}"),
+                Set::Param => param.to_string(),
+            };
+            let _ = writeln!(c, "    {var}.{member} = {value};");
+        }
+        let _ = writeln!(c, "    return {var};\n}}");
+        if h.name == "mimiEdgesAll" {
+            c.push_str(RGBA);
+        }
+    }
+    c
 }
 
-/** A fraction of a grid's free space. */
-MIMI_INLINE MimiLength mimiLengthFr(float fraction)
-{
-    MimiLength length;
-    length.unit = MIMI_LENGTH_UNIT_FR;
-    length.value = fraction;
-    return length;
-}
-
-/** The same length on every side. */
-MIMI_INLINE MimiEdges mimiEdgesAll(MimiLength length)
-{
-    MimiEdges edges;
-    edges.top = length;
-    edges.end = length;
-    edges.bottom = length;
-    edges.start = length;
-    return edges;
-}
-
+/// The helper of four parameters, in the registry too (`helpers_xml`).
+const RGBA: &str = r#"
 /** A fixed colour. */
 MIMI_INLINE MimiColor mimiColorRgba(uint8_t r, uint8_t g, uint8_t b, uint8_t a)
 {
@@ -1402,19 +1449,47 @@ MIMI_INLINE MimiColor mimiColorRgba(uint8_t r, uint8_t g, uint8_t b, uint8_t a)
     color.a = a;
     return color;
 }
-
-/** One of the platform's own colours. */
-MIMI_INLINE MimiColor mimiColorSemantic(MimiSemanticColor semantic)
-{
-    MimiColor color;
-    color.semantic = semantic;
-    color.r = 0;
-    color.g = 0;
-    color.b = 0;
-    color.a = 0;
-    return color;
-}
 "#;
+
+/// The helpers in the registry: what each returns, its parameters, and
+/// each member it sets, to a constant (`value`) or a parameter (`param`).
+fn helpers_xml(x: &mut String) {
+    x.push_str(
+        "    <helpers comment=\"Inline functions the header has beside the ABI, which fill in a struct: \
+         not in the library, so bindings make their own.\">\n",
+    );
+    let mut write = |name: &str, doc: &str, returns: &str, params: &[(&str, &str)], sets: &[(&str, String, bool)]| {
+        let _ = writeln!(x, "        <helper name=\"{name}\" returns=\"{returns}\" comment=\"{}\">", esc(doc));
+        for (ty, param) in params {
+            let _ = writeln!(x, "            <param><type>{ty}</type> <name>{param}</name></param>");
+        }
+        for (member, value, is_param) in sets {
+            let attr = if *is_param { "param" } else { "value" };
+            let _ = writeln!(x, "            <set member=\"{member}\" {attr}=\"{value}\"/>");
+        }
+        x.push_str("        </helper>\n");
+    };
+    for h in HELPERS {
+        let sets: Vec<(&str, String, bool)> = h
+            .sets
+            .iter()
+            .map(|(m, set)| match set {
+                Set::Constant(v) => (*m, v.to_string(), false),
+                Set::Param => (*m, h.param.1.to_string(), true),
+            })
+            .collect();
+        write(h.name, h.doc, h.returns, &[h.param], &sets);
+        if h.name == "mimiEdgesAll" {
+            let sets: Vec<(&str, String, bool)> =
+                std::iter::once(("semantic", "MIMI_SEMANTIC_COLOR_NONE".to_string(), false))
+                    .chain(["r", "g", "b", "a"].map(|c| (c, c.to_string(), true)))
+                    .collect();
+            let params = [("uint8_t", "r"), ("uint8_t", "g"), ("uint8_t", "b"), ("uint8_t", "a")];
+            write("mimiColorRgba", "A fixed colour.", "MimiColor", &params, &sets);
+        }
+    }
+    x.push_str("    </helpers>\n");
+}
 
 fn header(api: &Api) -> String {
     let guard = "MITSUAMI_H";
@@ -1426,7 +1501,7 @@ fn header(api: &Api) -> String {
     h.push_str("\n#if defined(__cplusplus)\nextern \"C\" {\n#endif\n");
     h.push_str(&body(api));
     h.push('\n');
-    h.push_str(HELPERS);
+    h.push_str(&helpers_c());
     h.push_str("\n#if defined(__cplusplus)\n} /* extern \"C\" */\n#endif\n");
     let _ = writeln!(h, "\n#endif /* {guard} */");
     h
@@ -1697,6 +1772,7 @@ fn registry(api: &Api, reservations: &Reservations) -> String {
     x.push_str("    </types>\n");
 
     api_enums_and_commands(api, &mut x);
+    helpers_xml(&mut x);
 
     let _ = writeln!(x, "    <feature api=\"mimi\" name=\"MIMI_VERSION_{major}_{minor}\" number=\"{major}.{minor}\">");
     x.push_str("        <require>\n");

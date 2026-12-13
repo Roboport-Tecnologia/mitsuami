@@ -624,9 +624,11 @@ pub struct MimiEventDataRequestFinished {
     pub request: MimiRequest,
     /// The `userData` the request was made with.
     pub userData: *mut c_void,
-    /// Which kind of request it was.
+    /// How it went.
     pub outcome: MimiRequestOutcome,
+    /// Which kind of request it was.
     pub requestType: MimiRequestType,
+    /// With `MIMI_REQUEST_OUTCOME_FAILED`, why; else NULL.
     pub message: *const c_char,
 }
 

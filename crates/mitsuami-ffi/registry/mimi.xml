@@ -497,9 +497,9 @@
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiRequest</type> <name>request</name><comment>The request answered: its handle ends with this event.</comment></member>
             <member optional="true"><type>void</type>* <name>userData</name><comment>The `userData` the request was made with.</comment></member>
-            <member><type>MimiRequestOutcome</type> <name>outcome</name><comment>Which kind of request it was.</comment></member>
-            <member><type>MimiRequestType</type> <name>requestType</name></member>
-            <member optional="true" len="null-terminated">const <type>char</type>* <name>message</name></member>
+            <member><type>MimiRequestOutcome</type> <name>outcome</name><comment>How it went.</comment></member>
+            <member><type>MimiRequestType</type> <name>requestType</name><comment>Which kind of request it was.</comment></member>
+            <member optional="true" len="null-terminated">const <type>char</type>* <name>message</name><comment>With `MIMI_REQUEST_OUTCOME_FAILED`, why; else NULL.</comment></member>
         </type>
         <type category="struct" name="MimiEventDataTimerFired" returnedonly="true" parentstruct="MimiEventDataBaseHeader">
             <comment>A timer's time came.</comment>
@@ -2813,6 +2813,54 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <comment>Makes a window modal, before it shows: blocking `owner` (a sheet on macOS) or, with `MIMI_MODALITY_APPLICATION` or no owner, the whole app.</comment>
         </command>
     </commands>
+    <helpers comment="Inline functions the header has beside the ABI, which fill in a struct: not in the library, so bindings make their own.">
+        <helper name="mimiLengthPoints" returns="MimiLength" comment="A length in points.">
+            <param><type>float</type> <name>points</name></param>
+            <set member="unit" value="MIMI_LENGTH_UNIT_POINTS"/>
+            <set member="value" param="points"/>
+        </helper>
+        <helper name="mimiLengthSpacing" returns="MimiLength" comment="One of the platform's spacings.">
+            <param><type>MimiSpacing</type> <name>spacing</name></param>
+            <set member="unit" value="MIMI_LENGTH_UNIT_SPACING"/>
+            <set member="value" param="spacing"/>
+        </helper>
+        <helper name="mimiLengthPercent" returns="MimiLength" comment="A percentage of the container's length.">
+            <param><type>float</type> <name>percent</name></param>
+            <set member="unit" value="MIMI_LENGTH_UNIT_PERCENT"/>
+            <set member="value" param="percent"/>
+        </helper>
+        <helper name="mimiLengthFr" returns="MimiLength" comment="A fraction of a grid's free space.">
+            <param><type>float</type> <name>fraction</name></param>
+            <set member="unit" value="MIMI_LENGTH_UNIT_FR"/>
+            <set member="value" param="fraction"/>
+        </helper>
+        <helper name="mimiEdgesAll" returns="MimiEdges" comment="The same length on every side.">
+            <param><type>MimiLength</type> <name>length</name></param>
+            <set member="top" param="length"/>
+            <set member="end" param="length"/>
+            <set member="bottom" param="length"/>
+            <set member="start" param="length"/>
+        </helper>
+        <helper name="mimiColorRgba" returns="MimiColor" comment="A fixed colour.">
+            <param><type>uint8_t</type> <name>r</name></param>
+            <param><type>uint8_t</type> <name>g</name></param>
+            <param><type>uint8_t</type> <name>b</name></param>
+            <param><type>uint8_t</type> <name>a</name></param>
+            <set member="semantic" value="MIMI_SEMANTIC_COLOR_NONE"/>
+            <set member="r" param="r"/>
+            <set member="g" param="g"/>
+            <set member="b" param="b"/>
+            <set member="a" param="a"/>
+        </helper>
+        <helper name="mimiColorSemantic" returns="MimiColor" comment="One of the platform's own colours.">
+            <param><type>MimiSemanticColor</type> <name>semantic</name></param>
+            <set member="semantic" param="semantic"/>
+            <set member="r" value="0"/>
+            <set member="g" value="0"/>
+            <set member="b" value="0"/>
+            <set member="a" value="0"/>
+        </helper>
+    </helpers>
     <feature api="mimi" name="MIMI_VERSION_1_0" number="1.0">
         <require>
             <type name="MIMI_MAKE_VERSION"/>
