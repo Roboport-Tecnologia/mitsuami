@@ -370,7 +370,10 @@ stays its list's: it can't be destroyed or moved.
   may also carry the lone surrogates a UTF-16 name can hold), so every
   file the platform names reaches the app as it is and the app can name
   any. The registry marks them `path="true"`, for the wrappers to give a
-  path type (`docs/paths-and-fatal-errors.md`).
+  path type (`docs/paths-and-fatal-errors.md`). On macOS they're UTF-8
+  anyway: APFS and HFS+ keep names in it, and AppKit holds paths as
+  strings (a list's dragged files, `NSURL`s made from them), so the tests
+  pass a name that isn't UTF-8 through AppKit only on the other Unixes.
 - Out: OpenXR's two-call idiom:
 
   ```c

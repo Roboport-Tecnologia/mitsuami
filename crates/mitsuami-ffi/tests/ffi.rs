@@ -1726,7 +1726,9 @@ async fn a_list_builds_the_rows_it_shows_and_reports_what_the_user_does(app: Tes
     app.settle().await;
     assert_eq!(item(1).dragged_files(), [std::path::PathBuf::from("/tmp/mimi-list/1.txt")]);
     // In the platform's bytes: a Unix name that isn't UTF-8 drags out as it is.
-    #[cfg(unix)]
+    // Not on macOS, whose file systems keep names in UTF-8, so there's no such
+    // file, and AppKit's pasteboard holds a path as an NSURL made from a string.
+    #[cfg(all(unix, not(target_os = "macos")))]
     {
         use std::os::unix::ffi::OsStrExt;
         let name = CString::new(b"/tmp/mimi-list/caf\xe9.txt".to_vec()).unwrap();
