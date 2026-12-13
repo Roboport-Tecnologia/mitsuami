@@ -301,6 +301,21 @@ impl HeadlessBackend {
                     state.place_rows(*id);
                     state.reveal(*id, *row);
                 }
+                Command::SpliceRows { id, at, remove, insert } => {
+                    if !matches!(state.node(*id, command).kind, WidgetKind::List | WidgetKind::Table) {
+                        violation(command, "not a List or Table");
+                    }
+                    super::lists::splice_rows(state.nodes.get_mut(id).expect("checked"), command, *at, *remove, insert);
+                    // Like native lists, removing rows deselects them.
+                    let selected = find_prop!(state.nodes[id].props, Selected).unwrap_or_default();
+                    if !selected.is_empty() {
+                        let rows: BTreeSet<RowKey> = super::lists::list_rows(&state.nodes[id]).collect();
+                        let kept: Vec<RowKey> = selected.iter().copied().filter(|k| rows.contains(k)).collect();
+                        if kept != selected {
+                            state.select(*id, kept);
+                        }
+                    }
+                }
             }
         }
         state.unlink(&mut unlinked);
@@ -343,7 +358,8 @@ impl State {
             | Command::SetProp { id, .. }
             | Command::Destroy { id }
             | Command::SetFrame { id, .. }
-            | Command::ScrollToRow { id, .. } => [Some(*id), None],
+            | Command::ScrollToRow { id, .. }
+            | Command::SpliceRows { id, .. } => [Some(*id), None],
             Command::Insert { parent, child, .. } | Command::Remove { parent, child } => [Some(*parent), Some(*child)],
             _ => [None, None],
         };

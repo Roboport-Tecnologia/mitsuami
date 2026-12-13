@@ -22,6 +22,28 @@ fn row_keys(node: &HeadlessNode) -> Box<dyn Iterator<Item = RowKey> + '_> {
     }
 }
 
+/// A list's or table's rows, looked at in place.
+pub(super) fn list_rows(node: &HeadlessNode) -> impl Iterator<Item = RowKey> + '_ {
+    row_keys(node)
+}
+
+/// Takes a `SpliceRows` into a list's or table's rows, as a native list
+/// does: checked to be in its rows, and to insert no row it keeps.
+pub(super) fn splice_rows(node: &mut HeadlessNode, command: &Command, at: usize, remove: usize, insert: &[RowKey]) {
+    let Some(Prop::Rows(rows)) = node.props.iter_mut().find(|p| matches!(p, Prop::Rows(_))) else {
+        violation(command, "a splice of a list without rows");
+    };
+    if at + remove > rows.len() {
+        violation(command, &format!("a splice of {at}..{} in {} rows", at + remove, rows.len()));
+    }
+    let staying: HashSet<RowKey> = rows[..at].iter().chain(&rows[at + remove..]).copied().collect();
+    let mut seen = HashSet::new();
+    if let Some(row) = insert.iter().find(|r| staying.contains(r) || !seen.insert(**r)) {
+        violation(command, &format!("a splice inserting row {row:?}, which the list would have twice"));
+    }
+    rows.splice(at..at + remove, insert.iter().copied());
+}
+
 /// A tree's rows that show, looked at in place.
 pub(super) fn tree_rows(node: &HeadlessNode) -> &[TreeRow] {
     node.props

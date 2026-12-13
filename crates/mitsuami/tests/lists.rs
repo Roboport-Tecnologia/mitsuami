@@ -11,6 +11,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use mitsuami::core::{Command, Prop};
 use mitsuami::prelude::*;
 use mitsuami_test::prelude::*;
 
@@ -157,6 +158,107 @@ async fn rows_keep_their_state_when_the_data_changes(app: TestApp) {
     app.expect(by_role(Role::Checkbox, "Item 2")).not_to_exist().await;
     // Its row was disposed (with any others the platform let go).
     assert!(disposed.get() > before, "its row was disposed");
+}
+
+/// The rows commands sent to the platform's list: whole orders and splices.
+fn rows_sent(app: &TestApp) -> Vec<Command> {
+    app.take_command_log()
+        .into_iter()
+        .filter(|c| matches!(c, Command::SpliceRows { .. } | Command::SetProp { prop: Prop::Rows(_), .. }))
+        .collect()
+}
+
+#[mitsuami_test::test]
+async fn a_store_s_rows_change_by_splices_and_keep_their_state(app: TestApp) {
+    let store = RowStore::from(items(20));
+    let disposed = Rc::new(Cell::new(0));
+    let (s, d) = (store.clone(), disposed.clone());
+    app.mount(move || {
+        List::from_store(
+            s,
+            |i: &Item| i.id,
+            move |i| {
+                let done = signal(false);
+                let disposed = d.clone();
+                on_cleanup(move || disposed.set(disposed.get() + 1));
+                Row::new().height(20).child(Checkbox::new(i.name).bind(done))
+            },
+        )
+        .height(100)
+    });
+    app.get_by_role(Role::Checkbox, "Item 2").click().await;
+    let checkbox = app.get_by_role(Role::Checkbox, "Item 2").id();
+    rows_sent(&app);
+
+    // A row at the top: the platform gets that one row, not twenty-one, and
+    // the rows that stay keep theirs, with their state.
+    store.insert(0, Item { id: 100, name: "New".into() });
+    app.settle().await;
+    let sent = rows_sent(&app);
+    assert!(
+        matches!(sent.as_slice(), [Command::SpliceRows { at: 0, remove: 0, insert, .. }] if insert.len() == 1),
+        "{sent:?}"
+    );
+    let item_2 = app.get_by_role(Role::Checkbox, "Item 2");
+    assert_eq!(item_2.id(), checkbox);
+    assert!(item_2.is_checked());
+
+    // One last.
+    store.push(Item { id: 200, name: "Last".into() });
+    app.settle().await;
+    let sent = rows_sent(&app);
+    assert!(
+        matches!(sent.as_slice(), [Command::SpliceRows { at: 21, remove: 0, insert, .. }] if insert.len() == 1),
+        "{sent:?}"
+    );
+
+    // An item replaced by one with its key keeps its row: nothing to send.
+    assert_eq!(store.get(3).map(|i| i.id), Some(2));
+    store.replace(3, Item { id: 2, name: "Item 2".into() });
+    app.settle().await;
+    assert_eq!(rows_sent(&app), []);
+    assert_eq!(app.get_by_role(Role::Checkbox, "Item 2").id(), checkbox);
+
+    // One gone: its row goes with it.
+    let before = disposed.get();
+    store.remove(3);
+    app.settle().await;
+    let sent = rows_sent(&app);
+    assert!(
+        matches!(sent.as_slice(), [Command::SpliceRows { at: 3, remove: 1, insert, .. }] if insert.is_empty()),
+        "{sent:?}"
+    );
+    app.expect(by_role(Role::Checkbox, "Item 2")).not_to_exist().await;
+    assert!(disposed.get() > before, "its row was disposed");
+    assert_eq!(store.len(), 21);
+}
+
+#[mitsuami_test::test]
+async fn a_store_s_row_that_goes_leaves_the_selection(app: TestApp) {
+    let store = RowStore::from(items(10));
+    let selected = signal(vec![4u32]);
+    let s = store.clone();
+    app.mount(move || {
+        List::from_store(s, |i: &Item| i.id, |i| row(i.name, 20.0)).selected(selected).height(100).test_id("list")
+    });
+    app.settle().await;
+    assert!(app.get_by_role(Role::ListItem, "Item 4").node().selected == Some(true));
+    // Removing it deselects it, and the app hears so; the others go on.
+    store.remove(4);
+    store.push(Item { id: 50, name: "Item 50".into() });
+    app.settle().await;
+    assert_eq!(selected.get(), Vec::<u32>::new());
+    selected.set(vec![5]);
+    app.settle().await;
+    assert!(app.get_by_role(Role::ListItem, "Item 5").node().selected == Some(true));
+    // The keys move through the rows as they are after the splices: with
+    // a row put in before the selected one and one right after it, Down
+    // goes to the one after, which the rows before the splices didn't have.
+    store.insert(4, Item { id: 60, name: "Item 60".into() });
+    store.insert(6, Item { id: 70, name: "Item 70".into() });
+    app.settle().await;
+    app.get_by_test_id("list").press(Key::Down).await;
+    assert_eq!(selected.get(), [70]);
 }
 
 #[mitsuami_test::test]

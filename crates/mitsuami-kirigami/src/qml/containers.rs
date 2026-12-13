@@ -765,6 +765,16 @@ QQC2.ScrollView {{
             value: scroll.mitsuamiFramed
         }}
         property var mitsuamiKeys: []
+        // A splice of the rows, from Rust: the keys change in place, which
+        // a binding on them doesn't see, so they bump the version too.
+        property int mitsuamiKeysVersion: 0
+        property int mitsuamiSpliceAt: 0
+        property int mitsuamiSpliceRemove: 0
+        property var mitsuamiSpliceKeys: []
+        function mitsuamiSpliceRows() {{
+            mitsuamiKeys.splice(mitsuamiSpliceAt, mitsuamiSpliceRemove, ...mitsuamiSpliceKeys)
+            mitsuamiKeysVersion++
+        }}
         property var mitsuamiSelected: []
         readonly property string mitsuamiSelectedKeys: mitsuamiSelected.join(",")
         // The selection by key, for delegates to look rows up in.
@@ -1029,7 +1039,8 @@ QQC2.ScrollView {{
                 height: 2
                 y: view.mitsuamiDropShown === "end" ? parent.height - 1 : -1
                 visible: view.mitsuamiDropShown === "before:" + mitsuamiKey
-                    || (view.mitsuamiDropShown === "end" && view.mitsuamiKeys[view.mitsuamiKeys.length - 1] === mitsuamiKey)
+                    || (view.mitsuamiDropShown === "end" && view.mitsuamiKeysVersion >= 0
+                        && view.mitsuamiKeys[view.mitsuamiKeys.length - 1] === mitsuamiKey)
                 color: Kirigami.Theme.highlightColor
             }}
             onDoubleClicked: view.mitsuamiOpen(mitsuamiKey)
@@ -1159,6 +1170,15 @@ Item {{
             property string mitsuamiColumnsJson: "[]"
             readonly property var mitsuamiColumns: JSON.parse(mitsuamiColumnsJson)
             property var mitsuamiKeys: []
+            // A splice of the rows, from Rust: as a list's.
+            property int mitsuamiKeysVersion: 0
+            property int mitsuamiSpliceAt: 0
+            property int mitsuamiSpliceRemove: 0
+            property var mitsuamiSpliceKeys: []
+            function mitsuamiSpliceRows() {{
+                mitsuamiKeys.splice(mitsuamiSpliceAt, mitsuamiSpliceRemove, ...mitsuamiSpliceKeys)
+                mitsuamiKeysVersion++
+            }}
             property var mitsuamiSelected: []
             readonly property string mitsuamiSelectedKeys: mitsuamiSelected.join(",")
             // The selection by key, for cells to look rows up in.

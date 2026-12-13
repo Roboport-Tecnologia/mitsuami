@@ -388,6 +388,10 @@ pub(crate) fn commands(log: &[Command]) -> String {
             Command::CentreWindow { window } => format!("centre {window}"),
             Command::SelectText { id, range } => format!("select {id} {}..{}", range.start, range.end),
             Command::ScrollToRow { id, row } => format!("scroll {id} to row {}", row.0),
+            Command::SpliceRows { id, at, remove, insert } => {
+                let rows: Vec<String> = insert.iter().map(|r| r.0.to_string()).collect();
+                format!("splice rows {id} at {at} -{remove} +[{}]", rows.join(" "))
+            }
         };
         out.push_str(&line);
         out.push('\n');

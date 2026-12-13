@@ -1211,6 +1211,67 @@ impl List {
         Ok(())
     }
 
+    /// Rows changed in one place: the view's items take just those rows,
+    /// and only the rows after them move in the index. A splice that puts
+    /// back a row it takes out moves it: that's `set_rows`' diff.
+    pub(crate) fn splice_rows(&self, at: usize, remove: usize, insert: &[RowKey]) -> R<()> {
+        let (end, moves) = {
+            let rows = &self.data.borrow().rows;
+            let end = (at + remove).min(rows.len());
+            (end, mitsuami_core::command::splice_moves_rows(&rows[at..end], insert))
+        };
+        if moves {
+            let mut rows = self.data.borrow().rows.clone();
+            rows.splice(at..end, insert.iter().copied());
+            return self.set_rows(rows);
+        }
+        // As in `set_rows`: the end scrolled to was other rows'.
+        self.data.borrow_mut().at_end = false;
+        let selected = self.data.borrow().selection.clone();
+        let new_items: Vec<IInspectable> = insert.iter().map(|k| boxed(&k.0.to_string())).collect();
+        {
+            let mut d = self.data.borrow_mut();
+            let d = &mut *d;
+            d.items.splice(at..end, new_items.iter().cloned());
+            let gone: Vec<RowKey> = d.rows.splice(at..end, insert.iter().copied()).collect();
+            for key in &gone {
+                d.index.remove(key);
+                d.bare_heights.remove(key);
+                d.slots.remove(key);
+            }
+            if !gone.is_empty() {
+                d.heights.retain(|(k, _), _| !gone.contains(k));
+            }
+            let moved_to = if insert.len() == end - at { at + insert.len() } else { d.rows.len() };
+            for (i, key) in d.rows[at..moved_to].iter().enumerate() {
+                d.index.insert(*key, at + i);
+            }
+        }
+        let items = self.items()?;
+        self.data.borrow_mut().muted = true;
+        let spliced = (|| -> R<()> {
+            // From the end, so the rows still to go don't move.
+            for i in (at..end).rev() {
+                items.RemoveAt(i as u32)?;
+            }
+            for (i, item) in new_items.iter().enumerate() {
+                items.InsertAt((at + i) as u32, item)?;
+            }
+            Ok(())
+        })();
+        self.data.borrow_mut().muted = false;
+        spliced?;
+        let kept: Vec<RowKey> = {
+            let d = self.data.borrow();
+            selected.iter().copied().filter(|k| d.index.contains_key(k)).collect()
+        };
+        if kept != selected {
+            self.set_selected(&kept)?;
+            self.events.emit(self.id, UiEvent::Changed(EventValue::Rows(kept)));
+        }
+        Ok(())
+    }
+
     /// XAML clears the selection when the mode changes, whichever way:
     /// report the rows it let go. Several rows are XAML's `Extended`, as
     /// File Explorer's: a click selects one row, and Ctrl- and Shift-clicks

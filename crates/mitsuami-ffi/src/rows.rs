@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use mitsuami::core::{ListHandle, RowDrop, RowMoves, View, WidgetKind};
+use mitsuami::core::{ListHandle, RowDrop, RowMoves, RowStore, View, WidgetKind};
 use mitsuami::reactive::{Owner, Signal, signal, watch};
 
 use super::*;
@@ -84,8 +84,9 @@ pub(crate) struct Rows {
     pub set: Rc<RefCell<Vec<u64>>>,
     pub handle: ListHandle<u64>,
     pub files: Signal<HashMap<u64, PathBuf>>,
-    /// A list's or table's keys; a tree's rows are its own.
-    pub keys: Option<Signal<Vec<u64>>>,
+    /// A list's or table's keys, which change a few at a time
+    /// (`mimiInsertRows`, `mimiRemoveRows`); a tree's rows are its own.
+    pub keys: Option<RowStore<u64>>,
     /// The same keys as a set, so a few rows going in or out are checked
     /// without a pass over all of them.
     pub members: Rc<RefCell<HashSet<u64>>>,
@@ -376,8 +377,8 @@ pub unsafe extern "C" fn mimiSetRowFiles(
         with_rows(node, "node", |_, _, state| {
             state.files.set(files);
             // The rows send their files: built again, they send these.
-            if let Some(keys) = state.keys {
-                keys.update(|_| {});
+            if let Some(keys) = &state.keys {
+                keys.set(keys.with_untracked(<[u64]>::to_vec));
             }
             if let Some(tree) = &state.tree {
                 tree.data.update(|_| {});

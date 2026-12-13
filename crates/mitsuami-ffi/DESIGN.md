@@ -889,9 +889,11 @@ old one is removed. Nothing is released, so nothing is deprecated first.
    the library makes and destroys, so there's no release callback. A
    list's or table's rows are set all at once (`mimiSetRows`), or a few
    go in or out (`mimiInsertRows`, `mimiRemoveRows`, 2026-12-12), so a
-   log or a chat adding rows doesn't send every key again; the core still
-   rebuilds its key map and sends the backend the whole order on each
-   change, so each still costs a pass over the rows there. A GPU
+   log or a chat adding rows doesn't send every key again. They're a
+   `RowStore`'s splices, which the core and the platform's list take as
+   they are (`Command::SpliceRows`, 2026-12-13): adding a row costs that
+   row, not the list's. `mimiRemoveRows` finds its keys' places by a scan
+   of the keys, cheap beside the hashing a whole order cost. A GPU
    surface's native handles are the platforms' surface extensions', in
    phase 4: until then a surface reports, sizes and takes input, but an
    app can't present to it.

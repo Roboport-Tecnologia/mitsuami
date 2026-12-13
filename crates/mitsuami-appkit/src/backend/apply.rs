@@ -778,6 +778,10 @@ impl State {
                 Some(Widget::List(list)) => list.scroll_to_row(*row),
                 _ => violation(command, "not a List"),
             },
+            Command::SpliceRows { id, at, remove, insert } => match self.nodes.get(id).map(|n| &n.widget) {
+                Some(Widget::List(list)) => list.splice_rows(*at, *remove, insert),
+                _ => violation(command, "not a List"),
+            },
             Command::Focus { id } => {
                 let Some(node) = self.nodes.get(id) else { violation(command, "node does not exist") };
                 let view = node.widget.key_view();

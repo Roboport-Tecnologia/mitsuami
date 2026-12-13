@@ -632,6 +632,66 @@ impl List {
         }
     }
 
+    /// Rows changed in one place: the model takes the rows removed and
+    /// inserted there, and the view splices its keys, without the rows
+    /// that stay crossing again. A splice that puts back a row it takes
+    /// out moves it: that's `set_rows`' edits.
+    pub(crate) fn splice_rows(&self, at: usize, remove: usize, insert: &[RowKey]) {
+        let (end, moves) = {
+            let rows = &self.data.borrow().rows;
+            let end = (at + remove).min(rows.len());
+            (end, mitsuami_core::command::splice_moves_rows(&rows[at..end], insert))
+        };
+        if moves {
+            let mut rows = self.data.borrow().rows.clone();
+            rows.splice(at..end, insert.iter().copied());
+            return self.set_rows(rows);
+        }
+        let offset = scroll_offset(self.view);
+        let selected = self.selected();
+        let table = {
+            let mut data = self.data.borrow_mut();
+            let data = &mut *data;
+            for key in data.rows.splice(at..end, insert.iter().copied()) {
+                data.index.remove(&key);
+            }
+            let moved_to = if insert.len() == end - at { at + insert.len() } else { data.rows.len() };
+            for (i, key) in data.rows[at..moved_to].iter().enumerate() {
+                data.index.insert(*key, at + i);
+            }
+            data.table
+        };
+        let keys: Vec<String> = insert.iter().map(|k| k.0.to_string()).collect();
+        self.view.set_int("mitsuamiSpliceAt", at as i32);
+        self.view.set_int("mitsuamiSpliceRemove", (end - at) as i32);
+        self.view.set_str_list("mitsuamiSpliceKeys", &keys);
+        self.view.invoke("mitsuamiSpliceRows");
+        // As in `set_rows`: the current row moving isn't the user's doing.
+        if !table {
+            self.view.set_bool("mitsuamiMuted", true);
+        }
+        if end > at {
+            self.model.edit_rows(RowEdit::Remove { at, count: end - at });
+        }
+        if !insert.is_empty() {
+            let raw: Vec<u64> = insert.iter().map(|k| k.0).collect();
+            self.model.edit_rows(RowEdit::Insert { at, keys: &raw });
+        }
+        if table {
+            self.scroll_to(offset);
+        } else {
+            self.view.set_bool("mitsuamiMuted", false);
+        }
+        let kept: Vec<RowKey> = {
+            let data = self.data.borrow();
+            selected.iter().copied().filter(|k| data.index.contains_key(k)).collect()
+        };
+        if kept != selected {
+            self.set_selected(&kept);
+            self.events.emit_always(self.id, UiEvent::Changed(EventValue::Rows(kept)));
+        }
+    }
+
     /// Rows move within the list: its rows' drags carry their keys too,
     /// and the view takes its own rows' drops (see `qml::list`).
     pub(crate) fn set_moves(&self, moves: RowMoves) {

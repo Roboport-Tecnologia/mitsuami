@@ -94,6 +94,21 @@ async fn shows_headers_then_rows_of_cells(app: TestApp) {
 }
 
 #[mitsuami_test::test]
+async fn a_store_s_rows_come_and_go_a_few_at_a_time(app: TestApp) {
+    let store = RowStore::from(files(3));
+    let s = store.clone();
+    app.mount(move || {
+        Table::from_store(s, |f: &File| f.id).column(name_column()).column(size_column()).width(400).height(200)
+    });
+    app.settle().await;
+    assert_eq!(row_names(&app), ["File 0 0 KB", "File 1 37 KB", "File 2 74 KB"]);
+    store.insert(1, File { id: 9, name: "File 9".into(), size: 5 });
+    store.remove(3);
+    app.settle().await;
+    assert_eq!(row_names(&app), ["File 0 0 KB", "File 9 5 KB", "File 1 37 KB"]);
+}
+
+#[mitsuami_test::test]
 async fn only_the_rows_near_the_viewport_are_mounted(app: TestApp) {
     let data = signal(files(1000));
     app.mount(move || table(data, by_name()));

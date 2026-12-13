@@ -4,7 +4,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use mitsuami::core::{Sort, SortOrder, Table, TableColumn, View, WidgetKind};
+use mitsuami::core::{RowStore, Sort, SortOrder, Table, TableColumn, View, WidgetKind};
 use mitsuami::reactive::{Owner, Signal, signal, watch};
 
 use super::*;
@@ -156,11 +156,11 @@ pub unsafe extern "C" fn mimiCreateTable(
         let owner = Owner::new_root();
         let (state, id) = owner.with(|| {
             let (selected, set, handle, files) = rows::parts();
-            let keys = signal(Vec::<u64>::new());
+            let keys = RowStore::new();
             let unsorted = Sort::ascending(UNSORTED);
             let sort = signal(unsorted);
             let titles: Vec<Signal<String>> = columns.iter().map(|(title, ..)| signal(title.clone())).collect();
-            let mut built = Table::new(keys, |key: &u64| *key);
+            let mut built = Table::from_store(keys.clone(), |key: &u64| *key);
             for (index, ((_, width, flags), title)) in columns.iter().zip(&titles).enumerate() {
                 let of_cell = me.clone();
                 let column_index = index as u32;

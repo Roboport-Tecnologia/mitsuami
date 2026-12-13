@@ -1033,6 +1033,52 @@ impl List {
         self.queue_remeasure();
     }
 
+    /// Rows changed in one place: the store takes the splice as it is, and
+    /// the index changes only for the rows that move. A splice that puts
+    /// back a row it takes out moves it: that's `set_rows`' diff.
+    pub(crate) fn splice_rows(&self, at: usize, remove: usize, insert: &[RowKey]) {
+        let (end, moves) = {
+            let rows = &self.data.borrow().rows;
+            let end = (at + remove).min(rows.len());
+            (end, mitsuami_core::command::splice_moves_rows(&rows[at..end], insert))
+        };
+        if moves {
+            let mut rows = self.data.borrow().rows.clone();
+            rows.splice(at..end, insert.iter().copied());
+            return self.set_rows(rows);
+        }
+        let selected = self.selected();
+        {
+            let mut data = self.data.borrow_mut();
+            let data = &mut *data;
+            for key in data.rows.splice(at..end, insert.iter().copied()) {
+                data.index.remove(&key);
+            }
+            let moved_to = if insert.len() == end - at { at + insert.len() } else { data.rows.len() };
+            for (i, key) in data.rows[at..moved_to].iter().enumerate() {
+                data.index.insert(*key, at + i);
+            }
+        }
+        let added: Vec<glib::Object> = insert.iter().map(|k| item(*k).upcast()).collect();
+        let focused = self.focused();
+        self.muted.set(true);
+        self.store.splice(at as u32, (end - at) as u32, &added);
+        self.muted.set(false);
+        // As in `set_rows`: focus stays in the list when its row goes.
+        if focused && !self.focused() {
+            self.view.grab_focus();
+        }
+        let kept: Vec<RowKey> = {
+            let data = self.data.borrow();
+            selected.iter().copied().filter(|k| data.index.contains_key(k)).collect()
+        };
+        if kept != selected {
+            self.set_selected(&kept);
+            self.report_selection();
+        }
+        self.queue_remeasure();
+    }
+
     /// A tree's rows that show, each with its place in the tree. The top
     /// rows' store and each opening row's store take their children's keys
     /// by the fewest changes; then, from the top, each row is opened or

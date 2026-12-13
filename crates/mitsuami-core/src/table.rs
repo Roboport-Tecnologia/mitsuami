@@ -20,7 +20,8 @@ use mitsuami_reactive::{IntoValue, Signal, Value, effect};
 
 use crate::command::{EventValue, UiEvent};
 use crate::element::{Element, ElementBuilder};
-use crate::list::{FileFn, KeyFn, ListHandle, Mount, RowParts, build_rows};
+use crate::list::{FileFn, KeyFn, ListHandle, Mount, RowParts, Source, build_rows};
+use crate::row_store::RowStore;
 use crate::services::Shortcut;
 use crate::style::{Display, Style, Track};
 use crate::tweak::Tweak;
@@ -154,7 +155,7 @@ struct SortBinding {
 /// [`Tweak<Table>`](Tweak).
 pub struct Table<T: 'static = (), K: 'static = ()> {
     element: Element,
-    each: Value<Vec<T>>,
+    each: Source<T>,
     key: KeyFn<T, K>,
     columns: Vec<TableColumn<T>>,
     sort: Option<SortBinding>,
@@ -169,12 +170,19 @@ pub struct Table<T: 'static = (), K: 'static = ()> {
 
 impl<T: Clone + 'static, K: Eq + Hash + Clone + 'static> Table<T, K> {
     pub fn new(each: impl IntoValue<Vec<T>>, key: impl Fn(&T) -> K + 'static) -> Table<T, K> {
-        Table::with_element(Element::new(WidgetKind::Table), each.into_value(), Rc::new(key))
+        Table::with_element(Element::new(WidgetKind::Table), Source::Values(each.into_value()), Rc::new(key))
+    }
+
+    /// A table of a [`RowStore`]'s rows, for rows that change a few at a
+    /// time among many: each change reaches the platform's table as what
+    /// changed (see [`List::from_store`](crate::List::from_store)).
+    pub fn from_store(store: RowStore<T>, key: impl Fn(&T) -> K + 'static) -> Table<T, K> {
+        Table::with_element(Element::new(WidgetKind::Table), Source::Store(store), Rc::new(key))
     }
 }
 
 impl<T: 'static, K: 'static> Table<T, K> {
-    fn with_element(element: Element, each: Value<Vec<T>>, key: KeyFn<T, K>) -> Table<T, K> {
+    fn with_element(element: Element, each: Source<T>, key: KeyFn<T, K>) -> Table<T, K> {
         Table {
             element,
             each,
@@ -457,7 +465,7 @@ pub struct TableWithoutKey<T: 'static> {
 
 impl<T: Clone + 'static> TableWithoutKey<T> {
     pub fn key<K: Eq + Hash + Clone + 'static>(self, key: impl Fn(&T) -> K + 'static) -> Table<T, K> {
-        Table::with_element(self.element, self.each, Rc::new(key))
+        Table::with_element(self.element, Source::Values(self.each), Rc::new(key))
     }
 }
 

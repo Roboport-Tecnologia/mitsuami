@@ -497,6 +497,10 @@ impl State {
                 Some(Widget::Tree(tree)) => tree.scroll_to_row(*row)?,
                 _ => violation(command, "not a List"),
             },
+            Command::SpliceRows { id, at, remove, insert } => match self.nodes.get(id).map(|n| &n.widget) {
+                Some(Widget::List(list)) => list.splice_rows(*at, *remove, insert)?,
+                _ => violation(command, "not a List"),
+            },
         }
         Ok(())
     }
@@ -509,7 +513,8 @@ impl State {
             | Command::SetFrame { id, .. }
             | Command::SetWindowSize { id, .. }
             | Command::ScrollTo { id, .. }
-            | Command::ScrollToRow { id, .. } => (Some(*id), None),
+            | Command::ScrollToRow { id, .. }
+            | Command::SpliceRows { id, .. } => (Some(*id), None),
             Command::Insert { parent, child, .. } | Command::Remove { parent, child } => (Some(*parent), Some(*child)),
             _ => (None, None),
         };

@@ -1746,9 +1746,23 @@ async fn a_list_builds_the_rows_it_shows_and_reports_what_the_user_does(app: Tes
     // A few rows go in or out without the others crossing again: those
     // that stay keep their nodes.
     BUILT.with(|b| b.borrow_mut().clear());
+    app.take_command_log();
     let added = [7u64, 8];
     assert_eq!(unsafe { mimiInsertRows(list, 1, 2, added.as_ptr()) }, MIMI_SUCCESS);
     app.settle().await;
+    // Only the two rows reach the platform's list: one splice.
+    let rows_sent: Vec<mitsuami::core::Command> = app
+        .take_command_log()
+        .into_iter()
+        .filter(|c| {
+            matches!(c, mitsuami::core::Command::SpliceRows { .. })
+                || matches!(c, mitsuami::core::Command::SetProp { prop: Prop::Rows(_), .. })
+        })
+        .collect();
+    assert!(
+        matches!(rows_sent.as_slice(), [mitsuami::core::Command::SpliceRows { at: 1, remove: 0, insert, .. }] if insert.len() == 2),
+        "{rows_sent:?}"
+    );
     assert_eq!(BUILT.with(|b| b.take()), [7, 8]);
     // The rows shown, top to bottom.
     let shown_in_order = |keys: &[u64]| {

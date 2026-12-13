@@ -19,7 +19,9 @@ use std::time::Duration;
 use mitsuami_reactive::{IntoValue, Signal, Value, signal};
 
 use crate::element::{Element, ElementBuilder};
-use crate::list::{FileFn, KeyFn, ListHandle, Mount, MoveFn, RowParts, RowRender, Shape, TreeParts, build_rows};
+use crate::list::{
+    FileFn, KeyFn, ListHandle, Mount, MoveFn, RowParts, RowRender, Shape, Source, TreeParts, build_rows,
+};
 use crate::services::Shortcut;
 use crate::tweak::Tweak;
 use crate::ui::Ui;
@@ -399,7 +401,7 @@ impl<T: Clone + 'static, K: Eq + Hash + Clone + 'static> View for Tree<T, K> {
         };
         let item_key = key.clone();
         let parts = RowParts {
-            each,
+            each: Source::Values(each),
             key: Rc::new(move |flat: &Flat<T>| item_key(&flat.item)),
             mount,
             mode,

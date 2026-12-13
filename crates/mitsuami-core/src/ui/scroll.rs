@@ -2,7 +2,7 @@
 
 use crate::command::Command;
 use crate::geometry::{Point, Size};
-use crate::widget::{NodeId, RowKey, WidgetKind};
+use crate::widget::{NodeId, Prop, RowKey, WidgetKind};
 
 use super::{Inner, Ui};
 
@@ -87,6 +87,34 @@ impl Ui {
             self.scroll_to(scroll_view, next);
             target = scroll_view;
         }
+    }
+
+    /// Changes a `List`'s or `Table`'s `Prop::Rows` in one place, as
+    /// [`Command::SpliceRows`]: the `remove` rows from `at` go, `insert`
+    /// take their place. The node's prop changes in place, and a list
+    /// made in this batch has the rows in its `Create`, as any prop.
+    pub(crate) fn splice_rows(&self, id: NodeId, at: usize, remove: usize, insert: Vec<RowKey>) {
+        if remove == 0 && insert.is_empty() {
+            return;
+        }
+        {
+            let mut inner = self.inner.borrow_mut();
+            let inner = &mut *inner;
+            let Some(node) = inner.nodes.get_mut(&id) else { return };
+            let Some(Prop::Rows(rows)) = node.props.iter_mut().find(|p| matches!(p, Prop::Rows(_))) else { return };
+            let end = (at + remove).min(rows.len());
+            let at = at.min(end);
+            rows.splice(at..end, insert.iter().copied());
+            if Prop::Rows(Vec::new()).affects_measure(node.kind)
+                && let Some(t) = node.taffy
+            {
+                let _ = inner.taffy.mark_dirty(t);
+            }
+            if node.kind.is_native() {
+                inner.queue_splice(id, at, end - at, insert);
+            }
+        }
+        self.changed();
     }
 
     /// Scrolls a `List` or `Table` just enough to show a row, mounted or not. The

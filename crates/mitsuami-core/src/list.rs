@@ -17,6 +17,7 @@ use mitsuami_reactive::{IntoValue, Owner, Signal, Value, effect, untrack};
 
 use crate::command::{EventValue, UiEvent};
 use crate::element::{Element, ElementBuilder};
+use crate::row_store::{RowStore, Splice};
 use crate::services::Shortcut;
 use crate::tweak::Tweak;
 use crate::ui::{Ui, WeakUi};
@@ -25,6 +26,13 @@ use crate::view::{AnyView, View};
 use crate::widget::{ListStyle, NodeId, Prop, RowDrop, RowKey, RowMoves, SelectionMode, TreeRow, WidgetKind};
 
 pub(crate) type KeyFn<T, K> = Rc<dyn Fn(&T) -> K>;
+
+/// Where a list's or table's items come from: a value read whole each
+/// time it changes, or a [`RowStore`], whose changes come as splices.
+pub(crate) enum Source<T: 'static> {
+    Values(Value<Vec<T>>),
+    Store(RowStore<T>),
+}
 /// The file a row's item stands for, which dragging the row carries.
 pub(crate) type FileFn<T> = Rc<dyn Fn(&T) -> Option<PathBuf>>;
 type RowOf<K> = Rc<dyn Fn(&K) -> Option<RowKey>>;
@@ -65,7 +73,7 @@ impl<T> RowRender<T> {
 /// [`Tweak<List>`](Tweak).
 pub struct List<T: 'static = (), K: 'static = (), R = RowRender<T>> {
     element: Element,
-    each: Value<Vec<T>>,
+    each: Source<T>,
     key: KeyFn<T, K>,
     render: R,
     mode: Option<Value<SelectionMode>>,
@@ -84,16 +92,37 @@ impl<T: Clone + 'static, K: Eq + Hash + Clone + 'static> List<T, K> {
         key: impl Fn(&T) -> K + 'static,
         render: impl Fn(T) -> V + 'static,
     ) -> List<T, K> {
-        List::keyed(each.into_value(), Rc::new(key), RowRender(Rc::new(move |item| AnyView::new(render(item)))))
+        List::keyed(
+            Source::Values(each.into_value()),
+            Rc::new(key),
+            RowRender(Rc::new(move |item| AnyView::new(render(item)))),
+        )
+    }
+
+    /// A list of a [`RowStore`]'s rows, for rows that change a few at a
+    /// time among many: each change reaches the platform's list as what
+    /// changed, not as a new order to compare.
+    ///
+    /// ```ignore
+    /// let lines = RowStore::new();
+    /// List::from_store(lines.clone(), |l: &Line| l.id, |l| Text::new(l.text));
+    /// lines.push(next_line);
+    /// ```
+    pub fn from_store<V: View>(
+        store: RowStore<T>,
+        key: impl Fn(&T) -> K + 'static,
+        render: impl Fn(T) -> V + 'static,
+    ) -> List<T, K> {
+        List::keyed(Source::Store(store), Rc::new(key), RowRender(Rc::new(move |item| AnyView::new(render(item)))))
     }
 }
 
 impl<T: 'static, K: 'static, R> List<T, K, R> {
-    fn keyed(each: Value<Vec<T>>, key: KeyFn<T, K>, render: R) -> List<T, K, R> {
+    fn keyed(each: Source<T>, key: KeyFn<T, K>, render: R) -> List<T, K, R> {
         List::with_element(Element::new(WidgetKind::List), each, key, render)
     }
 
-    fn with_element(element: Element, each: Value<Vec<T>>, key: KeyFn<T, K>, render: R) -> List<T, K, R> {
+    fn with_element(element: Element, each: Source<T>, key: KeyFn<T, K>, render: R) -> List<T, K, R> {
         List {
             element,
             each,
@@ -302,6 +331,68 @@ struct Rows<T, K> {
     /// Mounted rows: their hosts (a list's row host, a table's cell hosts,
     /// in column order) and scope.
     mounted: HashMap<RowKey, (Vec<NodeId>, Owner)>,
+    /// A store's rows' files, kept as its rows change.
+    files: HashMap<RowKey, PathBuf>,
+}
+
+impl<T, K: Eq + Hash + Clone> Rows<T, K> {
+    /// Takes a store's change: the `remove` rows from `at` go and rows for
+    /// `insert` take their place, an item whose key one of them had in
+    /// that row (it stays, with its state). New rows go in `fresh`, rows
+    /// gone in `gone`. Returns the change for the platform: the part that
+    /// isn't the same rows in the same place.
+    fn splice(
+        &mut self,
+        splice: Splice<T>,
+        key: &KeyFn<T, K>,
+        file: Option<&FileFn<T>>,
+        fresh: &mut HashSet<RowKey>,
+        gone: &mut Vec<RowKey>,
+    ) -> (usize, usize, Vec<RowKey>) {
+        let end = (splice.at + splice.remove).min(self.order.len());
+        let at = splice.at.min(end);
+        let removed: Vec<RowKey> = self.order[at..end].to_vec();
+        let mut free: HashMap<K, RowKey> =
+            removed.iter().filter_map(|row| self.keys.get(row).map(|k| (k.clone(), *row))).collect();
+        let mut inserted = Vec::with_capacity(splice.insert.len());
+        for item in splice.insert {
+            let k = key(&item);
+            let row = free.remove(&k).unwrap_or_else(|| {
+                self.next_key += 1;
+                let row = RowKey(self.next_key - 1);
+                fresh.insert(row);
+                row
+            });
+            match file.and_then(|file| file(&item)) {
+                Some(path) => self.files.insert(row, path),
+                None => self.files.remove(&row),
+            };
+            self.items.insert(row, item);
+            self.keys.insert(row, k.clone());
+            self.row_keys.insert(k, row);
+            inserted.push(row);
+        }
+        for (k, row) in free {
+            self.items.remove(&row);
+            self.keys.remove(&row);
+            self.position.remove(&row);
+            self.files.remove(&row);
+            if self.row_keys.get(&k) == Some(&row) {
+                self.row_keys.remove(&k);
+            }
+            gone.push(row);
+        }
+        self.order.splice(at..end, inserted.iter().copied());
+        // The rows after a change of length move: only those.
+        let moved_to = if inserted.len() == end - at { at + inserted.len() } else { self.order.len() };
+        for (i, row) in self.order[at..moved_to].iter().enumerate() {
+            self.position.insert(*row, at + i);
+        }
+        let front = removed.iter().zip(&inserted).take_while(|(a, b)| a == b).count();
+        let back =
+            removed[front..].iter().rev().zip(inserted[front..].iter().rev()).take_while(|(a, b)| a == b).count();
+        (at + front, removed.len() - front - back, inserted[front..inserted.len() - back].to_vec())
+    }
 }
 
 /// Builds a mounted row's hosts, in the scope of the row.
@@ -310,7 +401,7 @@ pub(crate) type Mount<T> = Rc<dyn Fn(&Ui, RowKey, T) -> Vec<NodeId>>;
 /// What a `List` and a `Table` share: their data, selection, activation
 /// and handle, and the rows the platform shows.
 pub(crate) struct RowParts<T: 'static, K: 'static> {
-    pub each: Value<Vec<T>>,
+    pub each: Source<T>,
     pub key: KeyFn<T, K>,
     pub mount: Mount<T>,
     pub mode: Option<Value<SelectionMode>>,
@@ -412,6 +503,7 @@ pub(crate) fn build_rows<T: Clone + 'static, K: Eq + Hash + Clone + 'static>(
         keys: HashMap::new(),
         next_key: 1,
         mounted: HashMap::new(),
+        files: HashMap::new(),
     }));
     // Row scopes hang off a scope of their own in the building owner, so
     // they survive re-runs of the list's effects. With no owner, the rows
@@ -485,127 +577,203 @@ pub(crate) fn build_rows<T: Clone + 'static, K: Eq + Hash + Clone + 'static>(
 
     // The data: keep the row keys of items that stay, give new ones
     // theirs, and dispose the rows of items that went.
-    {
-        let (ui, rows) = (ui.clone(), rows.clone());
-        let pending = handle.as_ref().map(|h| h.0.clone());
-        let shape = tree.as_ref().map(|t| t.shape.clone());
-        let loading = tree.as_ref().is_some_and(|t| t.loading);
-        let update = move || {
-            let items = each.get();
-            untrack(|| {
-                let mut row_files = Vec::new();
-                let mut shapes = Vec::new();
-                let (order, was) = {
-                    let mut rows = rows.borrow_mut();
-                    let rows = &mut *rows;
-                    let was: HashSet<RowKey> = rows.order.iter().copied().collect();
-                    let mut row_keys = HashMap::with_capacity(items.len());
-                    let mut keys = HashMap::with_capacity(items.len());
-                    let mut by_key = HashMap::with_capacity(items.len());
-                    let mut order = Vec::with_capacity(items.len());
-                    for item in items {
-                        let k = key(&item);
-                        // A key that came before in these items gets a row
-                        // of its own, as `For` renders it: the same row twice
-                        // in `Prop::Rows` would show one mounted row twice.
-                        let row = match rows.row_keys.get(&k) {
-                            Some(row) if !row_keys.contains_key(&k) => *row,
-                            _ => {
-                                rows.next_key += 1;
-                                RowKey(rows.next_key - 1)
+    match each {
+        Source::Values(each) => {
+            let (ui, rows) = (ui.clone(), rows.clone());
+            let pending = handle.as_ref().map(|h| h.0.clone());
+            let shape = tree.as_ref().map(|t| t.shape.clone());
+            let loading = tree.as_ref().is_some_and(|t| t.loading);
+            let update = move || {
+                let items = each.get();
+                untrack(|| {
+                    let mut row_files = Vec::new();
+                    let mut shapes = Vec::new();
+                    let (order, was) = {
+                        let mut rows = rows.borrow_mut();
+                        let rows = &mut *rows;
+                        let was: HashSet<RowKey> = rows.order.iter().copied().collect();
+                        let mut row_keys = HashMap::with_capacity(items.len());
+                        let mut keys = HashMap::with_capacity(items.len());
+                        let mut by_key = HashMap::with_capacity(items.len());
+                        let mut order = Vec::with_capacity(items.len());
+                        for item in items {
+                            let k = key(&item);
+                            // A key that came before in these items gets a row
+                            // of its own, as `For` renders it: the same row twice
+                            // in `Prop::Rows` would show one mounted row twice.
+                            let row = match rows.row_keys.get(&k) {
+                                Some(row) if !row_keys.contains_key(&k) => *row,
+                                _ => {
+                                    rows.next_key += 1;
+                                    RowKey(rows.next_key - 1)
+                                }
+                            };
+                            if let Some(shape) = &shape {
+                                shapes.push(shape(&item));
                             }
-                        };
-                        if let Some(shape) = &shape {
-                            shapes.push(shape(&item));
+                            if let Some(path) = files.as_ref().and_then(|file| file(&item)) {
+                                row_files.push((row, path));
+                            }
+                            row_keys.entry(k.clone()).or_insert(row);
+                            keys.insert(row, k);
+                            by_key.insert(row, item);
+                            order.push(row);
                         }
-                        if let Some(path) = files.as_ref().and_then(|file| file(&item)) {
-                            row_files.push((row, path));
+                        rows.position = order.iter().enumerate().map(|(i, row)| (*row, i)).collect();
+                        rows.items = by_key;
+                        rows.row_keys = row_keys;
+                        rows.keys = keys;
+                        rows.order = order.clone();
+                        let gone: Vec<RowKey> =
+                            rows.mounted.keys().filter(|row| !rows.items.contains_key(row)).copied().collect();
+                        for row in gone {
+                            unmount(&ui, rows, row);
                         }
-                        row_keys.entry(k.clone()).or_insert(row);
-                        keys.insert(row, k);
-                        by_key.insert(row, item);
-                        order.push(row);
+                        (order, was)
+                    };
+                    // Before the rows, so a row can be dragged once it's there.
+                    if files.is_some() {
+                        ui.set_prop(id, Prop::RowFiles(row_files));
                     }
-                    rows.position = order.iter().enumerate().map(|(i, row)| (*row, i)).collect();
-                    rows.items = by_key;
-                    rows.row_keys = row_keys;
-                    rows.keys = keys;
-                    rows.order = order.clone();
-                    let gone: Vec<RowKey> =
-                        rows.mounted.keys().filter(|row| !rows.items.contains_key(row)).copied().collect();
-                    for row in gone {
-                        unmount(&ui, rows, row);
-                    }
-                    (order, was)
-                };
-                // Before the rows, so a row can be dragged once it's there.
-                if files.is_some() {
-                    ui.set_prop(id, Prop::RowFiles(row_files));
-                }
-                // A tree's rows carry their place in it, and the rows that
-                // load follow them.
-                let rows_prop = |order: Vec<RowKey>| match shape {
-                    Some(_) => Prop::TreeRows(
-                        order
-                            .iter()
-                            .zip(&shapes)
-                            .map(|(row, s)| TreeRow {
-                                row: *row,
-                                parent: s.parent.map(|i| order[i]),
-                                depth: s.depth,
-                                expandable: s.expandable,
-                                expanded: s.expanded,
-                            })
-                            .collect(),
-                    ),
-                    None => Prop::Rows(order),
-                };
-                let set_rows = |order: Vec<RowKey>| {
-                    if loading {
-                        let rows = order.iter().zip(&shapes).filter(|(_, s)| s.loading).map(|(row, _)| *row);
-                        let loading = Prop::TreeLoading(rows.collect());
-                        ui.set_prop(id, rows_prop(order));
-                        ui.set_prop(id, loading);
-                    } else {
-                        ui.set_prop(id, rows_prop(order));
-                    }
-                };
-                // A key scrolled to before its item came.
-                let pending = pending.as_ref().and_then(|state| state.borrow_mut().pending.take());
-                let scroll = pending.and_then(|k| rows.borrow().row_keys.get(&k).copied());
-                let Some(selected) = selected else {
+                    // A tree's rows carry their place in it, and the rows that
+                    // load follow them.
+                    let rows_prop = |order: Vec<RowKey>| match shape {
+                        Some(_) => Prop::TreeRows(
+                            order
+                                .iter()
+                                .zip(&shapes)
+                                .map(|(row, s)| TreeRow {
+                                    row: *row,
+                                    parent: s.parent.map(|i| order[i]),
+                                    depth: s.depth,
+                                    expandable: s.expandable,
+                                    expanded: s.expanded,
+                                })
+                                .collect(),
+                        ),
+                        None => Prop::Rows(order),
+                    };
+                    let set_rows = |order: Vec<RowKey>| {
+                        if loading {
+                            let rows = order.iter().zip(&shapes).filter(|(_, s)| s.loading).map(|(row, _)| *row);
+                            let loading = Prop::TreeLoading(rows.collect());
+                            ui.set_prop(id, rows_prop(order));
+                            ui.set_prop(id, loading);
+                        } else {
+                            ui.set_prop(id, rows_prop(order));
+                        }
+                    };
+                    // A key scrolled to before its item came.
+                    let pending = pending.as_ref().and_then(|state| state.borrow_mut().pending.take());
+                    let scroll = pending.and_then(|k| rows.borrow().row_keys.get(&k).copied());
+                    let Some(selected) = selected else {
+                        set_rows(order);
+                        if let Some(row) = scroll {
+                            ui.scroll_to_row(id, row);
+                        }
+                        return arrange(&ui);
+                    };
+                    // Selected rows that go are deselected here, before the
+                    // rows change: the platform would report it later, after
+                    // whatever the app selects next.
+                    let keys = selected.get_untracked();
+                    let (kept, shown) = {
+                        let rows = rows.borrow();
+                        let kept: Vec<K> = keys.iter().filter(|k| rows.row_keys.contains_key(k)).cloned().collect();
+                        let mut shown: Vec<RowKey> = kept.iter().map(|k| rows.row_keys[k]).collect();
+                        shown.sort_by_key(|row| rows.position[row]);
+                        (kept, shown)
+                    };
+                    let staying = shown.iter().filter(|row| was.contains(row)).copied().collect();
+                    ui.set_prop(id, Prop::Selected(staying));
                     set_rows(order);
+                    // With the rows in, keys selected before theirs came.
+                    ui.set_prop(id, Prop::Selected(shown));
                     if let Some(row) = scroll {
                         ui.scroll_to_row(id, row);
                     }
-                    return arrange(&ui);
-                };
-                // Selected rows that go are deselected here, before the
-                // rows change: the platform would report it later, after
-                // whatever the app selects next.
-                let keys = selected.get_untracked();
-                let (kept, shown) = {
-                    let rows = rows.borrow();
-                    let kept: Vec<K> = keys.iter().filter(|k| rows.row_keys.contains_key(k)).cloned().collect();
-                    let mut shown: Vec<RowKey> = kept.iter().map(|k| rows.row_keys[k]).collect();
-                    shown.sort_by_key(|row| rows.position[row]);
-                    (kept, shown)
-                };
-                let staying = shown.iter().filter(|row| was.contains(row)).copied().collect();
-                ui.set_prop(id, Prop::Selected(staying));
-                set_rows(order);
-                // With the rows in, keys selected before theirs came.
-                ui.set_prop(id, Prop::Selected(shown));
-                if let Some(row) = scroll {
-                    ui.scroll_to_row(id, row);
-                }
-                if kept.len() != keys.len() {
-                    selected.set(kept);
-                }
-                arrange(&ui);
-            });
-        };
-        scope.with(|| effect(update));
+                    if kept.len() != keys.len() {
+                        selected.set(kept);
+                    }
+                    arrange(&ui);
+                });
+            };
+            scope.with(|| effect(update));
+        }
+        // A store's changes, as they come: each splice changes the rows it
+        // touches, and the platform's list takes it as it is.
+        Source::Store(store) => {
+            assert!(tree.is_none(), "a tree's rows aren't a store's");
+            let (ui, rows) = (ui.clone(), rows.clone());
+            let pending = handle.as_ref().map(|h| h.0.clone());
+            let (items, reader) = store.read();
+            // The first fill is a splice of every item.
+            reader.borrow_mut().insert(0, Splice { at: 0, remove: 0, insert: items });
+            let update = move || {
+                store.track();
+                untrack(|| {
+                    let splices = std::mem::take(&mut *reader.borrow_mut());
+                    if splices.is_empty() {
+                        return;
+                    }
+                    let (mut fresh, mut gone) = (HashSet::new(), Vec::new());
+                    let (changes, row_files) = {
+                        let mut rows = rows.borrow_mut();
+                        let had_files = !rows.files.is_empty();
+                        let changes: Vec<_> = splices
+                            .into_iter()
+                            .map(|splice| rows.splice(splice, &key, files.as_ref(), &mut fresh, &mut gone))
+                            .collect();
+                        for row in gone {
+                            unmount(&ui, &mut rows, row);
+                        }
+                        // Only the rows with files, in row order.
+                        let row_files = (files.is_some() && (had_files || !rows.files.is_empty())).then(|| {
+                            let mut row_files: Vec<(RowKey, PathBuf)> =
+                                rows.files.iter().map(|(row, path)| (*row, path.clone())).collect();
+                            row_files.sort_by_key(|(row, _)| rows.position[row]);
+                            row_files
+                        });
+                        (changes, row_files)
+                    };
+                    // Before the rows, so a row can be dragged once it's there.
+                    if let Some(row_files) = row_files {
+                        ui.set_prop(id, Prop::RowFiles(row_files));
+                    }
+                    // Selected rows that went are deselected before the rows
+                    // change, as for a list of a value; rows selected before
+                    // they came are selected once they're in.
+                    let selection = selected.map(|selected| {
+                        let keys = selected.get_untracked();
+                        let rows = rows.borrow();
+                        let kept: Vec<K> = keys.iter().filter(|k| rows.row_keys.contains_key(k)).cloned().collect();
+                        let mut shown: Vec<RowKey> = kept.iter().map(|k| rows.row_keys[k]).collect();
+                        shown.sort_by_key(|row| rows.position[row]);
+                        let staying: Vec<RowKey> = shown.iter().filter(|row| !fresh.contains(row)).copied().collect();
+                        (selected, keys.len(), kept, shown, staying)
+                    });
+                    if let Some((_, _, _, _, staying)) = &selection {
+                        ui.set_prop(id, Prop::Selected(staying.clone()));
+                    }
+                    for (at, remove, insert) in changes {
+                        ui.splice_rows(id, at, remove, insert);
+                    }
+                    if let Some((selected, before, kept, shown, _)) = selection {
+                        ui.set_prop(id, Prop::Selected(shown));
+                        if kept.len() != before {
+                            selected.set(kept);
+                        }
+                    }
+                    // A key scrolled to before its item came.
+                    let pending = pending.as_ref().and_then(|state| state.borrow_mut().pending.take());
+                    if let Some(row) = pending.and_then(|k| rows.borrow().row_keys.get(&k).copied()) {
+                        ui.scroll_to_row(id, row);
+                    }
+                    arrange(&ui);
+                });
+            };
+            scope.with(|| effect(update));
+        }
     }
 
     // The selection, both ways.
@@ -721,7 +889,7 @@ pub struct ListWithoutKey<T: 'static> {
 
 impl<T: Clone + 'static> ListWithoutKey<T> {
     pub fn key<K: Eq + Hash + Clone + 'static>(self, key: impl Fn(&T) -> K + 'static) -> List<T, K, ()> {
-        List::with_element(self.element, self.each, Rc::new(key), ())
+        List::with_element(self.element, Source::Values(self.each), Rc::new(key), ())
     }
 }
 

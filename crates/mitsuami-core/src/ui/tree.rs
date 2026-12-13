@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::command::Command;
-use crate::widget::{NodeId, Prop, WidgetKind};
+use crate::widget::{NodeId, Prop, RowKey, WidgetKind};
 
 use super::{Inner, Ui, in_chrome};
 
@@ -149,6 +149,25 @@ impl Inner {
         if let Some(number) = then {
             self.queue_prop_now(id, number);
         }
+    }
+
+    /// Queues a splice of a list's rows: into its `Create`'s rows when it's
+    /// made in this batch, as a prop set then is.
+    pub(super) fn queue_splice(&mut self, id: NodeId, at: usize, remove: usize, insert: Vec<RowKey>) {
+        if self.created.contains(&id) {
+            let create = self.pending.iter_mut().rev().find_map(|command| match command {
+                Command::Create { id: created, props, .. } if *created == id => Some(props),
+                _ => None,
+            });
+            if let Some(Prop::Rows(rows)) =
+                create.and_then(|props| props.iter_mut().find(|p| matches!(p, Prop::Rows(_))))
+            {
+                let end = (at + remove).min(rows.len());
+                rows.splice(at.min(end)..end, insert);
+                return;
+            }
+        }
+        self.pending.push(Command::SpliceRows { id, at, remove, insert });
     }
 
     fn queue_prop_now(&mut self, id: NodeId, prop: Prop) {

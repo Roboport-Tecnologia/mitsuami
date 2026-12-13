@@ -175,7 +175,8 @@ impl State {
             | Command::SetFrame { id, .. }
             | Command::SetWindowSize { id, .. }
             | Command::ScrollTo { id, .. }
-            | Command::ScrollToRow { id, .. } => [Some(*id), None],
+            | Command::ScrollToRow { id, .. }
+            | Command::SpliceRows { id, .. } => [Some(*id), None],
             Command::Insert { parent, child, .. } | Command::Remove { parent, child } => [Some(*parent), Some(*child)],
             _ => return,
         };

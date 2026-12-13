@@ -5,8 +5,8 @@ use std::cell::Cell;
 use std::collections::HashSet;
 use std::rc::Rc;
 
-use mitsuami::core::{List, View, WidgetKind};
-use mitsuami::reactive::{Owner, Signal, signal};
+use mitsuami::core::{List, RowStore, View, WidgetKind};
+use mitsuami::reactive::Owner;
 
 use super::*;
 
@@ -79,10 +79,10 @@ pub unsafe extern "C" fn mimiCreateList(
         let owner = Owner::new_root();
         let (state, id) = owner.with(|| {
             let (selected, set, handle, files) = rows::parts();
-            let keys = signal(Vec::<u64>::new());
+            let keys = RowStore::new();
             let of_row = me.clone();
-            let mut built = List::new(
-                keys,
+            let mut built = List::from_store(
+                keys.clone(),
                 |key: &u64| *key,
                 move |key: u64| {
                     let list = MimiNode(of_row.get());
@@ -157,8 +157,11 @@ pub unsafe extern "C" fn mimiSetRows(node: MimiNode, rowCount: u32, rows: *const
 }
 
 /// A list's or table's keys: an error for a tree.
-fn list_keys(state: &rows::Rows) -> Result<Signal<Vec<u64>>> {
-    state.keys.ok_or_else(|| Error::of("node", "kind", "a tree's rows are mimiSetTreeRoots' and mimiSetTreeChildren'"))
+fn list_keys(state: &rows::Rows) -> Result<RowStore<u64>> {
+    state
+        .keys
+        .clone()
+        .ok_or_else(|| Error::of("node", "kind", "a tree's rows are mimiSetTreeRoots' and mimiSetTreeChildren'"))
 }
 
 /// Inserts rows in a list or table before the row at `index` (its row
@@ -184,7 +187,7 @@ pub unsafe extern "C" fn mimiInsertRows(
         let new = unsafe { rows::unique_keys(rows, rowCount, "rows")? };
         rows::with_rows(node, "node", |_, _, state| {
             let keys = list_keys(state)?;
-            let count = keys.with_untracked(Vec::len);
+            let count = keys.with_untracked(<[u64]>::len);
             let at = index as usize;
             if at > count {
                 return Err(Error::of("index", "range", format!("index is {index}, past the {count} rows")));
@@ -199,9 +202,7 @@ pub unsafe extern "C" fn mimiInsertRows(
             }
             members.extend(new.iter().copied());
             drop(members);
-            keys.update(|keys| {
-                keys.splice(at..at, new);
-            });
+            keys.splice(at..at, new);
             Ok(())
         })
     })
@@ -231,8 +232,26 @@ pub unsafe extern "C" fn mimiRemoveRows(node: MimiNode, rowCount: u32, rows: *co
                 members.remove(key);
             }
             drop(members);
-            let gone: HashSet<u64> = gone.into_iter().collect();
-            keys.update(|keys| keys.retain(|k| !gone.contains(k)));
+            // Where they are: a scan of the keys, not hashing them. Then each
+            // run of them goes as one splice, the last first, so the runs
+            // before keep their places.
+            let mut at: Vec<usize> = keys.with_untracked(|keys| match gone.len() {
+                n if n <= 8 => gone.iter().filter_map(|k| keys.iter().position(|x| x == k)).collect(),
+                _ => {
+                    let gone: HashSet<u64> = gone.iter().copied().collect();
+                    keys.iter().enumerate().filter(|(_, k)| gone.contains(k)).map(|(i, _)| i).collect()
+                }
+            });
+            at.sort_unstable();
+            while let Some(&last) = at.last() {
+                let mut first = last;
+                while at.len() > 1 && at[at.len() - 2] + 1 == first {
+                    at.pop();
+                    first -= 1;
+                }
+                at.pop();
+                keys.splice(first..=last, []);
+            }
             Ok(())
         })
     })

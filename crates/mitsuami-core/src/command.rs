@@ -105,6 +105,35 @@ pub enum Command {
         id: NodeId,
         row: RowKey,
     },
+    /// A `List`'s or `Table`'s rows change in one place: the `remove` rows
+    /// from `at` go, and `insert` take their place, as its `Prop::Rows`
+    /// would be after it (which the core keeps so). For rows that change a
+    /// few at a time among many (a log, a chat): the platform's list
+    /// takes the splice as it is (GTK's store, AppKit's table, XAML's and
+    /// Qt's models), rather than a whole new order to diff. `insert` holds
+    /// no row the list has outside the rows removed; one it removes and
+    /// inserts again moved.
+    SpliceRows {
+        id: NodeId,
+        at: usize,
+        remove: usize,
+        insert: Vec<RowKey>,
+    },
+}
+
+/// Whether a [`Command::SpliceRows`] puts back a row it takes out of
+/// `removed` (the rows it replaces): a move, which a backend shows as its
+/// list shows moves (by its whole-order diff) rather than as a row gone and
+/// a new one.
+pub fn splice_moves_rows(removed: &[RowKey], insert: &[RowKey]) -> bool {
+    match (removed.len(), insert.len()) {
+        (0, _) | (_, 0) => false,
+        (r, i) if r * i <= 256 => insert.iter().any(|k| removed.contains(k)),
+        _ => {
+            let removed: std::collections::HashSet<&RowKey> = removed.iter().collect();
+            insert.iter().any(|k| removed.contains(k))
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

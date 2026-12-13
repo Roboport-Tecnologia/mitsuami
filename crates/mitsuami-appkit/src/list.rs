@@ -1658,6 +1658,71 @@ impl List {
         self.ivars.report_shown(&self.table);
     }
 
+    /// Rows changed in one place: the table removes and inserts just
+    /// those rows, keeping the others' views, heights and selection, and
+    /// only the rows after them move in the index. A splice that puts back
+    /// a row it takes out moves it: that's `set_rows`' change. A first fill
+    /// reloads, as `set_rows` does.
+    pub(crate) fn splice_rows(&self, at: usize, remove: usize, insert: &[RowKey]) {
+        let (end, moves, first) = {
+            let rows = &self.data.borrow().rows;
+            let end = (at + remove).min(rows.len());
+            (end, mitsuami_core::command::splice_moves_rows(&rows[at..end], insert), rows.is_empty())
+        };
+        if moves || first {
+            let mut rows = self.data.borrow().rows.clone();
+            rows.splice(at..end, insert.iter().copied());
+            return self.set_rows(rows);
+        }
+        let selected = self.selected();
+        {
+            let mut data = self.data.borrow_mut();
+            let data = &mut *data;
+            let gone: Vec<RowKey> = data.rows.splice(at..end, insert.iter().copied()).collect();
+            for key in &gone {
+                data.index.remove(key);
+                data.heights.remove(key);
+                data.bare_heights.remove(key);
+                data.answered.remove(key);
+            }
+            if !gone.is_empty() {
+                data.cell_heights.retain(|(key, _), _| !gone.contains(key));
+            }
+            let moved_to = if insert.len() == end - at { at + insert.len() } else { data.rows.len() };
+            for (i, key) in data.rows[at..moved_to].iter().enumerate() {
+                data.index.insert(*key, at + i);
+            }
+            data.muted = true;
+            data.reloading = true;
+        }
+        let change = RowChange {
+            removed: (at..end).collect(),
+            moved: Vec::new(),
+            inserted: (at..at + insert.len()).collect(),
+            moved_to: Vec::new(),
+        };
+        without_animation(|| change.apply(&self.table));
+        // As in `set_rows`: the rows that stay are seen to stay.
+        self.table.setNeedsLayout(true);
+        self.table.layoutSubtreeIfNeeded();
+        let kept: Vec<RowKey> = {
+            let data = self.data.borrow();
+            selected.iter().copied().filter(|k| data.index.contains_key(k)).collect()
+        };
+        if kept != selected {
+            self.select(&kept);
+        }
+        {
+            let mut data = self.data.borrow_mut();
+            data.muted = false;
+            data.reloading = false;
+        }
+        if kept != selected {
+            self.report_selection();
+        }
+        self.ivars.report_shown(&self.table);
+    }
+
     pub(crate) fn set_keys(&self, keys: Vec<Shortcut>) {
         self.data.borrow_mut().keys = Some(keys);
     }
