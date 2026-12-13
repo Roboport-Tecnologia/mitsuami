@@ -22,17 +22,18 @@ pub static EXTENSION: Extension = Extension {
 pub const MIMI_TYPE_WIN_UI_VIEW_CREATE_INFO_ROP: MimiStructureType = 1000003001;
 
 /// Where the app's windows put the menu bar `mimiSetMenuBar` gives them,
-/// as `mitsuami::winui::MenuBarPlace`.
+/// as `mitsuami::winui::MenuBarPlace`. Its values are in the extension's
+/// thousand, as all its values are.
 pub type MimiMenuBarPlaceROP = i32;
 /// A bar under the title bar, Windows' default.
-pub const MIMI_MENU_BAR_PLACE_BELOW_TITLE_BAR_ROP: MimiMenuBarPlaceROP = 0;
+pub const MIMI_MENU_BAR_PLACE_BELOW_TITLE_BAR_ROP: MimiMenuBarPlaceROP = 1000003401;
 /// A bar in the title bar, after the title.
-pub const MIMI_MENU_BAR_PLACE_IN_TITLE_BAR_ROP: MimiMenuBarPlaceROP = 1;
+pub const MIMI_MENU_BAR_PLACE_IN_TITLE_BAR_ROP: MimiMenuBarPlaceROP = 1000003402;
 /// A bar in the title bar, before the title.
-pub const MIMI_MENU_BAR_PLACE_IN_TITLE_BAR_START_ROP: MimiMenuBarPlaceROP = 2;
+pub const MIMI_MENU_BAR_PLACE_IN_TITLE_BAR_START_ROP: MimiMenuBarPlaceROP = 1000003403;
 /// A button at the title bar's start that opens the menus, as Visual
 /// Studio's compact menu, leaving the title bar room for document tabs.
-pub const MIMI_MENU_BAR_PLACE_BUTTON_IN_TITLE_BAR_ROP: MimiMenuBarPlaceROP = 3;
+pub const MIMI_MENU_BAR_PLACE_BUTTON_IN_TITLE_BAR_ROP: MimiMenuBarPlaceROP = 1000003404;
 
 /// Runs on a node's `UIElement` (`element`, its `IInspectable *`, borrowed
 /// for the call). `userData` is the one it was set with.

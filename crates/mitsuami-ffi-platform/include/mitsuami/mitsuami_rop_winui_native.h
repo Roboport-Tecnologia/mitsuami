@@ -17,6 +17,32 @@ extern "C" {
 
 #define MIMI_TYPE_WIN_UI_VIEW_CREATE_INFO_ROP ((MimiStructureType)1000003001)
 
+/**
+ * Where the app's windows put the menu bar `mimiSetMenuBar` gives them,
+ * as `mitsuami::winui::MenuBarPlace`. Its values are in the extension's
+ * thousand, as all its values are.
+ */
+typedef int32_t MimiMenuBarPlaceROP;
+enum {
+  /**
+   * A bar under the title bar, Windows' default.
+   */
+  MIMI_MENU_BAR_PLACE_BELOW_TITLE_BAR_ROP = 1000003401,
+  /**
+   * A bar in the title bar, after the title.
+   */
+  MIMI_MENU_BAR_PLACE_IN_TITLE_BAR_ROP = 1000003402,
+  /**
+   * A bar in the title bar, before the title.
+   */
+  MIMI_MENU_BAR_PLACE_IN_TITLE_BAR_START_ROP = 1000003403,
+  /**
+   * A button at the title bar's start that opens the menus, as Visual
+   * Studio's compact menu, leaving the title bar room for document tabs.
+   */
+  MIMI_MENU_BAR_PLACE_BUTTON_IN_TITLE_BAR_ROP = 1000003404
+};
+
 typedef struct MimiWinUiViewCreateInfoROP MimiWinUiViewCreateInfoROP;
 
 /**
@@ -61,6 +87,8 @@ typedef MimiResult (*PFN_mimiSetWinUiTweakROP)(
 typedef MimiResult (*PFN_mimiCreateWinUiViewROP)(
     MimiInstance instance, const MimiWinUiViewCreateInfoROP* createInfo,
     MimiNode* view);
+typedef MimiResult (*PFN_mimiSetMenuBarPlaceROP)(MimiInstance instance,
+                                                 MimiMenuBarPlaceROP place);
 
 /**
  * Runs `pfnTweak` on a node's `WinUiWidget` after its other properties are
@@ -83,6 +111,14 @@ MIMI_API MimiResult mimiSetWinUiTweakROP(MimiNode node,
 MIMI_API MimiResult mimiCreateWinUiViewROP(
     MimiInstance instance, const MimiWinUiViewCreateInfoROP* createInfo,
     MimiNode* view);
+
+/**
+ * Where the app's windows put their menu bar, for all of them: set it
+ * after making the instance and before running it (`mimiRunInstance`),
+ * as WinUI takes it when it starts.
+ */
+MIMI_API MimiResult mimiSetMenuBarPlaceROP(MimiInstance instance,
+                                           MimiMenuBarPlaceROP place);
 
 #if defined(__cplusplus)
 } /* extern "C" */

@@ -2,6 +2,7 @@
 <registry>
     <comment>The MIMI_ROP_winui_native extension to mitsuami's C API: a fragment to merge with mimi.xml. Generated from the crate's Rust source by mitsuami-ffi-gen: don't edit.</comment>
     <types>
+        <type name="MimiMenuBarPlaceROP" category="enum"/>
         <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiWinUiTweakCallbackROP</name>)(<type>MimiNode</type> <name>node</name>, <type>void</type>* <name>element</name>, <type>void</type>* <name>userData</name>);<comment>Runs on a node's `UIElement` (`element`, its `IInspectable *`, borrowed for the call). `userData` is the one it was set with.
 
 It may make no mimi calls: the platform runs it while it changes the tree, and they fail with `MIMI_ERROR_CALL_ORDER_INVALID`.</comment></type>
@@ -18,6 +19,12 @@ It may make no mimi calls: the platform runs it while it changes the tree, and t
         </type>
     </types>
     <enums name="API Constants" comment="Constants that aren't an enum's">
+    </enums>
+    <enums name="MimiMenuBarPlaceROP" type="enum" comment="Where the app's windows put the menu bar `mimiSetMenuBar` gives them, as `mitsuami::winui::MenuBarPlace`. Its values are in the extension's thousand, as all its values are.">
+        <enum value="1000003401" name="MIMI_MENU_BAR_PLACE_BELOW_TITLE_BAR_ROP" comment="A bar under the title bar, Windows' default."/>
+        <enum value="1000003402" name="MIMI_MENU_BAR_PLACE_IN_TITLE_BAR_ROP" comment="A bar in the title bar, after the title."/>
+        <enum value="1000003403" name="MIMI_MENU_BAR_PLACE_IN_TITLE_BAR_START_ROP" comment="A bar in the title bar, before the title."/>
+        <enum value="1000003404" name="MIMI_MENU_BAR_PLACE_BUTTON_IN_TITLE_BAR_ROP" comment="A button at the title bar's start that opens the menus, as Visual Studio's compact menu, leaving the title bar room for document tabs."/>
     </enums>
     <commands>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED">
@@ -36,6 +43,12 @@ It may make no mimi calls: the platform runs it while it changes the tree, and t
 
 `createInfo` points to a valid `MimiWinUiViewCreateInfoROP`; `view` is valid for a write.</comment>
         </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED">
+            <proto><type>MimiResult</type> <name>mimiSetMenuBarPlaceROP</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param><type>MimiMenuBarPlaceROP</type> <name>place</name></param>
+            <comment>Where the app's windows put their menu bar, for all of them: set it after making the instance and before running it (`mimiRunInstance`), as WinUI takes it when it starts.</comment>
+        </command>
     </commands>
     <extensions>
         <extension name="MIMI_ROP_winui_native" number="4" type="instance" supported="mimi">
@@ -43,11 +56,13 @@ It may make no mimi calls: the platform runs it while it changes the tree, and t
                 <enum value="1" name="MIMI_ROP_winui_native_SPEC_VERSION"/>
                 <enum value="&quot;MIMI_ROP_winui_native&quot;" name="MIMI_ROP_WINUI_NATIVE_EXTENSION_NAME"/>
                 <enum value="1000003001" extends="MimiStructureType" name="MIMI_TYPE_WIN_UI_VIEW_CREATE_INFO_ROP"/>
+                <type name="MimiMenuBarPlaceROP"/>
                 <type name="PFN_mimiWinUiTweakCallbackROP"/>
                 <type name="PFN_mimiCreateWinUiViewCallbackROP"/>
                 <type name="MimiWinUiViewCreateInfoROP"/>
                 <command name="mimiSetWinUiTweakROP"/>
                 <command name="mimiCreateWinUiViewROP"/>
+                <command name="mimiSetMenuBarPlaceROP"/>
             </require>
         </extension>
     </extensions>
