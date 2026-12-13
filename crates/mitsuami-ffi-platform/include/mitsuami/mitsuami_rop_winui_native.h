@@ -43,6 +43,57 @@ enum {
   MIMI_MENU_BAR_PLACE_BUTTON_IN_TITLE_BAR_ROP = 1000003404
 };
 
+/**
+ * Where the app's windows put their toolbar, as
+ * `mitsuami::winui::ToolbarPlace`.
+ */
+typedef int32_t MimiToolbarPlaceROP;
+enum {
+  /**
+   * On its own row under the title bar, after the menu bar: the default.
+   */
+  MIMI_TOOLBAR_PLACE_BELOW_TITLE_BAR_ROP = 1000003411,
+  /**
+   * In the title bar, between the title and the caption buttons, as File
+   * Explorer's: after the title, in the middle, or at the end.
+   */
+  MIMI_TOOLBAR_PLACE_IN_TITLE_BAR_START_ROP = 1000003412,
+  MIMI_TOOLBAR_PLACE_IN_TITLE_BAR_CENTER_ROP = 1000003413,
+  MIMI_TOOLBAR_PLACE_IN_TITLE_BAR_END_ROP = 1000003414
+};
+
+/**
+ * Where the app's windows open, as `mitsuami::winui::WindowPlacement`.
+ */
+typedef int32_t MimiWindowPlacementROP;
+enum {
+  /**
+   * Where Windows puts a new window, cascading them: the default.
+   */
+  MIMI_WINDOW_PLACEMENT_SYSTEM_ROP = 1000003421,
+  /**
+   * Centred on the display's work area, as AppKit opens windows.
+   */
+  MIMI_WINDOW_PLACEMENT_CENTRED_ROP = 1000003422
+};
+
+/**
+ * A menu bar in the title bar in full screen, as
+ * `mitsuami::winui::FullScreenMenuBar`.
+ */
+typedef int32_t MimiFullScreenMenuBarROP;
+enum {
+  /**
+   * Hidden with the title bar: the default.
+   */
+  MIMI_FULL_SCREEN_MENU_BAR_HIDDEN_ROP = 1000003431,
+  /**
+   * Shown over the content while the pointer is at the screen's top edge,
+   * as macOS shows its menu bar in full screen.
+   */
+  MIMI_FULL_SCREEN_MENU_BAR_AT_TOP_EDGE_ROP = 1000003432
+};
+
 typedef struct MimiWinUiViewCreateInfoROP MimiWinUiViewCreateInfoROP;
 
 /**
@@ -94,6 +145,12 @@ typedef MimiResult (*PFN_mimiSetWinUiPropertyROP)(void* element,
                                                   const char* value);
 typedef MimiResult (*PFN_mimiMergeWinUiResourcesROP)(
     void* element, const char* resourceDictionaryXaml);
+typedef MimiResult (*PFN_mimiSetToolbarPlaceROP)(MimiInstance instance,
+                                                 MimiToolbarPlaceROP place);
+typedef MimiResult (*PFN_mimiSetWindowPlacementROP)(
+    MimiInstance instance, MimiWindowPlacementROP placement);
+typedef MimiResult (*PFN_mimiSetFullScreenMenuBarROP)(
+    MimiInstance instance, MimiFullScreenMenuBarROP menuBar);
 
 /**
  * Runs `pfnTweak` on a node's `WinUiWidget` after its other properties are
@@ -151,6 +208,29 @@ MIMI_API MimiResult mimiSetWinUiPropertyROP(void* element, const char* name,
  */
 MIMI_API MimiResult
 mimiMergeWinUiResourcesROP(void* element, const char* resourceDictionaryXaml);
+
+/**
+ * Where the app's windows put their toolbar, for all of them: set it after
+ * making the instance and before running it, as the menu bar's place.
+ */
+MIMI_API MimiResult mimiSetToolbarPlaceROP(MimiInstance instance,
+                                           MimiToolbarPlaceROP place);
+
+/**
+ * Where the app's windows open, for all of them: set it after making the
+ * instance and before running it. Dialogs are centred on their owner
+ * either way.
+ */
+MIMI_API MimiResult mimiSetWindowPlacementROP(MimiInstance instance,
+                                              MimiWindowPlacementROP placement);
+
+/**
+ * Whether a menu bar in the title bar (`mimiSetMenuBarPlaceROP`) shows in
+ * full screen when the pointer reaches the top edge: set it after making
+ * the instance and before running it.
+ */
+MIMI_API MimiResult mimiSetFullScreenMenuBarROP(
+    MimiInstance instance, MimiFullScreenMenuBarROP menuBar);
 
 #if defined(__cplusplus)
 } /* extern "C" */

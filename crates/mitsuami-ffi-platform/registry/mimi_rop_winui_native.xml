@@ -3,6 +3,9 @@
     <comment>The MIMI_ROP_winui_native extension to mitsuami's C API: a fragment to merge with mimi.xml. Generated from the crate's Rust source by mitsuami-ffi-gen: don't edit.</comment>
     <types>
         <type name="MimiMenuBarPlaceROP" category="enum"/>
+        <type name="MimiToolbarPlaceROP" category="enum"/>
+        <type name="MimiWindowPlacementROP" category="enum"/>
+        <type name="MimiFullScreenMenuBarROP" category="enum"/>
         <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiWinUiTweakCallbackROP</name>)(<type>MimiNode</type> <name>node</name>, <type>void</type>* <name>element</name>, <type>void</type>* <name>userData</name>);<comment>Runs on a node's `UIElement` (`element`, its `IInspectable *`, borrowed for the call). `userData` is the one it was set with.
 
 It may make no mimi calls: the platform runs it while it changes the tree, and they fail with `MIMI_ERROR_CALL_ORDER_INVALID`.</comment></type>
@@ -25,6 +28,20 @@ It may make no mimi calls: the platform runs it while it changes the tree, and t
         <enum value="1000003402" name="MIMI_MENU_BAR_PLACE_IN_TITLE_BAR_ROP" comment="A bar in the title bar, after the title."/>
         <enum value="1000003403" name="MIMI_MENU_BAR_PLACE_IN_TITLE_BAR_START_ROP" comment="A bar in the title bar, before the title."/>
         <enum value="1000003404" name="MIMI_MENU_BAR_PLACE_BUTTON_IN_TITLE_BAR_ROP" comment="A button at the title bar's start that opens the menus, as Visual Studio's compact menu, leaving the title bar room for document tabs."/>
+    </enums>
+    <enums name="MimiToolbarPlaceROP" type="enum" comment="Where the app's windows put their toolbar, as `mitsuami::winui::ToolbarPlace`.">
+        <enum value="1000003411" name="MIMI_TOOLBAR_PLACE_BELOW_TITLE_BAR_ROP" comment="On its own row under the title bar, after the menu bar: the default."/>
+        <enum value="1000003412" name="MIMI_TOOLBAR_PLACE_IN_TITLE_BAR_START_ROP" comment="In the title bar, between the title and the caption buttons, as File Explorer's: after the title, in the middle, or at the end."/>
+        <enum value="1000003413" name="MIMI_TOOLBAR_PLACE_IN_TITLE_BAR_CENTER_ROP" comment=""/>
+        <enum value="1000003414" name="MIMI_TOOLBAR_PLACE_IN_TITLE_BAR_END_ROP" comment=""/>
+    </enums>
+    <enums name="MimiWindowPlacementROP" type="enum" comment="Where the app's windows open, as `mitsuami::winui::WindowPlacement`.">
+        <enum value="1000003421" name="MIMI_WINDOW_PLACEMENT_SYSTEM_ROP" comment="Where Windows puts a new window, cascading them: the default."/>
+        <enum value="1000003422" name="MIMI_WINDOW_PLACEMENT_CENTRED_ROP" comment="Centred on the display's work area, as AppKit opens windows."/>
+    </enums>
+    <enums name="MimiFullScreenMenuBarROP" type="enum" comment="A menu bar in the title bar in full screen, as `mitsuami::winui::FullScreenMenuBar`.">
+        <enum value="1000003431" name="MIMI_FULL_SCREEN_MENU_BAR_HIDDEN_ROP" comment="Hidden with the title bar: the default."/>
+        <enum value="1000003432" name="MIMI_FULL_SCREEN_MENU_BAR_AT_TOP_EDGE_ROP" comment="Shown over the content while the pointer is at the screen's top edge, as macOS shows its menu bar in full screen."/>
     </enums>
     <commands>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED">
@@ -66,6 +83,24 @@ It may make no mimi calls: the platform runs it while it changes the tree, and t
 
 `element` is a live `IInspectable *` on the instance's thread; `resourceDictionaryXaml` is a NUL-terminated string.</comment>
         </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED">
+            <proto><type>MimiResult</type> <name>mimiSetToolbarPlaceROP</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param><type>MimiToolbarPlaceROP</type> <name>place</name></param>
+            <comment>Where the app's windows put their toolbar, for all of them: set it after making the instance and before running it, as the menu bar's place.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED">
+            <proto><type>MimiResult</type> <name>mimiSetWindowPlacementROP</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param><type>MimiWindowPlacementROP</type> <name>placement</name></param>
+            <comment>Where the app's windows open, for all of them: set it after making the instance and before running it. Dialogs are centred on their owner either way.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED">
+            <proto><type>MimiResult</type> <name>mimiSetFullScreenMenuBarROP</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param><type>MimiFullScreenMenuBarROP</type> <name>menuBar</name></param>
+            <comment>Whether a menu bar in the title bar (`mimiSetMenuBarPlaceROP`) shows in full screen when the pointer reaches the top edge: set it after making the instance and before running it.</comment>
+        </command>
     </commands>
     <extensions>
         <extension name="MIMI_ROP_winui_native" number="4" type="instance" supported="mimi">
@@ -74,6 +109,9 @@ It may make no mimi calls: the platform runs it while it changes the tree, and t
                 <enum value="&quot;MIMI_ROP_winui_native&quot;" name="MIMI_ROP_WINUI_NATIVE_EXTENSION_NAME"/>
                 <enum value="1000003001" extends="MimiStructureType" name="MIMI_TYPE_WIN_UI_VIEW_CREATE_INFO_ROP"/>
                 <type name="MimiMenuBarPlaceROP"/>
+                <type name="MimiToolbarPlaceROP"/>
+                <type name="MimiWindowPlacementROP"/>
+                <type name="MimiFullScreenMenuBarROP"/>
                 <type name="PFN_mimiWinUiTweakCallbackROP"/>
                 <type name="PFN_mimiCreateWinUiViewCallbackROP"/>
                 <type name="MimiWinUiViewCreateInfoROP"/>
@@ -82,6 +120,9 @@ It may make no mimi calls: the platform runs it while it changes the tree, and t
                 <command name="mimiSetMenuBarPlaceROP"/>
                 <command name="mimiSetWinUiPropertyROP"/>
                 <command name="mimiMergeWinUiResourcesROP"/>
+                <command name="mimiSetToolbarPlaceROP"/>
+                <command name="mimiSetWindowPlacementROP"/>
+                <command name="mimiSetFullScreenMenuBarROP"/>
             </require>
         </extension>
     </extensions>

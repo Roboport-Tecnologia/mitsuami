@@ -15,6 +15,9 @@ pub static EXTENSION: Extension = Extension {
         mitsuami_ffi::function!(mimiSetWinUiTweakROP),
         mitsuami_ffi::function!(mimiCreateWinUiViewROP),
         mitsuami_ffi::function!(mimiSetMenuBarPlaceROP),
+        mitsuami_ffi::function!(mimiSetToolbarPlaceROP),
+        mitsuami_ffi::function!(mimiSetWindowPlacementROP),
+        mitsuami_ffi::function!(mimiSetFullScreenMenuBarROP),
         mitsuami_ffi::function!(mimiSetWinUiPropertyROP),
         mitsuami_ffi::function!(mimiMergeWinUiResourcesROP),
     ],
@@ -36,6 +39,33 @@ pub const MIMI_MENU_BAR_PLACE_IN_TITLE_BAR_START_ROP: MimiMenuBarPlaceROP = 1000
 /// A button at the title bar's start that opens the menus, as Visual
 /// Studio's compact menu, leaving the title bar room for document tabs.
 pub const MIMI_MENU_BAR_PLACE_BUTTON_IN_TITLE_BAR_ROP: MimiMenuBarPlaceROP = 1000003404;
+
+/// Where the app's windows put their toolbar, as
+/// `mitsuami::winui::ToolbarPlace`.
+pub type MimiToolbarPlaceROP = i32;
+/// On its own row under the title bar, after the menu bar: the default.
+pub const MIMI_TOOLBAR_PLACE_BELOW_TITLE_BAR_ROP: MimiToolbarPlaceROP = 1000003411;
+/// In the title bar, between the title and the caption buttons, as File
+/// Explorer's: after the title, in the middle, or at the end.
+pub const MIMI_TOOLBAR_PLACE_IN_TITLE_BAR_START_ROP: MimiToolbarPlaceROP = 1000003412;
+pub const MIMI_TOOLBAR_PLACE_IN_TITLE_BAR_CENTER_ROP: MimiToolbarPlaceROP = 1000003413;
+pub const MIMI_TOOLBAR_PLACE_IN_TITLE_BAR_END_ROP: MimiToolbarPlaceROP = 1000003414;
+
+/// Where the app's windows open, as `mitsuami::winui::WindowPlacement`.
+pub type MimiWindowPlacementROP = i32;
+/// Where Windows puts a new window, cascading them: the default.
+pub const MIMI_WINDOW_PLACEMENT_SYSTEM_ROP: MimiWindowPlacementROP = 1000003421;
+/// Centred on the display's work area, as AppKit opens windows.
+pub const MIMI_WINDOW_PLACEMENT_CENTRED_ROP: MimiWindowPlacementROP = 1000003422;
+
+/// A menu bar in the title bar in full screen, as
+/// `mitsuami::winui::FullScreenMenuBar`.
+pub type MimiFullScreenMenuBarROP = i32;
+/// Hidden with the title bar: the default.
+pub const MIMI_FULL_SCREEN_MENU_BAR_HIDDEN_ROP: MimiFullScreenMenuBarROP = 1000003431;
+/// Shown over the content while the pointer is at the screen's top edge,
+/// as macOS shows its menu bar in full screen.
+pub const MIMI_FULL_SCREEN_MENU_BAR_AT_TOP_EDGE_ROP: MimiFullScreenMenuBarROP = 1000003432;
 
 /// Runs on a node's `UIElement` (`element`, its `IInspectable *`, borrowed
 /// for the call). `userData` is the one it was set with.
@@ -258,5 +288,84 @@ pub unsafe extern "C" fn mimiMergeWinUiResourcesROP(
             resources.MergedDictionaries()?.Append(&dictionary)
         })();
         merged.map_err(|e| xaml_error("resourceDictionaryXaml", e))
+    })
+}
+
+/// Where the app's windows put their toolbar, for all of them: set it after
+/// making the instance and before running it, as the menu bar's place.
+///
+/// @errors node FUNCTION_UNSUPPORTED
+#[unsafe(no_mangle)]
+pub extern "C" fn mimiSetToolbarPlaceROP(instance: MimiInstance, place: MimiToolbarPlaceROP) -> MimiResult {
+    extend::extension_api(&EXTENSION, "mimiSetToolbarPlaceROP", &[("instance", instance.0)], || {
+        use mitsuami::winui::{ToolbarAlign, ToolbarPlace};
+        extend::instance_ui(instance)?;
+        let place = match place {
+            MIMI_TOOLBAR_PLACE_BELOW_TITLE_BAR_ROP => ToolbarPlace::BelowTitleBar,
+            MIMI_TOOLBAR_PLACE_IN_TITLE_BAR_START_ROP => ToolbarPlace::InTitleBar(ToolbarAlign::Start),
+            MIMI_TOOLBAR_PLACE_IN_TITLE_BAR_CENTER_ROP => ToolbarPlace::InTitleBar(ToolbarAlign::Center),
+            MIMI_TOOLBAR_PLACE_IN_TITLE_BAR_END_ROP => ToolbarPlace::InTitleBar(ToolbarAlign::End),
+            other => {
+                return Err(extend::Error::of(
+                    "place",
+                    "enum",
+                    format!("place is {other}, which isn't a MimiToolbarPlaceROP"),
+                ));
+            }
+        };
+        mitsuami::winui::set_toolbar_place(place);
+        Ok(())
+    })
+}
+
+/// Where the app's windows open, for all of them: set it after making the
+/// instance and before running it. Dialogs are centred on their owner
+/// either way.
+///
+/// @errors node FUNCTION_UNSUPPORTED
+#[unsafe(no_mangle)]
+pub extern "C" fn mimiSetWindowPlacementROP(instance: MimiInstance, placement: MimiWindowPlacementROP) -> MimiResult {
+    extend::extension_api(&EXTENSION, "mimiSetWindowPlacementROP", &[("instance", instance.0)], || {
+        use mitsuami::winui::WindowPlacement;
+        extend::instance_ui(instance)?;
+        let placement = match placement {
+            MIMI_WINDOW_PLACEMENT_SYSTEM_ROP => WindowPlacement::System,
+            MIMI_WINDOW_PLACEMENT_CENTRED_ROP => WindowPlacement::Centred,
+            other => {
+                return Err(extend::Error::of(
+                    "placement",
+                    "enum",
+                    format!("placement is {other}, which isn't a MimiWindowPlacementROP"),
+                ));
+            }
+        };
+        mitsuami::winui::set_window_placement(placement);
+        Ok(())
+    })
+}
+
+/// Whether a menu bar in the title bar (`mimiSetMenuBarPlaceROP`) shows in
+/// full screen when the pointer reaches the top edge: set it after making
+/// the instance and before running it.
+///
+/// @errors node FUNCTION_UNSUPPORTED
+#[unsafe(no_mangle)]
+pub extern "C" fn mimiSetFullScreenMenuBarROP(instance: MimiInstance, menuBar: MimiFullScreenMenuBarROP) -> MimiResult {
+    extend::extension_api(&EXTENSION, "mimiSetFullScreenMenuBarROP", &[("instance", instance.0)], || {
+        use mitsuami::winui::FullScreenMenuBar;
+        extend::instance_ui(instance)?;
+        let menu_bar = match menuBar {
+            MIMI_FULL_SCREEN_MENU_BAR_HIDDEN_ROP => FullScreenMenuBar::Hidden,
+            MIMI_FULL_SCREEN_MENU_BAR_AT_TOP_EDGE_ROP => FullScreenMenuBar::AtTopEdge,
+            other => {
+                return Err(extend::Error::of(
+                    "menuBar",
+                    "enum",
+                    format!("menuBar is {other}, which isn't a MimiFullScreenMenuBarROP"),
+                ));
+            }
+        };
+        mitsuami::winui::set_full_screen_menu_bar(menu_bar);
+        Ok(())
     })
 }
