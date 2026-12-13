@@ -13,36 +13,62 @@ use super::*;
 /// A node's text that `mimiSetTextProperty` sets.
 pub type MimiTextProperty = i32;
 /// A text's text.
+///
+/// @default ""
 pub const MIMI_TEXT_PROPERTY_TEXT: MimiTextProperty = 1;
 /// A button's caption; a checkbox's or a switch's label; for controls
 /// that show none, the name assistive technology reads.
+///
+/// @default ""
 pub const MIMI_TEXT_PROPERTY_LABEL: MimiTextProperty = 2;
 /// A window's or a group's title.
+///
+/// @default ""
 pub const MIMI_TEXT_PROPERTY_TITLE: MimiTextProperty = 3;
 /// A text field's text.
+///
+/// @default ""
 pub const MIMI_TEXT_PROPERTY_VALUE: MimiTextProperty = 4;
 /// What a text field shows while it's empty.
+///
+/// @default ""
 pub const MIMI_TEXT_PROPERTY_PLACEHOLDER: MimiTextProperty = 5;
 /// What the platform shows by the pointer when it rests on a control.
+///
+/// @default ""
 pub const MIMI_TEXT_PROPERTY_TOOLTIP: MimiTextProperty = 6;
 /// An icon's name in the platform's own set: an SF Symbol, a themed icon,
 /// a Segoe Fluent Icons glyph.
+///
+/// @default ""
 pub const MIMI_TEXT_PROPERTY_ICON: MimiTextProperty = 7;
 /// What's wrong with a text field's text; empty: nothing.
+///
+/// @default ""
 pub const MIMI_TEXT_PROPERTY_ERROR: MimiTextProperty = 8;
 /// The file or folder a file icon shows the icon of: a path in the
 /// platform's own encoding (on Unix its bytes, on Windows WTF-8).
 ///
 /// @path
+///
+/// @default ""
 pub const MIMI_TEXT_PROPERTY_FILE: MimiTextProperty = 9;
 /// What tests find the node by.
+///
+/// @default ""
 pub const MIMI_TEXT_PROPERTY_TEST_ID: MimiTextProperty = 10;
 /// The name assistive technology reads.
+///
+/// @default ""
 pub const MIMI_TEXT_PROPERTY_A11Y_LABEL: MimiTextProperty = 11;
 /// More about the node, read after its name: what a field is for.
+///
+/// @default ""
 pub const MIMI_TEXT_PROPERTY_A11Y_DESCRIPTION: MimiTextProperty = 12;
 /// Its value as read out ("3 of 5", "50%"), for a control composed of
 /// others; empty: the widget's own.
+///
+/// @default ""
 pub const MIMI_TEXT_PROPERTY_A11Y_VALUE: MimiTextProperty = 13;
 /// The image file an image shows, decoded by the platform: PNG and JPEG
 /// everywhere, other formats where the platform reads them. It's read when
@@ -51,131 +77,219 @@ pub const MIMI_TEXT_PROPERTY_A11Y_VALUE: MimiTextProperty = 13;
 /// its bytes, on Windows WTF-8).
 ///
 /// @path
+///
+/// @default ""
 pub const MIMI_TEXT_PROPERTY_IMAGE_FILE: MimiTextProperty = 14;
 
 /// A node's flag that `mimiSetBoolProperty` sets.
 pub type MimiBoolProperty = i32;
 /// It takes input (nodes are enabled unless set false).
+///
+/// @default MIMI_TRUE
 pub const MIMI_BOOL_PROPERTY_ENABLED: MimiBoolProperty = 1;
 /// A checkbox, a switch or a toggle button is on.
+///
+/// @default MIMI_FALSE
 pub const MIMI_BOOL_PROPERTY_CHECKED: MimiBoolProperty = 2;
 /// Document tabs' close buttons (and the platform's close keys).
+///
+/// @default MIMI_FALSE
 pub const MIMI_BOOL_PROPERTY_TABS_CLOSABLE: MimiBoolProperty = 3;
 /// Document tabs the user can drag to another place.
+///
+/// @default MIMI_FALSE
 pub const MIMI_BOOL_PROPERTY_TABS_REORDERABLE: MimiBoolProperty = 4;
 /// Document tabs' new-tab button.
+///
+/// @default MIMI_FALSE
 pub const MIMI_BOOL_PROPERTY_NEW_TAB_BUTTON: MimiBoolProperty = 5;
 /// A button shows only its icon; its caption stays its name.
+///
+/// @default MIMI_FALSE
 pub const MIMI_BOOL_PROPERTY_ICON_ONLY: MimiBoolProperty = 6;
 /// A container that's its window's header: on macOS a strip in the title
 /// bar, under the title, spanning the window; elsewhere the content's top.
+///
+/// @default MIMI_FALSE
 pub const MIMI_BOOL_PROPERTY_HEADER: MimiBoolProperty = 7;
 /// A container reports `MIMI_TYPE_EVENT_DATA_CLICKED` when it, or a label
 /// or icon inside it, is clicked (a control inside keeps its clicks).
 /// Pointers only.
+///
+/// @default MIMI_FALSE
 pub const MIMI_BOOL_PROPERTY_CLICKABLE: MimiBoolProperty = 8;
 /// A container that's a pane down its window's side that navigates: on
 /// WinUI under tabs in the title bar, on the chosen tab's layer.
+///
+/// @default MIMI_FALSE
 pub const MIMI_BOOL_PROPERTY_SIDEBAR_PANE: MimiBoolProperty = 9;
 /// A text the user can select and copy. Set it before the text is in a
 /// window: a platform may not change it afterwards.
+///
+/// @default MIMI_FALSE
 pub const MIMI_BOOL_PROPERTY_SELECTABLE: MimiBoolProperty = 10;
 /// A popover is shown by its parent.
+///
+/// @default MIMI_FALSE
 pub const MIMI_BOOL_PROPERTY_POPOVER_SHOWN: MimiBoolProperty = 11;
 /// A search field searches on Return (and when cleared), not as the user
 /// types.
+///
+/// @default MIMI_FALSE
 pub const MIMI_BOOL_PROPERTY_SEARCH_ON_RETURN: MimiBoolProperty = 12;
 /// A container the pointer passes through, with everything in it, to
 /// what's under it.
+///
+/// @default MIMI_FALSE
 pub const MIMI_BOOL_PROPERTY_CLICK_THROUGH: MimiBoolProperty = 13;
 /// A text field or text area shows its text, which can be selected, but
 /// not edited.
+///
+/// @default MIMI_FALSE
 pub const MIMI_BOOL_PROPERTY_READ_ONLY: MimiBoolProperty = 14;
 /// A text area's lines wrap to its width (they do unless set false).
+///
+/// @default MIMI_TRUE
 pub const MIMI_BOOL_PROPERTY_LINE_WRAP: MimiBoolProperty = 15;
 /// A text area keeps its end in view as its text is set: a log.
+///
+/// @default MIMI_FALSE
 pub const MIMI_BOOL_PROPERTY_FOLLOWS_END: MimiBoolProperty = 16;
 /// A container reports the pointer coming over it, or anything inside it,
 /// and leaving (`MIMI_TYPE_EVENT_DATA_HOVER_CHANGED`).
+///
+/// @default MIMI_FALSE
 pub const MIMI_BOOL_PROPERTY_REPORTS_HOVER: MimiBoolProperty = 17;
 /// A sidebar is shown beside the window's content, or hidden, as the
 /// platform hides one.
+///
+/// @default MIMI_TRUE
 pub const MIMI_BOOL_PROPERTY_SIDEBAR_SHOWN: MimiBoolProperty = 18;
 /// A checkbox shows the mixed state (some of what it stands for is on),
 /// over `CHECKED`. A click leaves it wherever the platform lands; the app
 /// clears it then.
+///
+/// @default MIMI_FALSE
 pub const MIMI_BOOL_PROPERTY_MIXED: MimiBoolProperty = 19;
 /// A number field goes from its maximum to its minimum when stepped past
 /// it, and back.
+///
+/// @default MIMI_FALSE
 pub const MIMI_BOOL_PROPERTY_WRAP_AROUND: MimiBoolProperty = 20;
 /// A text in italics.
+///
+/// @default MIMI_FALSE
 pub const MIMI_BOOL_PROPERTY_ITALIC: MimiBoolProperty = 21;
 /// A spinner spins. Stopped, it shows nothing but keeps its place.
+///
+/// @default MIMI_TRUE
 pub const MIMI_BOOL_PROPERTY_RUNNING: MimiBoolProperty = 22;
 /// A scroll view shows its scroll bars, as the platform shows them (it does
 /// unless set false). Without them it still scrolls.
+///
+/// @default MIMI_TRUE
 pub const MIMI_BOOL_PROPERTY_SCROLL_BARS: MimiBoolProperty = 23;
 /// A container reports `MIMI_TYPE_EVENT_DATA_DOUBLE_CLICKED` when it, or a
 /// label inside it, is double-clicked. Pointers only.
+///
+/// @default MIMI_FALSE
 pub const MIMI_BOOL_PROPERTY_DOUBLE_CLICKABLE: MimiBoolProperty = 24;
 /// A file icon shows a preview of what's in the file, where the platform
 /// makes one.
+///
+/// @default MIMI_FALSE
 pub const MIMI_BOOL_PROPERTY_THUMBNAIL: MimiBoolProperty = 25;
 /// A window fills its screen, the platform's own way.
+///
+/// @default MIMI_FALSE
 pub const MIMI_BOOL_PROPERTY_FULL_SCREEN: MimiBoolProperty = 26;
 /// A window fills its screen's work area, as the platform's maximize (on
 /// macOS, zoom) does.
+///
+/// @default MIMI_FALSE
 pub const MIMI_BOOL_PROPERTY_MAXIMIZED: MimiBoolProperty = 27;
 /// The user can resize a window (they can unless set false).
+///
+/// @default MIMI_TRUE
 pub const MIMI_BOOL_PROPERTY_RESIZABLE: MimiBoolProperty = 28;
 /// Leaves the node, and what's in it, out of what assistive technology
 /// reads: decoration, or the parts of a control composed of others.
+///
+/// @default MIMI_FALSE
 pub const MIMI_BOOL_PROPERTY_A11Y_HIDDEN: MimiBoolProperty = 29;
 /// The node sends `MIMI_TYPE_EVENT_DATA_NODE_RESIZED` as its laid-out size
 /// changes, and once when this is set.
+///
+/// @default MIMI_FALSE
 pub const MIMI_BOOL_PROPERTY_REPORTS_SIZE: MimiBoolProperty = 30;
 /// The node's context menu is built each time it opens: the platform
 /// opening it sends `MIMI_TYPE_EVENT_DATA_MENU_OPENING`, and the menu the app
 /// sets with `mimiSetMenu` then is the one shown (it depends on what's
 /// selected or under the pointer then).
+///
+/// @default MIMI_FALSE
 pub const MIMI_BOOL_PROPERTY_BUILDS_CONTEXT_MENU: MimiBoolProperty = 31;
 /// As `BUILDS_CONTEXT_MENU`, for a menu button's menu (a split button's is
 /// set, not built: AppKit's and WinUI's build theirs before showing).
+///
+/// @default MIMI_FALSE
 pub const MIMI_BOOL_PROPERTY_BUILDS_BUTTON_MENU: MimiBoolProperty = 32;
 /// A GPU surface takes focus, keys and the pointer, reporting them as
 /// `MIMI_TYPE_EVENT_DATA_SURFACE_*` input events.
+///
+/// @default MIMI_FALSE
 pub const MIMI_BOOL_PROPERTY_TAKES_INPUT: MimiBoolProperty = 33;
 /// A GPU surface hides and holds the cursor, reporting its moves as
 /// `SURFACE_MOTION`; the platform may end it (`POINTER_LOCK_ENDED`).
+///
+/// @default MIMI_FALSE
 pub const MIMI_BOOL_PROPERTY_POINTER_LOCK: MimiBoolProperty = 34;
 /// A GPU surface takes every key, the system's shortcuts too as far as the
 /// platform lets an app, while it has focus (`KEYBOARD_GRAB_ENDED`).
+///
+/// @default MIMI_FALSE
 pub const MIMI_BOOL_PROPERTY_KEYBOARD_GRAB: MimiBoolProperty = 35;
 /// A GPU surface that takes input takes text as a text field does: keys
 /// report what they type, and input methods compose in it.
+///
+/// @default MIMI_FALSE
 pub const MIMI_BOOL_PROPERTY_TEXT_INPUT: MimiBoolProperty = 36;
 /// While a GPU surface takes text, whether the platform's input methods
 /// compose in it; on unless set false.
+///
+/// @default MIMI_TRUE
 pub const MIMI_BOOL_PROPERTY_INPUT_METHOD: MimiBoolProperty = 37;
 /// Where what the app presents isn't opaque, the window's backdrop shows
 /// through the GPU surface (AppKit's vibrancy).
+///
+/// @default MIMI_FALSE
 pub const MIMI_BOOL_PROPERTY_TRANSPARENT: MimiBoolProperty = 38;
 
 /// A node's number that `mimiSetNumberProperty` sets.
 pub type MimiNumberProperty = i32;
 /// A progress bar's, a slider's or a number field's value; a split's first
 /// pane's length, in points.
+///
+/// @default 0 MIMI_NODE_KIND_SPLIT=platform
 pub const MIMI_NUMBER_PROPERTY_VALUE: MimiNumberProperty = 1;
 /// An icon's size, in points.
+///
+/// @default platform
 pub const MIMI_NUMBER_PROPERTY_ICON_SIZE: MimiNumberProperty = 2;
 /// A text's most lines, the last cut off with the platform's ellipsis; 0
 /// shows them all.
+///
+/// @default 0
 pub const MIMI_NUMBER_PROPERTY_MAX_LINES: MimiNumberProperty = 3;
 /// How many lines tall a text area is at its natural size; it scrolls past
 /// them.
+///
+/// @default 3
 pub const MIMI_NUMBER_PROPERTY_LINES: MimiNumberProperty = 4;
 /// How far along a progress bar is, from 0 to 1 (clamped); NaN or a
 /// negative value: not known, an indeterminate bar the platform animates.
+///
+/// @default -1
 pub const MIMI_NUMBER_PROPERTY_PROGRESS: MimiNumberProperty = 5;
 
 /// A node's choice that `mimiSetEnumProperty` sets: its value is of the
@@ -183,58 +297,94 @@ pub const MIMI_NUMBER_PROPERTY_PROGRESS: MimiNumberProperty = 5;
 pub type MimiEnumProperty = i32;
 /// A `MimiTextStyle`.
 /// @enum MimiTextStyle
+///
+/// @default MIMI_TEXT_STYLE_BODY
 pub const MIMI_ENUM_PROPERTY_TEXT_STYLE: MimiEnumProperty = 1;
 /// A `MimiFontWeight`.
 /// @enum MimiFontWeight
+///
+/// @default MIMI_FONT_WEIGHT_REGULAR
 pub const MIMI_ENUM_PROPERTY_FONT_WEIGHT: MimiEnumProperty = 2;
 /// A `MimiTextAlign`.
 /// @enum MimiTextAlign
+///
+/// @default MIMI_TEXT_ALIGN_START
 pub const MIMI_ENUM_PROPERTY_TEXT_ALIGN: MimiEnumProperty = 3;
 /// A `MimiTextDirection`.
 /// @enum MimiTextDirection
+///
+/// @default MIMI_TEXT_DIRECTION_INHERIT
 pub const MIMI_ENUM_PROPERTY_TEXT_DIRECTION: MimiEnumProperty = 4;
 /// A `MimiTruncation`.
 /// @enum MimiTruncation
+///
+/// @default MIMI_TRUNCATION_END
 pub const MIMI_ENUM_PROPERTY_TRUNCATION: MimiEnumProperty = 5;
 /// A `MimiButtonRole`.
 /// @enum MimiButtonRole
+///
+/// @default MIMI_BUTTON_ROLE_NORMAL
 pub const MIMI_ENUM_PROPERTY_BUTTON_ROLE: MimiEnumProperty = 6;
 /// A `MimiButtonStyle`.
 /// @enum MimiButtonStyle
+///
+/// @default MIMI_BUTTON_STYLE_AUTOMATIC
 pub const MIMI_ENUM_PROPERTY_BUTTON_STYLE: MimiEnumProperty = 7;
 /// A `MimiInputPurpose`.
 /// @enum MimiInputPurpose
+///
+/// @default MIMI_INPUT_PURPOSE_TEXT
 pub const MIMI_ENUM_PROPERTY_INPUT_PURPOSE: MimiEnumProperty = 8;
 /// A `MimiOrientation`.
 /// @enum MimiOrientation
+///
+/// @default MIMI_ORIENTATION_HORIZONTAL
 pub const MIMI_ENUM_PROPERTY_ORIENTATION: MimiEnumProperty = 9;
 /// A `MimiTabsStyle`.
 /// @enum MimiTabsStyle
+///
+/// @default MIMI_TABS_STYLE_AUTOMATIC
 pub const MIMI_ENUM_PROPERTY_TABS_STYLE: MimiEnumProperty = 10;
 /// A `MimiDocumentTabsStyle`.
 /// @enum MimiDocumentTabsStyle
+///
+/// @default MIMI_DOCUMENT_TABS_STYLE_AUTOMATIC
 pub const MIMI_ENUM_PROPERTY_DOCUMENT_TABS_STYLE: MimiEnumProperty = 11;
 /// A `MimiHeaderEdge`.
 /// @enum MimiHeaderEdge
+///
+/// @default MIMI_HEADER_EDGE_AUTOMATIC
 pub const MIMI_ENUM_PROPERTY_HEADER_EDGE: MimiEnumProperty = 12;
 /// A `MimiSelectionMode`.
 /// @enum MimiSelectionMode
+///
+/// @default MIMI_SELECTION_MODE_SINGLE
 pub const MIMI_ENUM_PROPERTY_SELECTION_MODE: MimiEnumProperty = 13;
 /// A `MimiListStyle`.
 /// @enum MimiListStyle
+///
+/// @default MIMI_LIST_STYLE_AUTOMATIC
 pub const MIMI_ENUM_PROPERTY_LIST_STYLE: MimiEnumProperty = 14;
 /// A `MimiFileLookup`.
 /// @enum MimiFileLookup
+///
+/// @default MIMI_FILE_LOOKUP_DISK
 pub const MIMI_ENUM_PROPERTY_FILE_LOOKUP: MimiEnumProperty = 15;
 /// A `MimiImageFit`.
 /// @enum MimiImageFit
+///
+/// @default MIMI_IMAGE_FIT_CONTAIN
 pub const MIMI_ENUM_PROPERTY_IMAGE_FIT: MimiEnumProperty = 16;
 /// A `MimiPlacement`: windows only.
 /// @enum MimiPlacement
+///
+/// @default MIMI_PLACEMENT_SYSTEM
 pub const MIMI_ENUM_PROPERTY_PLACEMENT: MimiEnumProperty = 17;
 /// A GPU surface's cursor: `MimiCursor`. An image of the app's is
 /// `mimiSetCursorImage`'s.
 /// @enum MimiCursor
+///
+/// @default MIMI_CURSOR_DEFAULT
 pub const MIMI_ENUM_PROPERTY_CURSOR: MimiEnumProperty = 18;
 
 /// A text's style, from the platform's type scale.
@@ -376,8 +526,12 @@ pub const MIMI_CURSOR_RESIZE_NORTH_EAST_SOUTH_WEST: MimiCursor = 13;
 /// A node's colour that `mimiSetColorProperty` sets.
 pub type MimiColorProperty = i32;
 /// A text's or an icon's colour; an icon in full colour keeps its own.
+///
+/// @default platform
 pub const MIMI_COLOR_PROPERTY_TEXT: MimiColorProperty = 1;
 /// A colour well's colour: fixed, its alpha ignored.
+///
+/// @default platform
 pub const MIMI_COLOR_PROPERTY_COLOR_WELL: MimiColorProperty = 2;
 
 /// One of the platform's own colours, which follow dark mode, high
@@ -413,11 +567,17 @@ pub struct MimiColor {
 pub type MimiStringsProperty = i32;
 /// A tab view's or document tabs' titles, in order: one per page for a tab
 /// view (those past its pages wait for theirs).
+///
+/// @default ""
 pub const MIMI_STRINGS_PROPERTY_TAB_TITLES: MimiStringsProperty = 1;
 /// A drop-down's or radio group's options, in order.
+///
+/// @default ""
 pub const MIMI_STRINGS_PROPERTY_OPTIONS: MimiStringsProperty = 2;
 /// A tab view's icons, a name in the platform's own set per tab, in order
 /// (an empty one: none), where the platform's tabs show one.
+///
+/// @default ""
 pub const MIMI_STRINGS_PROPERTY_TAB_ICONS: MimiStringsProperty = 3;
 
 /// A node's index that `mimiSetIndexProperty` sets.
@@ -426,6 +586,8 @@ pub type MimiIndexProperty = i32;
 /// where the platform can show none (a sidebar can,
 /// though GTK chooses its first item as the window shows, which the app
 /// hears as the user's choice: `SELECTION_CHANGED`).
+///
+/// @default -1 MIMI_NODE_KIND_SELECT=0 MIMI_NODE_KIND_TABS=0 MIMI_NODE_KIND_DOCUMENT_TABS=0
 pub const MIMI_INDEX_PROPERTY_SELECTED: MimiIndexProperty = 1;
 
 /// A key on the keyboard, for shortcuts.

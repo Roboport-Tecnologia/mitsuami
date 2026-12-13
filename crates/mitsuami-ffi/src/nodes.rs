@@ -266,7 +266,7 @@ pub unsafe extern "C" fn mimiCreateNode(
             None => None,
         };
         let parent = new_parent(&ui, info.parent, kind)?;
-        let id = ui.create(kind, prop.into_iter().collect());
+        let id = ui.create(kind, prop.into_iter().chain(starting_props(kind)).collect());
         if kind == WidgetKind::Group {
             // A column, as the builder's Group is.
             ui.update_style(id, |s| {
@@ -284,6 +284,22 @@ pub unsafe extern "C" fn mimiCreateNode(
         *out = id.into();
         Ok(())
     })
+}
+
+/// The props a kind starts with, as Rust's builder starts it: without
+/// them, the platforms would start it each their own way (a spinner spins
+/// on WinUI, not on GTK).
+fn starting_props(kind: WidgetKind) -> Vec<Prop> {
+    use mitsuami::core::Orientation;
+    match kind {
+        WidgetKind::Spinner => vec![Prop::Running(true)],
+        WidgetKind::TextArea => vec![Prop::Lines(3)],
+        WidgetKind::Separator => vec![Prop::Orientation(Orientation::Horizontal)],
+        WidgetKind::Slider | WidgetKind::NumberInput => vec![Prop::Range { min: 0.0, max: 100.0 }, Prop::Number(0.0)],
+        // Given no value, a progress bar's is not known.
+        WidgetKind::Progress => vec![Prop::Progress(None)],
+        _ => Vec::new(),
+    }
 }
 
 /// Makes a scroll view along `axes`, last in `createInfo->parent` or in no

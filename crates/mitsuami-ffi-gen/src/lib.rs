@@ -490,6 +490,9 @@ struct Member {
     mask: Option<String>,
     /// A path, or paths, in the platform's own encoding (`@path`).
     path: bool,
+    /// A create info's node that the call moves into one of its outputs
+    /// (`@reparents column`): that output.
+    reparents: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -517,6 +520,12 @@ struct Param {
     kind: Option<String>,
     /// A path, in the platform's own encoding (`@param x path`).
     path: bool,
+    /// A setter's value that's a property of a node its create call made
+    /// (`mirrors=area.MIMI_TEXT_PROPERTY_TEXT`): that output, and the
+    /// property, which the user may change after.
+    mirrors: Option<String>,
+    /// A node output made as another output's child (`parent=column`).
+    parent: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -793,7 +802,13 @@ impl Api {
                         let mask = doc.tag("mask").map(str::to_string);
                         let path = doc.tag("path").is_some();
                         assert!(!path || ty.base == "char", "{}.{name}: @path on what isn't a string", s.ident);
-                        Member { name, ty, doc, optional, len, mask, path }
+                        let reparents = doc.tag("reparents").map(str::to_string);
+                        assert!(
+                            reparents.is_none() || (ty.base == "MimiNode" && ty.consts.is_empty()),
+                            "{}.{name}: @reparents on what isn't a node",
+                            s.ident
+                        );
+                        Member { name, ty, doc, optional, len, mask, path, reparents }
                     })
                     .collect();
                 self.structs.push(Struct { name, doc, members, type_value: None });
@@ -1027,6 +1042,52 @@ impl Api {
                     assert!(p.ty.base == "MimiNode" && p.ty.consts.is_empty(), "{at}: it isn't a MimiNode");
                     self.check_made(base, &at, made);
                 }
+                // A node output made inside another of the call's.
+                if let Some(parent) = &p.parent {
+                    let at = format!("{}'s {} parent={parent}", c.name, p.name);
+                    let output = |q: &Param| q.ty.base == "MimiNode" && q.ty.consts == [false];
+                    assert!(output(p), "{at}: it isn't a node the call makes");
+                    assert!(c.params.iter().any(|q| q.name == *parent && output(q)), "{at}: no node output {parent}");
+                }
+                // A value that's a property of a node the call's node's
+                // create call made: that call's output, and a property.
+                if let Some(mirrors) = &p.mirrors {
+                    let at = format!("{}'s {} mirrors={mirrors}", c.name, p.name);
+                    let (output, property) =
+                        mirrors.split_once('.').unwrap_or_else(|| panic!("{at}: not output.PROPERTY"));
+                    let made = c
+                        .params
+                        .iter()
+                        .find_map(|q| q.made.as_deref())
+                        .unwrap_or_else(|| panic!("{at}: no parameter of {} is made= a create call's", c.name));
+                    let (maker, _) = made.split_once('.').expect("checked above");
+                    self.check_made(base, &at, &format!("{maker}.{output}"));
+                    let properties = self.enums.iter().chain(base.into_iter().flat_map(|b| &b.enums));
+                    assert!(
+                        properties.filter(|e| e.0.ends_with("Property")).flat_map(|e| &e.2).any(|v| v.name == property),
+                        "{at}: {property} isn't a property"
+                    );
+                }
+            }
+        }
+        // A create info's node that its call moves into an output.
+        for s in &self.structs {
+            for m in s.members.iter().filter(|m| m.reparents.is_some()) {
+                let output = m.reparents.as_deref().unwrap();
+                let at = format!("{}.{}'s @reparents {output}", s.name, m.name);
+                let maker = self
+                    .commands
+                    .iter()
+                    .find(|c| c.params.iter().any(|p| p.ty.base == s.name))
+                    .unwrap_or_else(|| panic!("{at}: no command takes a {}", s.name));
+                self.check_made(base, &at, &format!("{}.{output}", maker.name));
+            }
+        }
+        // A property's value before any set, which bindings that keep
+        // values need: every one says it.
+        for e in self.enums.iter().filter(|e| e.0.starts_with("Mimi") && e.0.ends_with("Property")) {
+            for v in &e.2 {
+                assert!(v.doc.tag("default").is_some(), "{} has no @default: its value before any set", v.name);
             }
         }
         // An event only the nodes one create call makes send: an event
@@ -1102,7 +1163,12 @@ fn apply_params(name: &str, doc: &Doc, params: &mut [Param]) {
                 Some(("made", made)) => p.made = Some(made.to_string()),
                 Some(("kinds", kinds)) => p.kinds = Some(kinds.to_string()),
                 Some(("kind", kind)) => p.kind = Some(kind.to_string()),
-                _ => panic!("{name}: @param {param} {word}: optional, path, len=…, array=…, made=…, kinds=… or kind=…"),
+                Some(("mirrors", mirrors)) => p.mirrors = Some(mirrors.to_string()),
+                Some(("parent", parent)) => p.parent = Some(parent.to_string()),
+                _ => panic!(
+                    "{name}: @param {param} {word}: optional, path, len=…, array=…, made=…, kinds=…, kind=…, \
+                     mirrors=… or parent=…"
+                ),
             }
         }
     }
@@ -1113,7 +1179,19 @@ fn params_of<'a>(inputs: impl Iterator<Item = (String, &'a syn::Type)>) -> Vec<P
         .map(|(name, ty)| {
             let ty = ctype(ty);
             let optional = is_string(&ty) || name.ends_with("userData") || name.ends_with("UserData");
-            Param { name, ty, optional, len: None, array: None, made: None, kinds: None, kind: None, path: false }
+            Param {
+                name,
+                ty,
+                optional,
+                len: None,
+                array: None,
+                made: None,
+                kinds: None,
+                kind: None,
+                path: false,
+                mirrors: None,
+                parent: None,
+            }
         })
         .collect()
 }
@@ -1641,6 +1719,28 @@ fn comment(doc: &Doc) -> String {
 }
 
 /// A type in the registry's markup: `const <type>char</type>* const*`.
+/// A property value's `@default <value> [<KIND>=<value>…]`, as registry
+/// attributes: `default`, its value before any set (`platform`: the
+/// platform's own, so no set is redundant), and `defaults`, the kinds
+/// where it differs. `""` is empty.
+fn default_attrs(doc: &Doc) -> String {
+    let Some(tag) = doc.tag("default") else { return String::new() };
+    let mut words = tag.split_whitespace();
+    let value = |w: &str| if w == "\"\"" { String::new() } else { esc(w) };
+    let mut attrs = format!(" default=\"{}\"", value(words.next().unwrap_or_else(|| panic!("an empty @default"))));
+    let kinds: Vec<String> = words
+        .map(|w| {
+            let (kind, v) = w.split_once('=').unwrap_or_else(|| panic!("@default {tag}: {w} isn't KIND=value"));
+            assert!(kind.starts_with("MIMI_NODE_KIND_"), "@default {tag}: {kind} isn't a node kind");
+            format!("{kind}={}", value(v))
+        })
+        .collect();
+    if !kinds.is_empty() {
+        let _ = write!(attrs, " defaults=\"{}\"", kinds.join(" "));
+    }
+    attrs
+}
+
 /// [`comment`] for an attribute's value, where XML reads a line break as a
 /// space: its paragraphs' breaks kept as character references.
 fn attribute_comment(doc: &Doc) -> String {
@@ -1717,7 +1817,12 @@ fn registry(api: &Api, reservations: &Reservations) -> String {
          request the structure type of the event that answers it in answer. A string with \
          path=\"true\" (a parameter, a member, or the value a text property takes) is a path in \
          the platform's own encoding, not necessarily UTF-8: on Unix its bytes, on Windows \
-         WTF-8.</comment>"
+         WTF-8. A create call's node output made as another output's child says that output in \
+         parent; a create info's node that the call moves into an output says the output in \
+         reparents; a setter's value that's a property of a node its create call made, which the \
+         user may change after, says the output and the property in mirrors \
+         (area.MIMI_TEXT_PROPERTY_TEXT). A property value says its value before any set in \
+         default.</comment>"
     );
     x.push_str("    <tags>\n");
     for (tag, author, contact) in &reservations.tags {
@@ -1890,6 +1995,9 @@ fn api_types(api: &Api, x: &mut String) {
             if let Some(mask) = &m.mask {
                 let _ = write!(attrs, " mask=\"{mask}\"");
             }
+            if let Some(output) = &m.reparents {
+                let _ = write!(attrs, " reparents=\"{output}\"");
+            }
             if m.path {
                 attrs.push_str(" path=\"true\"");
             }
@@ -1921,7 +2029,7 @@ fn api_enums_and_commands(api: &Api, x: &mut String) {
                 v.value,
                 v.name,
                 if v.doc.tag("path").is_some() { " path=\"true\"" } else { "" },
-                extra(&v.name),
+                format!("{}{}", default_attrs(&v.doc), extra(&v.name)),
                 attribute_comment(&v.doc)
             );
         }
@@ -1981,6 +2089,12 @@ fn api_enums_and_commands(api: &Api, x: &mut String) {
             attrs.push_str(&extra(&format!("{}.{}", c.name, p.name)));
             if let Some(kind) = &p.kind {
                 let _ = write!(attrs, " kind=\"{kind}\"");
+            }
+            if let Some(parent) = &p.parent {
+                let _ = write!(attrs, " parent=\"{parent}\"");
+            }
+            if let Some(mirrors) = &p.mirrors {
+                let _ = write!(attrs, " mirrors=\"{mirrors}\"");
             }
             let _ = writeln!(x, "            <param{attrs}>{}</param>", xml_decl(&p.ty, &p.name, p.array.as_deref()));
         }

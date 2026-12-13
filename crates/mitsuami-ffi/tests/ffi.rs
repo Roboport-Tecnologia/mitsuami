@@ -1029,6 +1029,17 @@ async fn only_kinds_made_this_way_are_made_this_way(app: TestApp) {
 async fn properties_reach_the_node_and_bad_values_are_refused(app: TestApp) {
     let instance = Instance::attach(app.ui());
     let text = make(&instance, MIMI_NODE_KIND_TEXT, c"Hello", c"text");
+    // A node starts as Rust's builder starts it, so every platform starts
+    // it alike (the registry's defaults say the same).
+    let starts = |kind, prop: Prop| {
+        let node = make(&instance, kind, c"", c"starts");
+        assert!(app.ui().props(node.id()).contains(&prop), "{kind}: {prop:?}");
+        assert_eq!(mimiDestroyNode(node), MIMI_SUCCESS);
+    };
+    starts(MIMI_NODE_KIND_SPINNER, Prop::Running(true));
+    starts(MIMI_NODE_KIND_TEXT_AREA, Prop::Lines(3));
+    starts(MIMI_NODE_KIND_SLIDER, Prop::Range { min: 0.0, max: 100.0 });
+    starts(MIMI_NODE_KIND_PROGRESS, Prop::Progress(None));
     let props = |node: MimiNode| app.ui().props(node.id());
 
     assert_eq!(mimiSetBoolProperty(text, MIMI_BOOL_PROPERTY_ITALIC, MIMI_TRUE), MIMI_SUCCESS);
