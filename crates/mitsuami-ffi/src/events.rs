@@ -218,6 +218,7 @@ pub struct MimiEventDataTextChanged {
     pub node: MimiNode,
     /// The `userData` the node was made with.
     pub nodeUserData: *mut c_void,
+    /// @reports MIMI_TEXT_PROPERTY_VALUE
     pub text: *const c_char,
 }
 
@@ -229,6 +230,7 @@ pub struct MimiEventDataToggled {
     pub node: MimiNode,
     /// The `userData` the node was made with.
     pub nodeUserData: *mut c_void,
+    /// @reports MIMI_BOOL_PROPERTY_CHECKED
     pub checked: MimiBool32,
 }
 
@@ -240,6 +242,7 @@ pub struct MimiEventDataNumberChanged {
     pub node: MimiNode,
     /// The `userData` the node was made with.
     pub nodeUserData: *mut c_void,
+    /// @reports MIMI_NUMBER_PROPERTY_VALUE
     pub value: f64,
 }
 
@@ -258,6 +261,7 @@ pub struct MimiEventDataSelectionChanged {
     pub node: MimiNode,
     /// The `userData` the node was made with.
     pub nodeUserData: *mut c_void,
+    /// @reports MIMI_INDEX_PROPERTY_SELECTED
     pub index: u32,
 }
 
@@ -269,6 +273,7 @@ pub struct MimiEventDataColorChanged {
     pub node: MimiNode,
     /// The `userData` the node was made with.
     pub nodeUserData: *mut c_void,
+    /// @reports MIMI_COLOR_PROPERTY_COLOR_WELL
     pub color: MimiColor,
 }
 
@@ -359,6 +364,7 @@ pub struct MimiEventDataPopoverShownChanged {
     pub node: MimiNode,
     /// The `userData` the node was made with.
     pub nodeUserData: *mut c_void,
+    /// @reports MIMI_BOOL_PROPERTY_POPOVER_SHOWN
     pub shown: MimiBool32,
 }
 
@@ -440,6 +446,7 @@ pub struct MimiEventDataWindowFullScreenChanged {
     pub node: MimiNode,
     /// The `userData` the node was made with.
     pub nodeUserData: *mut c_void,
+    /// @reports MIMI_BOOL_PROPERTY_FULL_SCREEN
     pub fullScreen: MimiBool32,
 }
 
@@ -452,6 +459,7 @@ pub struct MimiEventDataWindowMaximizedChanged {
     pub node: MimiNode,
     /// The `userData` the node was made with.
     pub nodeUserData: *mut c_void,
+    /// @reports MIMI_BOOL_PROPERTY_MAXIMIZED
     pub maximized: MimiBool32,
 }
 
@@ -547,6 +555,7 @@ pub struct MimiEventDataSidebarShownChanged {
     pub node: MimiNode,
     /// The `userData` the node was made with.
     pub nodeUserData: *mut c_void,
+    /// @reports MIMI_BOOL_PROPERTY_SIDEBAR_SHOWN
     pub shown: MimiBool32,
 }
 

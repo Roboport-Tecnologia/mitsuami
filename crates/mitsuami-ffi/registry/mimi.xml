@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <registry>
-    <comment>mitsuami's C API registry, laid out as OpenXR's xr.xml. Generated from the crate's Rust source by mitsuami-ffi-gen: don't edit. A command with thread="any" may be called from any thread; the others only on the instance's. Every MimiResult a command can return is in its successcodes or errorcodes. A property says the node kinds that take it in kinds, and a node event the kinds that send it by themselves, and in enabledby the properties or commands that turn it on for any node that takes them (all: every kind). A node kind says the command that makes it in create, and the text property its create info's text sets in text. An enum property says the enum its values are in enum, and a member of a struct with a mask the bit of it that applies the member in mask. A command's node parameter that only one create call makes says that call and its output in made (mimiCreateTextAreaROP.column), as does an event about a node only the nodes that call makes send, and a command that makes a request the structure type of the event that answers it in answer. A string with path="true" (a parameter, a member, or the value a text property takes) is a path in the platform's own encoding, not necessarily UTF-8: on Unix its bytes, on Windows WTF-8. A create call's node output made as another output's child says that output in parent; a create info's node that the call moves into an output says the output in reparents; a setter's value that's a property of a node its create call made, which the user may change after, says the output and the property in mirrors (area.MIMI_TEXT_PROPERTY_TEXT). A property value says its value before any set in default.</comment>
+    <comment>mitsuami's C API registry, laid out as OpenXR's xr.xml. Generated from the crate's Rust source by mitsuami-ffi-gen: don't edit. A command with thread="any" may be called from any thread; the others only on the instance's. Every MimiResult a command can return is in its successcodes or errorcodes. A property says the node kinds that take it in kinds, and a node event the kinds that send it by themselves, and in enabledby the properties or commands that turn it on for any node that takes them (all: every kind). A node kind says the command that makes it in create, and the text property its create info's text sets in text. An enum property says the enum its values are in enum, and a member of a struct with a mask the bit of it that applies the member in mask. A command's node parameter that only one create call makes says that call and its output in made (mimiCreateTextAreaROP.column), as does an event about a node only the nodes that call makes send, and a command that makes a request the structure type of the event that answers it in answer. A string with path="true" (a parameter, a member, or the value a text property takes) is a path in the platform's own encoding, not necessarily UTF-8: on Unix its bytes, on Windows WTF-8. A create call's node output made as another output's child says that output in parent; a create info's node that the call moves into an output says the output in reparents; a setter's value that's a property of a node its create call made, which the user may change after, says the output and the property in mirrors (area.MIMI_TEXT_PROPERTY_TEXT). A property value says its value before any set in default. An event's member that carries a property's new value, as the user changed it, says the property in reports.</comment>
     <tags>
         <tag name="BTV" author="bemtvi" contact="https://github.com/bemtvi"/>
         <tag name="ROP" author="Roboport" contact="https://github.com/Roboport-Tecnologia/mitsuami"/>
@@ -233,7 +233,7 @@
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
-            <member optional="true" len="null-terminated">const <type>char</type>* <name>text</name></member>
+            <member optional="true" len="null-terminated" reports="MIMI_TEXT_PROPERTY_VALUE">const <type>char</type>* <name>text</name></member>
         </type>
         <type category="struct" name="MimiEventDataToggled" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_TOGGLE_BUTTON,MIMI_NODE_KIND_CHECKBOX,MIMI_NODE_KIND_SWITCH">
             <comment>The user turned a checkbox, a switch or a toggle button on or off.</comment>
@@ -241,7 +241,7 @@
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
-            <member><type>MimiBool32</type> <name>checked</name></member>
+            <member reports="MIMI_BOOL_PROPERTY_CHECKED"><type>MimiBool32</type> <name>checked</name></member>
         </type>
         <type category="struct" name="MimiEventDataNumberChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_SLIDER,MIMI_NODE_KIND_NUMBER_INPUT,MIMI_NODE_KIND_SPLIT">
             <comment>The user changed a slider's or a number field's value.</comment>
@@ -249,7 +249,7 @@
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
-            <member><type>double</type> <name>value</name></member>
+            <member reports="MIMI_NUMBER_PROPERTY_VALUE"><type>double</type> <name>value</name></member>
         </type>
         <type category="struct" name="MimiEventDataSelectionChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_SELECT,MIMI_NODE_KIND_RADIO_GROUP,MIMI_NODE_KIND_TABS,MIMI_NODE_KIND_DOCUMENT_TABS,MIMI_NODE_KIND_SIDEBAR">
             <comment>The user chose an option of a drop-down or a radio group, a tab, a document tab, or a sidebar's item: `index` is which (a sidebar's counts its items across its sections). Not sent for the app's own `MIMI_INDEX_PROPERTY_SELECTED`. A sidebar with no item chosen when its window shows may send it for its first item on GTK, which focuses a window's first control as it shows it, and a list that takes focus selects the row focus lands on, as the user's choice: the app hears it as one.</comment>
@@ -257,7 +257,7 @@
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
-            <member><type>uint32_t</type> <name>index</name></member>
+            <member reports="MIMI_INDEX_PROPERTY_SELECTED"><type>uint32_t</type> <name>index</name></member>
         </type>
         <type category="struct" name="MimiColor">
             <comment>A colour: one of the platform's (`semantic`), or a fixed one.</comment>
@@ -273,7 +273,7 @@
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
-            <member><type>MimiColor</type> <name>color</name></member>
+            <member reports="MIMI_COLOR_PROPERTY_COLOR_WELL"><type>MimiColor</type> <name>color</name></member>
         </type>
         <type category="struct" name="MimiEventDataSubmitted" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_TEXT_INPUT,MIMI_NODE_KIND_PASSWORD_INPUT,MIMI_NODE_KIND_SEARCH_INPUT">
             <comment>Return in a text field.</comment>
@@ -336,7 +336,7 @@
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
-            <member><type>MimiBool32</type> <name>shown</name></member>
+            <member reports="MIMI_BOOL_PROPERTY_POPOVER_SHOWN"><type>MimiBool32</type> <name>shown</name></member>
         </type>
         <type category="struct" name="MimiEventDataTabCloseRequested" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_DOCUMENT_TABS">
             <comment>The user asked to close a document tab: `index` is which. It stays until the app takes it away.</comment>
@@ -391,7 +391,7 @@
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
-            <member><type>MimiBool32</type> <name>fullScreen</name></member>
+            <member reports="MIMI_BOOL_PROPERTY_FULL_SCREEN"><type>MimiBool32</type> <name>fullScreen</name></member>
         </type>
         <type category="struct" name="MimiEventDataWindowMaximizedChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_WINDOW">
             <comment>The user or the platform maximized a window or restored it; not sent for the app's own `MIMI_BOOL_PROPERTY_MAXIMIZED`.</comment>
@@ -399,7 +399,7 @@
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
-            <member><type>MimiBool32</type> <name>maximized</name></member>
+            <member reports="MIMI_BOOL_PROPERTY_MAXIMIZED"><type>MimiBool32</type> <name>maximized</name></member>
         </type>
         <type category="struct" name="MimiRect2Df">
             <comment>A rectangle, in points.</comment>
@@ -463,7 +463,7 @@
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
-            <member><type>MimiBool32</type> <name>shown</name></member>
+            <member reports="MIMI_BOOL_PROPERTY_SIDEBAR_SHOWN"><type>MimiBool32</type> <name>shown</name></member>
         </type>
         <type category="struct" name="MimiEventDataSidebarItemActivated" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_SIDEBAR">
             <comment>The user activated a sidebar's item (a double-click, or Return) where the platform's sidebars have it: `index` counts its items across its sections. Choosing one is `MIMI_TYPE_EVENT_DATA_SELECTION_CHANGED`.</comment>

@@ -169,6 +169,24 @@ fn fact_attributes(api: &Api, facts: &dyn Facts) -> HashMap<String, String> {
         let value = types.iter().find(|(n, _)| Some(n) == s.type_value.as_ref()).expect("its type").1;
         let (sent, turned) = facts.event(value).unwrap_or_else(|| panic!("no facts for {}", s.name));
         assert!(!sent.is_empty() || !turned.is_empty(), "nothing sends {}", s.name);
+        // What a member reports, every kind sending the event takes.
+        for m in s.members.iter().filter(|m| m.reports.is_some()) {
+            let property = m.reports.as_deref().unwrap();
+            let (family, value) = PROPERTY_ENUMS
+                .iter()
+                .find_map(|e| values(e).into_iter().find(|(n, _)| n == property).map(|(_, v)| (*e, v)))
+                .unwrap_or_else(|| panic!("{}.{} reports {property}, which isn't a property", s.name, m.name));
+            let takes = facts.property_kinds(family, value).expect("checked above");
+            for kind in &sent {
+                assert!(
+                    takes.contains(kind),
+                    "{}.{} reports {property}, which {} doesn't take, though it sends it",
+                    s.name,
+                    m.name,
+                    name_of(&kinds, *kind)
+                );
+            }
+        }
         let mut attrs = format!(" kinds=\"{}\"", kinds_attr(&sent));
         if !turned.is_empty() {
             let _ = write!(attrs, " enabledby=\"{}\"", turned.join(","));
@@ -493,6 +511,9 @@ struct Member {
     /// A create info's node that the call moves into one of its outputs
     /// (`@reparents column`): that output.
     reparents: Option<String>,
+    /// An event's member that carries a property's new value, as the user
+    /// changed it (`@reports MIMI_TEXT_PROPERTY_VALUE`): that property.
+    reports: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -808,7 +829,8 @@ impl Api {
                             "{}.{name}: @reparents on what isn't a node",
                             s.ident
                         );
-                        Member { name, ty, doc, optional, len, mask, path, reparents }
+                        let reports = doc.tag("reports").map(str::to_string);
+                        Member { name, ty, doc, optional, len, mask, path, reparents, reports }
                     })
                     .collect();
                 self.structs.push(Struct { name, doc, members, type_value: None });
@@ -1081,6 +1103,28 @@ impl Api {
                     .find(|c| c.params.iter().any(|p| p.ty.base == s.name))
                     .unwrap_or_else(|| panic!("{at}: no command takes a {}", s.name));
                 self.check_made(base, &at, &format!("{}.{output}", maker.name));
+            }
+        }
+        // An event's member that reports a property: an event's, and a
+        // property of the member's own kind of value.
+        for s in &self.structs {
+            for m in s.members.iter().filter(|m| m.reports.is_some()) {
+                let property = m.reports.as_deref().unwrap();
+                let at = format!("{}.{}'s @reports {property}", s.name, m.name);
+                assert!(event_parent(s).is_some(), "{at}: it isn't an event");
+                let family = match (m.ty.base.as_str(), m.ty.consts.as_slice()) {
+                    ("char", [true]) => "MimiTextProperty",
+                    ("MimiBool32", []) => "MimiBoolProperty",
+                    ("double" | "float", []) => "MimiNumberProperty",
+                    ("uint32_t" | "int32_t", []) => "MimiIndexProperty",
+                    ("MimiColor", []) => "MimiColorProperty",
+                    _ => panic!("{at}: a {} reports no kind of property", m.ty.base),
+                };
+                let enums = self.enums.iter().chain(base.into_iter().flat_map(|b| &b.enums));
+                assert!(
+                    enums.filter(|e| e.0 == family).flat_map(|e| &e.2).any(|v| v.name == property),
+                    "{at}: {property} isn't a {family}"
+                );
             }
         }
         // A property's value before any set, which bindings that keep
@@ -1822,7 +1866,8 @@ fn registry(api: &Api, reservations: &Reservations) -> String {
          reparents; a setter's value that's a property of a node its create call made, which the \
          user may change after, says the output and the property in mirrors \
          (area.MIMI_TEXT_PROPERTY_TEXT). A property value says its value before any set in \
-         default.</comment>"
+         default. An event's member that carries a property's new value, as the user changed \
+         it, says the property in reports.</comment>"
     );
     x.push_str("    <tags>\n");
     for (tag, author, contact) in &reservations.tags {
@@ -1997,6 +2042,9 @@ fn api_types(api: &Api, x: &mut String) {
             }
             if let Some(output) = &m.reparents {
                 let _ = write!(attrs, " reparents=\"{output}\"");
+            }
+            if let Some(property) = &m.reports {
+                let _ = write!(attrs, " reports=\"{property}\"");
             }
             if m.path {
                 attrs.push_str(" path=\"true\"");
