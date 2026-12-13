@@ -37,6 +37,7 @@ mod layout;
 mod lists;
 mod menus;
 mod nodes;
+mod paths;
 mod props;
 mod queries;
 mod requests;
@@ -498,10 +499,20 @@ pub(crate) fn check_prop(ui: &Ui, id: NodeId, prop: &mitsuami::core::Prop) -> Re
 /// # Safety
 /// `ptr` is null or points to a NUL-terminated string.
 pub(crate) unsafe fn text(ptr: *const c_char, what: &str) -> Result<String> {
-    if ptr.is_null() {
-        return Ok(String::new());
-    }
-    let bytes = unsafe { CStr::from_ptr(ptr) }.to_bytes();
+    utf8(unsafe { bytes(ptr) }, what)
+}
+
+/// The bytes of a NUL-terminated string the app passed; null is none.
+///
+/// # Safety
+/// `ptr` is null or points to a NUL-terminated string, which outlives the
+/// bytes.
+pub(crate) unsafe fn bytes<'a>(ptr: *const c_char) -> &'a [u8] {
+    if ptr.is_null() { &[] } else { unsafe { CStr::from_ptr(ptr) }.to_bytes() }
+}
+
+/// `bytes` as text: an error unless they're UTF-8.
+pub(crate) fn utf8(bytes: &[u8], what: &str) -> Result<String> {
     std::str::from_utf8(bytes).map(str::to_owned).map_err(|_| Error::of(what, "utf8", format!("{what} isn't UTF-8")))
 }
 

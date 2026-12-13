@@ -500,7 +500,8 @@ enum {
    */
   MIMI_TEXT_PROPERTY_ERROR = 8,
   /**
-   * The file or folder a file icon shows the icon of.
+   * The file or folder a file icon shows the icon of: a path in the
+   * platform's own encoding (on Unix its bytes, on Windows WTF-8).
    */
   MIMI_TEXT_PROPERTY_FILE = 9,
   /**
@@ -524,7 +525,8 @@ enum {
    * The image file an image shows, decoded by the platform: PNG and JPEG
    * everywhere, other formats where the platform reads them. It's read when
    * set; set it again to read a file that changed. Pixels in memory are
-   * `mimiSetImagePixels`'.
+   * `mimiSetImagePixels`'. A path in the platform's own encoding (on Unix
+   * its bytes, on Windows WTF-8).
    */
   MIMI_TEXT_PROPERTY_IMAGE_FILE = 14
 };
@@ -1259,7 +1261,9 @@ enum {
 typedef int32_t MimiLaunchTarget;
 enum {
   /**
-   * A file or folder, in the app the platform opens it with.
+   * A file or folder, in the app the platform opens it with: `target` is a
+   * path in the platform's own encoding (on Unix its bytes, on Windows
+   * WTF-8).
    */
   MIMI_LAUNCH_TARGET_PATH = 0,
   /**
@@ -2670,6 +2674,10 @@ struct MimiEventDataFilesDropped {
    */
   void* nodeUserData;
   uint32_t pathCount;
+  /**
+   * Paths in the platform's own encoding, not necessarily UTF-8: on
+   * Unix their bytes, on Windows WTF-8.
+   */
   const char* const* paths;
 };
 
@@ -2757,6 +2765,10 @@ struct MimiEventDataFileDialogAnswered {
   void* userData;
   MimiRequestOutcome outcome;
   uint32_t pathCount;
+  /**
+   * Paths in the platform's own encoding, not necessarily UTF-8: on
+   * Unix their bytes, on Windows WTF-8.
+   */
   const char* const* paths;
 };
 
@@ -2858,6 +2870,10 @@ struct MimiEventDataReopened {
   uint32_t argumentCount;
   const char* const* arguments;
   uint32_t fileCount;
+  /**
+   * Paths in the platform's own encoding, not necessarily UTF-8: on
+   * Unix their bytes, on Windows WTF-8.
+   */
   const char* const* files;
 };
 
@@ -3311,7 +3327,8 @@ struct MimiOpenFileDialogInfo {
   MimiOpenFileDialogFlags flags;
   const char* title;
   /**
-   * Where it starts, if it's there.
+   * Where it starts, if it's there: a path in the platform's own
+   * encoding (on Unix its bytes, on Windows WTF-8).
    */
   const char* startFolder;
   /**
@@ -3334,6 +3351,10 @@ struct MimiSaveFileDialogInfo {
    * The name it suggests.
    */
   const char* name;
+  /**
+   * Where it starts, if it's there: a path in the platform's own
+   * encoding (on Unix its bytes, on Windows WTF-8).
+   */
   const char* startFolder;
   /**
    * The kinds of file it offers to save as, the first chosen to start
@@ -3364,6 +3385,10 @@ struct MimiTrashInfo {
   MimiNode window;
   void* userData;
   uint32_t pathCount;
+  /**
+   * Paths in the platform's own encoding: on Unix their bytes, on
+   * Windows WTF-8.
+   */
   const char* const* paths;
 };
 
@@ -4863,7 +4888,8 @@ MIMI_API MimiResult mimiWithdrawNotification(MimiInstance instance,
 
 /**
  * Captures a window's content as the platform draws it, offscreen, and
- * writes it to `path` as a PNG in pixels (the window's scale), for tests
+ * writes it to `path` (in the platform's own encoding: on Unix its bytes,
+ * on Windows WTF-8) as a PNG in pixels (the window's scale), for tests
  * and tools; `MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED` says how it went.
  *
  * `path` is a NUL-terminated string; `request` is null or valid for a
@@ -4875,7 +4901,10 @@ MIMI_API MimiResult mimiCaptureWindow(MimiNode window, const char* path,
 /**
  * Tells the user the app can't go on, the platform's own way (a dialog
  * where there's a screen), for errors before or outside the instance: it
- * needs none. Call it on the main thread.
+ * needs none. Call it on the main thread, or the instance's, if there's
+ * one: elsewhere AppKit can't show it and GTK and Qt would make that
+ * thread theirs, so it fails with `MIMI_ERROR_WRONG_THREAD`, the title
+ * and message written to stderr instead.
  *
  * `title` and `message` are NUL-terminated strings.
  */
@@ -4915,7 +4944,8 @@ MIMI_API MimiResult mimiScrollToRow(MimiNode node, MimiRowKey row);
  * copy of its file to the file manager or another app, and a selected one
  * carries every selected row's, as the platform drags a selection. Rows
  * without a file don't drag out. Set again to change them; none: no row
- * drags out.
+ * drags out. Paths are in the platform's own encoding: on Unix their
+ * bytes, on Windows WTF-8.
  *
  * `rows` and `paths` each point to `rowCount` items.
  */

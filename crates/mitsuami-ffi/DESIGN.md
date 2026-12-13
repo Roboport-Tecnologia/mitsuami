@@ -365,6 +365,12 @@ stays its list's: it can't be destroyed or moved.
 
 - In: UTF-8, NUL-terminated `const char *`; `NULL` is the empty string.
   Arrays are a pointer and a `uint32_t` count.
+- Paths, both ways, are the platform's own encoding instead, not
+  necessarily UTF-8: on Unix their bytes, on Windows WTF-8 (UTF-8 that
+  may also carry the lone surrogates a UTF-16 name can hold), so every
+  file the platform names reaches the app as it is and the app can name
+  any. The registry marks them `path="true"`, for the wrappers to give a
+  path type (`docs/paths-and-fatal-errors.md`).
 - Out: OpenXR's two-call idiom:
 
   ```c
@@ -578,6 +584,12 @@ Every call is on the instance's thread, except:
 queries (any thread), and `mimiResultToString`, `mimiGetApiVersion`,
 `mimiEnumerateInstanceExtensionProperties` (any thread, no instance needed).
 A call on another thread fails with `MIMI_ERROR_WRONG_THREAD`.
+`mimiShowFatalError` needs no instance but a thread the platform's toolkit
+can show it from: the instance's, or with none the process's main thread
+(on Linux the one whose id is the process's, on macOS `pthread_main_np`;
+Windows' message box takes any). Elsewhere AppKit couldn't show it and GTK
+or Qt would have made that thread theirs, so it fails, writing the title
+and message to stderr.
 
 ## 12. What it looks like
 

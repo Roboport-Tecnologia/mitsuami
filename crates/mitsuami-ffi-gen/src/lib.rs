@@ -32,8 +32,9 @@
 //! without saying it, as each returns it when not enabled) and
 //! `@successes`, `@thread any`, a request's
 //! `@answer <structure type of the event that answers it>`, `@param <name>
-//! optional|len=<param>|array=<constant>|made=<command>.<output>`; a
-//! member's `@optional`, `@len <member>` and `@mask <bit>`; an enum
+//! optional|path|len=<param>|array=<constant>|made=<command>.<output>`; a
+//! member's `@optional`, `@path`, `@len <member>` and `@mask <bit>`; an
+//! enum value's `@path` (a text property whose value is a path); an enum
 //! property's `@enum <enum>`; a struct's `@extends <struct>` and
 //! `@returnedonly`; a handle's `@parent`. Strings (`const char *`) are always optional and
 //! NUL-terminated, as `next` and `userData` are always optional.
@@ -477,6 +478,8 @@ struct Member {
     len: Option<String>,
     /// The bit of the struct's `mask` that applies it.
     mask: Option<String>,
+    /// A path, or paths, in the platform's own encoding (`@path`).
+    path: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -502,6 +505,8 @@ struct Param {
     kinds: Option<String>,
     /// A node output that's always one kind: that kind.
     kind: Option<String>,
+    /// A path, in the platform's own encoding (`@param x path`).
+    path: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -765,7 +770,9 @@ impl Api {
                             || is_string(&ty);
                         let len = doc.tag("len").map(str::to_string);
                         let mask = doc.tag("mask").map(str::to_string);
-                        Member { name, ty, doc, optional, len, mask }
+                        let path = doc.tag("path").is_some();
+                        assert!(!path || ty.base == "char", "{}.{name}: @path on what isn't a string", s.ident);
+                        Member { name, ty, doc, optional, len, mask, path }
                     })
                     .collect();
                 self.structs.push(Struct { name, doc, members, type_value: None });
@@ -1056,12 +1063,16 @@ fn apply_params(name: &str, doc: &Doc, params: &mut [Param]) {
         for word in words {
             match word.split_once('=') {
                 None if word == "optional" => p.optional = true,
+                None if word == "path" => {
+                    assert!(is_string(&p.ty) || p.ty.base == "char", "{name}: @param {param} path isn't a string");
+                    p.path = true;
+                }
                 Some(("len", len)) => p.len = Some(len.to_string()),
                 Some(("array", size)) => p.array = Some(size.to_string()),
                 Some(("made", made)) => p.made = Some(made.to_string()),
                 Some(("kinds", kinds)) => p.kinds = Some(kinds.to_string()),
                 Some(("kind", kind)) => p.kind = Some(kind.to_string()),
-                _ => panic!("{name}: @param {param} {word}: optional, len=…, array=…, made=…, kinds=… or kind=…"),
+                _ => panic!("{name}: @param {param} {word}: optional, path, len=…, array=…, made=…, kinds=… or kind=…"),
             }
         }
     }
@@ -1072,7 +1083,7 @@ fn params_of<'a>(inputs: impl Iterator<Item = (String, &'a syn::Type)>) -> Vec<P
         .map(|(name, ty)| {
             let ty = ctype(ty);
             let optional = is_string(&ty) || name.ends_with("userData") || name.ends_with("UserData");
-            Param { name, ty, optional, len: None, array: None, made: None, kinds: None, kind: None }
+            Param { name, ty, optional, len: None, array: None, made: None, kinds: None, kind: None, path: false }
         })
         .collect()
 }
@@ -1591,7 +1602,10 @@ fn registry(api: &Api, reservations: &Reservations) -> String {
          values are in enum, and a member of a struct with a mask the bit of it that applies the \
          member in mask. A command's node parameter that only one create call makes says that call \
          and its output in made (mimiCreateTextAreaROP.column), and a command that makes a \
-         request the structure type of the event that answers it in answer.</comment>"
+         request the structure type of the event that answers it in answer. A string with \
+         path=\"true\" (a parameter, a member, or the value a text property takes) is a path in \
+         the platform's own encoding, not necessarily UTF-8: on Unix its bytes, on Windows \
+         WTF-8.</comment>"
     );
     x.push_str("    <tags>\n");
     for (tag, author, contact) in &reservations.tags {
@@ -1760,6 +1774,9 @@ fn api_types(api: &Api, x: &mut String) {
             if let Some(mask) = &m.mask {
                 let _ = write!(attrs, " mask=\"{mask}\"");
             }
+            if m.path {
+                attrs.push_str(" path=\"true\"");
+            }
             let note =
                 if m.doc.lines.is_empty() { String::new() } else { format!("<comment>{}</comment>", comment(&m.doc)) };
             let _ = writeln!(x, "            <member{attrs}>{}{note}</member>", xml_decl(&m.ty, &m.name, None));
@@ -1781,9 +1798,10 @@ fn api_enums_and_commands(api: &Api, x: &mut String) {
         for v in values {
             let _ = writeln!(
                 x,
-                "        <enum value=\"{}\" name=\"{}\"{} comment=\"{}\"/>",
+                "        <enum value=\"{}\" name=\"{}\"{}{} comment=\"{}\"/>",
                 v.value,
                 v.name,
+                if v.doc.tag("path").is_some() { " path=\"true\"" } else { "" },
                 extra(&v.name),
                 comment(&v.doc)
             );
@@ -1834,6 +1852,9 @@ fn api_enums_and_commands(api: &Api, x: &mut String) {
             }
             if let Some(made) = &p.made {
                 let _ = write!(attrs, " made=\"{made}\"");
+            }
+            if p.path {
+                attrs.push_str(" path=\"true\"");
             }
             if let Some(kinds) = &p.kinds {
                 let _ = write!(attrs, " kinds=\"{kinds}\"");

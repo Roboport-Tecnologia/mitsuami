@@ -345,14 +345,15 @@ pub extern "C" fn mimiScrollToRow(node: MimiNode, row: MimiRowKey) -> MimiResult
 /// copy of its file to the file manager or another app, and a selected one
 /// carries every selected row's, as the platform drags a selection. Rows
 /// without a file don't drag out. Set again to change them; none: no row
-/// drags out.
+/// drags out. Paths are in the platform's own encoding: on Unix their
+/// bytes, on Windows WTF-8.
 ///
 /// # Safety
 /// `rows` and `paths` each point to `rowCount` items.
 ///
 /// @errors node
 /// @param rows len=rowCount
-/// @param paths len=rowCount
+/// @param paths len=rowCount path
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiSetRowFiles(
     node: MimiNode,
@@ -366,11 +367,11 @@ pub unsafe extern "C" fn mimiSetRowFiles(
         let keys = unsafe { unique_keys(rows, rowCount, "rows")? };
         let mut files = HashMap::with_capacity(keys.len());
         for (i, (key, path)) in keys.into_iter().zip(unsafe { array(paths, rowCount, "paths")? }).enumerate() {
-            let path = unsafe { text(*path, &format!("paths[{i}]"))? };
-            if path.is_empty() {
+            let path = unsafe { paths::path(*path, &format!("paths[{i}]"))? };
+            if path.as_os_str().is_empty() {
                 return Err(Error::of("paths", "empty", format!("paths[{i}] is empty")));
             }
-            files.insert(key, PathBuf::from(path));
+            files.insert(key, path);
         }
         with_rows(node, "node", |_, _, state| {
             state.files.set(files);

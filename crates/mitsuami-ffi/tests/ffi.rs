@@ -165,6 +165,14 @@ thread_local! {
     static HEARD: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     /// The handles requests' answers named, in order.
     static ANSWERED: RefCell<Vec<MimiRequest>> = const { RefCell::new(Vec::new()) };
+    /// The paths events gave, as their bytes: the platform's, not text.
+    static PATH_BYTES: RefCell<Vec<Vec<u8>>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Keeps the bytes of the `count` paths at `paths`.
+unsafe fn keep_paths(count: u32, paths: *const *const c_char) {
+    let bytes = (0..count as usize).map(|i| unsafe { CStr::from_ptr(*paths.add(i)) }.to_bytes().to_vec());
+    PATH_BYTES.with(|p| p.borrow_mut().extend(bytes));
 }
 
 /// The messenger's messages, with their severities: it's called on
@@ -234,6 +242,7 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
             }
             MIMI_TYPE_EVENT_DATA_FILES_DROPPED => {
                 let e = cast!(MimiEventDataFilesDropped);
+                keep_paths(e.pathCount, e.paths);
                 let paths: Vec<String> = (0..e.pathCount as usize).map(|i| c_text(*e.paths.add(i))).collect();
                 let names: Vec<&str> = paths.iter().map(|p| p.rsplit(['/', '\\']).next().unwrap()).collect();
                 format!("dropped {} {}", tag(e.nodeUserData), names.join(","))
@@ -253,6 +262,7 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
             }
             MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED => {
                 let e = cast!(MimiEventDataFileDialogAnswered);
+                keep_paths(e.pathCount, e.paths);
                 let paths: Vec<String> = (0..e.pathCount as usize).map(|i| c_text(*e.paths.add(i))).collect();
                 format!("files {} outcome {} {:?}", tag(e.userData), e.outcome, paths)
             }
@@ -1715,6 +1725,16 @@ async fn a_list_builds_the_rows_it_shows_and_reports_what_the_user_does(app: Tes
     assert_eq!(unsafe { mimiSetRowFiles(list, 1, keys.as_ptr(), paths.as_ptr()) }, MIMI_SUCCESS);
     app.settle().await;
     assert_eq!(item(1).dragged_files(), [std::path::PathBuf::from("/tmp/mimi-list/1.txt")]);
+    // In the platform's bytes: a Unix name that isn't UTF-8 drags out as it is.
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        let name = CString::new(b"/tmp/mimi-list/caf\xe9.txt".to_vec()).unwrap();
+        let paths = [name.as_ptr()];
+        assert_eq!(unsafe { mimiSetRowFiles(list, 1, keys.as_ptr(), paths.as_ptr()) }, MIMI_SUCCESS);
+        app.settle().await;
+        assert_eq!(item(1).dragged_files(), [std::path::PathBuf::from(std::ffi::OsStr::from_bytes(name.to_bytes()))]);
+    }
 
     // A row gone takes its nodes, each saying so.
     let fewer = [1u64, 3];
@@ -2332,11 +2352,35 @@ async fn file_dialogs_answer_with_paths_or_none(app: TestApp) {
         unsafe { mimiShowOpenFileDialog(instance.0, &bad, std::ptr::null_mut()) },
         MIMI_ERROR_VALIDATION_FAILURE
     );
+
+    // Paths are the platform's bytes, not text: a Unix name that isn't
+    // UTF-8 goes in and comes back as it is.
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        let name = b"/tmp/caf\xe9";
+        let path = std::path::PathBuf::from(std::ffi::OsStr::from_bytes(name));
+        let start = CString::new(name.to_vec()).unwrap();
+        let latin1 = MimiOpenFileDialogInfo { startFolder: start.as_ptr(), flags: 0, ..bad };
+        assert_eq!(unsafe { mimiShowOpenFileDialog(instance.0, &latin1, std::ptr::null_mut()) }, MIMI_SUCCESS);
+        let asked = app.services().take_open_file().expect("an open dialog");
+        assert_eq!(asked.request.start_folder.as_deref(), Some(path.as_path()));
+        PATH_BYTES.with(|p| p.borrow_mut().clear());
+        asked.respond(Some(vec![path.clone()]));
+        app.settle().await;
+        heard();
+        assert_eq!(PATH_BYTES.with(|p| p.take()), [name.to_vec()]);
+    }
 }
 
 #[mitsuami_test::test]
 async fn services_report_how_they_went(app: TestApp) {
     let instance = Instance::attach(app.ui());
+    // A fatal error on another thread than the instance's isn't shown
+    // (AppKit can't there, and GTK would take the thread): it's refused,
+    // and written to stderr.
+    let elsewhere = std::thread::spawn(|| unsafe { mimiShowFatalError(c"Can't start".as_ptr(), c"No disk".as_ptr()) });
+    assert_eq!(elsewhere.join().unwrap(), MIMI_ERROR_WRONG_THREAD);
     // The clipboard, both ways.
     assert_eq!(unsafe { mimiSetClipboardText(instance.0, c"1a2b3c".as_ptr()) }, MIMI_SUCCESS);
     app.settle().await;
@@ -2850,6 +2894,16 @@ async fn nodes_take_files_and_report_their_size(app: TestApp) {
     app.get_by_test_id("drop-area").drop_files(&["/tmp/a.png"]).await;
     let heard = heard();
     assert!(heard.contains(&"dropped drop a.png".to_string()), "{heard:?}");
+    // Dropped paths are the platform's bytes, a name that isn't UTF-8 too.
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        let name = b"/tmp/caf\xe9.png";
+        PATH_BYTES.with(|p| p.borrow_mut().clear());
+        app.get_by_test_id("drop-area").drop_files(&[std::ffi::OsStr::from_bytes(name)]).await;
+        let _ = self::heard();
+        assert_eq!(PATH_BYTES.with(|p| p.take()), [name.to_vec()]);
+    }
     assert_eq!(unsafe { mimiSetFileDrop(drop_area, std::ptr::null()) }, MIMI_SUCCESS);
     assert!(app.ui().props(drop_area.id()).contains(&Prop::FileDrop(None)));
 

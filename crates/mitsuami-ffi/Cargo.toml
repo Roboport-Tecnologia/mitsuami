@@ -27,6 +27,10 @@ kde = ["mitsuami/kde"]
 mitsuami.workspace = true
 png.workspace = true
 
+# Which thread is the process's main one (`mimiShowFatalError`).
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+libc.workspace = true
+
 [dev-dependencies]
 mitsuami-test.workspace = true
 # Generates the header, the registry and the command table (tests/header.rs).

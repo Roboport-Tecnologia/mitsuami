@@ -1,12 +1,15 @@
-# Open: paths that aren't UTF-8, and `mimiShowFatalError`'s thread
+# Paths that aren't UTF-8, and `mimiShowFatalError`'s thread
 
-Two gaps the December 2026 security review found in the C API, left open
-because each needs a decision about the API. Each says what happens now,
-where, and what could be done, with a recommendation.
+Two gaps the December 2026 security review found in the C API, which each
+needed a decision about the API. Each says what happened, where, what
+could be done, and what was chosen. Both recommendations were taken and
+are done (2026-12-12): paths are the platform's own bytes, marked
+`path="true"` in the registry (1b, `src/paths.rs`), and
+`mimiShowFatalError` refuses another thread, writing to stderr (2c).
 
 ## 1. Paths that aren't valid UTF-8
 
-### What happens now
+### What happened
 
 The API's strings are UTF-8 (DESIGN.md §8), and paths are strings, so a
 path the platform hands over that isn't valid UTF-8 is changed on its way
@@ -83,7 +86,7 @@ a is a one-day change that stops the silent wrong paths.
 
 ## 2. `mimiShowFatalError` off the main thread
 
-### What happens now
+### What happened
 
 It's `@global`: no instance needed, for errors before one exists. Its
 doc says "call it on the main thread", and nothing checks. What each

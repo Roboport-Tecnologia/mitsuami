@@ -103,7 +103,10 @@ pub struct MimiOpenFileDialogInfo {
     pub userData: *mut c_void,
     pub flags: MimiOpenFileDialogFlags,
     pub title: *const c_char,
-    /// Where it starts, if it's there.
+    /// Where it starts, if it's there: a path in the platform's own
+    /// encoding (on Unix its bytes, on Windows WTF-8).
+    ///
+    /// @path
     pub startFolder: *const c_char,
     /// The kinds of file it offers, the first chosen to start with.
     pub filterCount: u32,
@@ -122,6 +125,10 @@ pub struct MimiSaveFileDialogInfo {
     pub title: *const c_char,
     /// The name it suggests.
     pub name: *const c_char,
+    /// Where it starts, if it's there: a path in the platform's own
+    /// encoding (on Unix its bytes, on Windows WTF-8).
+    ///
+    /// @path
     pub startFolder: *const c_char,
     /// The kinds of file it offers to save as, the first chosen to start
     /// with.
@@ -132,7 +139,11 @@ pub struct MimiSaveFileDialogInfo {
 
 /// What `mimiLaunch` opens.
 pub type MimiLaunchTarget = i32;
-/// A file or folder, in the app the platform opens it with.
+/// A file or folder, in the app the platform opens it with: `target` is a
+/// path in the platform's own encoding (on Unix its bytes, on Windows
+/// WTF-8).
+///
+/// @path
 pub const MIMI_LAUNCH_TARGET_PATH: MimiLaunchTarget = 0;
 /// A link, in the user's browser or the app for its scheme.
 pub const MIMI_LAUNCH_TARGET_URL: MimiLaunchTarget = 1;
@@ -158,7 +169,11 @@ pub struct MimiTrashInfo {
     pub window: MimiNode,
     pub userData: *mut c_void,
     pub pathCount: u32,
+    /// Paths in the platform's own encoding: on Unix their bytes, on
+    /// Windows WTF-8.
+    ///
     /// @len pathCount
+    /// @path
     pub paths: *const *const c_char,
 }
 
@@ -572,8 +587,7 @@ fn answer_paths(id: u64, paths: Option<Vec<std::path::PathBuf>>) {
     } else {
         MIMI_REQUEST_OUTCOME_CANCELLED
     };
-    let paths: Vec<std::ffi::CString> =
-        paths.unwrap_or_default().iter().map(|p| c_string(&p.to_string_lossy())).collect();
+    let paths: Vec<std::ffi::CString> = paths.unwrap_or_default().iter().map(|p| paths::c_path(p)).collect();
     let pointers: Vec<*const c_char> = paths.iter().map(|p| p.as_ptr()).collect();
     events::emit(&MimiEventDataFileDialogAnswered {
         r#type: MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED,
@@ -615,14 +629,14 @@ pub unsafe extern "C" fn mimiShowOpenFileDialog(
             ));
         }
         let title = unsafe { text(info.title, "dialogInfo.title")? };
-        let start = unsafe { text(info.startFolder, "dialogInfo.startFolder")? };
+        let start = unsafe { paths::path(info.startFolder, "dialogInfo.startFolder")? };
         let mut asked = OpenFile::new();
         if !title.is_empty() {
             asked = asked.title(title);
         }
         asked.directories = info.flags & MIMI_OPEN_FILE_DIALOG_FOLDERS_BIT != 0;
         asked.multiple = info.flags & MIMI_OPEN_FILE_DIALOG_MULTIPLE_BIT != 0;
-        asked.start_folder = (!start.is_empty()).then(|| start.into());
+        asked.start_folder = (!start.as_os_str().is_empty()).then_some(start);
         for filter in unsafe { filters(info.filters, info.filterCount)? } {
             asked = asked.filter(filter);
         }
@@ -656,7 +670,7 @@ pub unsafe extern "C" fn mimiShowSaveFileDialog(
         let window = owner(info.window)?;
         let title = unsafe { text(info.title, "dialogInfo.title")? };
         let name = unsafe { text(info.name, "dialogInfo.name")? };
-        let start = unsafe { text(info.startFolder, "dialogInfo.startFolder")? };
+        let start = unsafe { paths::path(info.startFolder, "dialogInfo.startFolder")? };
         let mut asked = SaveFile::new();
         if !title.is_empty() {
             asked = asked.title(title);
@@ -664,7 +678,7 @@ pub unsafe extern "C" fn mimiShowSaveFileDialog(
         if !name.is_empty() {
             asked = asked.name(name);
         }
-        asked.start_folder = (!start.is_empty()).then(|| start.into());
+        asked.start_folder = (!start.as_os_str().is_empty()).then_some(start);
         for filter in unsafe { filters(info.filters, info.filterCount)? } {
             asked = asked.filter(filter);
         }
@@ -756,13 +770,13 @@ pub unsafe extern "C" fn mimiLaunch(
         let (info, _) = unsafe { input(launchInfo, "launchInfo", &[])? };
         let ui = nodes::instance_ui(instance)?;
         let window = owner(info.window)?;
-        let target = unsafe { text(info.target, "launchInfo.target")? };
-        if target.is_empty() {
+        if info.target.is_null() || unsafe { *info.target } == 0 {
             return Err(Error::of("launchInfo.target", "empty", "launchInfo.target is empty"));
         }
+        // A path is the platform's bytes, a URL text.
         let target = match info.targetType {
-            MIMI_LAUNCH_TARGET_PATH => Launch::Path(target.into()),
-            MIMI_LAUNCH_TARGET_URL => Launch::Url(target),
+            MIMI_LAUNCH_TARGET_PATH => Launch::Path(unsafe { paths::path(info.target, "launchInfo.target")? }),
+            MIMI_LAUNCH_TARGET_URL => Launch::Url(unsafe { text(info.target, "launchInfo.target")? }),
             other => {
                 return Err(Error::of(
                     "launchInfo.targetType",
@@ -797,11 +811,14 @@ pub unsafe extern "C" fn mimiMoveToTrash(
         let (info, _) = unsafe { input(trashInfo, "trashInfo", &[])? };
         let ui = nodes::instance_ui(instance)?;
         let window = owner(info.window)?;
-        let paths = unsafe { strings(info.paths, info.pathCount, "trashInfo.paths")? };
-        if paths.iter().any(String::is_empty) {
+        let paths = unsafe { array(info.paths, info.pathCount, "trashInfo.paths")? }
+            .iter()
+            .map(|&p| unsafe { paths::path(p, "one of trashInfo.paths") })
+            .collect::<Result<Vec<_>>>()?;
+        if paths.iter().any(|p| p.as_os_str().is_empty()) {
             return Err(Error::of("trashInfo.paths", "empty", "one of trashInfo.paths is empty"));
         }
-        let trashing = ui.trash(window, paths.into_iter().map(Into::into).collect());
+        let trashing = ui.trash(window, paths);
         let id = report(&ui, MIMI_REQUEST_TYPE_TRASH, info.userData, trashing);
         give(unsafe { request.as_mut() }, id);
         Ok(())
@@ -858,7 +875,8 @@ pub unsafe extern "C" fn mimiWithdrawNotification(instance: MimiInstance, id: *c
 }
 
 /// Captures a window's content as the platform draws it, offscreen, and
-/// writes it to `path` as a PNG in pixels (the window's scale), for tests
+/// writes it to `path` (in the platform's own encoding: on Unix its bytes,
+/// on Windows WTF-8) as a PNG in pixels (the window's scale), for tests
 /// and tools; `MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED` says how it went.
 ///
 /// # Safety
@@ -867,6 +885,7 @@ pub unsafe extern "C" fn mimiWithdrawNotification(instance: MimiInstance, id: *c
 ///
 /// @errors node
 /// @answer MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED
+/// @param path path
 /// @param userData optional
 /// @param request optional
 #[unsafe(no_mangle)]
@@ -879,15 +898,15 @@ pub unsafe extern "C" fn mimiCaptureWindow(
     api("mimiCaptureWindow", &[("window", window.0)], || {
         kinds::node("mimiCaptureWindow", "window", window)?;
         let (ui, id) = windows::window(window, "window")?;
-        let path = unsafe { text(path, "path")? };
-        if path.is_empty() {
+        let path = unsafe { paths::path(path, "path")? };
+        if path.as_os_str().is_empty() {
             return Err(Error::of("path", "empty", "path is empty"));
         }
         let image = ui.capture(id);
         let done = async move {
             let image = image.await.map_err(|e| ServiceError::Failed(format!("the capture failed: {e:?}")))?;
             write_png(&path, image.width, image.height, &image.rgba)
-                .map_err(|e| ServiceError::Failed(format!("{path} can't be written: {e}")))
+                .map_err(|e| ServiceError::Failed(format!("{} can't be written: {e}", path.display())))
         };
         let id = report(&ui, MIMI_REQUEST_TYPE_CAPTURE, userData, done);
         give(unsafe { request.as_mut() }, id);
@@ -895,7 +914,12 @@ pub unsafe extern "C" fn mimiCaptureWindow(
     })
 }
 
-fn write_png(path: &str, width: u32, height: u32, rgba: &[u8]) -> std::result::Result<(), png::EncodingError> {
+fn write_png(
+    path: &std::path::Path,
+    width: u32,
+    height: u32,
+    rgba: &[u8],
+) -> std::result::Result<(), png::EncodingError> {
     let file = std::io::BufWriter::new(std::fs::File::create(path)?);
     let mut encoder = png::Encoder::new(file, width, height);
     encoder.set_color(png::ColorType::Rgba);
@@ -905,19 +929,54 @@ fn write_png(path: &str, width: u32, height: u32, rgba: &[u8]) -> std::result::R
 
 /// Tells the user the app can't go on, the platform's own way (a dialog
 /// where there's a screen), for errors before or outside the instance: it
-/// needs none. Call it on the main thread.
+/// needs none. Call it on the main thread, or the instance's, if there's
+/// one: elsewhere AppKit can't show it and GTK and Qt would make that
+/// thread theirs, so it fails with `MIMI_ERROR_WRONG_THREAD`, the title
+/// and message written to stderr instead.
 ///
 /// # Safety
 /// `title` and `message` are NUL-terminated strings.
 ///
-/// @errors VALIDATION_FAILURE RUNTIME_FAILURE
+/// @errors VALIDATION_FAILURE WRONG_THREAD RUNTIME_FAILURE
 /// @global
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiShowFatalError(title: *const c_char, message: *const c_char) -> MimiResult {
     api("mimiShowFatalError", &[], || {
         let title = unsafe { text(title, "title")? };
         let message = unsafe { text(message, "message")? };
+        let instance = SHARED.lock().map(|s| s.is_some()).unwrap_or(false);
+        let right = if instance { on_instance_thread().is_ok() } else { on_main_thread() };
+        if !right {
+            // Still where a person running it from a terminal sees it.
+            eprintln!("{title}: {message}");
+            let whose = if instance { "the instance's" } else { "the main one" };
+            return Err(Error::new(
+                MIMI_ERROR_WRONG_THREAD,
+                "thread",
+                format!("called on another thread than {whose}: written to stderr"),
+            ));
+        }
         mitsuami::fatal_error(&title, &message);
         Ok(())
     })
+}
+
+/// Whether this is the process's main thread, which the platforms' toolkits
+/// take for theirs: on Linux the one whose id is the process's, on macOS
+/// the one pthreads says. Windows shows a message box from any thread.
+fn on_main_thread() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        // SAFETY: both only read the calling thread's and process's ids.
+        unsafe { libc::gettid() == libc::getpid() }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        // SAFETY: it only reads whether the calling thread is the main one.
+        unsafe { libc::pthread_main_np() == 1 }
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    {
+        true
+    }
 }

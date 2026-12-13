@@ -507,7 +507,11 @@ pub struct MimiEventDataFilesDropped {
     /// The `userData` the node was made with.
     pub nodeUserData: *mut c_void,
     pub pathCount: u32,
+    /// Paths in the platform's own encoding, not necessarily UTF-8: on
+    /// Unix their bytes, on Windows WTF-8.
+    ///
     /// @len pathCount
+    /// @path
     pub paths: *const *const c_char,
 }
 
@@ -576,7 +580,11 @@ pub struct MimiEventDataFileDialogAnswered {
     pub userData: *mut c_void,
     pub outcome: MimiRequestOutcome,
     pub pathCount: u32,
+    /// Paths in the platform's own encoding, not necessarily UTF-8: on
+    /// Unix their bytes, on Windows WTF-8.
+    ///
     /// @len pathCount
+    /// @path
     pub paths: *const *const c_char,
 }
 
@@ -659,7 +667,11 @@ pub struct MimiEventDataReopened {
     /// @len argumentCount
     pub arguments: *const *const c_char,
     pub fileCount: u32,
+    /// Paths in the platform's own encoding, not necessarily UTF-8: on
+    /// Unix their bytes, on Windows WTF-8.
+    ///
     /// @len fileCount
+    /// @path
     pub files: *const *const c_char,
 }
 
@@ -965,7 +977,7 @@ pub(crate) fn listen(ui: &Ui) {
         });
         ui.on_reopen(|reopen| {
             let args: Vec<std::ffi::CString> = reopen.args().iter().map(|a| c_string(a)).collect();
-            let files: Vec<std::ffi::CString> = reopen.files().iter().map(|f| c_string(&f.to_string_lossy())).collect();
+            let files: Vec<std::ffi::CString> = reopen.files().iter().map(|f| paths::c_path(f)).collect();
             let args: Vec<*const c_char> = args.iter().map(|a| a.as_ptr()).collect();
             let files_ptrs: Vec<*const c_char> = files.iter().map(|f| f.as_ptr()).collect();
             emit(&MimiEventDataReopened {
@@ -1113,7 +1125,7 @@ fn deliver(id: NodeId, event: &UiEvent) {
             itemId: *item
         ),
         UiEvent::FilesDropped(dropped) => {
-            let paths: Vec<std::ffi::CString> = dropped.iter().map(|p| c_string(&p.to_string_lossy())).collect();
+            let paths: Vec<std::ffi::CString> = dropped.iter().map(|p| paths::c_path(p)).collect();
             let pointers: Vec<*const c_char> = paths.iter().map(|p| p.as_ptr()).collect();
             send!(
                 MimiEventDataFilesDropped,

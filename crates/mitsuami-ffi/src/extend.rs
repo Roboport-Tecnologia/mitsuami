@@ -248,6 +248,21 @@ pub unsafe fn text(ptr: *const c_char, what: &str) -> Result<String> {
     unsafe { crate::text(ptr, what) }
 }
 
+/// A path the app passed, NUL-terminated, in the platform's own encoding
+/// (on Unix its bytes, on Windows WTF-8; mark it `@path`); null is empty.
+///
+/// # Safety
+/// `ptr` is null or points to a NUL-terminated string.
+pub unsafe fn path(ptr: *const c_char, what: &str) -> Result<std::path::PathBuf> {
+    unsafe { crate::paths::path(ptr, what) }
+}
+
+/// `path` as an event or an answer gives it to the app: NUL-terminated, in
+/// the platform's own encoding.
+pub fn c_path(path: &std::path::Path) -> std::ffi::CString {
+    crate::paths::c_path(path)
+}
+
 /// An array the app passed: `count` items at `ptr`, which may be NULL
 /// only when `count` is 0.
 ///

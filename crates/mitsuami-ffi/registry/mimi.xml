@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <registry>
-    <comment>mitsuami's C API registry, laid out as OpenXR's xr.xml. Generated from the crate's Rust source by mitsuami-ffi-gen: don't edit. A command with thread="any" may be called from any thread; the others only on the instance's. Every MimiResult a command can return is in its successcodes or errorcodes. A property says the node kinds that take it in kinds, and a node event the kinds that send it by themselves, and in enabledby the properties or commands that turn it on for any node that takes them (all: every kind). A node kind says the command that makes it in create, and the text property its create info's text sets in text. An enum property says the enum its values are in enum, and a member of a struct with a mask the bit of it that applies the member in mask. A command's node parameter that only one create call makes says that call and its output in made (mimiCreateTextAreaROP.column), and a command that makes a request the structure type of the event that answers it in answer.</comment>
+    <comment>mitsuami's C API registry, laid out as OpenXR's xr.xml. Generated from the crate's Rust source by mitsuami-ffi-gen: don't edit. A command with thread="any" may be called from any thread; the others only on the instance's. Every MimiResult a command can return is in its successcodes or errorcodes. A property says the node kinds that take it in kinds, and a node event the kinds that send it by themselves, and in enabledby the properties or commands that turn it on for any node that takes them (all: every kind). A node kind says the command that makes it in create, and the text property its create info's text sets in text. An enum property says the enum its values are in enum, and a member of a struct with a mask the bit of it that applies the member in mask. A command's node parameter that only one create call makes says that call and its output in made (mimiCreateTextAreaROP.column), and a command that makes a request the structure type of the event that answers it in answer. A string with path="true" (a parameter, a member, or the value a text property takes) is a path in the platform's own encoding, not necessarily UTF-8: on Unix its bytes, on Windows WTF-8.</comment>
     <tags>
         <tag name="BTV" author="bemtvi" contact="https://github.com/bemtvi"/>
         <tag name="ROP" author="Roboport" contact="https://github.com/Roboport-Tecnologia/mitsuami"/>
@@ -434,7 +434,7 @@
             <member><type>MimiNode</type> <name>node</name></member>
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
             <member><type>uint32_t</type> <name>pathCount</name></member>
-            <member len="pathCount">const <type>char</type>* const* <name>paths</name></member>
+            <member len="pathCount" path="true">const <type>char</type>* const* <name>paths</name><comment>Paths in the platform's own encoding, not necessarily UTF-8: on Unix their bytes, on Windows WTF-8.</comment></member>
         </type>
         <type category="struct" name="MimiEventDataFileDropHoverChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="" enabledby="mimiSetFileDrop">
             <comment>Files the node takes are over it, or have left.</comment>
@@ -477,7 +477,7 @@
             <member optional="true"><type>void</type>* <name>userData</name><comment>The `userData` the request was made with.</comment></member>
             <member><type>MimiRequestOutcome</type> <name>outcome</name></member>
             <member><type>uint32_t</type> <name>pathCount</name></member>
-            <member len="pathCount">const <type>char</type>* const* <name>paths</name></member>
+            <member len="pathCount" path="true">const <type>char</type>* const* <name>paths</name><comment>Paths in the platform's own encoding, not necessarily UTF-8: on Unix their bytes, on Windows WTF-8.</comment></member>
         </type>
         <type category="struct" name="MimiEventDataClipboardTextReceived" returnedonly="true" parentstruct="MimiEventDataRequestHeader">
             <comment>The clipboard's text, as `mimiRequestClipboardText` asked: NULL if it holds none.</comment>
@@ -530,7 +530,7 @@
             <member><type>uint32_t</type> <name>argumentCount</name></member>
             <member len="argumentCount">const <type>char</type>* const* <name>arguments</name></member>
             <member><type>uint32_t</type> <name>fileCount</name></member>
-            <member len="fileCount">const <type>char</type>* const* <name>files</name></member>
+            <member len="fileCount" path="true">const <type>char</type>* const* <name>files</name><comment>Paths in the platform's own encoding, not necessarily UTF-8: on Unix their bytes, on Windows WTF-8.</comment></member>
         </type>
         <type category="struct" name="MimiImagePixels">
             <comment>Pixels in memory for `mimiSetImagePixels`: straight (not premultiplied) RGBA8, top row first.</comment>
@@ -754,7 +754,7 @@
             <member optional="true"><type>void</type>* <name>userData</name></member>
             <member><type>MimiOpenFileDialogFlags</type> <name>flags</name></member>
             <member optional="true" len="null-terminated">const <type>char</type>* <name>title</name></member>
-            <member optional="true" len="null-terminated">const <type>char</type>* <name>startFolder</name><comment>Where it starts, if it's there.</comment></member>
+            <member optional="true" len="null-terminated" path="true">const <type>char</type>* <name>startFolder</name><comment>Where it starts, if it's there: a path in the platform's own encoding (on Unix its bytes, on Windows WTF-8).</comment></member>
             <member><type>uint32_t</type> <name>filterCount</name><comment>The kinds of file it offers, the first chosen to start with.</comment></member>
             <member len="filterCount">const <type>MimiFileFilter</type>* <name>filters</name></member>
         </type>
@@ -766,7 +766,7 @@
             <member optional="true"><type>void</type>* <name>userData</name></member>
             <member optional="true" len="null-terminated">const <type>char</type>* <name>title</name></member>
             <member optional="true" len="null-terminated">const <type>char</type>* <name>name</name><comment>The name it suggests.</comment></member>
-            <member optional="true" len="null-terminated">const <type>char</type>* <name>startFolder</name></member>
+            <member optional="true" len="null-terminated" path="true">const <type>char</type>* <name>startFolder</name><comment>Where it starts, if it's there: a path in the platform's own encoding (on Unix its bytes, on Windows WTF-8).</comment></member>
             <member><type>uint32_t</type> <name>filterCount</name><comment>The kinds of file it offers to save as, the first chosen to start with.</comment></member>
             <member len="filterCount">const <type>MimiFileFilter</type>* <name>filters</name></member>
         </type>
@@ -786,7 +786,7 @@
             <member optional="true"><type>MimiNode</type> <name>window</name></member>
             <member optional="true"><type>void</type>* <name>userData</name></member>
             <member><type>uint32_t</type> <name>pathCount</name></member>
-            <member len="pathCount">const <type>char</type>* const* <name>paths</name></member>
+            <member len="pathCount" path="true">const <type>char</type>* const* <name>paths</name><comment>Paths in the platform's own encoding: on Unix their bytes, on Windows WTF-8.</comment></member>
         </type>
         <type category="struct" name="MimiNotificationInfo">
             <comment>What `mimiShowNotification` shows.</comment>
@@ -1200,12 +1200,12 @@
         <enum value="6" name="MIMI_TEXT_PROPERTY_TOOLTIP" kinds="all" comment="What the platform shows by the pointer when it rests on a control."/>
         <enum value="7" name="MIMI_TEXT_PROPERTY_ICON" kinds="MIMI_NODE_KIND_BUTTON,MIMI_NODE_KIND_TOGGLE_BUTTON,MIMI_NODE_KIND_MENU_BUTTON,MIMI_NODE_KIND_SPLIT_BUTTON,MIMI_NODE_KIND_ICON" comment="An icon's name in the platform's own set: an SF Symbol, a themed icon, a Segoe Fluent Icons glyph."/>
         <enum value="8" name="MIMI_TEXT_PROPERTY_ERROR" kinds="MIMI_NODE_KIND_TEXT_INPUT,MIMI_NODE_KIND_PASSWORD_INPUT,MIMI_NODE_KIND_TEXT_AREA" comment="What's wrong with a text field's text; empty: nothing."/>
-        <enum value="9" name="MIMI_TEXT_PROPERTY_FILE" kinds="MIMI_NODE_KIND_FILE_ICON" comment="The file or folder a file icon shows the icon of."/>
+        <enum value="9" name="MIMI_TEXT_PROPERTY_FILE" path="true" kinds="MIMI_NODE_KIND_FILE_ICON" comment="The file or folder a file icon shows the icon of: a path in the platform's own encoding (on Unix its bytes, on Windows WTF-8)."/>
         <enum value="10" name="MIMI_TEXT_PROPERTY_TEST_ID" kinds="all" comment="What tests find the node by."/>
         <enum value="11" name="MIMI_TEXT_PROPERTY_A11Y_LABEL" kinds="all" comment="The name assistive technology reads."/>
         <enum value="12" name="MIMI_TEXT_PROPERTY_A11Y_DESCRIPTION" kinds="all" comment="More about the node, read after its name: what a field is for."/>
         <enum value="13" name="MIMI_TEXT_PROPERTY_A11Y_VALUE" kinds="all" comment="Its value as read out (&quot;3 of 5&quot;, &quot;50%&quot;), for a control composed of others; empty: the widget's own."/>
-        <enum value="14" name="MIMI_TEXT_PROPERTY_IMAGE_FILE" kinds="MIMI_NODE_KIND_IMAGE" comment="The image file an image shows, decoded by the platform: PNG and JPEG everywhere, other formats where the platform reads them. It's read when set; set it again to read a file that changed. Pixels in memory are `mimiSetImagePixels`'."/>
+        <enum value="14" name="MIMI_TEXT_PROPERTY_IMAGE_FILE" path="true" kinds="MIMI_NODE_KIND_IMAGE" comment="The image file an image shows, decoded by the platform: PNG and JPEG everywhere, other formats where the platform reads them. It's read when set; set it again to read a file that changed. Pixels in memory are `mimiSetImagePixels`'. A path in the platform's own encoding (on Unix its bytes, on Windows WTF-8)."/>
     </enums>
     <enums name="MimiBoolProperty" type="enum" comment="A node's flag that `mimiSetBoolProperty` sets.">
         <enum value="1" name="MIMI_BOOL_PROPERTY_ENABLED" kinds="MIMI_NODE_KIND_BUTTON,MIMI_NODE_KIND_TOGGLE_BUTTON,MIMI_NODE_KIND_MENU_BUTTON,MIMI_NODE_KIND_SPLIT_BUTTON,MIMI_NODE_KIND_TEXT_INPUT,MIMI_NODE_KIND_PASSWORD_INPUT,MIMI_NODE_KIND_SEARCH_INPUT,MIMI_NODE_KIND_TEXT_AREA,MIMI_NODE_KIND_CHECKBOX,MIMI_NODE_KIND_SWITCH,MIMI_NODE_KIND_SELECT,MIMI_NODE_KIND_RADIO_GROUP,MIMI_NODE_KIND_SLIDER,MIMI_NODE_KIND_NUMBER_INPUT,MIMI_NODE_KIND_COLOR_WELL" comment="It takes input (nodes are enabled unless set false)."/>
@@ -1479,7 +1479,7 @@
         <enum value="2" name="MIMI_ALERT_STYLE_CRITICAL" comment=""/>
     </enums>
     <enums name="MimiLaunchTarget" type="enum" comment="What `mimiLaunch` opens.">
-        <enum value="0" name="MIMI_LAUNCH_TARGET_PATH" comment="A file or folder, in the app the platform opens it with."/>
+        <enum value="0" name="MIMI_LAUNCH_TARGET_PATH" path="true" comment="A file or folder, in the app the platform opens it with: `target` is a path in the platform's own encoding (on Unix its bytes, on Windows WTF-8)."/>
         <enum value="1" name="MIMI_LAUNCH_TARGET_URL" comment="A link, in the user's browser or the app for its scheme."/>
     </enums>
     <enums name="MimiResult" type="enum" comment="What a call did. `MIMI_SUCCESS` and the positive codes succeeded; the negative ones failed and changed nothing. `MIMI_SUCCEEDED(r)` and `MIMI_FAILED(r)` test them; the debug messenger says why one failed.">
@@ -2440,18 +2440,18 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE" answer="MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED">
             <proto><type>MimiResult</type> <name>mimiCaptureWindow</name></proto>
             <param kinds="MIMI_NODE_KIND_WINDOW"><type>MimiNode</type> <name>window</name></param>
-            <param optional="true" len="null-terminated">const <type>char</type>* <name>path</name></param>
+            <param optional="true" len="null-terminated" path="true">const <type>char</type>* <name>path</name></param>
             <param optional="true"><type>void</type>* <name>userData</name></param>
             <param optional="true"><type>MimiRequest</type>* <name>request</name></param>
-            <comment>Captures a window's content as the platform draws it, offscreen, and writes it to `path` as a PNG in pixels (the window's scale), for tests and tools; `MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED` says how it went.
+            <comment>Captures a window's content as the platform draws it, offscreen, and writes it to `path` (in the platform's own encoding: on Unix its bytes, on Windows WTF-8) as a PNG in pixels (the window's scale), for tests and tools; `MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED` says how it went.
 
 `path` is a NUL-terminated string; `request` is null or valid for a write.</comment>
         </command>
-        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_RUNTIME_FAILURE">
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiShowFatalError</name></proto>
             <param optional="true" len="null-terminated">const <type>char</type>* <name>title</name></param>
             <param optional="true" len="null-terminated">const <type>char</type>* <name>message</name></param>
-            <comment>Tells the user the app can't go on, the platform's own way (a dialog where there's a screen), for errors before or outside the instance: it needs none. Call it on the main thread.
+            <comment>Tells the user the app can't go on, the platform's own way (a dialog where there's a screen), for errors before or outside the instance: it needs none. Call it on the main thread, or the instance's, if there's one: elsewhere AppKit can't show it and GTK and Qt would make that thread theirs, so it fails with `MIMI_ERROR_WRONG_THREAD`, the title and message written to stderr instead.
 
 `title` and `message` are NUL-terminated strings.</comment>
         </command>
@@ -2483,8 +2483,8 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <param kinds="MIMI_NODE_KIND_LIST,MIMI_NODE_KIND_TABLE,MIMI_NODE_KIND_TREE"><type>MimiNode</type> <name>node</name></param>
             <param><type>uint32_t</type> <name>rowCount</name></param>
             <param len="rowCount">const <type>MimiRowKey</type>* <name>rows</name></param>
-            <param len="rowCount">const <type>char</type>* const* <name>paths</name></param>
-            <comment>What dragging rows of a list, table or tree carries out of the app: the file or folder `paths[i]` for the row `rows[i]`. A row dragged gives a copy of its file to the file manager or another app, and a selected one carries every selected row's, as the platform drags a selection. Rows without a file don't drag out. Set again to change them; none: no row drags out.
+            <param len="rowCount" path="true">const <type>char</type>* const* <name>paths</name></param>
+            <comment>What dragging rows of a list, table or tree carries out of the app: the file or folder `paths[i]` for the row `rows[i]`. A row dragged gives a copy of its file to the file manager or another app, and a selected one carries every selected row's, as the platform drags a selection. Rows without a file don't drag out. Set again to change them; none: no row drags out. Paths are in the platform's own encoding: on Unix their bytes, on Windows WTF-8.
 
 `rows` and `paths` each point to `rowCount` items.</comment>
         </command>

@@ -60,7 +60,9 @@ shared library for CMake, Meson, pkg-config and make.
   `mimiResultToString` and `mimiEnumerateInstanceExtensionProperties`.
   Others fail with `MIMI_ERROR_WRONG_THREAD`.
 - **Strings** go in as UTF-8, NUL-terminated `const char *` (NULL is
-  empty), and come out by the two-call idiom: called with a capacity of 0,
+  empty); paths are the platform's own bytes instead (on Unix as they
+  are, on Windows WTF-8), marked so in their docs. Strings come out by
+  the two-call idiom: called with a capacity of 0,
   a function says how much room it needs; called again with that, it fills
   the caller's buffer. Nothing the library returns is borrowed or needs
   freeing.

@@ -38,7 +38,7 @@ fn every_kind() -> Vec<i64> {
 pub fn property_kinds(enum_name: &str, value: i64) -> Option<Vec<i64>> {
     let value = i32::try_from(value).ok()?;
     let prop = match enum_name {
-        "MimiTextProperty" => match text_prop(value, "x".into()).ok()? {
+        "MimiTextProperty" => match text_prop(value, b"x", "x").ok()? {
             Some(prop) => prop,
             // Accessibility and the test id.
             None => return Some(every_kind()),

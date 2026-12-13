@@ -808,6 +808,7 @@ dependencies = [
 name = "mitsuami-ffi"
 version = "3.0.0-alpha.1"
 dependencies = [
+ "libc",
  "mitsuami",
  "mitsuami-ffi-gen",
  "mitsuami-test",

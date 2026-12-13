@@ -248,10 +248,10 @@ pub unsafe extern "C" fn mimiCreateNode(
             let own = if own == "extension" { "a platform's extension" } else { own };
             return Err(Error::of("createInfo.kind", "own-call", format!("a {kind:?} is made by {own}")));
         }
-        let text = unsafe { text(info.text, "createInfo.text")? };
+        let text = unsafe { bytes(info.text) };
         let prop = match text_property(kind) {
             _ if text.is_empty() => None,
-            Some(property) => text_prop(property, text)?,
+            Some(property) => text_prop(property, text, "createInfo.text")?,
             None => {
                 return Err(Error::of(
                     "createInfo.text",

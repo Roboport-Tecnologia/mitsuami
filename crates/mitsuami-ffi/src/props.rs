@@ -30,7 +30,10 @@ pub const MIMI_TEXT_PROPERTY_TOOLTIP: MimiTextProperty = 6;
 pub const MIMI_TEXT_PROPERTY_ICON: MimiTextProperty = 7;
 /// What's wrong with a text field's text; empty: nothing.
 pub const MIMI_TEXT_PROPERTY_ERROR: MimiTextProperty = 8;
-/// The file or folder a file icon shows the icon of.
+/// The file or folder a file icon shows the icon of: a path in the
+/// platform's own encoding (on Unix its bytes, on Windows WTF-8).
+///
+/// @path
 pub const MIMI_TEXT_PROPERTY_FILE: MimiTextProperty = 9;
 /// What tests find the node by.
 pub const MIMI_TEXT_PROPERTY_TEST_ID: MimiTextProperty = 10;
@@ -44,7 +47,10 @@ pub const MIMI_TEXT_PROPERTY_A11Y_VALUE: MimiTextProperty = 13;
 /// The image file an image shows, decoded by the platform: PNG and JPEG
 /// everywhere, other formats where the platform reads them. It's read when
 /// set; set it again to read a file that changed. Pixels in memory are
-/// `mimiSetImagePixels`'.
+/// `mimiSetImagePixels`'. A path in the platform's own encoding (on Unix
+/// its bytes, on Windows WTF-8).
+///
+/// @path
 pub const MIMI_TEXT_PROPERTY_IMAGE_FILE: MimiTextProperty = 14;
 
 /// A node's flag that `mimiSetBoolProperty` sets.
@@ -506,9 +512,21 @@ fn unknown(what: &str, value: i32, enum_name: &str) -> Error {
     Error::of(what, "enum", format!("{what} is {value}, which isn't a {enum_name}"))
 }
 
-/// The prop a text property sets: `None` for those that aren't props
-/// (accessibility, the test id), which any node takes.
-pub(crate) fn text_prop(property: MimiTextProperty, value: String) -> Result<Option<Prop>> {
+/// The prop a text property sets, from the bytes the app passed (`what`):
+/// `None` for those that aren't props (accessibility, the test id), which
+/// any node takes. A path's are the platform's, the others' UTF-8.
+pub(crate) fn text_prop(property: MimiTextProperty, bytes: &[u8], what: &str) -> Result<Option<Prop>> {
+    match property {
+        MIMI_TEXT_PROPERTY_FILE => return Ok(Some(Prop::File(paths::from_bytes(bytes, what)?))),
+        MIMI_TEXT_PROPERTY_IMAGE_FILE if bytes.is_empty() => {
+            return Err(Error::of(what, "empty", "an image's file is empty: give a path"));
+        }
+        MIMI_TEXT_PROPERTY_IMAGE_FILE => {
+            return Ok(Some(Prop::Image(ImageSource::File(paths::from_bytes(bytes, what)?))));
+        }
+        _ => {}
+    }
+    let value = utf8(bytes, what)?;
     Ok(Some(match property {
         MIMI_TEXT_PROPERTY_TEXT => Prop::Text(value),
         MIMI_TEXT_PROPERTY_LABEL => Prop::Label(value),
@@ -518,11 +536,6 @@ pub(crate) fn text_prop(property: MimiTextProperty, value: String) -> Result<Opt
         MIMI_TEXT_PROPERTY_TOOLTIP => Prop::Tooltip(value),
         MIMI_TEXT_PROPERTY_ICON => Prop::Icon(value),
         MIMI_TEXT_PROPERTY_ERROR => Prop::Error((!value.is_empty()).then_some(value)),
-        MIMI_TEXT_PROPERTY_FILE => Prop::File(value.into()),
-        MIMI_TEXT_PROPERTY_IMAGE_FILE if value.is_empty() => {
-            return Err(Error::of("value", "empty", "an image's file is empty: give a path"));
-        }
-        MIMI_TEXT_PROPERTY_IMAGE_FILE => Prop::Image(ImageSource::File(value.into())),
         MIMI_TEXT_PROPERTY_TEST_ID => return Ok(None),
         MIMI_TEXT_PROPERTY_A11Y_LABEL => return Ok(None),
         MIMI_TEXT_PROPERTY_A11Y_DESCRIPTION => return Ok(None),
@@ -546,8 +559,9 @@ pub unsafe extern "C" fn mimiSetTextProperty(
     api("mimiSetTextProperty", &[("node", node.0)], || {
         kinds::node("mimiSetTextProperty", "node", node)?;
         let (ui, id) = crate::node(node)?;
-        let value = unsafe { text(value, "value")? };
-        let Some(prop) = text_prop(property, value.clone())? else {
+        let bytes = unsafe { bytes(value) };
+        let Some(prop) = text_prop(property, bytes, "value")? else {
+            let value = utf8(bytes, "value")?;
             match property {
                 MIMI_TEXT_PROPERTY_TEST_ID => {
                     ui.set_test_id(id, value);
