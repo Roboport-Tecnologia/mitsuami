@@ -80,6 +80,9 @@ typedef MimiResult (*PFN_mimiSetQtStringPropertyROP)(void* object,
 typedef MimiResult (*PFN_mimiFindQtObjectROP)(void* object,
                                               const char* property,
                                               const char* value, void** found);
+typedef MimiResult (*PFN_mimiGetQtObjectPropertyROP)(void* object,
+                                                     const char* name,
+                                                     void** value);
 
 /**
  * Runs `pfnTweak` on a node's `QtWidget` after its other properties are
@@ -162,6 +165,18 @@ MIMI_API MimiResult mimiSetQtStringPropertyROP(void* object, const char* name,
  */
 MIMI_API MimiResult mimiFindQtObjectROP(void* object, const char* property,
                                         const char* value, void** found);
+
+/**
+ * The object an object-valued property of a QML object holds (`palette`,
+ * which Qt makes with no parent, so no find reaches it): `*value` is its
+ * `QObject *`, for the setters, or NULL when the property holds none, as
+ * Rust's `QmlObject::object`. A tweak may call it.
+ *
+ * `object` is a live `QObject *` on the instance's thread; `name` is a
+ * NUL-terminated string; `value` is valid for a write.
+ */
+MIMI_API MimiResult mimiGetQtObjectPropertyROP(void* object, const char* name,
+                                               void** value);
 
 #if defined(__cplusplus)
 } /* extern "C" */

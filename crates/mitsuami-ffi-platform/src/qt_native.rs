@@ -21,6 +21,7 @@ pub static EXTENSION: Extension = Extension {
         mitsuami_ffi::function!(mimiSetQtRealPropertyROP),
         mitsuami_ffi::function!(mimiSetQtStringPropertyROP),
         mitsuami_ffi::function!(mimiFindQtObjectROP),
+        mitsuami_ffi::function!(mimiGetQtObjectPropertyROP),
     ],
     kinds: &[],
 };
@@ -263,6 +264,31 @@ pub unsafe extern "C" fn mimiFindQtObjectROP(
         let property = unsafe { extend::text(property, "property")? };
         let value = unsafe { extend::text(value, "value")? };
         *out = object.find(&property, &value).map_or(std::ptr::null_mut(), |o| o.as_ptr());
+        Ok(())
+    })
+}
+
+/// The object an object-valued property of a QML object holds (`palette`,
+/// which Qt makes with no parent, so no find reaches it): `*value` is its
+/// `QObject *`, for the setters, or NULL when the property holds none, as
+/// Rust's `QmlObject::object`. A tweak may call it.
+///
+/// # Safety
+/// `object` is a live `QObject *` on the instance's thread; `name` is a
+/// NUL-terminated string; `value` is valid for a write.
+///
+/// @errors node FUNCTION_UNSUPPORTED
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiGetQtObjectPropertyROP(
+    object: *mut c_void,
+    name: *const std::ffi::c_char,
+    value: *mut *mut c_void,
+) -> MimiResult {
+    extend::extension_api_mid_turn(&EXTENSION, "mimiGetQtObjectPropertyROP", &[], || {
+        let out = unsafe { extend::out_ref(value, "value")? };
+        let object = unsafe { qt_object(object)? };
+        let name = unsafe { extend::text(name, "name")? };
+        *out = object.object(&name).map_or(std::ptr::null_mut(), |o| o.as_ptr());
         Ok(())
     })
 }

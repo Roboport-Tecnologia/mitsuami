@@ -280,6 +280,22 @@ mod qt {
                 MIMI_ERROR_VALIDATION_FAILURE
             );
         }
+        // An object a property holds, which no find reaches: a control's
+        // palette, whose colours the setters then set.
+        let mut button = std::ptr::null_mut();
+        assert_eq!(unsafe { mimiLoadQmlROP(instance.0, c"QQC2.Button {}".as_ptr(), &mut button) }, MIMI_SUCCESS);
+        let mut palette = std::ptr::null_mut();
+        assert_eq!(unsafe { mimiGetQtObjectPropertyROP(button, c"palette".as_ptr(), &mut palette) }, MIMI_SUCCESS);
+        assert!(!palette.is_null());
+        assert_eq!(
+            unsafe { mimiSetQtStringPropertyROP(palette, c"highlight".as_ptr(), c"#8e44ad".as_ptr()) },
+            MIMI_SUCCESS
+        );
+        let shown = unsafe { mitsuami::kirigami::QmlObject::from_ptr(palette) }.expect("the palette");
+        assert_eq!(shown.str("highlight").to_lowercase(), "#8e44ad");
+        let mut none = std::ptr::dangling_mut();
+        assert_eq!(unsafe { mimiGetQtObjectPropertyROP(inner, c"step".as_ptr(), &mut none) }, MIMI_SUCCESS);
+        assert!(none.is_null());
         let read = unsafe { mitsuami::kirigami::QmlObject::from_ptr(inner) }.expect("the inner item");
         assert_eq!(
             (read.real("step"), read.int("mode"), read.str("label"), read.bool("marked")),
