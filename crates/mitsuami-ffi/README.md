@@ -66,7 +66,8 @@ header has a `PFN_` type for every function, for
   node.
 - **Threads.** Every call is on the thread that made the instance (the
   main thread: macOS requires it), except `mimiGetApiVersion`,
-  `mimiResultToString` and `mimiEnumerateInstanceExtensionProperties`.
+  `mimiGetToolkit`, `mimiResultToString` and
+  `mimiEnumerateInstanceExtensionProperties`.
   Others fail with `MIMI_ERROR_WRONG_THREAD`.
 - **Strings** go in as UTF-8, NUL-terminated `const char *` (NULL is
   empty); paths are the platform's own bytes instead (on Unix as they
@@ -223,7 +224,8 @@ language over these calls.
 instance per user session, running without windows, the debug messenger,
 `MIMI_INSTANCE_CREATE_EMBEDDED_BIT` for a host that runs its own loop),
 `mimiRunInstance`, `mimiPumpEvents` (embedded), `mimiRequestExit`,
-`mimiDestroyInstance`, `mimiGetApiVersion`,
+`mimiDestroyInstance`, `mimiGetApiVersion`, `mimiGetToolkit` (which
+toolkit the library was built for, as Rust's `platform!` arms name them),
 `mimiEnumerateInstanceExtensionProperties`, `mimiResultToString`,
 `mimiGetPlatformMetrics`, `MIMI_TYPE_EVENT_DATA_REOPENED`.
 

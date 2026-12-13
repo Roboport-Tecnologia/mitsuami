@@ -47,6 +47,7 @@ pub(crate) static COMMANDS: &[(bool, Function)] = &[
     (false, crate::function!(mimiGetSurfaceSize)),
     (false, crate::function!(mimiGetTextAreaInsets)),
     (false, crate::function!(mimiGetTimerUserData)),
+    (true, crate::function!(mimiGetToolkit)),
     (false, crate::function!(mimiGetTrayShown)),
     (false, crate::function!(mimiGetTreeExpanded)),
     (false, crate::function!(mimiGetVisibleRect)),

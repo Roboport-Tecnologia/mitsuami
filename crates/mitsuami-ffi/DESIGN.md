@@ -472,7 +472,10 @@ and enabled by name at instance creation. Ours:
 - `MIMI_ROP_gtk_native`, `MIMI_ROP_appkit_native`, `MIMI_ROP_winui_native`,
   `MIMI_ROP_qt_native` (with QML): platform tweaks and native views,
   today's `mitsuami_set_native_tweak`, `mitsuami_create_native_view` and
-  `mitsuami_qml_load`.
+  `mitsuami_qml_load`. Each is its toolkit's, and a library has the one
+  it was built for, which `mimiGetToolkit` names (`MIMI_TOOLKIT_GTK`,
+  `…_APPKIT`, `…_WINUI`, `…_QT`): a binding loading whatever library is
+  installed asks it, where Rust picks with `platform!` as it builds.
 - The GPU surface's handles per platform (`MIMI_ROP_wayland_surface`…), as
   Vulkan's `VK_KHR_*_surface` are.
 - `MIMI_ROP_testing`, on every platform, for tests only: what the Rust
@@ -604,7 +607,8 @@ waits for someone who needs it.
 Every call is on the instance's thread, except:
 `mimiPostEvent`, `mimiAcquireSurface`, `mimiReleaseSurface` and the surface
 queries (any thread), and `mimiResultToString`, `mimiGetApiVersion`,
-`mimiEnumerateInstanceExtensionProperties` (any thread, no instance needed).
+`mimiGetToolkit`, `mimiEnumerateInstanceExtensionProperties` (any thread,
+no instance needed).
 A call on another thread fails with `MIMI_ERROR_WRONG_THREAD`.
 `mimiShowFatalError` needs no instance but a thread the platform's toolkit
 can show it from: the instance's, or with none the process's main thread

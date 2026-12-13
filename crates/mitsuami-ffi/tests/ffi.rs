@@ -1300,6 +1300,15 @@ async fn calls_from_other_threads_are_refused(app: TestApp) {
     // The version and result names need no instance.
     let version = std::thread::spawn(|| mimiGetApiVersion()).join().unwrap();
     assert_eq!(version >> 48, 1);
+    // Nor the toolkit, the one this build shows its UI with.
+    let toolkit = std::thread::spawn(|| mimiGetToolkit()).join().unwrap();
+    let built = mitsuami::platform! {
+        macos => MIMI_TOOLKIT_APPKIT,
+        windows => MIMI_TOOLKIT_WINUI,
+        gtk => MIMI_TOOLKIT_GTK,
+        kde => MIMI_TOOLKIT_QT,
+    };
+    assert_eq!(toolkit, built);
     assert!(app.ui().props(text.id()).contains(&Prop::Text("Here".into())));
 }
 

@@ -172,6 +172,33 @@ enum {
 };
 
 /**
+ * The toolkit a library shows its UI with, fixed as it was built: what
+ * an app picks the platform's own strings by, such as icons' names (an SF
+ * Symbol, a symbolic theme icon, a Breeze icon, a Segoe Fluent Icons
+ * glyph). Rust apps choose at compile time (`platform!`'s `macos`,
+ * `windows`, `gtk` and `kde` arms).
+ */
+typedef int32_t MimiToolkit;
+enum {
+  /**
+   * AppKit, on macOS.
+   */
+  MIMI_TOOLKIT_APPKIT = 1,
+  /**
+   * WinUI 3, on Windows.
+   */
+  MIMI_TOOLKIT_WINUI = 2,
+  /**
+   * GTK 4 and libadwaita, on Linux.
+   */
+  MIMI_TOOLKIT_GTK = 3,
+  /**
+   * Qt Quick and Kirigami, on Linux: a build with mitsuami's `kde` feature.
+   */
+  MIMI_TOOLKIT_QT = 4
+};
+
+/**
  * What a translation's argument is.
  */
 typedef int32_t MimiTranslationArgType;
@@ -4207,6 +4234,7 @@ typedef MimiResult (*PFN_mimiSetImagePixels)(MimiNode image,
 typedef MimiResult (*PFN_mimiSetVectorIcon)(MimiNode node, const char* pathData,
                                             const MimiRect2Df* viewBox);
 typedef MimiVersion (*PFN_mimiGetApiVersion)(void);
+typedef MimiToolkit (*PFN_mimiGetToolkit)(void);
 typedef MimiResult (*PFN_mimiEnumerateInstanceExtensionProperties)(
     uint32_t propertyCapacityInput, uint32_t* propertyCountOutput,
     MimiExtensionProperties* properties);
@@ -4555,6 +4583,13 @@ MIMI_API MimiResult mimiSetVectorIcon(MimiNode node, const char* pathData,
  * an instance.
  */
 MIMI_API MimiVersion mimiGetApiVersion(void);
+
+/**
+ * The toolkit this library was built for: any thread may ask, with or
+ * without an instance. Each platform's extension (`MIMI_ROP_appkit_native`,
+ * `…_winui_native`, `…_gtk_native`, `…_qt_native`) is its toolkit's.
+ */
+MIMI_API MimiToolkit mimiGetToolkit(void);
 
 /**
  * The extensions this library has, by the two-call idiom: those its

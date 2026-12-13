@@ -68,6 +68,7 @@
         <type name="MimiDrawnAction" category="enum"/>
         <type name="MimiPointerKind" category="enum"/>
         <type name="MimiPathVerb" category="enum"/>
+        <type name="MimiToolkit" category="enum"/>
         <type name="MimiTranslationArgType" category="enum"/>
         <type name="MimiLengthUnit" category="enum"/>
         <type name="MimiSpacing" category="enum"/>
@@ -1124,6 +1125,12 @@
         <enum value="3" name="MIMI_PATH_VERB_CUBIC_TO" comment=""/>
         <enum value="4" name="MIMI_PATH_VERB_CLOSE" comment=""/>
     </enums>
+    <enums name="MimiToolkit" type="enum" comment="The toolkit a library shows its UI with, fixed as it was built: what an app picks the platform's own strings by, such as icons' names (an SF Symbol, a symbolic theme icon, a Breeze icon, a Segoe Fluent Icons glyph). Rust apps choose at compile time (`platform!`'s `macos`, `windows`, `gtk` and `kde` arms).">
+        <enum value="1" name="MIMI_TOOLKIT_APPKIT" comment="AppKit, on macOS."/>
+        <enum value="2" name="MIMI_TOOLKIT_WINUI" comment="WinUI 3, on Windows."/>
+        <enum value="3" name="MIMI_TOOLKIT_GTK" comment="GTK 4 and libadwaita, on Linux."/>
+        <enum value="4" name="MIMI_TOOLKIT_QT" comment="Qt Quick and Kirigami, on Linux: a build with mitsuami's `kde` feature."/>
+    </enums>
     <enums name="MimiTranslationArgType" type="enum" comment="What a translation's argument is.">
         <enum value="0" name="MIMI_TRANSLATION_ARG_TYPE_STRING" comment=""/>
         <enum value="1" name="MIMI_TRANSLATION_ARG_TYPE_NUMBER" comment="A number, formatted for the language."/>
@@ -2013,6 +2020,10 @@
         <command thread="any">
             <proto><type>MimiVersion</type> <name>mimiGetApiVersion</name></proto>
             <comment>The API version this library has: any thread may ask, with or without an instance.</comment>
+        </command>
+        <command thread="any">
+            <proto><type>MimiToolkit</type> <name>mimiGetToolkit</name></proto>
+            <comment>The toolkit this library was built for: any thread may ask, with or without an instance. Each platform's extension (`MIMI_ROP_appkit_native`, `…_winui_native`, `…_gtk_native`, `…_qt_native`) is its toolkit's.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_SIZE_INSUFFICIENT,MIMI_ERROR_INITIALIZATION_FAILED,MIMI_ERROR_RUNTIME_FAILURE" thread="any">
             <proto><type>MimiResult</type> <name>mimiEnumerateInstanceExtensionProperties</name></proto>
@@ -2949,6 +2960,7 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <type name="MimiDrawnAction"/>
             <type name="MimiPointerKind"/>
             <type name="MimiPathVerb"/>
+            <type name="MimiToolkit"/>
             <type name="MimiTranslationArgType"/>
             <type name="MimiLengthUnit"/>
             <type name="MimiSpacing"/>
@@ -3139,6 +3151,7 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <command name="mimiSetImagePixels"/>
             <command name="mimiSetVectorIcon"/>
             <command name="mimiGetApiVersion"/>
+            <command name="mimiGetToolkit"/>
             <command name="mimiEnumerateInstanceExtensionProperties"/>
             <command name="mimiGetInstanceProcAddr"/>
             <command name="mimiCreateInstance"/>

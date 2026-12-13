@@ -147,6 +147,40 @@ pub extern "C" fn mimiGetApiVersion() -> MimiVersion {
     API_VERSION
 }
 
+/// The toolkit a library shows its UI with, fixed as it was built: what
+/// an app picks the platform's own strings by, such as icons' names (an SF
+/// Symbol, a symbolic theme icon, a Breeze icon, a Segoe Fluent Icons
+/// glyph). Rust apps choose at compile time (`platform!`'s `macos`,
+/// `windows`, `gtk` and `kde` arms).
+pub type MimiToolkit = i32;
+/// AppKit, on macOS.
+pub const MIMI_TOOLKIT_APPKIT: MimiToolkit = 1;
+/// WinUI 3, on Windows.
+pub const MIMI_TOOLKIT_WINUI: MimiToolkit = 2;
+/// GTK 4 and libadwaita, on Linux.
+pub const MIMI_TOOLKIT_GTK: MimiToolkit = 3;
+/// Qt Quick and Kirigami, on Linux: a build with mitsuami's `kde` feature.
+pub const MIMI_TOOLKIT_QT: MimiToolkit = 4;
+
+/// The toolkit this library was built for: any thread may ask, with or
+/// without an instance. Each platform's extension (`MIMI_ROP_appkit_native`,
+/// `…_winui_native`, `…_gtk_native`, `…_qt_native`) is its toolkit's.
+///
+/// @thread any
+/// @global
+#[unsafe(no_mangle)]
+pub extern "C" fn mimiGetToolkit() -> MimiToolkit {
+    #[cfg(target_os = "macos")]
+    let toolkit = MIMI_TOOLKIT_APPKIT;
+    #[cfg(windows)]
+    let toolkit = MIMI_TOOLKIT_WINUI;
+    #[cfg(all(target_os = "linux", not(feature = "kde")))]
+    let toolkit = MIMI_TOOLKIT_GTK;
+    #[cfg(all(target_os = "linux", feature = "kde"))]
+    let toolkit = MIMI_TOOLKIT_QT;
+    toolkit
+}
+
 /// The extensions this library has, by the two-call idiom: those its
 /// crate lists, each with its version. Any thread may call it, with or
 /// without an instance. `MIMI_ERROR_INITIALIZATION_FAILED`: the library
