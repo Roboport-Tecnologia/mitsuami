@@ -250,6 +250,13 @@ pub fn before_run(what: &str) -> Result<()> {
     Ok(())
 }
 
+/// An error unless `instance` is the instance, on its thread, running or
+/// not: what a choice set before the run ([`before_run`]) checks, as there
+/// is no `Ui` yet to ask [`instance_ui`] for.
+pub fn instance(instance: MimiInstance) -> Result<()> {
+    crate::instance::check(instance)
+}
+
 /// The `Ui` of `instance`, checked to be the running instance, on its
 /// thread.
 pub fn instance_ui(instance: MimiInstance) -> Result<Ui> {

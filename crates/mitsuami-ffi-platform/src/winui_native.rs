@@ -182,7 +182,7 @@ pub unsafe extern "C" fn mimiCreateWinUiViewROP(
 pub extern "C" fn mimiSetMenuBarPlaceROP(instance: MimiInstance, place: MimiMenuBarPlaceROP) -> MimiResult {
     extend::extension_api(&EXTENSION, "mimiSetMenuBarPlaceROP", &[("instance", instance.0)], || {
         use mitsuami::winui::MenuBarPlace;
-        extend::instance_ui(instance)?;
+        extend::instance(instance)?;
         extend::before_run("The menu bar's place")?;
         let place = match place {
             MIMI_MENU_BAR_PLACE_BELOW_TITLE_BAR_ROP => MenuBarPlace::BelowTitleBar,
@@ -329,7 +329,7 @@ pub unsafe extern "C" fn mimiMergeWinUiResourcesROP(
 pub extern "C" fn mimiSetToolbarPlaceROP(instance: MimiInstance, place: MimiToolbarPlaceROP) -> MimiResult {
     extend::extension_api(&EXTENSION, "mimiSetToolbarPlaceROP", &[("instance", instance.0)], || {
         use mitsuami::winui::{ToolbarAlign, ToolbarPlace};
-        extend::instance_ui(instance)?;
+        extend::instance(instance)?;
         extend::before_run("The toolbar's place")?;
         let place = match place {
             MIMI_TOOLBAR_PLACE_BELOW_TITLE_BAR_ROP => ToolbarPlace::BelowTitleBar,
@@ -358,7 +358,7 @@ pub extern "C" fn mimiSetToolbarPlaceROP(instance: MimiInstance, place: MimiTool
 pub extern "C" fn mimiSetWindowPlacementROP(instance: MimiInstance, placement: MimiWindowPlacementROP) -> MimiResult {
     extend::extension_api(&EXTENSION, "mimiSetWindowPlacementROP", &[("instance", instance.0)], || {
         use mitsuami::winui::WindowPlacement;
-        extend::instance_ui(instance)?;
+        extend::instance(instance)?;
         extend::before_run("Where windows open")?;
         let placement = match placement {
             MIMI_WINDOW_PLACEMENT_SYSTEM_ROP => WindowPlacement::System,
@@ -385,7 +385,7 @@ pub extern "C" fn mimiSetWindowPlacementROP(instance: MimiInstance, placement: M
 pub extern "C" fn mimiSetFullScreenMenuBarROP(instance: MimiInstance, menuBar: MimiFullScreenMenuBarROP) -> MimiResult {
     extend::extension_api(&EXTENSION, "mimiSetFullScreenMenuBarROP", &[("instance", instance.0)], || {
         use mitsuami::winui::FullScreenMenuBar;
-        extend::instance_ui(instance)?;
+        extend::instance(instance)?;
         extend::before_run("The menu bar in full screen")?;
         let menu_bar = match menuBar {
             MIMI_FULL_SCREEN_MENU_BAR_HIDDEN_ROP => FullScreenMenuBar::Hidden,
