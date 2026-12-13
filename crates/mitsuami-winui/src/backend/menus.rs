@@ -660,9 +660,9 @@ impl WinUiBackend {
     /// item's UIA Invoke (Toggle for a check item), which clicks it as the
     /// pointer does, so the item's `Click` handler reports it. A disabled
     /// control gets no input, so shows no menu.
-    /// Chooses an item of the node's context menu, or of a menu button's
-    /// menu, without opening it.
-    pub(super) fn choose_menu_item(&self, id: NodeId, item: u32, button: bool) -> Result<(), ActionError> {
+    /// Chooses an item of the node's context menu, a menu button's menu or
+    /// a sidebar's item's, without opening it.
+    pub(super) fn choose_menu_item(&self, id: NodeId, item: u32, of: MenuOf) -> Result<(), ActionError> {
         let (element, items, activate) = {
             let state = self.state.borrow();
             let node = state.nodes.get(&id).ok_or(ActionError::UnknownNode)?;
@@ -670,14 +670,15 @@ impl WinUiBackend {
                 return Err(ActionError::Disabled);
             }
             // A sidebar's items each have a menu of their own.
-            if let (false, super::Widget::Sidebar(sidebar)) = (button, &node.widget) {
+            if of == MenuOf::SidebarItem {
+                let super::Widget::Sidebar(sidebar) = &node.widget else { return Err(ActionError::Unsupported) };
                 let found = sidebar.with_menu(item, |menu| {
                     let element = menu.items.borrow().get(&item).map(|(element, _)| element.clone());
                     element.map(|e| (e, menu.items.clone(), menu.activate.clone()))
                 });
                 found.flatten().ok_or(ActionError::Unsupported)?
             } else {
-                let menu = if button { &node.button_menu } else { &node.context_menu };
+                let menu = if of == MenuOf::Button { &node.button_menu } else { &node.context_menu };
                 let menu = menu.as_ref().filter(|menu| menu.flyout.is_some()).ok_or(ActionError::Unsupported)?;
                 let element = menu.items.borrow().get(&item).map(|(element, _)| element.clone());
                 (element.ok_or(ActionError::Unsupported)?, menu.items.clone(), menu.activate.clone())
@@ -706,4 +707,15 @@ impl WinUiBackend {
             Ok(())
         }
     }
+}
+
+/// Which of a node's menus an item is chosen in.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum MenuOf {
+    /// The node's context menu.
+    Context,
+    /// A menu or split button's own.
+    Button,
+    /// One of a sidebar's items' own.
+    SidebarItem,
 }

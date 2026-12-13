@@ -10,8 +10,9 @@ use super::{KirigamiBackend, Widget, document_tab_titles, option_texts, radio_op
 impl KirigamiBackend {
     pub(super) fn perform_action(&mut self, id: NodeId, action: &A11yAction) -> Result<(), ActionError> {
         match action {
-            A11yAction::ContextMenuItem(item) => return self.choose_menu_item(id, *item, false),
-            A11yAction::MenuItem(item) => return self.choose_menu_item(id, *item, true),
+            A11yAction::ContextMenuItem(item) => return self.choose_menu_item(id, *item, MenuOf::Context),
+            A11yAction::SidebarItemMenuItem(item) => return self.choose_menu_item(id, *item, MenuOf::SidebarItem),
+            A11yAction::MenuItem(item) => return self.choose_menu_item(id, *item, MenuOf::Button),
             _ => {}
         }
         // A table's header: pressed as a click on it does, which sorts.
@@ -241,23 +242,23 @@ impl KirigamiBackend {
     }
 
     /// What assistive technology does once it has shown the menu (the
-    /// node's context menu, or a menu button's own): trigger the item's
+    /// node's context menu, a menu button's own or a sidebar's item's):
+    /// trigger the item's
     /// action, as clicking it does. A disabled item (or one in a disabled
     /// container) gets no input, so it shows no menu.
-    fn choose_menu_item(&self, id: NodeId, item: u32, button: bool) -> Result<(), ActionError> {
+    fn choose_menu_item(&self, id: NodeId, item: u32, of: MenuOf) -> Result<(), ActionError> {
         let action = {
             let state = self.state.borrow();
             let node = state.nodes.get(&id).ok_or(ActionError::UnknownNode)?;
             if !node.widget.item().bool("enabled") {
                 return Err(ActionError::Disabled);
             }
-            match (&node.widget, button) {
+            match (&node.widget, of) {
                 // A sidebar's items each have a menu of their own.
-                (Widget::Sidebar { page, menus, .. }, false) => menus.action(*page, item),
-                _ => {
-                    let menu = if button { &node.button_menu } else { &node.context_menu };
-                    menu.as_ref().and_then(|menu| menu.action(item))
-                }
+                (Widget::Sidebar { page, menus, .. }, MenuOf::SidebarItem) => menus.action(*page, item),
+                (_, MenuOf::SidebarItem) => None,
+                (_, MenuOf::Button) => node.button_menu.as_ref().and_then(|menu| menu.action(item)),
+                (_, MenuOf::Context) => node.context_menu.as_ref().and_then(|menu| menu.action(item)),
             }
             .ok_or(ActionError::Unsupported)?
         };
@@ -268,4 +269,15 @@ impl KirigamiBackend {
         action.invoke("trigger");
         Ok(())
     }
+}
+
+/// Which of a node's menus an item is chosen in.
+#[derive(Clone, Copy, PartialEq)]
+enum MenuOf {
+    /// The node's context menu.
+    Context,
+    /// A menu or split button's own.
+    Button,
+    /// One of a sidebar's items' own.
+    SidebarItem,
 }

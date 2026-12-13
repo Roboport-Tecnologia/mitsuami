@@ -186,7 +186,7 @@ impl<T: PartialEq + Clone + 'static> View for Sidebar<T> {
                     activate(value);
                 }
             }
-            UiEvent::ContextMenuItem(_) => menus.handle(event),
+            UiEvent::SidebarItemMenuItem(_) => menus.handle(event),
             _ => {}
         });
         if let Some(showing) = showing {

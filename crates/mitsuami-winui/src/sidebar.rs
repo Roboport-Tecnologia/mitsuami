@@ -187,8 +187,10 @@ impl Sidebar {
                 w::AutomationProperties::SetName(&item.cast::<w::DependencyObject>()?, &data.title)?;
                 let index = items.len();
                 let (events, id) = (self.emitter.clone(), self.id);
-                let mut context =
-                    ContextMenu::new(Rc::new(move |chosen| events.emit(id, UiEvent::ContextMenuItem(chosen))), None);
+                let mut context = ContextMenu::new(
+                    Rc::new(move |chosen| events.emit(id, UiEvent::SidebarItemMenuItem(chosen))),
+                    None,
+                );
                 context.update(&data.menu, format!("sidebar-{}-{index}", self.id))?;
                 if let Some(flyout) = context.flyout() {
                     item.cast::<w::IUIElement>()?.SetContextFlyout(flyout)?;

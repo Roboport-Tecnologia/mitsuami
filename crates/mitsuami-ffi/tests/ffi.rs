@@ -1697,14 +1697,38 @@ async fn a_sidebar_shows_its_sections_and_reports_choices(app: TestApp) {
     app.settle().await;
     heard();
 
-    // Choices count items across sections.
+    // The sidebar's own context menu, its ids apart from its items'.
+    let own = [menu_item(MIMI_MENU_ITEM_KIND_ITEM, 9, c"Add Device…")];
+    assert_eq!(unsafe { mimiSetMenu(sidebar, MIMI_MENU_TARGET_CONTEXT_MENU, 1, own.as_ptr()) }, MIMI_SUCCESS);
+    app.settle().await;
+    heard();
+
+    // Choices count items across sections; an item's menu says it's an
+    // item's.
     app.get_by_role(Role::ListItem, "General").select().await;
     app.get_by_role(Role::ListItem, "Bluetooth").double_click().await;
     app.get_by_role(Role::ListItem, "Wi-Fi").choose_menu_item(&["Forget"]).await;
-    let heard = heard();
-    assert!(heard.contains(&"chose sidebar 2".to_string()), "{heard:?}");
-    assert!(heard.contains(&"activated sidebar 1".to_string()), "{heard:?}");
-    assert!(heard.contains(&"menu sidebar 1 item 9".to_string()), "{heard:?}");
+    let heard_now = heard();
+    assert!(heard_now.contains(&"chose sidebar 2".to_string()), "{heard_now:?}");
+    assert!(heard_now.contains(&"activated sidebar 1".to_string()), "{heard_now:?}");
+    let item = format!("menu sidebar {MIMI_MENU_TARGET_SIDEBAR_ITEM} item 9");
+    let own_menu = format!("menu sidebar {MIMI_MENU_TARGET_CONTEXT_MENU} item 9");
+    assert!(heard_now.contains(&item), "{heard_now:?}");
+    assert!(!heard_now.contains(&own_menu), "{heard_now:?}");
+    // Kirigami's sidebar, a page, shows no context menu of its own; the
+    // others' come as the sidebar's context menu.
+    match app.ui().perform(sidebar.id(), &mitsuami::core::A11yAction::ContextMenuItem(9)) {
+        Err(mitsuami::core::ActionError::Unsupported) if cfg!(feature = "kde") && !app.is_headless() => {}
+        result => {
+            assert_eq!(result, Ok(()));
+            app.settle().await;
+            assert_eq!(heard(), [own_menu]);
+        }
+    }
+    // Items' menus come with the sections.
+    let refused = unsafe { mimiSetMenu(sidebar, MIMI_MENU_TARGET_SIDEBAR_ITEM, 1, own.as_ptr()) };
+    assert_eq!(refused, MIMI_ERROR_VALIDATION_FAILURE);
+    assert!(last_message().contains("[MIMI-SetMenu-menu-own-call]"), "{}", last_message());
 
     // Fewer items than the one chosen: none is chosen.
     assert_eq!(mimiSetIndexProperty(sidebar, MIMI_INDEX_PROPERTY_SELECTED, 2), MIMI_SUCCESS);

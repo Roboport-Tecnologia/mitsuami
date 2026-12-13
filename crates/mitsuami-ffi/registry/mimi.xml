@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <registry>
-    <comment>mitsuami's C API registry, laid out as OpenXR's xr.xml. Generated from the crate's Rust source by mitsuami-ffi-gen: don't edit. A command with thread="any" may be called from any thread; the others only on the instance's. Every MimiResult a command can return is in its successcodes or errorcodes. A property says the node kinds that take it in kinds, and a node event the kinds that send it by themselves, and in enabledby the properties or commands that turn it on for any node that takes them (all: every kind). A node kind says the command that makes it in create, and the text property its create info's text sets in text. An enum property says the enum its values are in enum, and a member of a struct with a mask the bit of it that applies the member in mask. A command's node parameter that only one create call makes says that call and its output in made (mimiCreateTextAreaROP.column), as does an event about a node only the nodes that call makes send, and a command that makes a request the structure type of the event that answers it in answer. A string with path="true" (a parameter, a member, or the value a text property takes) is a path in the platform's own encoding, not necessarily UTF-8: on Unix its bytes, on Windows WTF-8. A create call's node output made as another output's child says that output in parent; a create info's node that the call moves into an output says the output in reparents; a setter's value that's a property of a node its create call made, which the user may change after, says the output and the property in mirrors (area.MIMI_TEXT_PROPERTY_TEXT). A property value says its value before any set in default, as does a member of a struct with a mask (a length as UNIT,value, the unit alone for MIMI_LENGTH_UNIT_AUTO; edges as one length, every side's; a grid placement as start,span; an array of tracks, "", as none). An event's member that carries a property's new value, as the user changed it, says the property in reports.</comment>
+    <comment>mitsuami's C API registry, laid out as OpenXR's xr.xml. Generated from the crate's Rust source by mitsuami-ffi-gen: don't edit. A command with thread="any" may be called from any thread; the others only on the instance's. Every MimiResult a command can return is in its successcodes or errorcodes. A property says the node kinds that take it in kinds, and a node event the kinds that send it by themselves, and in enabledby the properties or commands that turn it on for any node that takes them (all: every kind). A node kind says the command that makes it in create, and the text property its create info's text sets in text. An enum property says the enum its values are in enum, and a member of a struct with a mask the bit of it that applies the member in mask. A command's node parameter that only one create call makes says that call and its output in made (mimiCreateTextAreaROP.column), as does an event about a node only the nodes that call makes send, and a command that makes a request the structure type of the event that answers it in answer. A string with path="true" (a parameter, a member, or the value a text property takes) is a path in the platform's own encoding, not necessarily UTF-8: on Unix its bytes, on Windows WTF-8. A create call's node output made as another output's child says that output in parent; a create info's node that the call moves into an output says the output in reparents; a setter's value that's a property of a node its create call made, which the user may change after, says the output and the property in mirrors (area.MIMI_TEXT_PROPERTY_TEXT). A property value says its value before any set in default, as does a member of a struct with a mask (a length as UNIT,value, the unit alone for MIMI_LENGTH_UNIT_AUTO; edges as one length, every side's; a grid placement as start,span; an array of tracks, "", as none). An event's member that carries a property's new value, as the user changed it, says the property in reports. A struct's menu items say in target the MimiMenuTarget their choices come with.</comment>
     <tags>
         <tag name="BTV" author="bemtvi" contact="https://github.com/bemtvi"/>
         <tag name="ROP" author="Roboport" contact="https://github.com/Roboport-Tecnologia/mitsuami"/>
@@ -424,7 +424,7 @@
             <member><type>MimiExtent2Df</type> <name>size</name></member>
         </type>
         <type category="struct" name="MimiEventDataMenuItemChosen" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_MENU_BUTTON,MIMI_NODE_KIND_SPLIT_BUTTON,MIMI_NODE_KIND_SIDEBAR" enabledby="mimiSetMenu,mimiSetMenuBar">
-            <comment>The user chose a menu item: by a click or its shortcut. `node` is the node whose context menu or button menu it was, the window whose menu bar, or `MIMI_NULL_HANDLE` for the app's menu bar and the tray.</comment>
+            <comment>The user chose a menu item: by a click or its shortcut. `node` is the node whose context menu or button menu it was, the sidebar whose item's, the window whose menu bar, or `MIMI_NULL_HANDLE` for the app's menu bar and the tray. `menu` says which of them: each has its own ids.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
@@ -709,7 +709,7 @@
             <member optional="true" len="null-terminated">const <type>char</type>* <name>iconFile</name></member>
             <member optional="true" len="null-terminated">const <type>char</type>* <name>tooltip</name></member>
             <member><type>uint32_t</type> <name>itemCount</name></member>
-            <member len="itemCount">const <type>MimiMenuItem</type>* <name>items</name></member>
+            <member len="itemCount" target="MIMI_MENU_TARGET_TRAY">const <type>MimiMenuItem</type>* <name>items</name></member>
         </type>
         <type category="struct" name="MimiFileDropInfo">
             <comment>What a container takes dropped on it from the platform's file manager.</comment>
@@ -880,8 +880,8 @@
             <member optional="true" len="null-terminated">const <type>char</type>* <name>title</name></member>
             <member optional="true" len="null-terminated">const <type>char</type>* <name>icon</name><comment>Its icon in the platform's own set (an SF Symbol, a symbolic theme icon, a Segoe Fluent Icons glyph); NULL or empty: none.</comment></member>
             <member optional="true" len="null-terminated">const <type>char</type>* <name>subtitle</name><comment>A second line under the title, in the platform's secondary style; NULL or empty: none.</comment></member>
-            <member><type>uint32_t</type> <name>menuItemCount</name><comment>Its context menu (none: no menu), shown the platform's way on the item. Choosing an item sends `MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN` from the sidebar, so ids are unique across its items.</comment></member>
-            <member len="menuItemCount">const <type>MimiMenuItem</type>* <name>menuItems</name></member>
+            <member><type>uint32_t</type> <name>menuItemCount</name><comment>Its context menu (none: no menu), shown the platform's way on the item. Choosing an item sends `MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN` from the sidebar, with `MIMI_MENU_TARGET_SIDEBAR_ITEM`: ids are unique across its items, and apart from the sidebar's own context menu's.</comment></member>
+            <member len="menuItemCount" target="MIMI_MENU_TARGET_SIDEBAR_ITEM">const <type>MimiMenuItem</type>* <name>menuItems</name></member>
         </type>
         <type category="struct" name="MimiSidebarSection">
             <comment>A group of a sidebar's items, under a heading unless its title is NULL or empty.</comment>
@@ -1198,6 +1198,7 @@
         <enum value="2" name="MIMI_MENU_TARGET_BUTTON_MENU" comment="A menu button's or split button's menu."/>
         <enum value="3" name="MIMI_MENU_TARGET_MENU_BAR" comment="The app's or a window's menu bar."/>
         <enum value="4" name="MIMI_MENU_TARGET_TRAY" comment="The tray icon's menu."/>
+        <enum value="5" name="MIMI_MENU_TARGET_SIDEBAR_ITEM" comment="The menu of one of a sidebar's items (`MimiSidebarItem.menuItems`), chosen from the sidebar: apart from the sidebar's own context menu. Set with the sidebar's sections, not by `mimiSetMenu`."/>
     </enums>
     <enums name="MimiNodeKind" type="enum" comment="What a node is.">
         <enum value="1" name="MIMI_NODE_KIND_CONTAINER" create="mimiCreateNode" comment="A box that lays out its children: a column unless its layout says otherwise."/>

@@ -358,7 +358,13 @@ enum {
   /**
    * The tray icon's menu.
    */
-  MIMI_MENU_TARGET_TRAY = 4
+  MIMI_MENU_TARGET_TRAY = 4,
+  /**
+   * The menu of one of a sidebar's items (`MimiSidebarItem.menuItems`),
+   * chosen from the sidebar: apart from the sidebar's own context menu.
+   * Set with the sidebar's sections, not by `mimiSetMenu`.
+   */
+  MIMI_MENU_TARGET_SIDEBAR_ITEM = 5
 };
 
 /**
@@ -2758,8 +2764,9 @@ struct MimiEventDataNodeResized {
 
 /**
  * The user chose a menu item: by a click or its shortcut. `node` is the node
- * whose context menu or button menu it was, the window whose menu bar, or
- * `MIMI_NULL_HANDLE` for the app's menu bar and the tray.
+ * whose context menu or button menu it was, the sidebar whose item's, the
+ * window whose menu bar, or `MIMI_NULL_HANDLE` for the app's menu bar and
+ * the tray. `menu` says which of them: each has its own ids.
  */
 struct MimiEventDataMenuItemChosen {
   MimiStructureType type;
@@ -3712,7 +3719,9 @@ struct MimiSidebarItem {
   /**
    * Its context menu (none: no menu), shown the platform's way on the
    * item. Choosing an item sends `MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN`
-   * from the sidebar, so ids are unique across its items.
+   * from the sidebar, with `MIMI_MENU_TARGET_SIDEBAR_ITEM`: ids are
+   * unique across its items, and apart from the sidebar's own context
+   * menu's.
    */
   uint32_t menuItemCount;
   const MimiMenuItem* menuItems;

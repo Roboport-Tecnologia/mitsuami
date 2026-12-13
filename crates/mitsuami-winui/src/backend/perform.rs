@@ -7,14 +7,16 @@ use windows_core::Interface;
 use super::controls::{option_texts, radio_options};
 use super::fields::inner_text_box;
 use super::focus::is_control;
+use super::menus::MenuOf;
 use super::{Widget, WinUiBackend};
 use crate::bindings as w;
 
 impl WinUiBackend {
     pub(super) fn perform_action(&mut self, id: NodeId, action: &A11yAction) -> Result<(), ActionError> {
         match action {
-            A11yAction::ContextMenuItem(item) => return self.choose_menu_item(id, *item, false),
-            A11yAction::MenuItem(item) => return self.choose_menu_item(id, *item, true),
+            A11yAction::ContextMenuItem(item) => return self.choose_menu_item(id, *item, MenuOf::Context),
+            A11yAction::SidebarItemMenuItem(item) => return self.choose_menu_item(id, *item, MenuOf::SidebarItem),
+            A11yAction::MenuItem(item) => return self.choose_menu_item(id, *item, MenuOf::Button),
             _ => {}
         }
         // A list's rows: select or activate them, as clicking or double

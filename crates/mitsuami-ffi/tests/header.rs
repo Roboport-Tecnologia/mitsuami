@@ -25,6 +25,10 @@ impl mitsuami_ffi_gen::Facts for Facts {
     fn layout_default(&self, member: &str) -> Option<String> {
         mitsuami_ffi::facts::layout_default(member)
     }
+
+    fn menu_target(&self, member: &str) -> Option<i64> {
+        mitsuami_ffi::facts::menu_target(member)
+    }
 }
 
 /// The example the README shows compiles against the header, warnings as

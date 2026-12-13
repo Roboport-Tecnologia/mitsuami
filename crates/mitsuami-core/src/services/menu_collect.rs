@@ -166,7 +166,7 @@ fn install_menu(
 
 /// The context menus of items a node shows as data, as a `Sidebar` shows
 /// its items: each item's menu as data, sent with the item, and the
-/// handlers of all of them, which the node's `ContextMenuItem` runs. Ids
+/// handlers of all of them, which the node's `SidebarItemMenuItem` runs. Ids
 /// are unique across the items' menus, and stay the same while their
 /// structure does, as a context menu's do.
 #[doc(hidden)]
@@ -213,9 +213,9 @@ impl ItemMenus {
         entries
     }
 
-    /// Runs the handler of the item `ContextMenuItem` names, if any.
+    /// Runs the handler of the item `SidebarItemMenuItem` names, if any.
     pub fn handle(&self, event: &UiEvent) {
-        let UiEvent::ContextMenuItem(item) = event else { return };
+        let UiEvent::SidebarItemMenuItem(item) = event else { return };
         let Some(handler) = self.state.borrow().handlers.get(item).cloned() else { return };
         match self.scope {
             Some(scope) if scope.is_alive() => scope.with(|| handler()),

@@ -181,6 +181,9 @@ pub enum A11yAction {
     /// assistive technology does once it has shown the menu. The menu
     /// itself never opens.
     ContextMenuItem(u32),
+    /// Choose the item with this id in the menu of one of a `Sidebar`'s
+    /// items, as `ContextMenuItem` does a node's own. The menu never opens.
+    SidebarItemMenuItem(u32),
     /// Choose the item of a `MenuButton`'s or `SplitButton`'s menu with
     /// this id, as assistive technology does once the button has shown it.
     /// The menu itself never opens. (`Activate` would open a menu button's,

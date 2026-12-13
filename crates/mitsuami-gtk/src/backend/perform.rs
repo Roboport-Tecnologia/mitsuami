@@ -31,20 +31,21 @@ impl GtkBackend {
             };
             return choose_context_item(&actions, *item);
         }
-        // Any node's, list rows' included. A disabled widget shows none.
-        if let A11yAction::ContextMenuItem(item) = action {
+        // Any node's, list rows' included, or a sidebar's items' own. A
+        // disabled widget shows none.
+        if let A11yAction::ContextMenuItem(item) | A11yAction::SidebarItemMenuItem(item) = action {
             let actions = {
                 let state = self.state.borrow();
                 let node = state.nodes.get(&id).ok_or(ActionError::UnknownNode)?;
                 if !node.widget.focus_widget().is_sensitive() {
                     return Err(ActionError::Disabled);
                 }
-                // A sidebar's items each have a menu of their own.
-                let sidebar = match &node.widget {
-                    Widget::Sidebar(sidebar) => sidebar.chooser(*item),
-                    _ => None,
-                };
-                node.context_menu.as_ref().map(ContextMenu::chooser).or(sidebar).ok_or(ActionError::Unsupported)?
+                match (action, &node.widget) {
+                    (A11yAction::SidebarItemMenuItem(_), Widget::Sidebar(sidebar)) => sidebar.chooser(*item),
+                    (A11yAction::SidebarItemMenuItem(_), _) => None,
+                    _ => node.context_menu.as_ref().map(ContextMenu::chooser),
+                }
+                .ok_or(ActionError::Unsupported)?
             };
             return choose_context_item(&actions, *item);
         }

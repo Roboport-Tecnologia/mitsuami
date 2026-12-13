@@ -489,8 +489,9 @@ pub struct MimiEventDataNodeResized {
 }
 
 /// The user chose a menu item: by a click or its shortcut. `node` is the node
-/// whose context menu or button menu it was, the window whose menu bar, or
-/// `MIMI_NULL_HANDLE` for the app's menu bar and the tray.
+/// whose context menu or button menu it was, the sidebar whose item's, the
+/// window whose menu bar, or `MIMI_NULL_HANDLE` for the app's menu bar and
+/// the tray. `menu` says which of them: each has its own ids.
 #[repr(C)]
 pub struct MimiEventDataMenuItemChosen {
     pub r#type: MimiStructureType,
@@ -1171,16 +1172,10 @@ fn deliver(id: NodeId, event: &UiEvent) {
             MIMI_TYPE_EVENT_DATA_WINDOW_MAXIMIZED_CHANGED,
             maximized: flag(*on)
         ),
-        UiEvent::ContextMenuItem(item) => send!(
+        UiEvent::ContextMenuItem(item) | UiEvent::MenuItem(item) | UiEvent::SidebarItemMenuItem(item) => send!(
             MimiEventDataMenuItemChosen,
             MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN,
-            menu: MIMI_MENU_TARGET_CONTEXT_MENU,
-            itemId: *item
-        ),
-        UiEvent::MenuItem(item) => send!(
-            MimiEventDataMenuItemChosen,
-            MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN,
-            menu: MIMI_MENU_TARGET_BUTTON_MENU,
+            menu: menu_target(event).expect("a node's menu's event"),
             itemId: *item
         ),
         UiEvent::FilesDropped(dropped) => {
@@ -1248,5 +1243,15 @@ impl Ending {
 impl Drop for Ending {
     fn drop(&mut self) {
         ENDING.with(|e| e.set(false));
+    }
+}
+
+/// The menu a node's chosen item came from, as `MENU_ITEM_CHOSEN` says it.
+pub(crate) fn menu_target(event: &UiEvent) -> Option<MimiMenuTarget> {
+    match event {
+        UiEvent::ContextMenuItem(_) => Some(MIMI_MENU_TARGET_CONTEXT_MENU),
+        UiEvent::MenuItem(_) => Some(MIMI_MENU_TARGET_BUTTON_MENU),
+        UiEvent::SidebarItemMenuItem(_) => Some(MIMI_MENU_TARGET_SIDEBAR_ITEM),
+        _ => None,
     }
 }

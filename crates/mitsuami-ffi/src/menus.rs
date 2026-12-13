@@ -44,6 +44,13 @@ pub const MIMI_MENU_TARGET_BUTTON_MENU: MimiMenuTarget = 2;
 pub const MIMI_MENU_TARGET_MENU_BAR: MimiMenuTarget = 3;
 /// The tray icon's menu.
 pub const MIMI_MENU_TARGET_TRAY: MimiMenuTarget = 4;
+/// The menu of one of a sidebar's items (`MimiSidebarItem.menuItems`),
+/// chosen from the sidebar: apart from the sidebar's own context menu.
+/// Set with the sidebar's sections, not by `mimiSetMenu`.
+pub const MIMI_MENU_TARGET_SIDEBAR_ITEM: MimiMenuTarget = 5;
+
+/// What the tray's items' choices come with.
+pub(crate) const TRAY_TARGET: MimiMenuTarget = MIMI_MENU_TARGET_TRAY;
 
 /// One entry of a menu, in a flat list. It has a `type` and `next`, as
 /// every struct that describes something does, so an item can grow (an
@@ -84,6 +91,7 @@ pub struct MimiTrayInfo {
     pub tooltip: *const c_char,
     pub itemCount: u32,
     /// @len itemCount
+    /// @target MIMI_MENU_TARGET_TRAY
     pub items: *const MimiMenuItem,
 }
 
@@ -271,6 +279,13 @@ pub unsafe extern "C" fn mimiSetMenu(
                     "menu bars and the tray are set by mimiSetMenuBar and mimiSetTray",
                 ));
             }
+            MIMI_MENU_TARGET_SIDEBAR_ITEM => {
+                return Err(Error::of(
+                    "menu",
+                    "own-call",
+                    "a sidebar's items' menus are set with its sections, by mimiSetSidebarSections",
+                ));
+            }
             other => return Err(Error::of("menu", "enum", format!("menu is {other}, which isn't a MimiMenuTarget"))),
         };
         crate::set_prop(&ui, id, prop)?;
@@ -386,7 +401,7 @@ pub unsafe extern "C" fn mimiSetTray(instance: MimiInstance, trayInfo: *const Mi
         let icon_file = unsafe { text(info.iconFile, "trayInfo.iconFile")? };
         let tooltip = unsafe { text(info.tooltip, "trayInfo.tooltip")? };
         let entries = unsafe { entries(info.items, info.itemCount)? };
-        let menu = menu_of(MenuData { title: String::new(), entries }, MIMI_MENU_TARGET_TRAY, None);
+        let menu = menu_of(MenuData { title: String::new(), entries }, TRAY_TARGET, None);
         let mut tray = mitsuami::core::services::TrayIcon::new(title).tooltip(tooltip).menu(menu);
         let file = (!icon_file.is_empty()).then(|| mitsuami::core::AppIcon::file(icon_file));
         match (icon_name.is_empty(), file) {

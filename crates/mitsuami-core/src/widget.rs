@@ -1086,7 +1086,8 @@ pub struct SidebarItemData {
     pub subtitle: Option<String>,
     /// Its context menu (empty: none). The platform shows it its own way,
     /// on the item, and reports the choice as the sidebar's
-    /// `ContextMenuItem`; ids are unique across the sidebar's items.
+    /// `SidebarItemMenuItem`; ids are unique across the sidebar's items,
+    /// and apart from the sidebar's own context menu's.
     pub menu: Vec<crate::services::MenuEntry>,
 }
 

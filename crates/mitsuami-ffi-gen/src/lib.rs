@@ -101,6 +101,12 @@ pub trait Facts {
         let _ = member;
         None
     }
+    /// The `MimiMenuTarget` a struct's menu's choices come with
+    /// (`MimiSidebarItem.menuItems`); `None` for none of this library's.
+    fn menu_target(&self, member: &str) -> Option<i64> {
+        let _ = member;
+        None
+    }
 }
 
 /// The enums whose values are properties.
@@ -175,6 +181,17 @@ fn fact_attributes(api: &Api, facts: &dyn Facts) -> HashMap<String, String> {
             if let Some(start) = facts.layout_default(&m.name) {
                 assert_eq!(tag, start, "MimiLayoutInfo.{}'s @default isn't what nodes start at", m.name);
             }
+        }
+    }
+    // A menu's target is the one its choices come with.
+    let targets = values("MimiMenuTarget");
+    for s in &api.structs {
+        for m in s.members.iter().filter(|m| m.target.is_some()) {
+            let target = m.target.as_deref().unwrap();
+            let at = format!("{}.{}", s.name, m.name);
+            let value = targets.iter().find(|(n, _)| n == target).expect("checked as parsed").1;
+            let sent = facts.menu_target(&at).unwrap_or_else(|| panic!("no facts for {at}'s target"));
+            assert_eq!(sent, value, "{at} says @target {target}, but its choices come with {sent}");
         }
     }
     let types = values("MimiStructureType");
@@ -530,6 +547,9 @@ struct Member {
     /// An event's member that carries a property's new value, as the user
     /// changed it (`@reports MIMI_TEXT_PROPERTY_VALUE`): that property.
     reports: Option<String>,
+    /// A menu's items, whose choices come as `MENU_ITEM_CHOSEN` with this
+    /// target (`@target MIMI_MENU_TARGET_SIDEBAR_ITEM`).
+    target: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -846,7 +866,8 @@ impl Api {
                             s.ident
                         );
                         let reports = doc.tag("reports").map(str::to_string);
-                        Member { name, ty, doc, optional, len, mask, path, reparents, reports }
+                        let target = doc.tag("target").map(str::to_string);
+                        Member { name, ty, doc, optional, len, mask, path, reparents, reports, target }
                     })
                     .collect();
                 self.structs.push(Struct { name, doc, members, type_value: None });
@@ -1140,6 +1161,21 @@ impl Api {
                 assert!(
                     enums.filter(|e| e.0 == family).flat_map(|e| &e.2).any(|v| v.name == property),
                     "{at}: {property} isn't a {family}"
+                );
+            }
+        }
+        // A struct's menu: its items' choices' target, a MimiMenuTarget,
+        // which every one says.
+        for s in &self.structs {
+            for m in &s.members {
+                let at = format!("{}.{}", s.name, m.name);
+                let menu = m.ty.base == "MimiMenuItem";
+                assert!(m.target.is_none() || menu, "{at}: @target on what isn't a menu's items");
+                let Some(target) = m.target.as_deref().or(menu.then_some("")) else { continue };
+                let enums = self.enums.iter().chain(base.into_iter().flat_map(|b| &b.enums));
+                assert!(
+                    enums.filter(|e| e.0 == "MimiMenuTarget").flat_map(|e| &e.2).any(|v| v.name == target),
+                    "{at}: @target {target:?} isn't a MimiMenuTarget (a menu's items say which)"
                 );
             }
         }
@@ -1898,7 +1934,8 @@ fn registry(api: &Api, reservations: &Reservations) -> String {
          alone for MIMI_LENGTH_UNIT_AUTO; edges as one length, every side's; a grid \
          placement as start,span; an array of tracks, \"\", as none). An event's member that \
          carries a property's new value, as the user changed it, says the property in \
-         reports.</comment>"
+         reports. A struct's menu items say in target the MimiMenuTarget their choices come \
+         with.</comment>"
     );
     x.push_str("    <tags>\n");
     for (tag, author, contact) in &reservations.tags {
@@ -2076,6 +2113,9 @@ fn api_types(api: &Api, x: &mut String) {
             }
             if let Some(property) = &m.reports {
                 let _ = write!(attrs, " reports=\"{property}\"");
+            }
+            if let Some(target) = &m.target {
+                let _ = write!(attrs, " target=\"{target}\"");
             }
             if m.mask.is_some() {
                 attrs.push_str(&default_attrs(&m.doc));

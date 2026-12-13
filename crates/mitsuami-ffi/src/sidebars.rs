@@ -18,9 +18,12 @@ pub struct MimiSidebarItem {
     pub subtitle: *const c_char,
     /// Its context menu (none: no menu), shown the platform's way on the
     /// item. Choosing an item sends `MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN`
-    /// from the sidebar, so ids are unique across its items.
+    /// from the sidebar, with `MIMI_MENU_TARGET_SIDEBAR_ITEM`: ids are
+    /// unique across its items, and apart from the sidebar's own context
+    /// menu's.
     pub menuItemCount: u32,
     /// @len menuItemCount
+    /// @target MIMI_MENU_TARGET_SIDEBAR_ITEM
     pub menuItems: *const MimiMenuItem,
 }
 

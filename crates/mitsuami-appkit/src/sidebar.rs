@@ -191,7 +191,7 @@ define_class!(
         #[unsafe(method(chose:))]
         fn chose(&self, sender: &NSMenuItem) {
             let SourceIvars { id, events, .. } = self.ivars();
-            events.emit(*id, UiEvent::ContextMenuItem(sender.tag() as u32));
+            events.emit(*id, UiEvent::SidebarItemMenuItem(sender.tag() as u32));
         }
 
         /// The table's double action: a double-click on an item activates

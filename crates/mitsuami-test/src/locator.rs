@@ -587,7 +587,12 @@ impl<'a> Locator<'a> {
         };
         // A menu just built reaches the platform first.
         self.app.settle().await;
-        if let Err(e) = self.app.ui().perform(node, &A11yAction::ContextMenuItem(item.id)) {
+        // A sidebar's item's menu is the sidebar's, apart from its own.
+        let action = match (self.app.ui().kind(node), self.node().role) {
+            (Some(WidgetKind::Sidebar), Role::ListItem) => A11yAction::SidebarItemMenuItem(item.id),
+            _ => A11yAction::ContextMenuItem(item.id),
+        };
+        if let Err(e) = self.app.ui().perform(node, &action) {
             self.fail(&format!("cannot choose {path:?} in the context menu of {}: {e}", self.query));
         }
         self.app.settle().await;

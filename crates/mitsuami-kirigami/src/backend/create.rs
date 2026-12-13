@@ -63,7 +63,7 @@ impl State {
                 let menus = Rc::new(super::SidebarMenus {
                     entries: RefCell::default(),
                     menu: RefCell::new(crate::services::ContextMenu::new(move |chosen| {
-                        events.emit(id, UiEvent::ContextMenuItem(chosen))
+                        events.emit(id, UiEvent::SidebarItemMenuItem(chosen))
                     })),
                 });
                 // Made for the item right-clicked, before the page pops it up.

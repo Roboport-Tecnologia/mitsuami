@@ -116,7 +116,9 @@ fn samples(ty: MimiStructureType) -> Option<Vec<UiEvent>> {
         MIMI_TYPE_EVENT_DATA_WINDOW_FRAME_CHANGED => {
             vec![UiEvent::FrameChanged(WindowFrame { position: None, size: Size::ZERO })]
         }
-        MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN => vec![UiEvent::MenuItem(0), UiEvent::ContextMenuItem(0)],
+        MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN => {
+            vec![UiEvent::MenuItem(0), UiEvent::ContextMenuItem(0), UiEvent::SidebarItemMenuItem(0)]
+        }
         MIMI_TYPE_EVENT_DATA_FILES_DROPPED => vec![UiEvent::FilesDropped(vec![PathBuf::new()])],
         MIMI_TYPE_EVENT_DATA_FILE_DROP_HOVER_CHANGED => vec![UiEvent::DropHover(true)],
         MIMI_TYPE_EVENT_DATA_SIDEBAR_SHOWN_CHANGED => vec![UiEvent::SidebarShownChanged(true)],
@@ -204,6 +206,18 @@ pub fn enum_property_takes(property: i64, value: i64) -> bool {
 pub fn command_kinds(command: &str, param: &str) -> Option<Vec<i64>> {
     let takes = kinds::takes(command, param)?;
     Some(kinds().into_iter().filter(|(_, k)| takes.takes(*k)).map(|(n, _)| i64::from(n)).collect())
+}
+
+/// The `MimiMenuTarget` a struct's menu's choices come with, as its
+/// `@target` says: the event the platform reports a sidebar's items' with,
+/// as `MENU_ITEM_CHOSEN` maps it, or the target the tray's are sent with.
+pub fn menu_target(member: &str) -> Option<i64> {
+    let event = match member {
+        "MimiSidebarItem.menuItems" => UiEvent::SidebarItemMenuItem(0),
+        "MimiTrayInfo.items" => return Some(i64::from(crate::menus::TRAY_TARGET)),
+        _ => return None,
+    };
+    crate::events::menu_target(&event).map(i64::from)
 }
 
 /// What a `MimiLayoutInfo` member is before any set, as its `@default`

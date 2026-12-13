@@ -195,7 +195,7 @@ impl Sidebar {
             let added: Vec<gtk::ListBoxRow> = data.items[kept..].iter().map(|_| gtk::ListBoxRow::new()).collect();
             for row in &added {
                 let (events, id) = (self.events.clone(), self.id);
-                let activate = move |item| events.emit(id, UiEvent::ContextMenuItem(item));
+                let activate = move |item| events.emit(id, UiEvent::SidebarItemMenuItem(item));
                 let menu = ContextMenu::new(row.upcast_ref(), Rc::new(activate));
                 data.rows.push(row.clone());
                 data.menus.push(menu);

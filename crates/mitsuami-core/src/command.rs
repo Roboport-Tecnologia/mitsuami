@@ -267,6 +267,10 @@ pub enum UiEvent {
     Custom(AnyValue),
     /// The item of the node's context menu with this id was chosen.
     ContextMenuItem(u32),
+    /// The item with this id was chosen in the menu of one of a sidebar's
+    /// items (`SidebarItemData::menu`): apart from the sidebar's own
+    /// context menu, whose ids are another set.
+    SidebarItemMenuItem(u32),
     /// The pointer came over a node that reports it (`Prop::Hover`), or
     /// over anything inside it (`true`), or left it (`false`).
     Hover(bool),
@@ -362,11 +366,11 @@ impl UiEvent {
             | UiEvent::SurfaceInput(_)
             | UiEvent::PointerLockEnded
             | UiEvent::KeyboardGrabEnded => kind == K::GpuSurface,
-            // A sidebar's items have their own context menus, in its
-            // sections; any other node's is turned on by its props.
-            UiEvent::ContextMenuItem(_) => kind == K::Sidebar,
+            // A sidebar's items have their own menus, in its sections.
+            UiEvent::SidebarItemMenuItem(_) => kind == K::Sidebar,
             // Turned on by a prop, on whatever takes it.
-            UiEvent::Hover(_)
+            UiEvent::ContextMenuItem(_)
+            | UiEvent::Hover(_)
             | UiEvent::DoubleClick
             | UiEvent::Key(_)
             | UiEvent::DropHover(_)
