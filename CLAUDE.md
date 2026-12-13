@@ -21,6 +21,29 @@ bends to each platform's native controls, never the other way around:
   impossible, e.g. a `Select` always has an option chosen because GTK's
   drop-down can't show none.
 
+## The C API is first class
+
+The C API (`mimi*`, `crates/mitsuami-ffi`, its extensions in
+`crates/mitsuami-ffi-platform`) is as much mitsuami's API as Rust's, and
+must always be at feature parity with it: whatever a Rust app can do, a C
+app can. A feature isn't done until it's in both, in the same change:
+
+- Every new widget, prop, event, layout field, service, window or app
+  option, and test kit action reaches C too, with its test in
+  `crates/mitsuami-ffi/tests` (or the extension's), and its header and
+  registry regenerated (`MITSUAMI_UPDATE_SNAPSHOTS=1 cargo test -p
+  mitsuami-ffi --test header`, and `-p mitsuami-ffi-platform` for an
+  extension's).
+- What's one platform's (a backend's app-wide choice, a native tweak)
+  goes in that platform's extension (`MIMI_ROP_<platform>_native`); what
+  the Rust test kit does goes in `MIMI_ROP_testing`.
+- The reactive layer and `view!` are the only exceptions: they're Rust's
+  way of writing a UI, which bindings write in their own language over
+  the C calls.
+- The `mimi*` calls are primitives, Vulkan-style; ergonomics are the
+  bindings' (libmitsuami's C and C++ wrappers, mitsuamia's C#), generated
+  from the registry. Tell their sessions what changed in the API.
+
 ## Layout
 
 - `crates/mitsuami-reactive`: signals, computed values, effects, owners,
@@ -62,6 +85,8 @@ Touch every layer: `WidgetKind` and its props in the core (`Prop`,
 `view!`) and the prelude export in `mitsuami`; headless (measure, perform);
 `mitsuami-test` (`format.rs` props and wireframe colour, locator actions);
 all four backends (create, `set_prop`, measure, perform, `native_state`);
+the C API (its `MimiNodeKind`, properties, events and create info, a
+test in `crates/mitsuami-ffi/tests`, the header regenerated);
 a test suite; a story in `tests/stories.rs`; `docs/BACKENDS.md` (widget,
 props, events, actions) and a note in `docs/ARCHITECTURE.md`.
 

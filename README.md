@@ -121,7 +121,7 @@ cargo run -p mitsuami --example button
 The others in [`crates/mitsuami/examples`](crates/mitsuami/examples) run the
 same way: `background`, `checkbox`, `color_well`, `context_menu`,
 `document_tabs`, `file_drag`, `file_drop`, `file_icon`, `focus`, `glass`,
-`group`, `hover`, `icon`, `image`, `keys`, `launch`, `list`, `measurements`,
+`grid`, `group`, `hover`, `icon`, `image`, `keys`, `launch`, `list`, `measurements`,
 `menu_button`, `menus`, `number_input`, `password_input`, `popover`,
 `progress`, `radio_group`, `row_moves`, `scroll_view`, `search_input`,
 `select`, `separator`, `shortcuts`, `sidebar`, `single_instance`, `slider`,
@@ -152,6 +152,19 @@ Two are crates of their own, so the workspace doesn't build wgpu:
   to with wgpu from a thread of its own: a cube in space to spin, and to
   fly around with the pointer captured.
   `cargo run --manifest-path examples/gpu-surface/Cargo.toml`
+
+## Other languages
+
+The C API (`mimi*`, [`crates/mitsuami-ffi`](crates/mitsuami-ffi)) is first
+class: everything a Rust app can do, a C app can, but for the reactive
+layer and `view!`, which each language writes its own way. It's designed
+after Vulkan's and OpenXR's, with a registry for generating bindings.
+
+- [libmitsuami](https://github.com/Roboport-Tecnologia/libmitsuami): the
+  C API as one shared library for C and C++, packaged for CMake, Meson,
+  pkg-config and make, with C and C++ wrappers.
+- [mitsuamia](https://github.com/Roboport-Tecnologia/mitsuamia): C#
+  bindings, for apps written in .NET.
 
 ## Testing your app
 
@@ -210,7 +223,9 @@ review` shows the changed captures in the browser.
 | `mitsuami-kirigami` | Qt Quick and Kirigami backend (Linux, KDE Plasma; the `kde` feature) |
 | `mitsuami-linux` | `GpuSurface` for GTK and Kirigami: a Wayland subsurface or an X11 child window |
 | `mitsuami-winui` | WinUI 3 backend (Windows) |
-| `mitsuami-ffi` | A C ABI over the core's `Ui`, for bindings to other languages (not published yet) |
+| `mitsuami-ffi` | The C API (`mimi*`), at parity with Rust's, for C and bindings to other languages (not published yet) |
+| `mitsuami-ffi-platform` | The C API's platform extensions: native views and tweaks, GPU surfaces' handles, and `MIMI_ROP_testing` |
+| `mitsuami-ffi-gen` | Generates the C API's headers and registry, and its extensions', from their source |
 
 ## Working on mitsuami
 

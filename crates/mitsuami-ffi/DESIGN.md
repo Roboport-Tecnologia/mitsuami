@@ -940,3 +940,15 @@ old one is removed. Nothing is released, so nothing is deprecated first.
    natively by `tests/embedded.rs`, AppKit's also by libmitsuami's
    `tests/embedded.cpp`; WinUI says it can't, §6, which
    `tests/embedded.rs` checks natively there.)
+6. **Parity with Rust** (2026-12-13). The C API is first class: what a
+   Rust app can do, a C app can, and a feature lands in both at once.
+   The reactive layer and `view!` are the exceptions: they're Rust's way
+   of writing a UI, which bindings write in their own language over
+   these calls. An audit of the Rust builders against it, method by
+   method, found and closed the last gaps: a grid child's rows and
+   columns (`gridRow`, `gridColumn`), `aspectRatio` and `justifySelf` in
+   `MimiLayoutInfo`, and WinUI's app-wide choices
+   (`MIMI_ROP_winui_native`: the toolbar's place, where windows open,
+   the menu bar in full screen). What the Rust test kit's locators do is
+   `MIMI_ROP_testing`'s, version 2 (§10). Platform metrics changing
+   reach neither: the core lays out again, and neither API hears of it.

@@ -16,8 +16,11 @@ generates an extension's header and registry fragment the same way. The
 header has a `PFN_` type for every function, for
 `mimiGetInstanceProcAddr`.
 
-To build against it, use libmitsuami, which packages this crate as one
-shared library for CMake, Meson, pkg-config and make.
+To build against it, use
+[libmitsuami](https://github.com/Roboport-Tecnologia/libmitsuami), which
+packages this crate as one shared library for CMake, Meson, pkg-config and
+make, with C and C++ wrappers; [mitsuamia](https://github.com/Roboport-Tecnologia/mitsuamia)
+is C#'s bindings.
 
 ## Rules
 
@@ -205,19 +208,29 @@ int main(void) {
 
 ## What's there
 
+Everything a Rust app can do, a C app can: the C API is kept at parity
+with Rust's (`DESIGN.md` §14, phase 6), but for what's Rust's by design,
+the reactive layer and `view!`, which bindings build in their own
+language over these calls.
+
 **The instance.** `mimiCreateInstance` (the app's id, name and icon, one
-instance per user session, running without windows, the debug messenger),
-`mimiRunInstance`, `mimiRequestExit`, `mimiDestroyInstance`,
-`mimiGetApiVersion`, `mimiEnumerateInstanceExtensionProperties` (none yet),
-`mimiResultToString`.
+instance per user session, running without windows, the debug messenger,
+`MIMI_INSTANCE_CREATE_EMBEDDED_BIT` for a host that runs its own loop),
+`mimiRunInstance`, `mimiPumpEvents` (embedded), `mimiRequestExit`,
+`mimiDestroyInstance`, `mimiGetApiVersion`,
+`mimiEnumerateInstanceExtensionProperties`, `mimiResultToString`,
+`mimiGetPlatformMetrics`, `MIMI_TYPE_EVENT_DATA_REOPENED`.
 
 **Nodes and the tree.** `mimiCreateNode` by `MimiNodeKind`, its text, its
 `parent` and a chained `MimiLayoutInfo` in one call; `mimiCreateWindow`,
 `mimiCreateScrollView` (with its content); `mimiAppendChildren` (all or
-none), `mimiInsertChild`, `mimiDestroyNode`, `mimiGetParent`,
-`mimiEnumerateChildren`, `mimiGetNodeKind`, `mimiGetNodeInstance`. The tree stays one the
+none), `mimiInsertChild`, `mimiDestroyNode`, `mimiIsNodeValid`,
+`mimiGetParent`, `mimiEnumerateChildren`, `mimiGetNodeKind`,
+`mimiGetNodeInstance`, `mimiSetNodeDebugName`. The tree stays one the
 platforms can show: only containers hold nodes, a scroll view one, a tab
-view page containers, a window its content, toolbar items and one sidebar.
+view page containers, a window its content, toolbar items and one
+sidebar. Once a node is destroyed, nothing more is heard of it but its
+`NODE_DESTROYED`.
 
 **Properties**, by kind of value, each with its enum of what it sets:
 `mimiSetTextProperty`, `mimiSetBoolProperty`, `mimiSetNumberProperty` (and
@@ -228,19 +241,23 @@ fixed ones), `mimiSetStringsProperty`, `mimiSetIndexProperty`, and
 `mimiSetSuggestions`, `mimiSetKeys`, `mimiSetA11yRole`,
 `mimiSetA11yLabelledBy`.
 
-**Layout.** `mimiSetLayout` changes the fields its `mask` names (direction,
-wrapping, gaps, padding, margins, sizes, grow and shrink, alignment,
-position, grid tracks, hidden) and leaves the rest. `mimiGetNodeFrame` says
-where a node was laid out. Lengths are points, the platform's spacings,
-percentages, font sizes, natural sizes or grid fractions
-(`mimiLengthPoints`, `mimiLengthSpacing`…).
+**Layout.** `mimiSetLayout` changes the fields its `mask` names
+(direction, wrapping, gaps, padding, margins, sizes, aspect ratio, grow
+and shrink, alignment, position, a grid's tracks, a grid child's rows,
+columns and place across its cell, hidden) and leaves the rest.
+`mimiGetNodeFrame` says where a node was laid out. Lengths are points,
+the platform's spacings, percentages, font sizes, natural sizes or grid
+fractions (`mimiLengthPoints`, `mimiLengthSpacing`…).
 
-**Windows.** Their size, least size and restored frame, `mimiPresentWindow`,
-`mimiCenterWindow`, `mimiGetWorkArea`, `mimiSetWindowModal`.
+**Windows.** Their size, least size and restored frame,
+`mimiPresentWindow`, `mimiCenterWindow`, `mimiGetWorkArea`,
+`mimiSetWindowModal`, and the events of their closing, resizing, moving,
+activation, full screen and maximizing.
 
-**Focus and scrolling.** `mimiFocusNode`, `mimiGetFocusedNode`,
+**Focus, keys and scrolling.** `mimiFocusNode`, `mimiGetFocusedNode`,
 `mimiSelectText`, `mimiSetTabIndex`, `mimiScrollTo`, `mimiScrollIntoView`,
-`mimiGetScrollOffset`, `mimiGetVisibleRect`, `mimiGetTextAreaInsets`.
+`mimiGetScrollOffset`, `mimiGetVisibleRect`, `mimiGetTextAreaInsets`,
+`mimiKeyCodeToString`, `mimiCountGraphemes`.
 
 **Images and icons.** `MIMI_TEXT_PROPERTY_IMAGE_FILE` for a file,
 `mimiSetImagePixels` for RGBA8 in memory (copied, with a row pitch, so a
@@ -252,15 +269,19 @@ platform builds only the rows it shows: `pfnBuildRow` in the create info
 gets the row's own container to fill (as `parent`), and a row the
 platform lets go is destroyed, its nodes sending `NODE_DESTROYED`. During
 it, calls that destroy nodes or change rows fail. `mimiCreateList` and
-`mimiSetRows`; `mimiCreateTable`, with typed columns and `pfnBuildCell`
-for each cell, `mimiSetTableSort`, `mimiSetTableColumnTitle` and the
+`mimiSetRows`, or a few rows in or out with `mimiInsertRows` and
+`mimiRemoveRows` (which cost those rows, not the list's);
+`mimiCreateTable`, with typed columns and `pfnBuildCell` for each cell,
+`mimiSetTableSort`, `mimiSetTableColumnTitle` and the
 `TABLE_SORT_CHANGED` event; `mimiCreateTree`, its rows given per parent
 (`mimiSetTreeRoots`, `mimiSetTreeChildren`, as they're read), with
-`mimiSetTreeRowLoading`, `mimiSetTreeExpanded` and the
-`TREE_ROW_EXPANDED_CHANGED` event; for any of the three, `mimiSetRowSelection`,
-`mimiScrollToRow` and `mimiSetRowFiles`, and the events
-`ROW_SELECTION_CHANGED`, `ROW_ACTIVATED` and `ROWS_MOVED` (where the
-create info's `moveFlags` let rows be dragged).
+`mimiSetTreeRowLoading`, `mimiSetTreeExpanded`, `mimiGetTreeExpanded`
+and the `TREE_ROW_EXPANDED_CHANGED` event; for any of the three,
+`mimiSetRowSelection`, `mimiGetRowSelection`, `mimiScrollToRow` and
+`mimiSetRowFiles`, the create info's `flags` (no row animations) and
+`estimatedRowHeight`, and the events `ROW_SELECTION_CHANGED`,
+`ROW_ACTIVATED` and `ROWS_MOVED` (where the create info's `moveFlags`
+let rows be dragged).
 
 **Drawn widgets.** `mimiCreateDrawn`: a control the app draws, at its
 natural size (`mimiSetDrawnSize`), whenever the platform needs a frame or
@@ -274,31 +295,15 @@ Its role, label and value are any node's; it hears the pointer
 **GPU surfaces.** A `MIMI_NODE_KIND_GPU_SURFACE` node reports
 `SURFACE_READY`, then `SURFACE_RESIZED`; `mimiAcquireSurface` gives any
 thread a `MimiSurface` that keeps the native surface alive until
-`mimiReleaseSurface`, and `mimiGetSurfaceSize` reads its size. Its native
-handles are each platform's surface extension's. With
+`mimiReleaseSurface`, and `mimiGetSurfaceSize` and
+`mimiGetSurfacePlatform` read its size and which platform's it is. Its
+native handles are each platform's surface extension's. With
 `MIMI_BOOL_PROPERTY_TAKES_INPUT` it takes focus and reports keys (by
 `MimiKeyCode`, with what they type under `TEXT_INPUT`), input methods'
 text and compositions, the pointer, buttons and scrolls, each its own
 `SURFACE_*` event; `POINTER_LOCK` and `KEYBOARD_GRAB` hold until the
 platform ends them. Cursors: `MIMI_ENUM_PROPERTY_CURSOR`,
 `mimiSetCursorImage`, and `mimiSetTextCursor` for the caret.
-
-**Extensions.** A library is the core and the extensions its crate
-lists: `pub use mitsuami_ffi::*; mitsuami_ffi::extensions![...];`
-(libmitsuami's are ours; mitsuami-ffi alone isn't a shared library). An
-app lists them with `mimiEnumerateInstanceExtensionProperties` and
-enables those it needs in its instance's create info, with what each
-requires; a function of one that isn't enabled is
-`MIMI_ERROR_FUNCTION_UNSUPPORTED`. `mimiGetInstanceProcAddr` gives any
-function by name, for bindings that load the library at run time and for
-functions a library may not have. An extension is written with
-`mitsuami_ffi::extend`. Ours, each with its own header: extras' widgets
-(`MIMI_ROP_extras`, in mitsuami-extras), and the platforms'
-(mitsuami-ffi-platform's `EXTENSIONS`): native views and tweaks
-(`MIMI_ROP_gtk_native`, `_qt_native` with `mimiLoadQmlROP`,
-`_appkit_native`, `_winui_native`) and a GPU surface's handles
-(`MIMI_ROP_wayland_surface`, `_xlib_surface`, `_xcb_surface`,
-`_appkit_surface`, `_win32_surface`).
 
 **Sidebars.** `mimiSetSidebarSections`: items (title, icon, subtitle, a
 context menu each) in sections; `MIMI_INDEX_PROPERTY_SELECTED` counts
@@ -309,14 +314,15 @@ items across them, and `MIMI_TYPE_EVENT_DATA_SIDEBAR_ITEM_ACTIVATED` and
 request's handle and `userData`. Each call's last argument, which may be
 NULL, gets the `MimiRequest` handle, which ends with that answer.
 `mimiCancelRequest` hurries the answer, as `MIMI_REQUEST_OUTCOME_CANCELLED`,
-as the instance's end does for requests still waiting: `mimiShowAlert`, `mimiShowOpenFileDialog`, `mimiShowSaveFileDialog`,
-`mimiRequestClipboardText`, `mimiLaunch`, `mimiMoveToTrash`,
-`mimiShowNotification`, `mimiCaptureWindow`; and `mimiSetClipboardText`,
+as the instance's end does for requests still waiting: `mimiShowAlert`,
+`mimiShowOpenFileDialog`, `mimiShowSaveFileDialog`,
+`mimiRequestClipboardText`, `mimiSetClipboardText`, `mimiLaunch`,
+`mimiMoveToTrash`, `mimiShowNotification`, `mimiCaptureWindow`; and
 `mimiWithdrawNotification`, `mimiShowFatalError`.
 
 **Timers and threads.** `mimiCreateTimer` (`MIMI_TYPE_EVENT_DATA_TIMER_FIRED`
-until `mimiDestroyTimer`), and `mimiPostEvent`, from any thread, for
-`MIMI_TYPE_EVENT_DATA_POSTED` on the instance's.
+until `mimiDestroyTimer`; `mimiGetTimerUserData`), and `mimiPostEvent`,
+from any thread, for `MIMI_TYPE_EVENT_DATA_POSTED` on the instance's.
 
 **Translations.** `mimiSetLocales` (Fluent), `mimiSetLanguage`,
 `mimiGetLanguage`, `mimiTranslate`, and `MIMI_TYPE_EVENT_DATA_LANGUAGE_CHANGED`.
@@ -330,7 +336,40 @@ set during `MIMI_TYPE_EVENT_DATA_MENU_OPENING`.
 **Files and sizes.** `mimiSetFileDrop`, and `MIMI_BOOL_PROPERTY_REPORTS_SIZE`
 for `MIMI_TYPE_EVENT_DATA_NODE_RESIZED`.
 
-**Still to come** (`DESIGN.md` §14): lists, tables, trees, drawn widgets,
-sidebars, images and icons, GPU surfaces, the platform extensions (native
-tweaks and views, QML), mitsuami-extras as `MIMI_ROP_extras`, and an
-embedding mode for hosts that run their own loop.
+**Extensions.** A library is the core and the extensions its crate
+lists: `pub use mitsuami_ffi::*; mitsuami_ffi::extensions![...];`
+(libmitsuami's are ours; mitsuami-ffi alone isn't a shared library). An
+app lists them with `mimiEnumerateInstanceExtensionProperties` and
+enables those it needs in its instance's create info, with what each
+requires; a function of one that isn't enabled is
+`MIMI_ERROR_FUNCTION_UNSUPPORTED`. `mimiGetInstanceProcAddr` gives any
+function by name, for bindings that load the library at run time and for
+functions a library may not have. An extension is written with
+`mitsuami_ffi::extend`. Ours, each with its own header:
+
+- `MIMI_ROP_extras`, mitsuami-extras' widgets, in mitsuami-extras.
+- Native views and tweaks, mitsuami-ffi-platform's:
+  - `MIMI_ROP_gtk_native`;
+  - `MIMI_ROP_qt_native`: QML (`mimiLoadQmlROP`), a property's setters
+    and getters, and finding an object;
+  - `MIMI_ROP_appkit_native`;
+  - `MIMI_ROP_winui_native`: a XAML property set by name, resources
+    merged, and the app-wide choices: the toolbar's and menu bar's
+    places, where windows open, and the menu bar in full screen.
+- A GPU surface's handles: `MIMI_ROP_wayland_surface`, `_xlib_surface`,
+  `_xcb_surface`, `_appkit_surface`, `_win32_surface`.
+- `MIMI_ROP_testing`, for tests (below).
+
+**Testing.** `MIMI_ROP_testing` is what the Rust test kit's locators do,
+for a C test, on every platform. It finds nodes as the kit's queries do
+(`mimiQueryNodesROP`: by role, visible text, accessible label or test
+id), reads what assistive technology reads of them
+(`mimiGetA11yStateROP`, `mimiGetA11yTextROP`), acts on them through the
+platform's accessibility (`mimiPerformA11yActionROP`), gives them input
+through the platform as the user does (`mimiPressKeyROP`,
+`mimiTypeTextROP`, `mimiScrollByROP`, `mimiSetPointerOverROP`,
+`mimiClickAtROP`, `mimiDoubleClickROP`, `mimiDragFilesROP`,
+`mimiMoveRowsROP`), and asks a window to close
+(`mimiRequestWindowCloseROP`). These are primitives, as the rest of the
+API is: settling between steps, assertions that wait, and locators that
+find their node again are the bindings' test helpers, over them.
