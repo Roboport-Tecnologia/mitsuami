@@ -13,28 +13,14 @@
 //! - The branches are a sidebar pane (`sidebar_pane`): on Windows, under
 //!   tabs in the title bar, it's on the layer WinUI puts navigation on.
 //!   Elsewhere it's as it was.
-//! - The history is a list, which scrolls once the divider leaves it less
-//!   room than its rows, as a Git client's does. A pane is cut at its
-//!   divider on every platform; what doesn't fit scrolls only if the app
-//!   puts it in a list or a scroll view.
+//! - The history pane is a scroll view: dragged smaller than its content,
+//!   it scrolls. A pane is cut at its divider on every platform; what
+//!   doesn't fit scrolls only if the app puts it in a scroll view (or a
+//!   list).
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use mitsuami::prelude::*;
-
-/// The history's commits, newest first.
-const COMMITS: &[&str] = &[
-    "Add splits",
-    "Colour buttons' and toggle buttons' icons",
-    "Send every node's first frame",
-    "Keep a log's end in view",
-    "Let lists take rows a few at a time",
-    "Show a search field's suggestions",
-    "Count node ids across the process",
-    "Make the C API's appends scale",
-    "Start an app on the host's loop",
-    "Add document tabs",
-];
 
 pub fn page() -> impl View {
     let sidebar = signal(220.0);
@@ -49,20 +35,17 @@ pub fn page() -> impl View {
             Button::new("Reset").on_click(move || sidebar.set(220.0)),
         )),
         Split::new().orientation(Orientation::Vertical).bind(details).min_width(200).children((
-            Column::new().padding(12).gap(6).min_height(80).children((
-                Row::new().child(
-                    Button::new(move || if branches.get() { "Hide Branches" } else { "Show Branches" }.to_string())
-                        .on_click(move || branches.update(|b| *b = !*b)),
-                ),
-                List::new(
-                    COMMITS.iter().map(|c| c.to_string()).collect::<Vec<_>>(),
-                    |c: &String| c.clone(),
-                    |c| Text::new(c),
-                )
-                .a11y_label("History")
-                .grow(1.0)
-                .basis(0),
-            )),
+            ScrollView::new().min_height(80).child(
+                Column::new().padding(12).gap(6).children((
+                    Row::new().child(
+                        Button::new(move || if branches.get() { "Hide Branches" } else { "Show Branches" }.to_string())
+                            .on_click(move || branches.update(|b| *b = !*b)),
+                    ),
+                    Text::new("Add splits"),
+                    Text::new("Colour buttons' and toggle buttons' icons"),
+                    Text::new("Send every node's first frame"),
+                )),
+            ),
             Column::new().padding(12).min_height(80).child(Text::new("Commit 54b9153").color(Color::SecondaryLabel)),
         )),
     ))
