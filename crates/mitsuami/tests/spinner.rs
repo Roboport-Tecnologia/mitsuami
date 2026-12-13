@@ -120,7 +120,12 @@ async fn a_tweak_runs_on_the_native_spinner_after_its_props(app: TestApp) {
 #[mitsuami_test::test]
 async fn draws_when_shown_in_a_window_already_up(app: TestApp) {
     let shown = signal(false);
-    let native = Rc::new(RefCell::new(None));
+    // GTK's spinner, as its tweak gets it; nothing elsewhere.
+    #[cfg(all(target_os = "linux", not(feature = "kde")))]
+    type Native = mitsuami::gtk::gtk::Widget;
+    #[cfg(not(all(target_os = "linux", not(feature = "kde"))))]
+    type Native = ();
+    let native: Rc<RefCell<Option<Native>>> = Rc::new(RefCell::new(None));
     let keep = native.clone();
     let tweak = move || -> Tweak<Spinner> {
         let _keep = keep.clone();
