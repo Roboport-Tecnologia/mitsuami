@@ -2620,6 +2620,14 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
 `createInfo` points to a valid `MimiTimerCreateInfo`; `timer` is valid for a write.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiGetTimerUserData</name></proto>
+            <param><type>MimiTimer</type> <name>timer</name></param>
+            <param optional="true"><type>void</type>** <name>userData</name></param>
+            <comment>The `userData` a timer was made with, so what a repeating timer's events carry can be freed with only its handle at hand.
+
+`userData` is valid for a write.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiDestroyTimer</name></proto>
             <param optional="true"><type>MimiTimer</type> <name>timer</name></param>
             <comment>Stops a timer and lets go of it. `MIMI_NULL_HANDLE` does nothing.</comment>
@@ -3065,6 +3073,7 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <command name="mimiSetTableSort"/>
             <command name="mimiSetTableColumnTitle"/>
             <command name="mimiCreateTimer"/>
+            <command name="mimiGetTimerUserData"/>
             <command name="mimiDestroyTimer"/>
             <command name="mimiPostEvent"/>
             <command name="mimiCreateTree"/>

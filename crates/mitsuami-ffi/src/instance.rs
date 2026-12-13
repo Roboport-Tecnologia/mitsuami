@@ -770,7 +770,7 @@ fn forget() {
         for owner in state.observers.into_iter().chain(state.tray).chain(state.sizes.into_values()) {
             owner.dispose();
         }
-        for task in state.timers.into_values() {
+        for (task, _) in state.timers.into_values() {
             task.cancel();
         }
     }

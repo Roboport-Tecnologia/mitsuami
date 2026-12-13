@@ -84,7 +84,7 @@ pub unsafe extern "C" fn mimiCreateTimer(
                 }
             }
         });
-        STATE.with(|s| s.borrow_mut().as_mut().expect("checked").timers.insert(id, task));
+        STATE.with(|s| s.borrow_mut().as_mut().expect("checked").timers.insert(id, (task, user)));
         *out = MimiTimer(id);
         Ok(())
     })
@@ -105,6 +105,27 @@ fn next_deadline(last: Duration, every: Duration, now: Duration) -> Duration {
     next.saturating_add(every.saturating_mul(skip))
 }
 
+/// The `userData` a timer was made with, so what a repeating timer's
+/// events carry can be freed with only its handle at hand.
+///
+/// # Safety
+/// `userData` is valid for a write.
+///
+/// @errors HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID RUNTIME_FAILURE
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiGetTimerUserData(timer: MimiTimer, userData: *mut *mut c_void) -> MimiResult {
+    api("mimiGetTimerUserData", &[("timer", timer.0)], || {
+        let out = unsafe { out_ref(userData, "userData")? };
+        on_instance_thread()?;
+        let user = STATE.with(|s| s.borrow().as_ref().and_then(|s| s.timers.get(&timer.0).map(|(_, user)| *user)));
+        let user = user.ok_or_else(|| {
+            Error::new(MIMI_ERROR_HANDLE_INVALID, "timer", format!("timer {} doesn't exist", timer.0))
+        })?;
+        *out = user as *mut c_void;
+        Ok(())
+    })
+}
+
 /// Stops a timer and lets go of it. `MIMI_NULL_HANDLE` does nothing.
 ///
 /// @errors HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID RUNTIME_FAILURE
@@ -116,7 +137,8 @@ pub extern "C" fn mimiDestroyTimer(timer: MimiTimer) -> MimiResult {
     }
     api("mimiDestroyTimer", &[("timer", timer.0)], || {
         on_instance_thread()?;
-        let task = STATE.with(|s| s.borrow_mut().as_mut().and_then(|s| s.timers.remove(&timer.0)));
+        let task =
+            STATE.with(|s| s.borrow_mut().as_mut().and_then(|s| s.timers.remove(&timer.0)).map(|(task, _)| task));
         let task = task.ok_or_else(|| {
             Error::new(MIMI_ERROR_HANDLE_INVALID, "timer", format!("timer {} doesn't exist", timer.0))
         })?;
@@ -128,7 +150,7 @@ pub extern "C" fn mimiDestroyTimer(timer: MimiTimer) -> MimiResult {
 /// Stops every timer: the instance is ending.
 pub(crate) fn stop_all() {
     let all: Vec<_> = STATE.with(|s| s.borrow_mut().as_mut().map(|s| s.timers.drain().collect()).unwrap_or_default());
-    for (_, task) in all {
+    for (_, (task, _)) in all {
         task.cancel();
     }
 }

@@ -2799,8 +2799,13 @@ async fn timers_fire_until_destroyed_and_posts_come_back(app: TestApp) {
     let mut fired = heard();
     fired.sort();
     assert_eq!(fired, ["timer every", "timer every", "timer every", "timer once"]);
+    // Its userData reads back from its handle, to free it there.
+    let mut user = std::ptr::null_mut();
+    assert_eq!(unsafe { mimiGetTimerUserData(every, &mut user) }, MIMI_SUCCESS);
+    assert_eq!(user, c"every".as_ptr() as *mut c_void);
     // A one-shot timer stays the app's until destroyed.
     assert_eq!(mimiDestroyTimer(once), MIMI_SUCCESS);
+    assert_eq!(unsafe { mimiGetTimerUserData(once, &mut user) }, MIMI_ERROR_HANDLE_INVALID);
     assert_eq!(mimiDestroyTimer(once), MIMI_ERROR_HANDLE_INVALID);
     assert_eq!(mimiDestroyTimer(every), MIMI_SUCCESS);
     // A repeating timer that would fire every turn is refused.

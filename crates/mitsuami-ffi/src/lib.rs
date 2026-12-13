@@ -184,7 +184,8 @@ pub(crate) struct State {
     pub ran: bool,
     /// Requests not answered yet, by id.
     pub requests: HashMap<u64, requests::Pending>,
-    pub timers: HashMap<u64, mitsuami::core::task::TaskHandle>,
+    /// Each timer's task, and the `userData` it was made with.
+    pub timers: HashMap<u64, (mitsuami::core::task::TaskHandle, usize)>,
     /// What hears the platform for the instance: the language, notifications
     /// clicked, relaunches.
     pub observers: Vec<mitsuami::reactive::Owner>,

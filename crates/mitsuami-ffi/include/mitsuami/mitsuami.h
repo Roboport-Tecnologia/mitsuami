@@ -4177,6 +4177,8 @@ typedef MimiResult (*PFN_mimiSetTableColumnTitle)(MimiNode table,
 typedef MimiResult (*PFN_mimiCreateTimer)(MimiInstance instance,
                                           const MimiTimerCreateInfo* createInfo,
                                           MimiTimer* timer);
+typedef MimiResult (*PFN_mimiGetTimerUserData)(MimiTimer timer,
+                                               void** userData);
 typedef MimiResult (*PFN_mimiDestroyTimer)(MimiTimer timer);
 typedef MimiResult (*PFN_mimiPostEvent)(MimiInstance instance, void* userData);
 typedef MimiResult (*PFN_mimiCreateTree)(MimiInstance instance,
@@ -5155,6 +5157,14 @@ MIMI_API MimiResult mimiSetTableColumnTitle(MimiNode table, uint32_t column,
 MIMI_API MimiResult mimiCreateTimer(MimiInstance instance,
                                     const MimiTimerCreateInfo* createInfo,
                                     MimiTimer* timer);
+
+/**
+ * The `userData` a timer was made with, so what a repeating timer's
+ * events carry can be freed with only its handle at hand.
+ *
+ * `userData` is valid for a write.
+ */
+MIMI_API MimiResult mimiGetTimerUserData(MimiTimer timer, void** userData);
 
 /**
  * Stops a timer and lets go of it. `MIMI_NULL_HANDLE` does nothing.
