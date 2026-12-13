@@ -1242,7 +1242,11 @@ enum {
   MIMI_REQUEST_TYPE_LAUNCH = 1,
   MIMI_REQUEST_TYPE_TRASH = 2,
   MIMI_REQUEST_TYPE_NOTIFICATION = 3,
-  MIMI_REQUEST_TYPE_CAPTURE = 4
+  MIMI_REQUEST_TYPE_CAPTURE = 4,
+  /**
+   * `mimiSetClipboardText`.
+   */
+  MIMI_REQUEST_TYPE_CLIPBOARD = 5
 };
 
 /**
@@ -4084,7 +4088,8 @@ typedef MimiResult (*PFN_mimiShowSaveFileDialog)(
     MimiInstance instance, const MimiSaveFileDialogInfo* dialogInfo,
     MimiRequest* request);
 typedef MimiResult (*PFN_mimiSetClipboardText)(MimiInstance instance,
-                                               const char* text);
+                                               const char* text, void* userData,
+                                               MimiRequest* request);
 typedef MimiResult (*PFN_mimiRequestClipboardText)(MimiInstance instance,
                                                    void* userData,
                                                    MimiRequest* request);
@@ -4853,13 +4858,17 @@ MIMI_API MimiResult mimiShowSaveFileDialog(
     MimiRequest* request);
 
 /**
- * Puts text on the clipboard. If the platform refuses it, the messenger
- * says so.
+ * Puts text on the clipboard; `MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED`
+ * says whether it's there (`MIMI_REQUEST_TYPE_CLIPBOARD`), with why not
+ * in its message, for the app to tell the user as it tells of any copy
+ * that failed.
  *
- * `text` is a NUL-terminated string.
+ * `text` is a NUL-terminated string; `request` is null or valid for a
+ * write.
  */
 MIMI_API MimiResult mimiSetClipboardText(MimiInstance instance,
-                                         const char* text);
+                                         const char* text, void* userData,
+                                         MimiRequest* request);
 
 /**
  * Asks for the clipboard's text; `MIMI_TYPE_EVENT_DATA_CLIPBOARD_TEXT_RECEIVED`

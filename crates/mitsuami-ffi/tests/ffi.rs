@@ -2478,9 +2478,14 @@ async fn services_report_how_they_went(app: TestApp) {
     let elsewhere = std::thread::spawn(|| unsafe { mimiShowFatalError(c"Can't start".as_ptr(), c"No disk".as_ptr()) });
     assert_eq!(elsewhere.join().unwrap(), MIMI_ERROR_WRONG_THREAD);
     // The clipboard, both ways.
-    assert_eq!(unsafe { mimiSetClipboardText(instance.0, c"1a2b3c".as_ptr()) }, MIMI_SUCCESS);
+    // Putting text there is a request, which says whether it went.
+    let mut copy = MimiRequest(0);
+    let user = c"copy".as_ptr() as *mut c_void;
+    assert_eq!(unsafe { mimiSetClipboardText(instance.0, c"1a2b3c".as_ptr(), user, &mut copy) }, MIMI_SUCCESS);
+    assert_ne!(copy, MimiRequest(0));
     app.settle().await;
     assert_eq!(app.services().clipboard().as_deref(), Some("1a2b3c"));
+    assert_eq!(heard(), [format!("finished copy request {MIMI_REQUEST_TYPE_CLIPBOARD} outcome 0 \"\"")]);
     assert_eq!(
         unsafe { mimiRequestClipboardText(instance.0, c"paste".as_ptr() as *mut c_void, std::ptr::null_mut()) },
         MIMI_SUCCESS

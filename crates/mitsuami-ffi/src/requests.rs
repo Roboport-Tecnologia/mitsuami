@@ -33,6 +33,8 @@ pub const MIMI_REQUEST_TYPE_LAUNCH: MimiRequestType = 1;
 pub const MIMI_REQUEST_TYPE_TRASH: MimiRequestType = 2;
 pub const MIMI_REQUEST_TYPE_NOTIFICATION: MimiRequestType = 3;
 pub const MIMI_REQUEST_TYPE_CAPTURE: MimiRequestType = 4;
+/// `mimiSetClipboardText`.
+pub const MIMI_REQUEST_TYPE_CLIPBOARD: MimiRequestType = 5;
 
 /// How serious an alert is.
 pub type MimiAlertStyle = i32;
@@ -690,24 +692,31 @@ pub unsafe extern "C" fn mimiShowSaveFileDialog(
     })
 }
 
-/// Puts text on the clipboard. If the platform refuses it, the messenger
-/// says so.
+/// Puts text on the clipboard; `MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED`
+/// says whether it's there (`MIMI_REQUEST_TYPE_CLIPBOARD`), with why not
+/// in its message, for the app to tell the user as it tells of any copy
+/// that failed.
 ///
 /// # Safety
-/// `text` is a NUL-terminated string.
+/// `text` is a NUL-terminated string; `request` is null or valid for a
+/// write.
 ///
 /// @errors node
+/// @answer MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED
+/// @param userData optional
+/// @param request optional
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mimiSetClipboardText(instance: MimiInstance, text: *const c_char) -> MimiResult {
+pub unsafe extern "C" fn mimiSetClipboardText(
+    instance: MimiInstance,
+    text: *const c_char,
+    userData: *mut c_void,
+    request: *mut MimiRequest,
+) -> MimiResult {
     api("mimiSetClipboardText", &[("instance", instance.0)], || {
         let ui = nodes::instance_ui(instance)?;
         let text = unsafe { crate::text(text, "text")? };
-        let done = ui.set_clipboard_text(&text);
-        ui.spawn_local(async move {
-            if let Err(e) = done.await {
-                warn("mimiSetClipboardText", "refused", None, &format!("the clipboard refused the text: {e}"));
-            }
-        });
+        let id = report(&ui, MIMI_REQUEST_TYPE_CLIPBOARD, userData, ui.set_clipboard_text(&text));
+        give(unsafe { request.as_mut() }, id);
         Ok(())
     })
 }

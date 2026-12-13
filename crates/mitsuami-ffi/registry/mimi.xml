@@ -1473,6 +1473,7 @@
         <enum value="2" name="MIMI_REQUEST_TYPE_TRASH" comment=""/>
         <enum value="3" name="MIMI_REQUEST_TYPE_NOTIFICATION" comment=""/>
         <enum value="4" name="MIMI_REQUEST_TYPE_CAPTURE" comment=""/>
+        <enum value="5" name="MIMI_REQUEST_TYPE_CLIPBOARD" comment="`mimiSetClipboardText`."/>
     </enums>
     <enums name="MimiAlertStyle" type="enum" comment="How serious an alert is.">
         <enum value="0" name="MIMI_ALERT_STYLE_INFO" comment=""/>
@@ -2391,13 +2392,15 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
 
 `dialogInfo` points to a valid `MimiSaveFileDialogInfo`; `request` is null or valid for a write.</comment>
         </command>
-        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE" answer="MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED">
             <proto><type>MimiResult</type> <name>mimiSetClipboardText</name></proto>
             <param><type>MimiInstance</type> <name>instance</name></param>
             <param optional="true" len="null-terminated">const <type>char</type>* <name>text</name></param>
-            <comment>Puts text on the clipboard. If the platform refuses it, the messenger says so.
+            <param optional="true"><type>void</type>* <name>userData</name></param>
+            <param optional="true"><type>MimiRequest</type>* <name>request</name></param>
+            <comment>Puts text on the clipboard; `MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED` says whether it's there (`MIMI_REQUEST_TYPE_CLIPBOARD`), with why not in its message, for the app to tell the user as it tells of any copy that failed.
 
-`text` is a NUL-terminated string.</comment>
+`text` is a NUL-terminated string; `request` is null or valid for a write.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE" answer="MIMI_TYPE_EVENT_DATA_CLIPBOARD_TEXT_RECEIVED">
             <proto><type>MimiResult</type> <name>mimiRequestClipboardText</name></proto>
