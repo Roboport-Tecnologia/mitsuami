@@ -94,6 +94,13 @@ pub trait Facts {
     /// The kinds of node a command's node parameter takes, from the table
     /// the library refuses a call by; `None` for one it has no line for.
     fn command_kinds(&self, command: &str, param: &str) -> Option<Vec<i64>>;
+    /// What a `MimiLayoutInfo` member is before any set, as its `@default`
+    /// writes it; `None` where the library doesn't say, which leaves the
+    /// tag unchecked.
+    fn layout_default(&self, member: &str) -> Option<String> {
+        let _ = member;
+        None
+    }
 }
 
 /// The enums whose values are properties.
@@ -159,6 +166,15 @@ fn fact_attributes(api: &Api, facts: &dyn Facts) -> HashMap<String, String> {
                 let _ = write!(attrs, " enum=\"{named}\"");
             }
             out.insert(name, attrs);
+        }
+    }
+    // A layout member's @default is what the library starts every node at.
+    if let Some(layout) = api.structs.iter().find(|s| s.name == "MimiLayoutInfo") {
+        for m in layout.members.iter().filter(|m| m.mask.is_some()) {
+            let tag = m.doc.tag("default").expect("checked");
+            if let Some(start) = facts.layout_default(&m.name) {
+                assert_eq!(tag, start, "MimiLayoutInfo.{}'s @default isn't what nodes start at", m.name);
+            }
         }
     }
     let types = values("MimiStructureType");
@@ -1127,6 +1143,18 @@ impl Api {
                 );
             }
         }
+        // A masked member's value before any set, as a property's: every
+        // one says it.
+        for s in &self.structs {
+            for m in s.members.iter().filter(|m| m.mask.is_some()) {
+                assert!(
+                    m.doc.tag("default").is_some(),
+                    "{}.{} has no @default: its value before any set",
+                    s.name,
+                    m.name
+                );
+            }
+        }
         // A property's value before any set, which bindings that keep
         // values need: every one says it.
         for e in self.enums.iter().filter(|e| e.0.starts_with("Mimi") && e.0.ends_with("Property")) {
@@ -1866,8 +1894,11 @@ fn registry(api: &Api, reservations: &Reservations) -> String {
          reparents; a setter's value that's a property of a node its create call made, which the \
          user may change after, says the output and the property in mirrors \
          (area.MIMI_TEXT_PROPERTY_TEXT). A property value says its value before any set in \
-         default. An event's member that carries a property's new value, as the user changed \
-         it, says the property in reports.</comment>"
+         default, as does a member of a struct with a mask (a length as UNIT,value, the unit \
+         alone for MIMI_LENGTH_UNIT_AUTO; edges as one length, every side's; a grid \
+         placement as start,span; an array of tracks, \"\", as none). An event's member that \
+         carries a property's new value, as the user changed it, says the property in \
+         reports.</comment>"
     );
     x.push_str("    <tags>\n");
     for (tag, author, contact) in &reservations.tags {
@@ -2045,6 +2076,9 @@ fn api_types(api: &Api, x: &mut String) {
             }
             if let Some(property) = &m.reports {
                 let _ = write!(attrs, " reports=\"{property}\"");
+            }
+            if m.mask.is_some() {
+                attrs.push_str(&default_attrs(&m.doc));
             }
             if m.path {
                 attrs.push_str(" path=\"true\"");

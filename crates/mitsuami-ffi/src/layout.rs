@@ -165,74 +165,104 @@ pub struct MimiLayoutInfo {
     pub next: *const c_void,
     pub mask: MimiLayoutFlags,
     /// @mask MIMI_LAYOUT_DIRECTION_BIT
+    /// @default MIMI_LAYOUT_DIRECTION_COLUMN
     pub direction: MimiLayoutDirection,
     /// @mask MIMI_LAYOUT_WRAP_BIT
+    /// @default MIMI_FALSE
     pub wrap: MimiBool32,
     /// @mask MIMI_LAYOUT_GAP_BIT
+    /// @default MIMI_LENGTH_UNIT_POINTS,0
     pub gap: MimiLength,
     /// @mask MIMI_LAYOUT_ROW_GAP_BIT
+    /// @default MIMI_LENGTH_UNIT_POINTS,0
     pub rowGap: MimiLength,
     /// @mask MIMI_LAYOUT_COLUMN_GAP_BIT
+    /// @default MIMI_LENGTH_UNIT_POINTS,0
     pub columnGap: MimiLength,
     /// @mask MIMI_LAYOUT_PADDING_BIT
+    /// @default MIMI_LENGTH_UNIT_POINTS,0
     pub padding: MimiEdges,
     /// @mask MIMI_LAYOUT_MARGIN_BIT
+    /// @default MIMI_LENGTH_UNIT_POINTS,0
     pub margin: MimiEdges,
     /// @mask MIMI_LAYOUT_WIDTH_BIT
+    /// @default MIMI_LENGTH_UNIT_AUTO
     pub width: MimiLength,
     /// @mask MIMI_LAYOUT_HEIGHT_BIT
+    /// @default MIMI_LENGTH_UNIT_AUTO
     pub height: MimiLength,
     /// @mask MIMI_LAYOUT_MIN_WIDTH_BIT
+    /// @default MIMI_LENGTH_UNIT_AUTO
     pub minWidth: MimiLength,
     /// @mask MIMI_LAYOUT_MIN_HEIGHT_BIT
+    /// @default MIMI_LENGTH_UNIT_AUTO
     pub minHeight: MimiLength,
     /// @mask MIMI_LAYOUT_MAX_WIDTH_BIT
+    /// @default MIMI_LENGTH_UNIT_AUTO
     pub maxWidth: MimiLength,
     /// @mask MIMI_LAYOUT_MAX_HEIGHT_BIT
+    /// @default MIMI_LENGTH_UNIT_AUTO
     pub maxHeight: MimiLength,
     /// @mask MIMI_LAYOUT_BASIS_BIT
+    /// @default MIMI_LENGTH_UNIT_AUTO
     pub basis: MimiLength,
     /// How much of the free space it takes; nodes start at 0.
     /// @mask MIMI_LAYOUT_GROW_BIT
+    /// @default 0
     pub grow: f32,
     /// How much it gives up when space is short; nodes start at 1.
     /// @mask MIMI_LAYOUT_SHRINK_BIT
+    /// @default 1
     pub shrink: f32,
     /// @mask MIMI_LAYOUT_ALIGN_ITEMS_BIT
+    /// @default MIMI_ALIGN_AUTO
     pub alignItems: MimiAlign,
     /// @mask MIMI_LAYOUT_ALIGN_SELF_BIT
+    /// @default MIMI_ALIGN_AUTO
     pub alignSelf: MimiAlign,
     /// @mask MIMI_LAYOUT_JUSTIFY_CONTENT_BIT
+    /// @default MIMI_JUSTIFY_AUTO
     pub justifyContent: MimiJustify,
     /// @mask MIMI_LAYOUT_POSITION_BIT
+    /// @default MIMI_POSITION_RELATIVE
     pub position: MimiPosition,
     /// @mask MIMI_LAYOUT_POSITION_BIT
+    /// @default MIMI_LENGTH_UNIT_AUTO
     pub inset: MimiEdges,
     /// @mask MIMI_LAYOUT_GRID_ROWS_BIT
+    /// @default 0
     pub gridRowCount: u32,
     /// @len gridRowCount
     /// @mask MIMI_LAYOUT_GRID_ROWS_BIT
+    /// @default ""
     pub gridRows: *const MimiTrack,
     /// @mask MIMI_LAYOUT_GRID_COLUMNS_BIT
+    /// @default 0
     pub gridColumnCount: u32,
     /// @len gridColumnCount
     /// @mask MIMI_LAYOUT_GRID_COLUMNS_BIT
+    /// @default ""
     pub gridColumns: *const MimiTrack,
     /// @mask MIMI_LAYOUT_HIDDEN_BIT
+    /// @default MIMI_FALSE
     pub hidden: MimiBool32,
     /// @mask MIMI_LAYOUT_GRID_ROW_BIT
+    /// @default 0,0
     pub gridRow: MimiGridPlacement,
     /// @mask MIMI_LAYOUT_GRID_COLUMN_BIT
+    /// @default 0,0
     pub gridColumn: MimiGridPlacement,
     /// Its width over its height (16/9: 1.78), which a side the layout
     /// leaves free follows; 0: none.
     ///
     /// @mask MIMI_LAYOUT_ASPECT_RATIO_BIT
+    /// @default 0
     pub aspectRatio: f32,
     /// In a grid's cell, where it sits along the row (`alignSelf` is
     /// along the column).
     ///
     /// @mask MIMI_LAYOUT_JUSTIFY_SELF_BIT
+    /// @default MIMI_ALIGN_AUTO
     pub justifySelf: MimiAlign,
 }
 

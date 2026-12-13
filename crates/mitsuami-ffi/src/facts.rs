@@ -205,3 +205,80 @@ pub fn command_kinds(command: &str, param: &str) -> Option<Vec<i64>> {
     let takes = kinds::takes(command, param)?;
     Some(kinds().into_iter().filter(|(_, k)| takes.takes(*k)).map(|(n, _)| i64::from(n)).collect())
 }
+
+/// What a `MimiLayoutInfo` member is before any set, as its `@default`
+/// writes it: the core's starting style, which every node has (a length
+/// as `UNIT,value`, the unit alone for auto; edges as one length, every
+/// side's; a grid placement as `start,span`).
+pub fn layout_default(member: &str) -> Option<String> {
+    use mitsuami::core::Length;
+    use mitsuami::core::style::{Edges, FlexDirection, Position, Style};
+    let s = Style::default();
+    let length = |l: Length| match l {
+        Length::Auto => "MIMI_LENGTH_UNIT_AUTO".to_string(),
+        Length::Px(v) => format!("MIMI_LENGTH_UNIT_POINTS,{v}"),
+        Length::Percent(v) => format!("MIMI_LENGTH_UNIT_PERCENT,{v}"),
+        Length::Em(v) => format!("MIMI_LENGTH_UNIT_EM,{v}"),
+        Length::Rem(v) => format!("MIMI_LENGTH_UNIT_REM,{v}"),
+        Length::Fr(v) => format!("MIMI_LENGTH_UNIT_FR,{v}"),
+        Length::MaxContent => "MIMI_LENGTH_UNIT_MAX_CONTENT".to_string(),
+        other => panic!("a starting length C can't write: {other:?}"),
+    };
+    let edges = |e: Edges| {
+        assert!(e.start == e.end && e.start == e.top && e.start == e.bottom, "edges that differ: {e:?}");
+        length(e.start)
+    };
+    let flag = |b: bool| if b { "MIMI_TRUE" } else { "MIMI_FALSE" }.to_string();
+    let align = |a: Option<mitsuami::core::Align>| match a {
+        None => "MIMI_ALIGN_AUTO".to_string(),
+        Some(a) => panic!("a starting alignment C's default doesn't name: {a:?}"),
+    };
+    let placement =
+        |p: mitsuami::core::style::GridPlacement| format!("{},{}", p.start.unwrap_or(0), p.span.unwrap_or(0));
+    Some(match member {
+        "direction" => match s.flex_direction {
+            FlexDirection::Column => "MIMI_LAYOUT_DIRECTION_COLUMN",
+            _ => "MIMI_LAYOUT_DIRECTION_ROW",
+        }
+        .to_string(),
+        "wrap" => flag(s.flex_wrap),
+        "gap" => {
+            assert_eq!(s.row_gap, s.column_gap, "a gap is both");
+            length(s.row_gap)
+        }
+        "rowGap" => length(s.row_gap),
+        "columnGap" => length(s.column_gap),
+        "padding" => edges(s.padding),
+        "margin" => edges(s.margin),
+        "width" => length(s.width),
+        "height" => length(s.height),
+        "minWidth" => length(s.min_width),
+        "minHeight" => length(s.min_height),
+        "maxWidth" => length(s.max_width),
+        "maxHeight" => length(s.max_height),
+        "basis" => length(s.flex_basis),
+        "grow" => s.flex_grow.to_string(),
+        "shrink" => s.flex_shrink.to_string(),
+        "alignItems" => align(s.align_items),
+        "alignSelf" => align(s.align_self),
+        "justifySelf" => align(s.justify_self),
+        "justifyContent" => match s.justify_content {
+            None => "MIMI_JUSTIFY_AUTO".to_string(),
+            Some(j) => panic!("a starting justification C's default doesn't name: {j:?}"),
+        },
+        "position" => match s.position {
+            Position::Relative => "MIMI_POSITION_RELATIVE",
+            Position::Absolute => "MIMI_POSITION_ABSOLUTE",
+        }
+        .to_string(),
+        "inset" => edges(s.inset),
+        "gridRowCount" => s.grid_template_rows.len().to_string(),
+        "gridColumnCount" => s.grid_template_columns.len().to_string(),
+        "gridRows" | "gridColumns" => "\"\"".to_string(),
+        "hidden" => flag(s.hidden),
+        "gridRow" => placement(s.grid_row),
+        "gridColumn" => placement(s.grid_column),
+        "aspectRatio" => s.aspect_ratio.unwrap_or(0.0).to_string(),
+        _ => return None,
+    })
+}
