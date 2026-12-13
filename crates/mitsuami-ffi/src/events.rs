@@ -941,10 +941,11 @@ pub(crate) fn check_names() {
     let Ok(ui) = ui() else { return };
     let ids: Vec<u64> =
         STATE.with(|s| s.borrow_mut().as_mut().map(|s| std::mem::take(&mut s.unnamed_check))).unwrap_or_default();
-    // Only what reads as a button or an image needs a name. Reading names
-    // takes a window's whole accessibility tree, so it's read only for
-    // them: not for every row a log or a chat adds.
-    let nameable = |role: Role| matches!(role, Role::Button | Role::ToggleButton | Role::MenuButton | Role::Image);
+    // Only what reads as a button needs a name: an image or icon without
+    // one is decorative, as Rust's are. Reading names takes a window's
+    // whole accessibility tree, so it's read only for them: not for every
+    // row a log or a chat adds.
+    let nameable = |role: Role| matches!(role, Role::Button | Role::ToggleButton | Role::MenuButton);
     let ids: HashSet<u64> = ids
         .into_iter()
         .filter(|id| {
@@ -958,9 +959,6 @@ pub(crate) fn check_names() {
                             | WidgetKind::ToggleButton
                             | WidgetKind::MenuButton
                             | WidgetKind::SplitButton
-                            | WidgetKind::Image
-                            | WidgetKind::Icon
-                            | WidgetKind::FileIcon
                             | WidgetKind::GpuSurface
                             // Custom widgets bring their own role.
                             | WidgetKind::Custom(_)
@@ -975,7 +973,7 @@ pub(crate) fn check_names() {
     windows.dedup();
     fn walk(node: &A11yNode, ids: &HashSet<u64>, found: &mut Vec<(u64, Role)>) {
         let named = node.name.as_deref().is_some_and(|n| !n.trim().is_empty());
-        let nameable = matches!(node.role, Role::Button | Role::ToggleButton | Role::MenuButton | Role::Image);
+        let nameable = matches!(node.role, Role::Button | Role::ToggleButton | Role::MenuButton);
         if nameable && !named && ids.contains(&node.id.raw()) {
             found.push((node.id.raw(), node.role));
         }
@@ -994,16 +992,13 @@ pub(crate) fn check_names() {
             walk(&tree, &ids, &mut found);
         }
     }
-    for (id, role) in found {
-        let what = if role == Role::Image { "an image" } else { "a button" };
+    for (id, _) in found {
         warn(
             "accessibility",
             "unnamed",
             Some(id),
-            &format!(
-                "{what} with no name assistive technology can read: give it a label, \
-                 MIMI_TEXT_PROPERTY_A11Y_LABEL or mimiSetA11yLabelledBy"
-            ),
+            "a button with no name assistive technology can read: give it a label, \
+             MIMI_TEXT_PROPERTY_A11Y_LABEL or mimiSetA11yLabelledBy",
         );
     }
 }

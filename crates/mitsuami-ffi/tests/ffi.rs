@@ -1648,6 +1648,10 @@ async fn messages_name_what_was_found_and_which_node(app: TestApp) {
     info.text = c"Named".as_ptr();
     let mut named = MimiNode::NULL;
     assert_eq!(unsafe { mimiCreateNode(instance.0, &info, &mut named) }, MIMI_SUCCESS);
+    // (an icon without one is decorative, as Rust's is),
+    let icon_info = MimiNodeCreateInfo { kind: MIMI_NODE_KIND_ICON, text: std::ptr::null(), ..info };
+    let mut decorative = MimiNode::NULL;
+    assert_eq!(unsafe { mimiCreateNode(instance.0, &icon_info, &mut decorative) }, MIMI_SUCCESS);
     assert_eq!(append(window, &[column]), MIMI_SUCCESS);
     assert!(warnings().is_empty());
     app.settle().await;

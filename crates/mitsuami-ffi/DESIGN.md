@@ -181,8 +181,9 @@ the layers give beyond the checks, the messenger gives:
   and its `nodeName`, so a message says which widget, not node 4123.
 - **Warnings**, for what's allowed and probably a mistake: nodes alive
   when the instance is destroyed, a node destroyed without ever being in
-  a window, a property its platform ignores, a button or an image no
-  assistive technology can name. The call succeeds; the warning has an id
+  a window, a property its platform ignores, a button no assistive
+  technology can name (an image or icon without a name is decorative, as
+  Rust's are). The call succeeds; the warning has an id
   like any message.
 - **A trace.** At `VERBOSE`, every call with its handles and its result,
   and every event delivered, written from the one guard every function

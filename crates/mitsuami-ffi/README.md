@@ -44,8 +44,9 @@ header has a `PFN_` type for every function, for
   assert on it, and the `node` it's about with its `nodeName`, which
   `mimiSetNodeDebugName` gives. Warnings are for what's allowed and
   probably a mistake: a node destroyed without ever being in a window, a
-  node left out of every window when the run ends, a button or an image
-  assistive technology can't name. At `VERBOSE`, every call (its handles
+  node left out of every window when the run ends, a button assistive
+  technology can't name (an image or icon without a name is decorative,
+  as in Rust). At `VERBOSE`, every call (its handles
   and result) and every event is traced.
 - **Nothing the app passes is undefined behaviour.** A NULL that can't be,
   a struct of the wrong `type`, an enum value out of range, a string that
