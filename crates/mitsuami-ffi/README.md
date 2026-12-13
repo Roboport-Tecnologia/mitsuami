@@ -1,5 +1,17 @@
 # mitsuami-ffi
 
+**These are the raw bindings:** the `mimi*` C API, its header and
+registry generated from this crate's source. It's the ABI every other
+language binds, complete and checked, and wordier than a person wants to
+write. Writing an app in C or C++, use
+[libmitsuami](https://github.com/Roboport-Tecnologia/libmitsuami)
+instead: it builds this crate as one shared library, packaged for CMake,
+Meson, pkg-config and make, with C and C++ wrappers over these calls
+(`mitsuami_helpers.h`, `mitsuami.hpp`). Bindings for other languages
+start from it too: [mitsuamia](https://github.com/Roboport-Tecnologia/mitsuamia),
+C#'s, binds libmitsuami's library and generates its wrappers from the
+registry below. Read on to write a binding, or an extension.
+
 mitsuami's C API, for C and for bindings to other languages. It's designed
 after Vulkan's and OpenXR's (`DESIGN.md` says how and why): an instance runs
 the app, nodes are typed handles, every call returns a `MimiResult`, and
@@ -15,12 +27,6 @@ either is stale (`MITSUAMI_UPDATE_SNAPSHOTS=1` rewrites them), and
 generates an extension's header and registry fragment the same way. The
 header has a `PFN_` type for every function, for
 `mimiGetInstanceProcAddr`.
-
-To build against it, use
-[libmitsuami](https://github.com/Roboport-Tecnologia/libmitsuami), which
-packages this crate as one shared library for CMake, Meson, pkg-config and
-make, with C and C++ wrappers; [mitsuamia](https://github.com/Roboport-Tecnologia/mitsuamia)
-is C#'s bindings.
 
 ## Rules
 
