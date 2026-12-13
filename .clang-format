@@ -1,0 +1,4 @@
+# Google's style, as clang-format ships it, for the C and C++ written by
+# hand (the C API's example, the Kirigami shim), as bemtvi's examples use.
+# CI's formatting check runs clang-format on them.
+BasedOnStyle: Google

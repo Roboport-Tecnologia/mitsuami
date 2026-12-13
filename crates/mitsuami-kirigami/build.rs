@@ -52,6 +52,10 @@ fn main() {
         .expect("mitsuami-kirigami: cannot run Qt's moc");
     assert!(status.success(), "mitsuami-kirigami: moc failed");
 
+    // For tests/shim.rs, which lints the shim with clang-tidy.
+    let paths = std::env::join_paths(&includes).expect("Qt's include paths join");
+    println!("cargo:rustc-env=MITSUAMI_KIRIGAMI_QT_INCLUDES={}", paths.display());
+
     let mut build = cc::Build::new();
     build.cpp(true).std("c++17").file("cpp/shim.cpp").file(&moc_out).include("cpp").flag("-fPIC");
     for include in includes {

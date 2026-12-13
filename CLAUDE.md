@@ -197,7 +197,14 @@ crates.io, tag `vX.Y.Z+ghfixN`: it rebuilds them without publishing.
 - Everything is formatted: run `cargo fmt --all` before committing (and in
   `examples/gpu-surface`, `examples/showcase` and
   `crates/mitsuami-winui/bindgen`, which are crates of their own when you
-  touch them). CI's test workflow checks it.
+  touch them). CI's test workflow checks it. C and C++ written by hand
+  (`crates/mitsuami-ffi/examples/counter.c`, the Kirigami shim's
+  `cpp/shim.{h,cpp}`) are clang-format's, Google style (`.clang-format`):
+  `clang-format -i` them; CI checks with clang-format 23.1.5. clang-tidy
+  (`.clang-tidy`: the static analyzer, findings as errors) lints them in
+  mitsuami-ffi's `header` test and mitsuami-kirigami's `shim` test, where
+  it's installed; a finding that's the analyzer's mistake takes a
+  `// NOLINTNEXTLINE(<check>)` under a line saying why.
 
 - Match the surrounding code's comment density and voice: short, plain
   sentences that say why.

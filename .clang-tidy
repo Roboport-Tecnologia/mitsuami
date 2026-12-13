@@ -1,0 +1,5 @@
+# The Clang static analyzer, as LLVM ships it, and the compiler's warnings;
+# every finding an error. Run by mitsuami-ffi's header test (the example)
+# and mitsuami-kirigami's shim test, where clang-tidy is installed.
+Checks: 'clang-diagnostic-*,clang-analyzer-*'
+WarningsAsErrors: '*'

@@ -585,22 +585,24 @@ The counter, a window with a button that counts its clicks, is
 `examples/counter.c`, and the README shows it. Its event callback:
 
 ```c
-static void on_event(const MimiEventDataBaseHeader *event, void *userData)
-{
-    App *app = userData;
-    switch (event->type) {
+static void on_event(const MimiEventDataBaseHeader* event, void* userData) {
+  App* app = userData;
+  switch (event->type) {
     case MIMI_TYPE_EVENT_DATA_INSTANCE_READY:
-        build(app);
-        break;
+      build(app);
+      break;
     case MIMI_TYPE_EVENT_DATA_CLICKED: {
-        char text[32];
-        snprintf(text, sizeof text, "Clicked %u times", ++app->clicks);
-        mimiSetTextProperty(app->label, MIMI_TEXT_PROPERTY_TEXT, text);
-        break;
+      char text[32];
+      // snprintf is bounded; the analyzer asks for C11's snprintf_s, which is
+      // optional, and glibc and macOS don't have it.
+      // NOLINTNEXTLINE(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
+      snprintf(text, sizeof text, "Clicked %u times", ++app->clicks);
+      mimiSetTextProperty(app->label, MIMI_TEXT_PROPERTY_TEXT, text);
+      break;
     }
     default:
-        break;
-    }
+      break;
+  }
 }
 ```
 

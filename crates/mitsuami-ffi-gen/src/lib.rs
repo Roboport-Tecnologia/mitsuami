@@ -2038,6 +2038,23 @@ pub fn check_syntax(dir: &Path, includes: &[&str], file: &str) {
     }
 }
 
+/// Checks that clang-tidy finds nothing in `file` (in `dir`), with each of
+/// `includes` on the include path, at `std` (`-std=c11`, say), as the
+/// `.clang-tidy` nearest the file configures it: mitsuami's has the
+/// analyzer and the compiler's warnings, each finding an error. Where
+/// clang-tidy isn't installed, it says so and passes.
+pub fn check_tidy(dir: &Path, includes: &[&str], file: &str, std: &str) {
+    let status = std::process::Command::new("clang-tidy")
+        .current_dir(dir)
+        .args(["--quiet", file, "--", std])
+        .args(includes.iter().map(|include| format!("-I{include}")))
+        .status();
+    match status {
+        Ok(status) => assert!(status.success(), "clang-tidy finds something in {file} ({std})"),
+        Err(_) => println!("clang-tidy isn't installed: {file} isn't linted"),
+    }
+}
+
 /// Each run of [`check_syntax`]: the compiler's name, its command (None
 /// when it isn't installed) and the standard's flags.
 fn compilers(cxx: bool) -> Vec<(&'static str, Option<std::process::Command>, &'static [&'static str])> {

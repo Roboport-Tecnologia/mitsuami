@@ -25,10 +25,14 @@ impl mitsuami_ffi_gen::Facts for Facts {
 }
 
 /// The example the README shows compiles against the header, warnings as
-/// errors, where a C compiler is installed.
+/// errors, where a C compiler is installed, and clang-tidy (the repository's
+/// `.clang-tidy`: the analyzer) finds nothing in it, where it's installed.
 fn examples_compile() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     mitsuami_ffi_gen::check_syntax(dir, &["include"], "examples/counter.c");
+    for std in ["-std=c99", "-std=c11"] {
+        mitsuami_ffi_gen::check_tidy(dir, &["include"], "examples/counter.c", std);
+    }
 }
 
 // Every binary that links mitsuami-ffi lists its extensions: MSVC's

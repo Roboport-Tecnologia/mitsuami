@@ -32,6 +32,11 @@ name = "services"
 harness = false
 required-features = ["qt"]
 
+[[test]]
+name = "shim"
+harness = false
+required-features = ["qt"]
+
 [lints]
 workspace = true
 

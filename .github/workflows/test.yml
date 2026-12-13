@@ -31,6 +31,8 @@ jobs:
 
       # Everything stays formatted, so `cargo fmt` only touches what a
       # change touched. Once, on Linux: formatting doesn't depend on the OS.
+      # The C and C++ written by hand are clang-format's (.clang-format), at
+      # a pinned version, as each release lays code out a little differently.
       - name: Check formatting
         if: runner.os == 'Linux'
         run: |
@@ -38,6 +40,8 @@ jobs:
           for crate in examples/gpu-surface examples/showcase crates/mitsuami-winui/bindgen; do
             (cd "$crate" && cargo fmt --all --check)
           done
+          pipx run clang-format==23.1.5 --dry-run --Werror \
+            crates/mitsuami-ffi/examples/counter.c crates/mitsuami-kirigami/cpp/shim.h crates/mitsuami-kirigami/cpp/shim.cpp
 
       # The one action from outside GitHub, pinned to its commit (v2.9.2):
       # a tag can be moved to other code, which would run with the job.
