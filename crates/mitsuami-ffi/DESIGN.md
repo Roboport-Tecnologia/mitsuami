@@ -646,7 +646,11 @@ only the doc comments did, in prose:
 
 - each property's node kinds (`MIMI_BOOL_PROPERTY_CHECKED`: checkbox,
   switch, toggle button), and each enum property's enum;
-- each node event's kinds (`CLICKED`: button, toolbar item…);
+- each node event's kinds (`CLICKED`: button, toolbar item…); an
+  extension's event that only the nodes one create call makes send says
+  that call and its output instead (`made="mimiCreateEditorBTV.editor"`,
+  from `@made` on the event, checked as a parameter's `made=` is), so a
+  wrapper's class for that node gets a named handler for it;
 - what a kind's `text` in `MimiNodeCreateInfo` is (a button's is
   `MIMI_TEXT_PROPERTY_LABEL`), or that it has none;
 - the call that makes a kind, where it isn't `mimiCreateNode`;

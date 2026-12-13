@@ -35,7 +35,9 @@
 //! optional|path|len=<param>|array=<constant>|made=<command>.<output>`; a
 //! member's `@optional`, `@path`, `@len <member>` and `@mask <bit>`; an
 //! enum value's `@path` (a text property whose value is a path); an enum
-//! property's `@enum <enum>`; a struct's `@extends <struct>` and
+//! property's `@enum <enum>`; an event about a node that only the nodes one
+//! create call makes send, `@made <command>.<output>` (as an extension's
+//! are, whose kinds the core's facts don't know); a struct's `@extends <struct>` and
 //! `@returnedonly`; a handle's `@parent`. Strings (`const char *`) are always optional and
 //! NUL-terminated, as `next` and `userData` are always optional.
 //!
@@ -787,6 +789,21 @@ impl Api {
 
     /// Checks what the model needs that C doesn't say, and fills in each
     /// struct's `type` value.
+    /// `made`, `<command>.<output>`, names a command of this API or its
+    /// base and a node it makes: a `MimiNode *` output.
+    fn check_made(&self, base: Option<&Api>, at: &str, made: &str) {
+        let (command, output) = made.split_once('.').unwrap_or_else(|| panic!("{at}: not command.output"));
+        let maker = self
+            .commands
+            .iter()
+            .chain(base.into_iter().flat_map(|b| &b.commands))
+            .find(|o| o.name == command)
+            .unwrap_or_else(|| panic!("{at}: no command {command}"));
+        let out =
+            maker.params.iter().find(|o| o.name == output).unwrap_or_else(|| panic!("{at}: {command} has no {output}"));
+        assert!(out.ty.base == "MimiNode" && out.ty.consts == [false], "{at}: {output} isn't a node it makes");
+    }
+
     fn check(&mut self, base: Option<&Api>) {
         // The values of an enum, the base's and this API's.
         let values_of = |name: &str| -> Vec<(String, i64)> {
@@ -989,23 +1006,17 @@ impl Api {
                 if let Some(made) = &p.made {
                     let at = format!("{}'s {} made={made}", c.name, p.name);
                     assert!(p.ty.base == "MimiNode" && p.ty.consts.is_empty(), "{at}: it isn't a MimiNode");
-                    let (command, output) = made.split_once('.').unwrap_or_else(|| panic!("{at}: not command.output"));
-                    let maker = self
-                        .commands
-                        .iter()
-                        .chain(base.into_iter().flat_map(|b| &b.commands))
-                        .find(|o| o.name == command)
-                        .unwrap_or_else(|| panic!("{at}: no command {command}"));
-                    let out = maker
-                        .params
-                        .iter()
-                        .find(|o| o.name == output)
-                        .unwrap_or_else(|| panic!("{at}: {command} has no {output}"));
-                    assert!(
-                        out.ty.base == "MimiNode" && out.ty.consts == [false],
-                        "{at}: {output} isn't a node it makes"
-                    );
+                    self.check_made(base, &at, made);
                 }
+            }
+        }
+        // An event only the nodes one create call makes send: an event
+        // about a node, and that call's MimiNode output.
+        for s in &self.structs {
+            if let Some(made) = s.doc.tag("made") {
+                let at = format!("{}'s @made {made}", s.name);
+                assert_eq!(event_parent(s), Some("MimiEventDataNodeHeader"), "{at}: it isn't an event about a node");
+                self.check_made(base, &at, made);
             }
         }
         let handles: Vec<&String> =
@@ -1601,7 +1612,8 @@ fn registry(api: &Api, reservations: &Reservations) -> String {
          the text property its create info's text sets in text. An enum property says the enum its \
          values are in enum, and a member of a struct with a mask the bit of it that applies the \
          member in mask. A command's node parameter that only one create call makes says that call \
-         and its output in made (mimiCreateTextAreaROP.column), and a command that makes a \
+         and its output in made (mimiCreateTextAreaROP.column), as does an event about a node \
+         only the nodes that call makes send, and a command that makes a \
          request the structure type of the event that answers it in answer. A string with \
          path=\"true\" (a parameter, a member, or the value a text property takes) is a path in \
          the platform's own encoding, not necessarily UTF-8: on Unix its bytes, on Windows \
@@ -1750,6 +1762,9 @@ fn api_types(api: &Api, x: &mut String) {
         }
         if let Some(parent) = event_parent(s) {
             let _ = write!(attrs, " parentstruct=\"{parent}\"");
+        }
+        if let Some(made) = s.doc.tag("made") {
+            let _ = write!(attrs, " made=\"{made}\"");
         }
         attrs.push_str(&extra(&s.name));
         let _ = writeln!(x, "        <type {attrs}>");
