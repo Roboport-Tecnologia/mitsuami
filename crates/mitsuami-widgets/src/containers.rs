@@ -403,7 +403,9 @@ impl Group {
 /// Its two children are the panes. The first is as long along the split as
 /// its position (its content's, until there's one), and keeps it as the
 /// split grows; the second takes the rest. A pane's least width (or height)
-/// in its style is as far as the divider goes.
+/// in its style is as far as the divider goes. A pane left less room than
+/// its content is cut off at the divider, on every platform; for it to
+/// scroll instead, make it a `List` or put it in a `ScrollView`.
 ///
 /// ```ignore
 /// let sidebar = signal(250.0);

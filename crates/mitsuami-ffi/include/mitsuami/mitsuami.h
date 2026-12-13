@@ -407,7 +407,13 @@ enum {
    */
   MIMI_NODE_KIND_GROUP = 24,
   /**
-   * Two panes the user resizes.
+   * Two panes the user resizes: its two children, side by side, or one over
+   * the other with `MIMI_ENUM_PROPERTY_ORIENTATION`. The first is as long as
+   * `MIMI_NUMBER_PROPERTY_VALUE` (its content's, until it's set), and the
+   * second takes the rest. A pane's least width (or height) in its layout
+   * is as far as the divider goes. A pane left less room than its content
+   * is cut off at the divider, on every platform; for it to scroll instead,
+   * make it a list or put it in a scroll view.
    */
   MIMI_NODE_KIND_SPLIT = 25,
   /**
