@@ -146,4 +146,36 @@ async fn selections_count_graphemes(app: TestApp) {
     assert_eq!(name.get_untracked(), "e\u{301}cole 👨\u{200d}👩\u{200d}👧 PT.txt");
 }
 
+/// A control whose row goes takes its focus nowhere unrelated: GTK moved
+/// it to the window's first focusable widget, a sidebar's list, which
+/// scrolled back to its top (the showcase's icon page, 2026-12-13). On GTK
+/// it moves to the next row's control; elsewhere it stays with the window.
+#[mitsuami_test::test]
+async fn focus_in_a_row_that_goes_stays_near(app: TestApp) {
+    let rows = signal(vec![1, 2, 3]);
+    app.mount(move || {
+        Column::new().children((
+            List::new(vec!["Inbox".to_string(), "Archive".to_string()], |s: &String| s.clone(), |s| Text::new(s))
+                .a11y_label("Places"),
+            For::new(
+                move || rows.get(),
+                |n| *n,
+                move |n| {
+                    Row::new().child(
+                        Button::new(format!("Remove {n}")).on_click(move || rows.update(|r| r.retain(|m| *m != n))),
+                    )
+                },
+            ),
+        ))
+    });
+    let first = app.get_by_role(Role::Button, "Remove 1");
+    first.focus().await;
+    first.click().await;
+    app.settle().await;
+    app.expect(by_label("Places")).not_to_be_focused().await;
+    if app.backend_name() == "gtk" {
+        app.expect(by_role(Role::Button, "Remove 2")).to_be_focused().await;
+    }
+}
+
 mitsuami_test::main!();

@@ -252,7 +252,9 @@ impl State {
                     Widget::Tabs(tabs) => tabs.remove(&self.widget(*child, command)),
                     Widget::Split(split) => split.remove(&self.widget(*child, command)),
                     _ => {
-                        self.widget(*child, command).unparent();
+                        let widget = self.widget(*child, command);
+                        keep_focus_near(&widget);
+                        widget.unparent();
                         self.nodes.get_mut(parent).unwrap().children -= 1;
                     }
                 }
@@ -343,6 +345,7 @@ impl State {
                         if let Some(viewport) = widget.parent().and_then(|p| p.downcast::<gtk::Viewport>().ok()) {
                             viewport.set_child(None::<&gtk::Widget>);
                         } else if widget.parent().is_some() {
+                            keep_focus_near(&widget);
                             widget.unparent();
                         }
                     }
@@ -533,4 +536,26 @@ pub(super) fn size_window(parts: &WindowParts, root: &WindowRoot, size: Size) {
     root.resizing.set((root.size.get() != size).then_some(size));
     let (width, height) = parts.extra(size);
     resize(&parts.window, size.width as i32 + width, size.height as i32 + height);
+}
+
+/// Moves the focus out of a widget that's going, if it's in it, to the
+/// next of its siblings that takes it, else the one before, else nowhere:
+/// left to GTK, it went to the window's first focusable widget, a
+/// sidebar's list, which scrolled to its top (a row's remove button in the
+/// showcase's icon page, 2026-12-13). As the sidebar moves it out of a row
+/// that goes.
+fn keep_focus_near(widget: &gtk::Widget) {
+    let Some(root) = widget.root() else { return };
+    let Some(focus) = root.focus() else { return };
+    if focus != *widget && !focus.is_ancestor(widget) {
+        return;
+    }
+    let after = std::iter::successors(widget.next_sibling(), |w| w.next_sibling());
+    let before = std::iter::successors(widget.prev_sibling(), |w| w.prev_sibling());
+    let moved = after.chain(before).any(|sibling| {
+        sibling.is_visible() && sibling.is_sensitive() && sibling.child_focus(gtk::DirectionType::TabForward)
+    });
+    if !moved {
+        root.set_focus(None::<&gtk::Widget>);
+    }
 }
