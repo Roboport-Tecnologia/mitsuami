@@ -474,6 +474,11 @@ and enabled by name at instance creation. Ours:
   `mitsuami_qml_load`.
 - The GPU surface's handles per platform (`MIMI_ROP_wayland_surface`…), as
   Vulkan's `VK_KHR_*_surface` are.
+- `MIMI_ROP_testing`, on every platform, for tests only: finding a node by
+  the name assistive technology reads, acting on it through the platform's
+  accessibility, and asking a window to close as its close button does.
+  SourceGit's tests drive its app with it, where they reached into the
+  bindings' internals.
 
 Anyone can write more: controls made in Rust on mitsuami, given a C API
 the same way extras' are. What that takes:

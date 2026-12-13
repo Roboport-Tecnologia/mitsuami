@@ -18,6 +18,7 @@ fn main() {
         "xcb_surface.rs",
         "appkit_surface.rs",
         "win32_surface.rs",
+        "testing.rs",
     ];
     for module in modules {
         let library =

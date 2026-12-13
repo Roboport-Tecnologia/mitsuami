@@ -28,3 +28,4 @@ MIMI_ROP_xcb_surface = 8
 MIMI_ROP_appkit_surface = 9
 MIMI_ROP_win32_surface = 10
 MIMI_BTV_editor = 11
+MIMI_ROP_testing = 12

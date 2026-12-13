@@ -3147,5 +3147,6 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
         <extension name="MIMI_ROP_appkit_surface" number="9" comment="values 1000008000 to 1000008999"/>
         <extension name="MIMI_ROP_win32_surface" number="10" comment="values 1000009000 to 1000009999"/>
         <extension name="MIMI_BTV_editor" number="11" comment="values 1000010000 to 1000010999"/>
+        <extension name="MIMI_ROP_testing" number="12" comment="values 1000011000 to 1000011999"/>
     </extensions>
 </registry>

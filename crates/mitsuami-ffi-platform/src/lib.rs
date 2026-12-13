@@ -27,6 +27,7 @@ pub mod appkit_surface;
 pub mod gtk_native;
 #[cfg(all(target_os = "linux", feature = "kde"))]
 pub mod qt_native;
+pub mod testing;
 pub mod wayland_surface;
 pub mod win32_surface;
 #[cfg(windows)]
@@ -36,17 +37,27 @@ pub mod xlib_surface;
 
 /// This platform's extensions, for a library to list.
 #[cfg(all(target_os = "linux", not(feature = "kde")))]
-pub static EXTENSIONS: &[&Extension] =
-    &[&gtk_native::EXTENSION, &wayland_surface::EXTENSION, &xlib_surface::EXTENSION, &xcb_surface::EXTENSION];
+pub static EXTENSIONS: &[&Extension] = &[
+    &gtk_native::EXTENSION,
+    &wayland_surface::EXTENSION,
+    &xlib_surface::EXTENSION,
+    &xcb_surface::EXTENSION,
+    &testing::EXTENSION,
+];
 #[cfg(all(target_os = "linux", feature = "kde"))]
-pub static EXTENSIONS: &[&Extension] =
-    &[&qt_native::EXTENSION, &wayland_surface::EXTENSION, &xlib_surface::EXTENSION, &xcb_surface::EXTENSION];
+pub static EXTENSIONS: &[&Extension] = &[
+    &qt_native::EXTENSION,
+    &wayland_surface::EXTENSION,
+    &xlib_surface::EXTENSION,
+    &xcb_surface::EXTENSION,
+    &testing::EXTENSION,
+];
 #[cfg(target_os = "macos")]
-pub static EXTENSIONS: &[&Extension] = &[&appkit_native::EXTENSION, &appkit_surface::EXTENSION];
+pub static EXTENSIONS: &[&Extension] = &[&appkit_native::EXTENSION, &appkit_surface::EXTENSION, &testing::EXTENSION];
 #[cfg(windows)]
-pub static EXTENSIONS: &[&Extension] = &[&winui_native::EXTENSION, &win32_surface::EXTENSION];
+pub static EXTENSIONS: &[&Extension] = &[&winui_native::EXTENSION, &win32_surface::EXTENSION, &testing::EXTENSION];
 #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
-pub static EXTENSIONS: &[&Extension] = &[];
+pub static EXTENSIONS: &[&Extension] = &[&testing::EXTENSION];
 
 /// Sets a node's tweak, the platform's own: what runs on its native view
 /// after its other props, and again when they change (one that does

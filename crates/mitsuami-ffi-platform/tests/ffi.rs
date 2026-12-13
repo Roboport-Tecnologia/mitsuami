@@ -17,12 +17,19 @@ thread_local! {
 }
 
 // Only Linux's native views and tweaks are tested here.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn heard() -> Vec<String> {
     HEARD.with(|h| h.take())
 }
 
-unsafe extern "C" fn on_event(_event: *const MimiEventDataBaseHeader, _user: *mut c_void) {}
+/// Clicks and close requests are heard, for the testing extension's test.
+unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut c_void) {
+    let heard = match unsafe { (*event).r#type } {
+        MIMI_TYPE_EVENT_DATA_CLICKED => "clicked",
+        MIMI_TYPE_EVENT_DATA_WINDOW_CLOSE_REQUESTED => "close requested",
+        _ => return,
+    };
+    HEARD.with(|h| h.borrow_mut().push(heard.into()));
+}
 
 /// An instance driving the test's `Ui`, with every extension the library
 /// has enabled, or none.
@@ -408,6 +415,57 @@ async fn a_surface_s_handles_come_from_its_platform_s_extension(app: TestApp) {
     }
     #[cfg(not(target_os = "linux"))]
     assert_eq!(mimiReleaseSurface(held), MIMI_SUCCESS);
+}
+
+/// A test finds a node by what assistive technology reads, acts on it
+/// through the platform's accessibility, and asks its window to close, as
+/// its user would; the app hears each.
+#[mitsuami_test::test]
+async fn a_test_drives_the_app_as_its_user_would(app: TestApp) {
+    use mitsuami_ffi_platform::testing::*;
+    let instance = Instance::attach(app.ui(), true);
+    let button = node(&instance, MIMI_NODE_KIND_BUTTON, c"Share");
+    app.mount(move || Adopt(button));
+    app.settle().await;
+    heard();
+    let window = MimiNode(app.window().raw());
+    let mut found = MimiNode::NULL;
+    assert_eq!(unsafe { mimiFindNodeByA11yLabelROP(window, c"Share".as_ptr(), &mut found) }, MIMI_SUCCESS);
+    assert_eq!(found, button);
+    let mut none = button;
+    assert_eq!(unsafe { mimiFindNodeByA11yLabelROP(window, c"Nothing".as_ptr(), &mut none) }, MIMI_SUCCESS);
+    assert_eq!(none, MimiNode::NULL);
+    assert_eq!(
+        unsafe { mimiPerformA11yActionROP(found, MIMI_A11Y_ACTION_ACTIVATE_ROP, 0, std::ptr::null()) },
+        MIMI_SUCCESS
+    );
+    assert_eq!(heard(), ["clicked"]);
+    // A window the app made hears its close requested.
+    let info = MimiWindowCreateInfo {
+        r#type: MIMI_TYPE_WINDOW_CREATE_INFO,
+        next: std::ptr::null(),
+        flags: 0,
+        userData: std::ptr::null_mut(),
+        title: c"Second".as_ptr(),
+        size: MimiExtent2Df { width: 200.0, height: 100.0 },
+        sizing: MIMI_WINDOW_SIZING_FIXED,
+    };
+    let mut second = MimiNode::NULL;
+    assert_eq!(unsafe { mimiCreateWindow(instance.0, &info, &mut second) }, MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(mimiRequestWindowCloseROP(second), MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(heard(), ["close requested"]);
+    assert_eq!(mimiDestroyNode(second), MIMI_SUCCESS);
+    // A button isn't a window, and a text has no click.
+    assert_eq!(mimiRequestWindowCloseROP(button), MIMI_ERROR_VALIDATION_FAILURE);
+    let text = node(&instance, MIMI_NODE_KIND_TEXT, c"Words");
+    app.mount(move || Adopt(text));
+    app.settle().await;
+    assert_eq!(
+        unsafe { mimiPerformA11yActionROP(text, MIMI_A11Y_ACTION_ACTIVATE_ROP, 0, std::ptr::null()) },
+        MIMI_ERROR_FEATURE_UNSUPPORTED
+    );
 }
 
 mitsuami_test::main!();

@@ -415,6 +415,21 @@ impl Ui {
     /// close, as by its close button. Either way the app decides, and it
     /// ends when its last window closes. Backends call it, then see
     /// whether windows are left.
+    /// Asks the app whether `window` may close, as its close button does:
+    /// the window hears `WindowCloseRequested`, and the app decides. For
+    /// tests and tools that drive an app as its user would.
+    pub fn request_close(&self, window: NodeId) {
+        let events = {
+            let inner = self.inner.borrow();
+            if !inner.windows.contains(&window) {
+                return;
+            }
+            inner.events.clone()
+        };
+        events.emit(window, UiEvent::WindowCloseRequested);
+        self.changed();
+    }
+
     pub fn request_quit(&self) {
         let (quit, events, windows) = {
             let inner = self.inner.borrow();
