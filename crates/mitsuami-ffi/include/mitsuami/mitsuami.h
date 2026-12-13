@@ -4066,6 +4066,9 @@ typedef MimiResult (*PFN_mimiSetA11yLabelledBy)(MimiNode node, MimiNode label);
 typedef MimiResult (*PFN_mimiFocusNode)(MimiNode node);
 typedef MimiResult (*PFN_mimiGetFocusedNode)(MimiNode window,
                                              MimiNode* focused);
+typedef MimiResult (*PFN_mimiCountGraphemes)(const char* text,
+                                             uint32_t byteCount,
+                                             uint32_t* count);
 typedef MimiResult (*PFN_mimiSelectText)(MimiNode node, uint32_t start,
                                          uint32_t end);
 typedef MimiResult (*PFN_mimiSetTabIndex)(MimiNode node, int32_t tabIndex);
@@ -4758,6 +4761,18 @@ MIMI_API MimiResult mimiFocusNode(MimiNode node);
  * `focused` is valid for a write.
  */
 MIMI_API MimiResult mimiGetFocusedNode(MimiNode window, MimiNode* focused);
+
+/**
+ * How many graphemes (characters as people see them, what
+ * `mimiSelectText` counts) the first `byteCount` bytes of `text` hold:
+ * with the bytes up to a place in the text, its place in graphemes,
+ * which C can't count alone (a flag, an emoji of several, an accent
+ * combined). The bytes are UTF-8, and end between characters.
+ *
+ * `text` holds `byteCount` bytes; `count` is valid for a write.
+ */
+MIMI_API MimiResult mimiCountGraphemes(const char* text, uint32_t byteCount,
+                                       uint32_t* count);
 
 /**
  * Focuses a text field or text area and selects its text from `start` to

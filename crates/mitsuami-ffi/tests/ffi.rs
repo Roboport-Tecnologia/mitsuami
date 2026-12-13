@@ -830,6 +830,31 @@ async fn a_node_destroyed_sends_nothing_but_its_node_destroyed(app: TestApp) {
 }
 
 #[mitsuami_test::test]
+async fn graphemes_are_counted_for_c(_app: TestApp) {
+    // An accent combined, a flag of two letters, a family of four joined:
+    // one character each, as mimiSelectText counts them.
+    let name = "cafe\u{301} \u{1F1E7}\u{1F1F7} \u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}\u{200D}\u{1F466}.txt";
+    let count = |bytes: usize| {
+        let mut n = 0;
+        let result = unsafe { mimiCountGraphemes(name.as_ptr().cast(), bytes as u32, &mut n) };
+        (result, n)
+    };
+    let stem = name.rfind('.').unwrap();
+    assert_eq!(count(stem), (MIMI_SUCCESS, 8));
+    assert_eq!(count(name.len()), (MIMI_SUCCESS, 12));
+    assert_eq!(count(0), (MIMI_SUCCESS, 0));
+    // Not between characters: refused.
+    assert_eq!(count(name.find('\u{1F1E7}').unwrap() + 1).0, MIMI_ERROR_VALIDATION_FAILURE);
+    // Any thread, no instance needed.
+    let elsewhere = std::thread::spawn(|| {
+        let mut n = 0;
+        unsafe { mimiCountGraphemes(c"abc".as_ptr(), 3, &mut n) };
+        n
+    });
+    assert_eq!(elsewhere.join().unwrap(), 3);
+}
+
+#[mitsuami_test::test]
 async fn nodes_go_only_where_the_tree_holds_them(app: TestApp) {
     let instance = Instance::attach(app.ui());
     let column = make(&instance, MIMI_NODE_KIND_CONTAINER, c"", c"column");

@@ -2310,6 +2310,15 @@
 
 `focused` is valid for a write.</comment>
         </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_RUNTIME_FAILURE" thread="any">
+            <proto><type>MimiResult</type> <name>mimiCountGraphemes</name></proto>
+            <param optional="true" len="byteCount">const <type>char</type>* <name>text</name></param>
+            <param><type>uint32_t</type> <name>byteCount</name></param>
+            <param><type>uint32_t</type>* <name>count</name></param>
+            <comment>How many graphemes (characters as people see them, what `mimiSelectText` counts) the first `byteCount` bytes of `text` hold: with the bytes up to a place in the text, its place in graphemes, which C can't count alone (a flag, an emoji of several, an accent combined). The bytes are UTF-8, and end between characters.
+
+`text` holds `byteCount` bytes; `count` is valid for a write.</comment>
+        </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSelectText</name></proto>
             <param kinds="all"><type>MimiNode</type> <name>node</name></param>
@@ -2997,6 +3006,7 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <command name="mimiSetA11yLabelledBy"/>
             <command name="mimiFocusNode"/>
             <command name="mimiGetFocusedNode"/>
+            <command name="mimiCountGraphemes"/>
             <command name="mimiSelectText"/>
             <command name="mimiSetTabIndex"/>
             <command name="mimiScrollIntoView"/>

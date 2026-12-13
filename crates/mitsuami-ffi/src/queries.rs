@@ -46,6 +46,31 @@ pub unsafe extern "C" fn mimiGetFocusedNode(window: MimiNode, focused: *mut Mimi
     })
 }
 
+/// How many graphemes (characters as people see them, what
+/// `mimiSelectText` counts) the first `byteCount` bytes of `text` hold:
+/// with the bytes up to a place in the text, its place in graphemes,
+/// which C can't count alone (a flag, an emoji of several, an accent
+/// combined). The bytes are UTF-8, and end between characters.
+///
+/// # Safety
+/// `text` holds `byteCount` bytes; `count` is valid for a write.
+///
+/// @errors VALIDATION_FAILURE RUNTIME_FAILURE
+/// @param text len=byteCount
+/// @thread any
+/// @global
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiCountGraphemes(text: *const c_char, byteCount: u32, count: *mut u32) -> MimiResult {
+    api("mimiCountGraphemes", &[], || {
+        let out = unsafe { out_ref(count, "count")? };
+        let bytes = unsafe { array(text.cast::<u8>(), byteCount, "text")? };
+        let text = std::str::from_utf8(bytes)
+            .map_err(|_| Error::of("text", "utf8", "text isn't UTF-8, or byteCount ends inside a character"))?;
+        *out = u32::try_from(mitsuami::core::graphemes::count(text)).unwrap_or(u32::MAX);
+        Ok(())
+    })
+}
+
 /// Focuses a text field or text area and selects its text from `start` to
 /// `end`, counted in characters as people see them (grapheme clusters);
 /// past its end is cut to it, so `UINT32_MAX` selects to the end. Other

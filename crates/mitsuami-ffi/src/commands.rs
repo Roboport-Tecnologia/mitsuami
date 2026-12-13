@@ -14,6 +14,7 @@ pub(crate) static COMMANDS: &[(bool, Function)] = &[
     (false, crate::function!(mimiCanvasDrawRect)),
     (false, crate::function!(mimiCaptureWindow)),
     (false, crate::function!(mimiCenterWindow)),
+    (true, crate::function!(mimiCountGraphemes)),
     (false, crate::function!(mimiCreateDrawn)),
     (true, crate::function!(mimiCreateInstance)),
     (false, crate::function!(mimiCreateList)),

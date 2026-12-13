@@ -17,6 +17,11 @@ fn boundaries(text: &str) -> Vec<usize> {
     bounds
 }
 
+/// How many graphemes `text` has.
+pub fn count(text: &str) -> usize {
+    text.graphemes(true).count()
+}
+
 /// These graphemes of `text`, in `char`s, cut to its end.
 pub fn chars_of(text: &str, graphemes: Range<usize>) -> Range<usize> {
     let bounds = boundaries(text);
