@@ -305,6 +305,12 @@ impl<K: 'static> ListHandle<K> {
             None => state.pending = Some(key.clone()),
         }
     }
+
+    /// The row the list shows this key's item in, once it's built and has
+    /// it: what synthesized input (`SyntheticInput::MoveRows`) names rows by.
+    pub fn row_key(&self, key: &K) -> Option<RowKey> {
+        self.0.borrow().connection.as_ref().and_then(|c| (c.row_of)(key))
+    }
 }
 
 impl<K: 'static> Clone for ListHandle<K> {

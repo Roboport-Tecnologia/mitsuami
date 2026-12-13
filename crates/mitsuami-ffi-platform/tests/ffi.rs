@@ -26,6 +26,14 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
     let heard = match unsafe { (*event).r#type } {
         MIMI_TYPE_EVENT_DATA_CLICKED => "clicked",
         MIMI_TYPE_EVENT_DATA_WINDOW_CLOSE_REQUESTED => "close requested",
+        MIMI_TYPE_EVENT_DATA_TOGGLED => "toggled",
+        MIMI_TYPE_EVENT_DATA_TEXT_CHANGED => "text changed",
+        MIMI_TYPE_EVENT_DATA_SUBMITTED => "submitted",
+        MIMI_TYPE_EVENT_DATA_HOVER_CHANGED => "hover changed",
+        MIMI_TYPE_EVENT_DATA_DOUBLE_CLICKED => "double-clicked",
+        MIMI_TYPE_EVENT_DATA_FILE_DROP_HOVER_CHANGED => "files over",
+        MIMI_TYPE_EVENT_DATA_FILES_DROPPED => "files dropped",
+        MIMI_TYPE_EVENT_DATA_ROWS_MOVED => "rows moved",
         _ => return,
     };
     HEARD.with(|h| h.borrow_mut().push(heard.into()));
@@ -481,6 +489,182 @@ async fn a_test_drives_the_app_as_its_user_would(app: TestApp) {
     assert_eq!(
         unsafe { mimiPerformA11yActionROP(text, MIMI_A11Y_ACTION_ACTIVATE_ROP, 0, std::ptr::null()) },
         MIMI_ERROR_FEATURE_UNSUPPORTED
+    );
+}
+
+/// A row: a text, "Item <key>".
+unsafe extern "C" fn build_row(list: MimiNode, row: MimiNode, key: MimiRowKey, _user: *mut c_void) {
+    let mut instance = MimiInstance(0);
+    assert_eq!(unsafe { mimiGetNodeInstance(list, &mut instance) }, MIMI_SUCCESS);
+    let text = std::ffi::CString::new(format!("Item {key}")).unwrap();
+    let info = MimiNodeCreateInfo {
+        r#type: MIMI_TYPE_NODE_CREATE_INFO,
+        next: std::ptr::null(),
+        kind: MIMI_NODE_KIND_TEXT,
+        parent: row,
+        userData: std::ptr::null_mut(),
+        text: text.as_ptr(),
+    };
+    let mut made = MimiNode::NULL;
+    assert_eq!(unsafe { mimiCreateNode(instance, &info, &mut made) }, MIMI_SUCCESS);
+}
+
+/// A test finds nodes as the Rust test kit does, reads what assistive
+/// technology reads of them, and gives them input as the user does: keys,
+/// typing, the pointer, files dragged in, rows dragged.
+#[mitsuami_test::test]
+async fn a_test_finds_reads_and_gives_input_as_the_user_would(app: TestApp) {
+    use mitsuami_ffi_platform::testing::*;
+    let instance = Instance::attach(app.ui(), true);
+    let column = node(&instance, MIMI_NODE_KIND_CONTAINER, c"");
+    let checkbox = node(&instance, MIMI_NODE_KIND_CHECKBOX, c"Notify");
+    let field = node(&instance, MIMI_NODE_KIND_TEXT_INPUT, c"");
+    let set_text = |n: MimiNode, p, t: &CStr| unsafe { mimiSetTextProperty(n, p, t.as_ptr()) };
+    assert_eq!(set_text(field, MIMI_TEXT_PROPERTY_A11Y_LABEL, c"Name"), MIMI_SUCCESS);
+    assert_eq!(set_text(field, MIMI_TEXT_PROPERTY_TEST_ID, c"name-field"), MIMI_SUCCESS);
+    let hello = node(&instance, MIMI_NODE_KIND_TEXT, c"Hello");
+    let area = node(&instance, MIMI_NODE_KIND_CONTAINER, c"");
+    assert_eq!(mimiSetBoolProperty(area, MIMI_BOOL_PROPERTY_REPORTS_HOVER, MIMI_TRUE), MIMI_SUCCESS);
+    assert_eq!(mimiSetBoolProperty(area, MIMI_BOOL_PROPERTY_DOUBLE_CLICKABLE, MIMI_TRUE), MIMI_SUCCESS);
+    let drop = MimiFileDropInfo {
+        r#type: MIMI_TYPE_FILE_DROP_INFO,
+        next: std::ptr::null(),
+        flags: MIMI_FILE_DROP_ANY_FILE_BIT,
+        extensionCount: 0,
+        extensions: std::ptr::null(),
+    };
+    assert_eq!(unsafe { mimiSetFileDrop(area, &drop) }, MIMI_SUCCESS);
+    let info = MimiListCreateInfo {
+        r#type: MIMI_TYPE_LIST_CREATE_INFO,
+        next: std::ptr::null(),
+        parent: MimiNode::NULL,
+        userData: std::ptr::null_mut(),
+        moveFlags: MIMI_ROW_MOVE_ONTO_ROWS_BIT | MIMI_ROW_MOVE_BETWEEN_ROWS_BIT,
+        flags: 0,
+        estimatedRowHeight: 0.0,
+        pfnBuildRow: Some(build_row),
+    };
+    let mut list = MimiNode::NULL;
+    assert_eq!(unsafe { mimiCreateList(instance.0, &info, &mut list) }, MIMI_SUCCESS);
+    let keys = [1u64, 2, 3];
+    assert_eq!(unsafe { mimiSetRows(list, 3, keys.as_ptr()) }, MIMI_SUCCESS);
+    let children = [checkbox, field, hello, area, list];
+    assert_eq!(unsafe { mimiAppendChildren(column, 5, children.as_ptr()) }, MIMI_SUCCESS);
+    app.mount(move || Adopt(column));
+    app.settle().await;
+    heard();
+    let window = MimiNode(app.window().raw());
+
+    // Finding, by each kind of query, by the two-call idiom.
+    let find = |kind, role, text: Option<&CStr>| {
+        let query = MimiNodeQueryROP {
+            r#type: MIMI_TYPE_NODE_QUERY_ROP,
+            next: std::ptr::null(),
+            kind,
+            role,
+            text: text.map_or(std::ptr::null(), CStr::as_ptr),
+        };
+        let mut count = 0;
+        assert_eq!(unsafe { mimiQueryNodesROP(window, &query, 0, &mut count, std::ptr::null_mut()) }, MIMI_SUCCESS);
+        let mut nodes = vec![MimiNode::NULL; count as usize];
+        assert_eq!(unsafe { mimiQueryNodesROP(window, &query, count, &mut count, nodes.as_mut_ptr()) }, MIMI_SUCCESS);
+        nodes
+    };
+    assert_eq!(find(MIMI_NODE_QUERY_KIND_ROLE_ROP, MIMI_A11Y_ROLE_CHECKBOX, Some(c"Notify")), [checkbox]);
+    assert_eq!(find(MIMI_NODE_QUERY_KIND_ROLE_ROP, MIMI_A11Y_ROLE_LIST_ITEM, None).len(), 3);
+    assert_eq!(find(MIMI_NODE_QUERY_KIND_TEXT_ROP, 0, Some(c"Hello")), [hello]);
+    assert_eq!(find(MIMI_NODE_QUERY_KIND_LABEL_ROP, 0, Some(c"Name")), [field]);
+    assert_eq!(find(MIMI_NODE_QUERY_KIND_TEST_ID_ROP, 0, Some(c"name-field")), [field]);
+    assert!(find(MIMI_NODE_QUERY_KIND_TEXT_ROP, 0, Some(c"Goodbye")).is_empty());
+    let nameless = MimiNodeQueryROP {
+        r#type: MIMI_TYPE_NODE_QUERY_ROP,
+        next: std::ptr::null(),
+        kind: MIMI_NODE_QUERY_KIND_LABEL_ROP,
+        role: 0,
+        text: std::ptr::null(),
+    };
+    let mut count = 0;
+    assert_eq!(
+        unsafe { mimiQueryNodesROP(window, &nameless, 0, &mut count, std::ptr::null_mut()) },
+        MIMI_ERROR_VALIDATION_FAILURE
+    );
+
+    // What assistive technology reads, before and after the user acts.
+    let state = |n: MimiNode| {
+        let mut state = MimiA11yStateROP {
+            r#type: MIMI_TYPE_A11Y_STATE_ROP,
+            next: std::ptr::null_mut(),
+            flags: 0,
+            role: 0,
+            level: 0,
+            frame: MimiRect2Df::default(),
+        };
+        assert_eq!(unsafe { mimiGetA11yStateROP(n, &mut state) }, MIMI_SUCCESS);
+        state
+    };
+    let checked = MIMI_A11Y_STATE_CHECKABLE_BIT_ROP | MIMI_A11Y_STATE_CHECKED_BIT_ROP;
+    let before = state(checkbox);
+    assert_eq!(before.role, MIMI_A11Y_ROLE_CHECKBOX);
+    assert_eq!(
+        before.flags & (MIMI_A11Y_STATE_SHOWN_BIT_ROP | MIMI_A11Y_STATE_ENABLED_BIT_ROP | checked),
+        MIMI_A11Y_STATE_SHOWN_BIT_ROP | MIMI_A11Y_STATE_ENABLED_BIT_ROP | MIMI_A11Y_STATE_CHECKABLE_BIT_ROP
+    );
+    assert!(before.frame.extent.width > 0.0);
+    assert_eq!(
+        unsafe { mimiPerformA11yActionROP(checkbox, MIMI_A11Y_ACTION_ACTIVATE_ROP, 0, std::ptr::null()) },
+        MIMI_SUCCESS
+    );
+    app.settle().await;
+    assert_eq!(state(checkbox).flags & checked, checked);
+    assert_eq!(heard(), ["toggled"]);
+    let text_of = |n: MimiNode, which| {
+        let mut count = 0;
+        assert_eq!(unsafe { mimiGetA11yTextROP(n, which, 0, &mut count, std::ptr::null_mut()) }, MIMI_SUCCESS);
+        let mut buffer = vec![0 as c_char; count as usize];
+        assert_eq!(unsafe { mimiGetA11yTextROP(n, which, count, &mut count, buffer.as_mut_ptr()) }, MIMI_SUCCESS);
+        unsafe { CStr::from_ptr(buffer.as_ptr()) }.to_str().unwrap().to_owned()
+    };
+    assert_eq!(text_of(field, MIMI_A11Y_TEXT_NAME_ROP), "Name");
+
+    // Keys and typing.
+    assert_eq!(
+        unsafe { mimiPerformA11yActionROP(field, MIMI_A11Y_ACTION_FOCUS_ROP, 0, std::ptr::null()) },
+        MIMI_SUCCESS
+    );
+    app.settle().await;
+    assert_ne!(state(field).flags & MIMI_A11Y_STATE_FOCUSED_BIT_ROP, 0);
+    assert_eq!(unsafe { mimiTypeTextROP(field, c"Ada".as_ptr()) }, MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(text_of(field, MIMI_A11Y_TEXT_VALUE_ROP), "Ada");
+    assert!(heard().iter().all(|e| e == "text changed"));
+    let enter = MimiShortcut { key: MIMI_KEY_ENTER, character: 0, modifiers: 0 };
+    assert_eq!(unsafe { mimiPressKeyROP(field, &enter) }, MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(heard(), ["submitted"]);
+
+    // The pointer, and files dragged from the file manager.
+    assert_eq!(mimiSetPointerOverROP(area, MIMI_TRUE), MIMI_SUCCESS);
+    assert_eq!(mimiDoubleClickROP(area), MIMI_SUCCESS);
+    assert_eq!(mimiSetPointerOverROP(area, MIMI_FALSE), MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(heard(), ["hover changed", "double-clicked", "hover changed"]);
+    let paths = [c"/tmp/mimi-testing/a.txt".as_ptr()];
+    assert_eq!(unsafe { mimiDragFilesROP(area, MIMI_FILE_DRAG_ENTER_ROP, 1, paths.as_ptr()) }, MIMI_SUCCESS);
+    assert_eq!(unsafe { mimiDragFilesROP(area, MIMI_FILE_DRAG_DROP_ROP, 1, paths.as_ptr()) }, MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(heard(), ["files over", "files dropped", "files over"]);
+    // A text takes no double click.
+    assert_eq!(mimiDoubleClickROP(hello), MIMI_ERROR_FEATURE_UNSUPPORTED);
+
+    // Rows dragged within their list, named by the app's keys.
+    let dragged = [3u64];
+    assert_eq!(unsafe { mimiMoveRowsROP(list, 1, dragged.as_ptr(), MIMI_ROW_DROP_ONTO_ROW, 2) }, MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(heard(), ["rows moved"]);
+    let unknown = [77u64];
+    assert_eq!(
+        unsafe { mimiMoveRowsROP(list, 1, unknown.as_ptr(), MIMI_ROW_DROP_AT_END, 0) },
+        MIMI_ERROR_VALIDATION_FAILURE
     );
 }
 

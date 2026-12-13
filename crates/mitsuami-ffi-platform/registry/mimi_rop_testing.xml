@@ -2,9 +2,44 @@
 <registry>
     <comment>The MIMI_ROP_testing extension to mitsuami's C API: a fragment to merge with mimi.xml. Generated from the crate's Rust source by mitsuami-ffi-gen: don't edit.</comment>
     <types>
+        <type category="basetype">typedef <type>uint32_t</type> <name>MimiA11yStateFlagsROP</name>;<comment></comment></type>
         <type name="MimiA11yActionROP" category="enum"/>
+        <type name="MimiNodeQueryKindROP" category="enum"/>
+        <type name="MimiA11yTextROP" category="enum"/>
+        <type name="MimiFileDragROP" category="enum"/>
+        <type category="struct" name="MimiNodeQueryROP">
+            <comment>What `mimiQueryNodesROP` looks for.</comment>
+            <member values="MIMI_TYPE_NODE_QUERY_ROP"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNodeQueryKindROP</type> <name>kind</name></member>
+            <member><type>MimiA11yRole</type> <name>role</name><comment>For `MIMI_NODE_QUERY_KIND_ROLE_ROP`; else ignored.</comment></member>
+            <member optional="true" len="null-terminated">const <type>char</type>* <name>text</name><comment>The text, name or test id; NULL for a role's any name.</comment></member>
+        </type>
+        <type category="struct" name="MimiA11yStateROP" returnedonly="true">
+            <comment>What assistive technology reads of a node, but its text (`mimiGetA11yTextROP`).</comment>
+            <member values="MIMI_TYPE_A11Y_STATE_ROP"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true"><type>void</type>* <name>next</name></member>
+            <member><type>MimiA11yStateFlagsROP</type> <name>flags</name></member>
+            <member><type>MimiA11yRole</type> <name>role</name><comment>What it reads out as; `MIMI_A11Y_ROLE_NONE` when not shown.</comment></member>
+            <member><type>uint32_t</type> <name>level</name><comment>A tree's item: how deep, 1 at the top; else 0.</comment></member>
+            <member><type>MimiRect2Df</type> <name>frame</name><comment>Where it is, in its window's coordinates.</comment></member>
+        </type>
     </types>
     <enums name="API Constants" comment="Constants that aren't an enum's">
+        <enum value="0x1" name="MIMI_A11Y_STATE_SHOWN_BIT_ROP" type="MimiA11yStateFlagsROP" comment="It's in what assistive technology reads: shown, not hidden. Without it, the rest is empty."/>
+        <enum value="0x2" name="MIMI_A11Y_STATE_ENABLED_BIT_ROP" type="MimiA11yStateFlagsROP" comment=""/>
+        <enum value="0x4" name="MIMI_A11Y_STATE_FOCUSED_BIT_ROP" type="MimiA11yStateFlagsROP" comment="It has the keyboard focus, as the platform says."/>
+        <enum value="0x8" name="MIMI_A11Y_STATE_CHECKABLE_BIT_ROP" type="MimiA11yStateFlagsROP" comment="It checks (a checkbox, a switch, a toggle button): `CHECKED` says how."/>
+        <enum value="0x10" name="MIMI_A11Y_STATE_CHECKED_BIT_ROP" type="MimiA11yStateFlagsROP" comment=""/>
+        <enum value="0x20" name="MIMI_A11Y_STATE_MIXED_BIT_ROP" type="MimiA11yStateFlagsROP" comment="A checkbox in the mixed state, whatever `CHECKED` says."/>
+        <enum value="0x40" name="MIMI_A11Y_STATE_SELECTABLE_BIT_ROP" type="MimiA11yStateFlagsROP" comment="A row, which `SELECTED` says is selected or not."/>
+        <enum value="0x80" name="MIMI_A11Y_STATE_SELECTED_BIT_ROP" type="MimiA11yStateFlagsROP" comment=""/>
+        <enum value="0x100" name="MIMI_A11Y_STATE_EXPANDABLE_BIT_ROP" type="MimiA11yStateFlagsROP" comment="A tree's item that opens, which `EXPANDED` says is open or not."/>
+        <enum value="0x200" name="MIMI_A11Y_STATE_EXPANDED_BIT_ROP" type="MimiA11yStateFlagsROP" comment=""/>
+        <enum value="0x400" name="MIMI_A11Y_STATE_READ_ONLY_BIT_ROP" type="MimiA11yStateFlagsROP" comment="A text field shown but not editable."/>
+        <enum value="0x800" name="MIMI_A11Y_STATE_PASSWORD_BIT_ROP" type="MimiA11yStateFlagsROP" comment="A text field that hides its text, which isn't its value."/>
+        <enum value="0x1000" name="MIMI_A11Y_STATE_INVALID_BIT_ROP" type="MimiA11yStateFlagsROP" comment="A text field with an error, which is its description."/>
+        <enum value="0x2000" name="MIMI_A11Y_STATE_BUSY_BIT_ROP" type="MimiA11yStateFlagsROP" comment="A tree's item whose children are being read."/>
     </enums>
     <enums name="MimiA11yActionROP" type="enum" comment="What `mimiPerformA11yActionROP` does, as assistive technology does it. Its values are in the extension's thousand.">
         <enum value="1000011401" name="MIMI_A11Y_ACTION_ACTIVATE_ROP" comment="Press, click or toggle: the control's own action."/>
@@ -21,6 +56,22 @@
         <enum value="1000011412" name="MIMI_A11Y_ACTION_CONTEXT_MENU_ITEM_ROP" comment="Choose the item with id `index` of the node's context menu, or of a menu or split button's menu, without the menu opening."/>
         <enum value="1000011413" name="MIMI_A11Y_ACTION_MENU_ITEM_ROP" comment=""/>
         <enum value="1000011414" name="MIMI_A11Y_ACTION_CHOOSE_SUGGESTION_ROP" comment="Choose a search field's suggestion `index`."/>
+    </enums>
+    <enums name="MimiNodeQueryKindROP" type="enum" comment="How `MimiNodeQueryROP` finds nodes, as the Rust test kit's queries do: by what users and assistive technology perceive.">
+        <enum value="1000011421" name="MIMI_NODE_QUERY_KIND_ROLE_ROP" comment="A role (`role`), and, unless `text` is NULL, the exact name."/>
+        <enum value="1000011422" name="MIMI_NODE_QUERY_KIND_TEXT_ROP" comment="Visible text (`text`): a text, a heading, or a control's caption."/>
+        <enum value="1000011423" name="MIMI_NODE_QUERY_KIND_LABEL_ROP" comment="The name assistive technology reads (`text`), of anything but a text: for form fields."/>
+        <enum value="1000011424" name="MIMI_NODE_QUERY_KIND_TEST_ID_ROP" comment="The last resort: a test id the app set (`text`)."/>
+    </enums>
+    <enums name="MimiA11yTextROP" type="enum" comment="Which of a node's texts `mimiGetA11yTextROP` reads.">
+        <enum value="1000011431" name="MIMI_A11Y_TEXT_NAME_ROP" comment="Its name: a button's label, a field's accessible label, a text's text."/>
+        <enum value="1000011432" name="MIMI_A11Y_TEXT_DESCRIPTION_ROP" comment="Its description: a tooltip, a field's error."/>
+        <enum value="1000011433" name="MIMI_A11Y_TEXT_VALUE_ROP" comment="Its value: a field's text, a slider's number, a choice's option."/>
+    </enums>
+    <enums name="MimiFileDragROP" type="enum" comment="Where files dragged from the file manager are, for `mimiDragFilesROP`.">
+        <enum value="1000011441" name="MIMI_FILE_DRAG_ENTER_ROP" comment="They come over the node."/>
+        <enum value="1000011442" name="MIMI_FILE_DRAG_LEAVE_ROP" comment="They leave it without being dropped."/>
+        <enum value="1000011443" name="MIMI_FILE_DRAG_DROP_ROP" comment="They're dropped on it, having come over it first, as a real drop."/>
     </enums>
     <commands>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED">
@@ -47,16 +98,141 @@
             <param kinds="MIMI_NODE_KIND_WINDOW"><type>MimiNode</type> <name>window</name></param>
             <comment>Asks a window to close as its close button does: the app hears `MIMI_TYPE_EVENT_DATA_WINDOW_CLOSE_REQUESTED`, and decides.</comment>
         </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED,MIMI_ERROR_SIZE_INSUFFICIENT">
+            <proto><type>MimiResult</type> <name>mimiQueryNodesROP</name></proto>
+            <param kinds="MIMI_NODE_KIND_WINDOW"><type>MimiNode</type> <name>window</name></param>
+            <param>const <type>MimiNodeQueryROP</type>* <name>query</name></param>
+            <param><type>uint32_t</type> <name>nodeCapacityInput</name></param>
+            <param><type>uint32_t</type>* <name>nodeCountOutput</name></param>
+            <param optional="true" len="nodeCapacityInput"><type>MimiNode</type>* <name>nodes</name></param>
+            <comment>The nodes in `window` that `query` finds, in reading order, by the two-call idiom: as the Rust test kit's `get_by_role`, `get_by_text`, `get_by_label` and `get_by_test_id` find them.
+
+`query` points to a `MimiNodeQueryROP`; `nodeCountOutput` is valid for a write; `nodes` holds `nodeCapacityInput` handles.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED">
+            <proto><type>MimiResult</type> <name>mimiGetA11yStateROP</name></proto>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
+            <param><type>MimiA11yStateROP</type>* <name>state</name></param>
+            <comment>What assistive technology reads of a node, its text aside: its role, whether it's shown, enabled, focused, checked, selected, open, and where. A node it doesn't read (hidden, or on a page not shown) has only its focus.
+
+`state` points to a `MimiA11yStateROP`, its `type` set.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED,MIMI_ERROR_SIZE_INSUFFICIENT">
+            <proto><type>MimiResult</type> <name>mimiGetA11yTextROP</name></proto>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
+            <param><type>MimiA11yTextROP</type> <name>which</name></param>
+            <param><type>uint32_t</type> <name>textCapacityInput</name></param>
+            <param><type>uint32_t</type>* <name>textCountOutput</name></param>
+            <param optional="true" len="textCapacityInput"><type>char</type>* <name>text</name></param>
+            <comment>One of a node's texts, as assistive technology reads it, by the two-call idiom: empty when it has none, or isn't shown.
+
+`textCountOutput` is valid for a write; `text` holds `textCapacityInput` bytes.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED,MIMI_ERROR_FEATURE_UNSUPPORTED">
+            <proto><type>MimiResult</type> <name>mimiPressKeyROP</name></proto>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
+            <param>const <type>MimiShortcut</type>* <name>key</name></param>
+            <comment>Presses a key and releases it on a node, with the modifiers `key` holds, as the keyboard does: the focused control takes it, or the node's keys (`mimiSetKeys`) where it doesn't use it.
+
+`key` points to a `MimiShortcut`.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED,MIMI_ERROR_FEATURE_UNSUPPORTED">
+            <proto><type>MimiResult</type> <name>mimiTypeTextROP</name></proto>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
+            <param optional="true" len="null-terminated">const <type>char</type>* <name>text</name></param>
+            <comment>Types `text` into a node a key at a time, as the keyboard does: each character a key pressed.
+
+`text` is a NUL-terminated string.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED,MIMI_ERROR_FEATURE_UNSUPPORTED">
+            <proto><type>MimiResult</type> <name>mimiScrollByROP</name></proto>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
+            <param><type>float</type> <name>dx</name></param>
+            <param><type>float</type> <name>dy</name></param>
+            <comment>Scrolls a scroll view, list, table or tree as the wheel or trackpad does, by `dx` and `dy` points (positive: towards the content's end).</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED,MIMI_ERROR_FEATURE_UNSUPPORTED">
+            <proto><type>MimiResult</type> <name>mimiSetPointerOverROP</name></proto>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
+            <param><type>MimiBool32</type> <name>over</name></param>
+            <comment>The pointer comes over a node that reports hover, or leaves it, through the platform's own hover handling. A real pointer over a node is over those around it too: send each, outermost first as it comes in, innermost first as it leaves.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED,MIMI_ERROR_FEATURE_UNSUPPORTED">
+            <proto><type>MimiResult</type> <name>mimiClickAtROP</name></proto>
+            <param kinds="MIMI_NODE_KIND_DRAWN"><type>MimiNode</type> <name>node</name></param>
+            <param><type>float</type> <name>x</name></param>
+            <param><type>float</type> <name>y</name></param>
+            <comment>Clicks the primary button at a point in a drawn node, in its own coordinates: where pointer handling is the app's. Other controls take `MIMI_A11Y_ACTION_ACTIVATE_ROP`.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED,MIMI_ERROR_FEATURE_UNSUPPORTED">
+            <proto><type>MimiResult</type> <name>mimiDoubleClickROP</name></proto>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
+            <comment>Double-clicks a node that reports double clicks, through the platform's own handling.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED,MIMI_ERROR_FEATURE_UNSUPPORTED">
+            <proto><type>MimiResult</type> <name>mimiDragFilesROP</name></proto>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
+            <param><type>MimiFileDragROP</type> <name>drag</name></param>
+            <param><type>uint32_t</type> <name>pathCount</name></param>
+            <param optional="true" len="pathCount" path="true">const <type>char</type>* const* <name>paths</name></param>
+            <comment>Files dragged from the file manager come over a node that takes them (`mimiSetFileDrop`), leave it, or are dropped on it, through the platform's own drag handling. `paths` (`pathCount` of them) are ignored as they leave.
+
+`paths` holds `pathCount` NUL-terminated paths.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED,MIMI_ERROR_FEATURE_UNSUPPORTED">
+            <proto><type>MimiResult</type> <name>mimiMoveRowsROP</name></proto>
+            <param kinds="MIMI_NODE_KIND_LIST,MIMI_NODE_KIND_TABLE,MIMI_NODE_KIND_TREE"><type>MimiNode</type> <name>node</name></param>
+            <param><type>uint32_t</type> <name>rowCount</name></param>
+            <param len="rowCount">const <type>MimiRowKey</type>* <name>rows</name></param>
+            <param><type>MimiRowDrop</type> <name>drop</name></param>
+            <param><type>MimiRowKey</type> <name>targetRow</name></param>
+            <comment>Drags rows of a list, table or tree that moves them (`MimiRowMoveFlags`) within it and drops them onto a row, before one, or at the end (`targetRow` ignored), through its own drop handling: the app hears `MIMI_TYPE_EVENT_DATA_ROWS_MOVED` where the platform takes the drop. Nothing starts a real drag.
+
+`rows` holds `rowCount` keys.</comment>
+        </command>
     </commands>
     <extensions>
         <extension name="MIMI_ROP_testing" number="12" type="instance" supported="mimi">
             <require>
-                <enum value="1" name="MIMI_ROP_testing_SPEC_VERSION"/>
+                <enum value="2" name="MIMI_ROP_testing_SPEC_VERSION"/>
                 <enum value="&quot;MIMI_ROP_testing&quot;" name="MIMI_ROP_TESTING_EXTENSION_NAME"/>
+                <enum value="1000011001" extends="MimiStructureType" name="MIMI_TYPE_NODE_QUERY_ROP"/>
+                <enum value="1000011002" extends="MimiStructureType" name="MIMI_TYPE_A11Y_STATE_ROP"/>
+                <type name="MimiA11yStateFlagsROP"/>
                 <type name="MimiA11yActionROP"/>
+                <type name="MimiNodeQueryKindROP"/>
+                <type name="MimiA11yTextROP"/>
+                <type name="MimiFileDragROP"/>
+                <type name="MimiNodeQueryROP"/>
+                <type name="MimiA11yStateROP"/>
+                <enum name="MIMI_A11Y_STATE_SHOWN_BIT_ROP"/>
+                <enum name="MIMI_A11Y_STATE_ENABLED_BIT_ROP"/>
+                <enum name="MIMI_A11Y_STATE_FOCUSED_BIT_ROP"/>
+                <enum name="MIMI_A11Y_STATE_CHECKABLE_BIT_ROP"/>
+                <enum name="MIMI_A11Y_STATE_CHECKED_BIT_ROP"/>
+                <enum name="MIMI_A11Y_STATE_MIXED_BIT_ROP"/>
+                <enum name="MIMI_A11Y_STATE_SELECTABLE_BIT_ROP"/>
+                <enum name="MIMI_A11Y_STATE_SELECTED_BIT_ROP"/>
+                <enum name="MIMI_A11Y_STATE_EXPANDABLE_BIT_ROP"/>
+                <enum name="MIMI_A11Y_STATE_EXPANDED_BIT_ROP"/>
+                <enum name="MIMI_A11Y_STATE_READ_ONLY_BIT_ROP"/>
+                <enum name="MIMI_A11Y_STATE_PASSWORD_BIT_ROP"/>
+                <enum name="MIMI_A11Y_STATE_INVALID_BIT_ROP"/>
+                <enum name="MIMI_A11Y_STATE_BUSY_BIT_ROP"/>
                 <command name="mimiFindNodeByA11yLabelROP"/>
                 <command name="mimiPerformA11yActionROP"/>
                 <command name="mimiRequestWindowCloseROP"/>
+                <command name="mimiQueryNodesROP"/>
+                <command name="mimiGetA11yStateROP"/>
+                <command name="mimiGetA11yTextROP"/>
+                <command name="mimiPressKeyROP"/>
+                <command name="mimiTypeTextROP"/>
+                <command name="mimiScrollByROP"/>
+                <command name="mimiSetPointerOverROP"/>
+                <command name="mimiClickAtROP"/>
+                <command name="mimiDoubleClickROP"/>
+                <command name="mimiDragFilesROP"/>
+                <command name="mimiMoveRowsROP"/>
             </require>
         </extension>
     </extensions>

@@ -12,8 +12,59 @@ extern "C" {
 
 /** The extension: enable it by this name in `MimiInstanceCreateInfo`. */
 #define MIMI_ROP_testing 1
-#define MIMI_ROP_testing_SPEC_VERSION 1
+#define MIMI_ROP_testing_SPEC_VERSION 2
 #define MIMI_ROP_TESTING_EXTENSION_NAME "MIMI_ROP_testing"
+
+#define MIMI_TYPE_NODE_QUERY_ROP ((MimiStructureType)1000011001)
+#define MIMI_TYPE_A11Y_STATE_ROP ((MimiStructureType)1000011002)
+
+typedef uint32_t MimiA11yStateFlagsROP;
+
+/**
+ * It's in what assistive technology reads: shown, not hidden. Without it,
+ * the rest is empty.
+ */
+#define MIMI_A11Y_STATE_SHOWN_BIT_ROP ((MimiA11yStateFlagsROP)0x1)
+#define MIMI_A11Y_STATE_ENABLED_BIT_ROP ((MimiA11yStateFlagsROP)0x2)
+/**
+ * It has the keyboard focus, as the platform says.
+ */
+#define MIMI_A11Y_STATE_FOCUSED_BIT_ROP ((MimiA11yStateFlagsROP)0x4)
+/**
+ * It checks (a checkbox, a switch, a toggle button): `CHECKED` says how.
+ */
+#define MIMI_A11Y_STATE_CHECKABLE_BIT_ROP ((MimiA11yStateFlagsROP)0x8)
+#define MIMI_A11Y_STATE_CHECKED_BIT_ROP ((MimiA11yStateFlagsROP)0x10)
+/**
+ * A checkbox in the mixed state, whatever `CHECKED` says.
+ */
+#define MIMI_A11Y_STATE_MIXED_BIT_ROP ((MimiA11yStateFlagsROP)0x20)
+/**
+ * A row, which `SELECTED` says is selected or not.
+ */
+#define MIMI_A11Y_STATE_SELECTABLE_BIT_ROP ((MimiA11yStateFlagsROP)0x40)
+#define MIMI_A11Y_STATE_SELECTED_BIT_ROP ((MimiA11yStateFlagsROP)0x80)
+/**
+ * A tree's item that opens, which `EXPANDED` says is open or not.
+ */
+#define MIMI_A11Y_STATE_EXPANDABLE_BIT_ROP ((MimiA11yStateFlagsROP)0x100)
+#define MIMI_A11Y_STATE_EXPANDED_BIT_ROP ((MimiA11yStateFlagsROP)0x200)
+/**
+ * A text field shown but not editable.
+ */
+#define MIMI_A11Y_STATE_READ_ONLY_BIT_ROP ((MimiA11yStateFlagsROP)0x400)
+/**
+ * A text field that hides its text, which isn't its value.
+ */
+#define MIMI_A11Y_STATE_PASSWORD_BIT_ROP ((MimiA11yStateFlagsROP)0x800)
+/**
+ * A text field with an error, which is its description.
+ */
+#define MIMI_A11Y_STATE_INVALID_BIT_ROP ((MimiA11yStateFlagsROP)0x1000)
+/**
+ * A tree's item whose children are being read.
+ */
+#define MIMI_A11Y_STATE_BUSY_BIT_ROP ((MimiA11yStateFlagsROP)0x2000)
 
 /**
  * What `mimiPerformA11yActionROP` does, as assistive technology does it.
@@ -66,6 +117,111 @@ enum {
   MIMI_A11Y_ACTION_CHOOSE_SUGGESTION_ROP = 1000011414
 };
 
+/**
+ * How `MimiNodeQueryROP` finds nodes, as the Rust test kit's queries do:
+ * by what users and assistive technology perceive.
+ */
+typedef int32_t MimiNodeQueryKindROP;
+enum {
+  /**
+   * A role (`role`), and, unless `text` is NULL, the exact name.
+   */
+  MIMI_NODE_QUERY_KIND_ROLE_ROP = 1000011421,
+  /**
+   * Visible text (`text`): a text, a heading, or a control's caption.
+   */
+  MIMI_NODE_QUERY_KIND_TEXT_ROP = 1000011422,
+  /**
+   * The name assistive technology reads (`text`), of anything but a text:
+   * for form fields.
+   */
+  MIMI_NODE_QUERY_KIND_LABEL_ROP = 1000011423,
+  /**
+   * The last resort: a test id the app set (`text`).
+   */
+  MIMI_NODE_QUERY_KIND_TEST_ID_ROP = 1000011424
+};
+
+/**
+ * Which of a node's texts `mimiGetA11yTextROP` reads.
+ */
+typedef int32_t MimiA11yTextROP;
+enum {
+  /**
+   * Its name: a button's label, a field's accessible label, a text's text.
+   */
+  MIMI_A11Y_TEXT_NAME_ROP = 1000011431,
+  /**
+   * Its description: a tooltip, a field's error.
+   */
+  MIMI_A11Y_TEXT_DESCRIPTION_ROP = 1000011432,
+  /**
+   * Its value: a field's text, a slider's number, a choice's option.
+   */
+  MIMI_A11Y_TEXT_VALUE_ROP = 1000011433
+};
+
+/**
+ * Where files dragged from the file manager are, for `mimiDragFilesROP`.
+ */
+typedef int32_t MimiFileDragROP;
+enum {
+  /**
+   * They come over the node.
+   */
+  MIMI_FILE_DRAG_ENTER_ROP = 1000011441,
+  /**
+   * They leave it without being dropped.
+   */
+  MIMI_FILE_DRAG_LEAVE_ROP = 1000011442,
+  /**
+   * They're dropped on it, having come over it first, as a real drop.
+   */
+  MIMI_FILE_DRAG_DROP_ROP = 1000011443
+};
+
+typedef struct MimiNodeQueryROP MimiNodeQueryROP;
+typedef struct MimiA11yStateROP MimiA11yStateROP;
+
+/**
+ * What `mimiQueryNodesROP` looks for.
+ */
+struct MimiNodeQueryROP {
+  MimiStructureType type;
+  const void* next;
+  MimiNodeQueryKindROP kind;
+  /**
+   * For `MIMI_NODE_QUERY_KIND_ROLE_ROP`; else ignored.
+   */
+  MimiA11yRole role;
+  /**
+   * The text, name or test id; NULL for a role's any name.
+   */
+  const char* text;
+};
+
+/**
+ * What assistive technology reads of a node, but its text
+ * (`mimiGetA11yTextROP`).
+ */
+struct MimiA11yStateROP {
+  MimiStructureType type;
+  void* next;
+  MimiA11yStateFlagsROP flags;
+  /**
+   * What it reads out as; `MIMI_A11Y_ROLE_NONE` when not shown.
+   */
+  MimiA11yRole role;
+  /**
+   * A tree's item: how deep, 1 at the top; else 0.
+   */
+  uint32_t level;
+  /**
+   * Where it is, in its window's coordinates.
+   */
+  MimiRect2Df frame;
+};
+
 typedef MimiResult (*PFN_mimiFindNodeByA11yLabelROP)(MimiNode window,
                                                      const char* label,
                                                      MimiNode* node);
@@ -74,6 +230,32 @@ typedef MimiResult (*PFN_mimiPerformA11yActionROP)(MimiNode node,
                                                    uint32_t index,
                                                    const char* value);
 typedef MimiResult (*PFN_mimiRequestWindowCloseROP)(MimiNode window);
+typedef MimiResult (*PFN_mimiQueryNodesROP)(MimiNode window,
+                                            const MimiNodeQueryROP* query,
+                                            uint32_t nodeCapacityInput,
+                                            uint32_t* nodeCountOutput,
+                                            MimiNode* nodes);
+typedef MimiResult (*PFN_mimiGetA11yStateROP)(MimiNode node,
+                                              MimiA11yStateROP* state);
+typedef MimiResult (*PFN_mimiGetA11yTextROP)(MimiNode node,
+                                             MimiA11yTextROP which,
+                                             uint32_t textCapacityInput,
+                                             uint32_t* textCountOutput,
+                                             char* text);
+typedef MimiResult (*PFN_mimiPressKeyROP)(MimiNode node,
+                                          const MimiShortcut* key);
+typedef MimiResult (*PFN_mimiTypeTextROP)(MimiNode node, const char* text);
+typedef MimiResult (*PFN_mimiScrollByROP)(MimiNode node, float dx, float dy);
+typedef MimiResult (*PFN_mimiSetPointerOverROP)(MimiNode node, MimiBool32 over);
+typedef MimiResult (*PFN_mimiClickAtROP)(MimiNode node, float x, float y);
+typedef MimiResult (*PFN_mimiDoubleClickROP)(MimiNode node);
+typedef MimiResult (*PFN_mimiDragFilesROP)(MimiNode node, MimiFileDragROP drag,
+                                           uint32_t pathCount,
+                                           const char* const* paths);
+typedef MimiResult (*PFN_mimiMoveRowsROP)(MimiNode node, uint32_t rowCount,
+                                          const MimiRowKey* rows,
+                                          MimiRowDrop drop,
+                                          MimiRowKey targetRow);
 
 /**
  * The first node in `window` (in reading order) that assistive technology
@@ -105,6 +287,110 @@ MIMI_API MimiResult mimiPerformA11yActionROP(MimiNode node,
  * `MIMI_TYPE_EVENT_DATA_WINDOW_CLOSE_REQUESTED`, and decides.
  */
 MIMI_API MimiResult mimiRequestWindowCloseROP(MimiNode window);
+
+/**
+ * The nodes in `window` that `query` finds, in reading order, by the
+ * two-call idiom: as the Rust test kit's `get_by_role`, `get_by_text`,
+ * `get_by_label` and `get_by_test_id` find them.
+ *
+ * `query` points to a `MimiNodeQueryROP`; `nodeCountOutput` is valid for a
+ * write; `nodes` holds `nodeCapacityInput` handles.
+ */
+MIMI_API MimiResult mimiQueryNodesROP(MimiNode window,
+                                      const MimiNodeQueryROP* query,
+                                      uint32_t nodeCapacityInput,
+                                      uint32_t* nodeCountOutput,
+                                      MimiNode* nodes);
+
+/**
+ * What assistive technology reads of a node, its text aside: its role,
+ * whether it's shown, enabled, focused, checked, selected, open, and
+ * where. A node it doesn't read (hidden, or on a page not shown) has
+ * only its focus.
+ *
+ * `state` points to a `MimiA11yStateROP`, its `type` set.
+ */
+MIMI_API MimiResult mimiGetA11yStateROP(MimiNode node, MimiA11yStateROP* state);
+
+/**
+ * One of a node's texts, as assistive technology reads it, by the
+ * two-call idiom: empty when it has none, or isn't shown.
+ *
+ * `textCountOutput` is valid for a write; `text` holds
+ * `textCapacityInput` bytes.
+ */
+MIMI_API MimiResult mimiGetA11yTextROP(MimiNode node, MimiA11yTextROP which,
+                                       uint32_t textCapacityInput,
+                                       uint32_t* textCountOutput, char* text);
+
+/**
+ * Presses a key and releases it on a node, with the modifiers `key`
+ * holds, as the keyboard does: the focused control takes it, or the
+ * node's keys (`mimiSetKeys`) where it doesn't use it.
+ *
+ * `key` points to a `MimiShortcut`.
+ */
+MIMI_API MimiResult mimiPressKeyROP(MimiNode node, const MimiShortcut* key);
+
+/**
+ * Types `text` into a node a key at a time, as the keyboard does: each
+ * character a key pressed.
+ *
+ * `text` is a NUL-terminated string.
+ */
+MIMI_API MimiResult mimiTypeTextROP(MimiNode node, const char* text);
+
+/**
+ * Scrolls a scroll view, list, table or tree as the wheel or trackpad
+ * does, by `dx` and `dy` points (positive: towards the content's end).
+ */
+MIMI_API MimiResult mimiScrollByROP(MimiNode node, float dx, float dy);
+
+/**
+ * The pointer comes over a node that reports hover, or leaves it,
+ * through the platform's own hover handling. A real pointer over a node
+ * is over those around it too: send each, outermost first as it comes
+ * in, innermost first as it leaves.
+ */
+MIMI_API MimiResult mimiSetPointerOverROP(MimiNode node, MimiBool32 over);
+
+/**
+ * Clicks the primary button at a point in a drawn node, in its own
+ * coordinates: where pointer handling is the app's. Other controls take
+ * `MIMI_A11Y_ACTION_ACTIVATE_ROP`.
+ */
+MIMI_API MimiResult mimiClickAtROP(MimiNode node, float x, float y);
+
+/**
+ * Double-clicks a node that reports double clicks, through the
+ * platform's own handling.
+ */
+MIMI_API MimiResult mimiDoubleClickROP(MimiNode node);
+
+/**
+ * Files dragged from the file manager come over a node that takes them
+ * (`mimiSetFileDrop`), leave it, or are dropped on it, through the
+ * platform's own drag handling. `paths` (`pathCount` of them) are ignored
+ * as they leave.
+ *
+ * `paths` holds `pathCount` NUL-terminated paths.
+ */
+MIMI_API MimiResult mimiDragFilesROP(MimiNode node, MimiFileDragROP drag,
+                                     uint32_t pathCount,
+                                     const char* const* paths);
+
+/**
+ * Drags rows of a list, table or tree that moves them
+ * (`MimiRowMoveFlags`) within it and drops them onto a row, before one,
+ * or at the end (`targetRow` ignored), through its own drop handling: the
+ * app hears `MIMI_TYPE_EVENT_DATA_ROWS_MOVED` where the platform takes
+ * the drop. Nothing starts a real drag.
+ *
+ * `rows` holds `rowCount` keys.
+ */
+MIMI_API MimiResult mimiMoveRowsROP(MimiNode node, uint32_t rowCount,
+                                    const MimiRowKey* rows, MimiRowDrop drop,
+                                    MimiRowKey targetRow);
 
 #if defined(__cplusplus)
 } /* extern "C" */

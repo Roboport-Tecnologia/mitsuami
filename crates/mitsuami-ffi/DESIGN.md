@@ -474,11 +474,18 @@ and enabled by name at instance creation. Ours:
   `mitsuami_qml_load`.
 - The GPU surface's handles per platform (`MIMI_ROP_wayland_surface`…), as
   Vulkan's `VK_KHR_*_surface` are.
-- `MIMI_ROP_testing`, on every platform, for tests only: finding a node by
-  the name assistive technology reads, acting on it through the platform's
-  accessibility, and asking a window to close as its close button does.
-  SourceGit's tests drive its app with it, where they reached into the
-  bindings' internals.
+- `MIMI_ROP_testing`, on every platform, for tests only: what the Rust
+  test kit's locators do, for C. It finds nodes as the kit's queries do
+  (by role, visible text, accessible label or test id), reads what
+  assistive technology reads of them (role, state flags, frame, name,
+  description, value), acts on them through the platform's
+  accessibility, and gives them input through the platform as the user
+  does (keys, typing, scrolling, the pointer over them, double clicks,
+  clicks at a point in a drawn node, files dragged in, rows dragged by
+  the app's keys); and it asks a window to close as its close button
+  does. SourceGit's tests drive its app with it, where they reached into
+  the bindings' internals. Snapshots stay the kit's: a C test compares
+  what it reads, or captures a window (`mimiCaptureWindow`).
 
 Anyone can write more: controls made in Rust on mitsuami, given a C API
 the same way extras' are. What that takes:

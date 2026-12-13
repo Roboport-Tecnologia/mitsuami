@@ -285,6 +285,15 @@ pub unsafe fn out_ref<'a, T>(ptr: *mut T, what: &str) -> Result<&'a mut T> {
     unsafe { crate::out_ref(ptr, what) }
 }
 
+/// The two-call idiom for arrays.
+///
+/// # Safety
+/// `count` is null or valid for a write; `buffer` is null or holds
+/// `capacity` items.
+pub unsafe fn write_array<T: Copy>(items: &[T], capacity: u32, count: *mut u32, buffer: *mut T) -> Result<()> {
+    unsafe { crate::write_array(items, capacity, count, buffer) }
+}
+
 /// The two-call idiom for strings.
 ///
 /// # Safety
@@ -292,6 +301,37 @@ pub unsafe fn out_ref<'a, T>(ptr: *mut T, what: &str) -> Result<&'a mut T> {
 /// `capacity` bytes.
 pub unsafe fn write_string(text: &str, capacity: u32, count: *mut u32, buffer: *mut c_char) -> Result<()> {
     unsafe { crate::write_string(text, capacity, count, buffer) }
+}
+
+/// The role a `MimiA11yRole` names: `None` for `MIMI_A11Y_ROLE_DEFAULT`,
+/// and an error for a value that isn't one.
+pub fn a11y_role(role: crate::MimiA11yRole, what: &str) -> Result<Option<mitsuami::core::Role>> {
+    match role {
+        crate::MIMI_A11Y_ROLE_DEFAULT => Ok(None),
+        r => crate::props::a11y_role(r)
+            .map(Some)
+            .ok_or_else(|| Error::of(what, "enum", format!("{what} is {r}, which isn't a MimiA11yRole"))),
+    }
+}
+
+/// The `MimiA11yRole` for a role.
+pub fn a11y_role_of(role: mitsuami::core::Role) -> crate::MimiA11yRole {
+    crate::props::a11y_role_of(role)
+}
+
+/// The shortcut a `MimiShortcut` names, checked.
+pub fn shortcut(shortcut: &crate::MimiShortcut, what: &str) -> Result<mitsuami::core::services::Shortcut> {
+    crate::props::shortcut(shortcut, what)
+}
+
+/// The row a list, table or tree shows the app's `key` in, as synthesized
+/// input names rows: an error when it isn't one of its rows yet.
+pub fn row_key(node: MimiNode, key: crate::MimiRowKey, what: &str) -> Result<mitsuami::core::RowKey> {
+    crate::rows::with_rows(node, "node", |_, _, rows| {
+        rows.handle
+            .row_key(&key)
+            .ok_or_else(|| Error::of(what, "row", format!("{what} is {key}, which isn't one of the node's rows")))
+    })
 }
 
 /// A `MimiBool32`: false when 0, true otherwise.

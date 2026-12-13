@@ -1162,54 +1162,63 @@ pub extern "C" fn mimiSetA11yRole(node: MimiNode, role: MimiA11yRole) -> MimiRes
     api("mimiSetA11yRole", &[("node", node.0)], || {
         kinds::node("mimiSetA11yRole", "node", node)?;
         let (ui, id) = crate::node(node)?;
-        const ROLES: [Role; 34] = [
-            Role::None,
-            Role::Window,
-            Role::Group,
-            Role::StaticText,
-            Role::Heading,
-            Role::Button,
-            Role::ToggleButton,
-            Role::MenuButton,
-            Role::TextField,
-            Role::SearchField,
-            Role::TextArea,
-            Role::Checkbox,
-            Role::Switch,
-            Role::RadioGroup,
-            Role::RadioButton,
-            Role::ComboBox,
-            Role::ProgressBar,
-            Role::Image,
-            Role::Separator,
-            Role::Slider,
-            Role::SpinButton,
-            Role::ColorWell,
-            Role::List,
-            Role::ListItem,
-            Role::Table,
-            Role::ColumnHeader,
-            Role::Row,
-            Role::Cell,
-            Role::Tree,
-            Role::TreeItem,
-            Role::ScrollArea,
-            Role::TabGroup,
-            Role::Tab,
-            Role::TabList,
-        ];
         let role = match role {
             MIMI_A11Y_ROLE_DEFAULT => None,
-            r => Some(
-                *usize::try_from(r - MIMI_A11Y_ROLE_NONE)
-                    .ok()
-                    .and_then(|i| ROLES.get(i))
-                    .ok_or_else(|| unknown("role", r, "MimiA11yRole"))?,
-            ),
+            r => Some(a11y_role(r).ok_or_else(|| unknown("role", r, "MimiA11yRole"))?),
         };
         ui.update_a11y(id, |a11y| a11y.role = role);
         Ok(())
     })
+}
+
+/// `MimiA11yRole`'s roles from `MIMI_A11Y_ROLE_NONE` on, in its order.
+const ROLES: [Role; 34] = [
+    Role::None,
+    Role::Window,
+    Role::Group,
+    Role::StaticText,
+    Role::Heading,
+    Role::Button,
+    Role::ToggleButton,
+    Role::MenuButton,
+    Role::TextField,
+    Role::SearchField,
+    Role::TextArea,
+    Role::Checkbox,
+    Role::Switch,
+    Role::RadioGroup,
+    Role::RadioButton,
+    Role::ComboBox,
+    Role::ProgressBar,
+    Role::Image,
+    Role::Separator,
+    Role::Slider,
+    Role::SpinButton,
+    Role::ColorWell,
+    Role::List,
+    Role::ListItem,
+    Role::Table,
+    Role::ColumnHeader,
+    Role::Row,
+    Role::Cell,
+    Role::Tree,
+    Role::TreeItem,
+    Role::ScrollArea,
+    Role::TabGroup,
+    Role::Tab,
+    Role::TabList,
+];
+
+/// The role a `MimiA11yRole` names; `None` for `MIMI_A11Y_ROLE_DEFAULT` and
+/// values that aren't one.
+pub(crate) fn a11y_role(role: MimiA11yRole) -> Option<Role> {
+    usize::try_from(role.checked_sub(MIMI_A11Y_ROLE_NONE)?).ok().and_then(|i| ROLES.get(i)).copied()
+}
+
+/// The `MimiA11yRole` for a role.
+pub(crate) fn a11y_role_of(role: Role) -> MimiA11yRole {
+    let at = ROLES.iter().position(|r| *r == role).expect("every role is a MimiA11yRole");
+    MIMI_A11Y_ROLE_NONE + at as MimiA11yRole
 }
 
 /// Names the node by another's text, as a label beside a field does: what
