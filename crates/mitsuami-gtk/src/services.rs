@@ -803,7 +803,13 @@ impl Cancel {
         let Some(window) = &self.exported else { return self.cancellable.cancel() };
         let cancellable = self.cancellable.clone();
         let later = move || cancellable.cancel();
-        if let Some(later) = window.surface().and_then(|surface| after_wayland_export(&surface, later)) {
+        // A window already gone has no surface, and no export to wait for
+        // but GTK's, already answered or answering from an idle.
+        let later = match window.surface() {
+            Some(surface) => after_wayland_export(&surface, later),
+            None => Some(later),
+        };
+        if let Some(later) = later {
             glib::idle_add_local_full(glib::Priority::LOW, move || {
                 later();
                 glib::ControlFlow::Break
