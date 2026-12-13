@@ -1714,13 +1714,14 @@ enum {
 typedef int32_t MimiWindowSizing;
 enum {
   /**
+   * `size.width` wide, and as tall as its content when it shows: the
+   * default, as Rust's `Window` is.
+   */
+  MIMI_WINDOW_SIZING_FIT_CONTENT_HEIGHT = 0,
+  /**
    * `size` is its content's size; the user may resize it.
    */
-  MIMI_WINDOW_SIZING_FIXED = 0,
-  /**
-   * `size.width` wide, and as tall as its content when it shows.
-   */
-  MIMI_WINDOW_SIZING_FIT_CONTENT_HEIGHT = 1,
+  MIMI_WINDOW_SIZING_FIXED = 1,
   /**
    * `size.width` wide, and as tall as its content, always, as a dialog.
    */
@@ -4201,7 +4202,10 @@ struct MimiWindowCreateInfo {
   void* userData;
   const char* title;
   /**
-   * Its content's size, in points, as `sizing` says.
+   * Its content's size, in points, as `sizing` says. A width of 0 is
+   * 480, Rust's `Window`'s; a height of 0 is the content's, unless the
+   * size is fixed. Left zero, with `sizing`, the window is 480 wide and
+   * as tall as its content, as Rust's is.
    */
   MimiExtent2Df size;
   MimiWindowSizing sizing;

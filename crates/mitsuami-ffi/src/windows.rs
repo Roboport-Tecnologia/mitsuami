@@ -14,10 +14,11 @@ pub const MIMI_WINDOW_CREATE_DESTROY_ON_CLOSE_BIT: MimiWindowCreateFlags = 0x1;
 
 /// How a window's size follows its content.
 pub type MimiWindowSizing = i32;
+/// `size.width` wide, and as tall as its content when it shows: the
+/// default, as Rust's `Window` is.
+pub const MIMI_WINDOW_SIZING_FIT_CONTENT_HEIGHT: MimiWindowSizing = 0;
 /// `size` is its content's size; the user may resize it.
-pub const MIMI_WINDOW_SIZING_FIXED: MimiWindowSizing = 0;
-/// `size.width` wide, and as tall as its content when it shows.
-pub const MIMI_WINDOW_SIZING_FIT_CONTENT_HEIGHT: MimiWindowSizing = 1;
+pub const MIMI_WINDOW_SIZING_FIXED: MimiWindowSizing = 1;
 /// `size.width` wide, and as tall as its content, always, as a dialog.
 pub const MIMI_WINDOW_SIZING_FOLLOW_CONTENT_HEIGHT: MimiWindowSizing = 2;
 /// As `FOLLOW_CONTENT_HEIGHT` until the user resizes it.
@@ -35,7 +36,10 @@ pub struct MimiWindowCreateInfo {
     /// Given back in its events.
     pub userData: *mut c_void,
     pub title: *const c_char,
-    /// Its content's size, in points, as `sizing` says.
+    /// Its content's size, in points, as `sizing` says. A width of 0 is
+    /// 480, Rust's `Window`'s; a height of 0 is the content's, unless the
+    /// size is fixed. Left zero, with `sizing`, the window is 480 wide and
+    /// as tall as its content, as Rust's is.
     pub size: MimiExtent2Df,
     pub sizing: MimiWindowSizing,
 }
@@ -115,6 +119,13 @@ pub unsafe extern "C" fn mimiCreateWindow(
         }
         let (width, height) = (info.size.width, info.size.height);
         finite("createInfo.size", &[width as f64, height as f64])?;
+        // A width left out is Rust's default; a fraction of the screen has
+        // none.
+        let width = if width == 0.0 && info.sizing != MIMI_WINDOW_SIZING_SCREEN_FRACTION {
+            WindowSize::DEFAULT_WIDTH
+        } else {
+            width
+        };
         let size = match info.sizing {
             MIMI_WINDOW_SIZING_FIXED => WindowSize::Fixed(Size::new(width, height)),
             MIMI_WINDOW_SIZING_FIT_CONTENT_HEIGHT => WindowSize::FitHeight(width),

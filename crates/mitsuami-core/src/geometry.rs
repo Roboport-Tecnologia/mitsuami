@@ -46,6 +46,12 @@ pub enum WindowSize {
     },
 }
 
+impl WindowSize {
+    /// A window's width when the app gives none: `Window::new`'s, and a C
+    /// app's that leaves the width 0.
+    pub const DEFAULT_WIDTH: f32 = 480.0;
+}
+
 /// Where a window opens when no [`WindowFrame`] says.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Placement {

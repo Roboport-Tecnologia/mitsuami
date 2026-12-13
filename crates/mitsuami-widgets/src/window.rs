@@ -51,7 +51,7 @@ impl Window {
     pub fn new(title: impl IntoValue<String>) -> Window {
         Window {
             title: title.into_value(),
-            size: Value::Static(WindowSize::FitHeight(480.0)),
+            size: Value::Static(WindowSize::FitHeight(WindowSize::DEFAULT_WIDTH)),
             modality: Value::Static(None),
             open: Value::Static(true),
             full_screen: None,

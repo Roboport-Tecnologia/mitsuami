@@ -1306,6 +1306,34 @@ async fn a_layout_changes_only_what_its_mask_names(app: TestApp) {
     assert_eq!(unsafe { mimiSetLayout(cell, &shaped) }, MIMI_ERROR_VALIDATION_FAILURE);
 }
 
+/// A window's create info left zero but for its type is Rust's default
+/// window: 480 wide and as tall as its content.
+#[mitsuami_test::test]
+async fn a_window_left_zero_is_rusts_default(app: TestApp) {
+    let instance = Instance::attach(app.ui());
+    let info = MimiWindowCreateInfo {
+        r#type: MIMI_TYPE_WINDOW_CREATE_INFO,
+        next: std::ptr::null(),
+        flags: 0,
+        userData: std::ptr::null_mut(),
+        title: std::ptr::null(),
+        size: MimiExtent2Df { width: 0.0, height: 0.0 },
+        sizing: 0,
+    };
+    let mut window = MimiNode::NULL;
+    assert_eq!(unsafe { mimiCreateWindow(instance.0, &info, &mut window) }, MIMI_SUCCESS, "{:?}", messages());
+    let text = make(&instance, MIMI_NODE_KIND_TEXT, c"Hello", c"hello");
+    assert_eq!(append(window, &[text]), MIMI_SUCCESS);
+    app.settle().await;
+    let size = app.ui().window_size(window.id()).expect("its size");
+    assert_eq!(size.width, mitsuami::core::WindowSize::DEFAULT_WIDTH);
+    // As tall as its one line of text, give or take the platform's padding.
+    assert!(size.height > 0.0 && size.height < 200.0, "{size:?}");
+    // A fixed window still needs its height.
+    let fixed = MimiWindowCreateInfo { sizing: MIMI_WINDOW_SIZING_FIXED, ..info };
+    assert_eq!(unsafe { mimiCreateWindow(instance.0, &fixed, &mut window) }, MIMI_ERROR_VALIDATION_FAILURE);
+}
+
 #[mitsuami_test::test]
 async fn a_window_stays_until_the_app_lets_it_go(app: TestApp) {
     let instance = Instance::attach(app.ui());

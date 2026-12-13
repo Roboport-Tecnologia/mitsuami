@@ -1098,7 +1098,7 @@
             <member><type>MimiWindowCreateFlags</type> <name>flags</name></member>
             <member optional="true"><type>void</type>* <name>userData</name><comment>Given back in its events.</comment></member>
             <member optional="true" len="null-terminated">const <type>char</type>* <name>title</name></member>
-            <member><type>MimiExtent2Df</type> <name>size</name><comment>Its content's size, in points, as `sizing` says.</comment></member>
+            <member><type>MimiExtent2Df</type> <name>size</name><comment>Its content's size, in points, as `sizing` says. A width of 0 is 480, Rust's `Window`'s; a height of 0 is the content's, unless the size is fixed. Left zero, with `sizing`, the window is 480 wide and as tall as its content, as Rust's is.</comment></member>
             <member><type>MimiWindowSizing</type> <name>sizing</name></member>
         </type>
     </types>
@@ -1817,8 +1817,8 @@
         <enum value="305" name="MIMI_TYPE_EVENT_DATA_INSTANCE_ENDED" comment=""/>
     </enums>
     <enums name="MimiWindowSizing" type="enum" comment="How a window's size follows its content.">
-        <enum value="0" name="MIMI_WINDOW_SIZING_FIXED" comment="`size` is its content's size; the user may resize it."/>
-        <enum value="1" name="MIMI_WINDOW_SIZING_FIT_CONTENT_HEIGHT" comment="`size.width` wide, and as tall as its content when it shows."/>
+        <enum value="0" name="MIMI_WINDOW_SIZING_FIT_CONTENT_HEIGHT" comment="`size.width` wide, and as tall as its content when it shows: the default, as Rust's `Window` is."/>
+        <enum value="1" name="MIMI_WINDOW_SIZING_FIXED" comment="`size` is its content's size; the user may resize it."/>
         <enum value="2" name="MIMI_WINDOW_SIZING_FOLLOW_CONTENT_HEIGHT" comment="`size.width` wide, and as tall as its content, always, as a dialog."/>
         <enum value="3" name="MIMI_WINDOW_SIZING_FOLLOW_CONTENT_HEIGHT_UNTIL_RESIZED" comment="As `FOLLOW_CONTENT_HEIGHT` until the user resizes it."/>
         <enum value="4" name="MIMI_WINDOW_SIZING_SCREEN_FRACTION" comment="`size` is a fraction (0 to 1) of the screen's work area."/>
