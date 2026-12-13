@@ -26,6 +26,10 @@ impl mitsuami_ffi_gen::Facts for Facts {
         mitsuami_ffi::facts::layout_default(member)
     }
 
+    fn menu_target_kinds(&self, target: i64) -> Option<Vec<i64>> {
+        mitsuami_ffi::facts::menu_target_kinds(target)
+    }
+
     fn param_default(&self, param: &str) -> Option<String> {
         mitsuami_ffi::facts::param_default(param)
     }

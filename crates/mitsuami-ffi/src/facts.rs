@@ -208,6 +208,23 @@ pub fn command_kinds(command: &str, param: &str) -> Option<Vec<i64>> {
     Some(kinds().into_iter().filter(|(_, k)| takes.takes(*k)).map(|(n, _)| i64::from(n)).collect())
 }
 
+/// The kinds `mimiSetMenu` takes a target for: those the prop it sets
+/// applies to (`menus::target_prop`), none for one it refuses.
+pub fn menu_target_kinds(target: i64) -> Option<Vec<i64>> {
+    let target = i32::try_from(target).ok()?;
+    if !matches!(
+        target,
+        MIMI_MENU_TARGET_CONTEXT_MENU
+            | MIMI_MENU_TARGET_BUTTON_MENU
+            | MIMI_MENU_TARGET_MENU_BAR
+            | MIMI_MENU_TARGET_TRAY
+            | MIMI_MENU_TARGET_SIDEBAR_ITEM
+    ) {
+        return None;
+    }
+    Some(crate::menus::target_prop(target, Vec::new()).map_or_else(Vec::new, |prop| taking(&prop)))
+}
+
 /// A setter's value before any set, as its `@param … default=` writes it:
 /// what the C nodes that take it start at (`nodes::starting_props`).
 pub fn param_default(param: &str) -> Option<String> {

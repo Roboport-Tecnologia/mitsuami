@@ -632,6 +632,43 @@ fn clone_form(instance: &Instance) -> MimiNode {
     column
 }
 
+/// `mimiSetMenu` sets each menu target on the kinds the registry's
+/// `kinds=` on that target names, and refuses it on every other.
+#[mitsuami_test::test]
+async fn menu_targets_go_on_the_kinds_the_registry_names(app: TestApp) {
+    let registry = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/registry/mimi.xml")).unwrap();
+    let attr = |line: &str, name: &str| {
+        let start = line.find(&format!(" {name}=\""))? + name.len() + 3;
+        Some(line[start..start + line[start..].find('"')?].to_string())
+    };
+    let enums = || registry.lines().filter(|l| l.trim_start().starts_with("<enum value="));
+    let kinds: Vec<(String, MimiNodeKind)> = enums()
+        .filter(|l| attr(l, "create").as_deref() == Some("mimiCreateNode"))
+        .filter_map(|l| Some((attr(l, "name")?, attr(l, "value")?.parse().ok()?)))
+        .collect();
+    let targets: Vec<(MimiMenuTarget, String)> = enums()
+        .filter(|l| attr(l, "name").is_some_and(|n| n.starts_with("MIMI_MENU_TARGET_")))
+        .filter_map(|l| Some((attr(l, "value")?.parse().ok()?, attr(l, "kinds")?)))
+        .collect();
+    assert_eq!(targets.len(), 5);
+    let instance = Instance::attach(app.ui());
+    let item = [menu_item(MIMI_MENU_ITEM_KIND_ITEM, 1, c"One")];
+    let mut wrong = Vec::new();
+    for (name, kind) in &kinds {
+        let node = make(&instance, *kind, c"", c"node");
+        for (target, takes) in &targets {
+            let listed = takes == "all" || takes.split(',').any(|k| k == name);
+            let set = unsafe { mimiSetMenu(node, *target, 1, item.as_ptr()) } == MIMI_SUCCESS;
+            if set != listed {
+                wrong.push(format!("{name}, target {target}: set {set}, listed {listed}"));
+            }
+        }
+        assert_eq!(mimiDestroyNode(node), MIMI_SUCCESS);
+    }
+    messages();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// A node shows the registry's default for each bool property it takes,
 /// where the platform reads one back: a binding skips a set equal to the
 /// default, so a platform that starts otherwise needs `platform` there.

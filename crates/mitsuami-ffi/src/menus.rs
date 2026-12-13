@@ -4,7 +4,7 @@
 use mitsuami::core::services::{
     Menu, MenuBar, MenuCheck, MenuData, MenuEntry, MenuItem, MenuItemData, MenuOnOpen, MenuRole,
 };
-use mitsuami::core::{FileDrop, Prop, Size, WidgetKind};
+use mitsuami::core::{FileDrop, Prop, Size};
 use mitsuami::reactive::{Owner, watch};
 
 use super::*;
@@ -261,36 +261,51 @@ pub unsafe extern "C" fn mimiSetMenu(
         kinds::node("mimiSetMenu", "node", node)?;
         let (ui, id) = crate::node(node)?;
         let entries = unsafe { entries(items, itemCount)? };
-        let prop = match menu {
-            MIMI_MENU_TARGET_CONTEXT_MENU => Prop::ContextMenu(entries),
-            MIMI_MENU_TARGET_BUTTON_MENU => {
-                if !matches!(ui.kind(id), Some(WidgetKind::MenuButton | WidgetKind::SplitButton)) {
+        let prop = match target_prop(menu, entries) {
+            Some(prop @ Prop::Menu(_)) => {
+                if !ui.kind(id).is_some_and(|kind| prop.applies_to(kind)) {
                     return Err(Error::invalid(
                         "button-menu-kind",
                         "only menu buttons and split buttons have a button menu",
                     ));
                 }
-                Prop::Menu(entries)
+                prop
             }
-            MIMI_MENU_TARGET_MENU_BAR | MIMI_MENU_TARGET_TRAY => {
-                return Err(Error::of(
-                    "menu",
-                    "own-call",
-                    "menu bars and the tray are set by mimiSetMenuBar and mimiSetTray",
-                ));
-            }
-            MIMI_MENU_TARGET_SIDEBAR_ITEM => {
-                return Err(Error::of(
-                    "menu",
-                    "own-call",
-                    "a sidebar's items' menus are set with its sections, by mimiSetSidebarSections",
-                ));
-            }
-            other => return Err(Error::of("menu", "enum", format!("menu is {other}, which isn't a MimiMenuTarget"))),
+            Some(prop) => prop,
+            None => match menu {
+                MIMI_MENU_TARGET_MENU_BAR | MIMI_MENU_TARGET_TRAY => {
+                    return Err(Error::of(
+                        "menu",
+                        "own-call",
+                        "menu bars and the tray are set by mimiSetMenuBar and mimiSetTray",
+                    ));
+                }
+                MIMI_MENU_TARGET_SIDEBAR_ITEM => {
+                    return Err(Error::of(
+                        "menu",
+                        "own-call",
+                        "a sidebar's items' menus are set with its sections, by mimiSetSidebarSections",
+                    ));
+                }
+                other => {
+                    return Err(Error::of("menu", "enum", format!("menu is {other}, which isn't a MimiMenuTarget")));
+                }
+            },
         };
         crate::set_prop(&ui, id, prop)?;
         Ok(())
     })
+}
+
+/// The prop `mimiSetMenu` sets for a target, on the kinds it applies to
+/// (the registry's `kinds=` on each target); `None` for a target it sets
+/// on no node.
+pub(crate) fn target_prop(target: MimiMenuTarget, entries: Vec<MenuEntry>) -> Option<Prop> {
+    match target {
+        MIMI_MENU_TARGET_CONTEXT_MENU => Some(Prop::ContextMenu(entries)),
+        MIMI_MENU_TARGET_BUTTON_MENU => Some(Prop::Menu(entries)),
+        _ => None,
+    }
 }
 
 /// Builds a node's context or button menu each time it opens, as

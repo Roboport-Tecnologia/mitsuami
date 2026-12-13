@@ -101,6 +101,12 @@ pub trait Facts {
         let _ = member;
         None
     }
+    /// The node kinds `mimiSetMenu` takes a `MimiMenuTarget` for, none for
+    /// a target it refuses; `None` for a value that isn't a target.
+    fn menu_target_kinds(&self, target: i64) -> Option<Vec<i64>> {
+        let _ = target;
+        None
+    }
     /// A setter's value before any set (`mimiSetNumberRange.max`), as its
     /// `@param … default=` writes it; `None` for none of this library's.
     fn param_default(&self, param: &str) -> Option<String> {
@@ -179,6 +185,13 @@ fn fact_attributes(api: &Api, facts: &dyn Facts) -> HashMap<String, String> {
             }
             out.insert(name, attrs);
         }
+    }
+    // The kinds mimiSetMenu takes each menu target for: none (kinds="")
+    // where it takes it for none (a menu bar, the tray, a sidebar's items'
+    // menus have calls or structs of their own).
+    for (name, value) in values("MimiMenuTarget") {
+        let of = facts.menu_target_kinds(value).unwrap_or_else(|| panic!("no facts for {name}"));
+        out.insert(name, format!(" kinds=\"{}\"", kinds_attr(&of)));
     }
     // A layout member's @default is what the library starts every node at.
     if let Some(layout) = api.structs.iter().find(|s| s.name == "MimiLayoutInfo") {
@@ -1954,7 +1967,9 @@ fn registry(api: &Api, reservations: &Reservations) -> String {
          placement as start,span; an array of tracks, \"\", as none). An event's member that \
          carries a property's new value, as the user changed it, says the property in \
          reports. A struct's menu items say in target the MimiMenuTarget their choices come \
-         with. A setter's parameter says in default the value before any set.</comment>"
+         with. A setter's parameter says in default the value before any set. A \
+         MimiMenuTarget says in kinds the node kinds mimiSetMenu sets it on (empty: none; \
+         those menus are set by calls of their own).</comment>"
     );
     x.push_str("    <tags>\n");
     for (tag, author, contact) in &reservations.tags {
