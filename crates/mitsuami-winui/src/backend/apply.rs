@@ -247,6 +247,10 @@ impl State {
                         if children.IndexOf(&child_element, &mut index)? {
                             children.RemoveAt(index)?;
                         }
+                        // A split's pane goes without its cut (see SetFrame).
+                        if let Widget::Split(_) = &self.nodes[parent].widget {
+                            child_element.SetClip(None::<&w::RectangleGeometry>)?;
+                        }
                     }
                 }
                 self.nodes.get_mut(child).unwrap().parent = None;
@@ -375,6 +379,13 @@ impl State {
                     self.nodes[id].parent.and_then(|p| self.nodes.get(&p)).map(|p| &p.widget)
                 {
                     split.pane_placed(x, y, frame.width() as f64, frame.height() as f64)?;
+                    // Cut at the divider: a pane left less room than its
+                    // content (the app's least length lets it be) doesn't
+                    // draw over the other, which a canvas would.
+                    let clip = w::RectangleGeometry::new()?;
+                    let rect = w::Rect { x: 0.0, y: 0.0, width: frame.width(), height: frame.height() };
+                    clip.cast::<w::IRectangleGeometry>()?.SetRect(rect)?;
+                    element.SetClip(&clip)?;
                 }
                 // The app draws its next frame at the new size: no waiting for
                 // XAML's.

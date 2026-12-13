@@ -149,7 +149,13 @@ Item {{
     onMitsuamiVerticalChanged: mitsuamiApply()
     onMitsuamiShownFirstChanged: mitsuamiApply()
     onMitsuamiShownSecondChanged: mitsuamiApply()
+    // Each pane is cut at the divider: one smaller than its content (the
+    // app's least size lets it be) doesn't draw over the other. Its own
+    // clip is kept for when it goes, with the pane.
+    property var mitsuamiClips: []
     function mitsuamiInsert() {{
+        mitsuamiClips.push([mitsuamiItem, mitsuamiItem.clip])
+        mitsuamiItem.clip = true
         mitsuamiSplit.insertItem(mitsuamiIndex, mitsuamiItem)
         mitsuamiItem = null
         mitsuamiApply()
@@ -159,6 +165,11 @@ Item {{
         for (let i = 0; i < mitsuamiSplit.count; i++) {{
             if (mitsuamiSplit.itemAt(i) === mitsuamiItem) {{
                 mitsuamiSplit.takeItem(i)
+                const kept = mitsuamiClips.findIndex(c => c[0] === mitsuamiItem)
+                if (kept >= 0) {{
+                    mitsuamiItem.clip = mitsuamiClips[kept][1]
+                    mitsuamiClips.splice(kept, 1)
+                }}
                 break
             }}
         }}

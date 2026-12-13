@@ -274,6 +274,13 @@ impl SplitView {
     /// Puts a pane's view in a host of its own, at `index` among the panes.
     pub(crate) fn insert(&self, mtm: MainThreadMarker, id: NodeId, pane: &NSView, index: usize) {
         let host = HostView::new(mtm);
+        // The pane is cut at the divider: one smaller than its content (the
+        // app's least size lets it be) doesn't draw over the other. Views
+        // clip their subviews only if told to since macOS 14, which has
+        // the setter; before it, they always did.
+        if host.respondsToSelector(objc2::sel!(setClipsToBounds:)) {
+            let _: () = unsafe { msg_send![&*host, setClipsToBounds: true] };
+        }
         host.addSubview(pane);
         let mut panes = self.panes.borrow_mut();
         match panes.get(index) {
