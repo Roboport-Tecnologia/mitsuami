@@ -18,54 +18,6 @@ extern "C" {
 #define MIMI_TYPE_NODE_QUERY_ROP ((MimiStructureType)1000011001)
 #define MIMI_TYPE_A11Y_STATE_ROP ((MimiStructureType)1000011002)
 
-typedef uint32_t MimiA11yStateFlagsROP;
-
-/**
- * It's in what assistive technology reads: shown, not hidden. Without it,
- * the rest is empty.
- */
-#define MIMI_A11Y_STATE_SHOWN_BIT_ROP ((MimiA11yStateFlagsROP)0x1)
-#define MIMI_A11Y_STATE_ENABLED_BIT_ROP ((MimiA11yStateFlagsROP)0x2)
-/**
- * It has the keyboard focus, as the platform says.
- */
-#define MIMI_A11Y_STATE_FOCUSED_BIT_ROP ((MimiA11yStateFlagsROP)0x4)
-/**
- * It checks (a checkbox, a switch, a toggle button): `CHECKED` says how.
- */
-#define MIMI_A11Y_STATE_CHECKABLE_BIT_ROP ((MimiA11yStateFlagsROP)0x8)
-#define MIMI_A11Y_STATE_CHECKED_BIT_ROP ((MimiA11yStateFlagsROP)0x10)
-/**
- * A checkbox in the mixed state, whatever `CHECKED` says.
- */
-#define MIMI_A11Y_STATE_MIXED_BIT_ROP ((MimiA11yStateFlagsROP)0x20)
-/**
- * A row, which `SELECTED` says is selected or not.
- */
-#define MIMI_A11Y_STATE_SELECTABLE_BIT_ROP ((MimiA11yStateFlagsROP)0x40)
-#define MIMI_A11Y_STATE_SELECTED_BIT_ROP ((MimiA11yStateFlagsROP)0x80)
-/**
- * A tree's item that opens, which `EXPANDED` says is open or not.
- */
-#define MIMI_A11Y_STATE_EXPANDABLE_BIT_ROP ((MimiA11yStateFlagsROP)0x100)
-#define MIMI_A11Y_STATE_EXPANDED_BIT_ROP ((MimiA11yStateFlagsROP)0x200)
-/**
- * A text field shown but not editable.
- */
-#define MIMI_A11Y_STATE_READ_ONLY_BIT_ROP ((MimiA11yStateFlagsROP)0x400)
-/**
- * A text field that hides its text, which isn't its value.
- */
-#define MIMI_A11Y_STATE_PASSWORD_BIT_ROP ((MimiA11yStateFlagsROP)0x800)
-/**
- * A text field with an error, which is its description.
- */
-#define MIMI_A11Y_STATE_INVALID_BIT_ROP ((MimiA11yStateFlagsROP)0x1000)
-/**
- * A tree's item whose children are being read.
- */
-#define MIMI_A11Y_STATE_BUSY_BIT_ROP ((MimiA11yStateFlagsROP)0x2000)
-
 /**
  * What `mimiPerformA11yActionROP` does, as assistive technology does it.
  * Its values are in the extension's thousand.
@@ -179,6 +131,53 @@ enum {
    */
   MIMI_FILE_DRAG_DROP_ROP = 1000011443
 };
+
+typedef MimiFlags64 MimiA11yStateFlagsROP;
+/**
+ * It's in what assistive technology reads: shown, not hidden. Without it,
+ * the rest is empty.
+ */
+#define MIMI_A11Y_STATE_SHOWN_BIT_ROP ((MimiA11yStateFlagsROP)0x1)
+#define MIMI_A11Y_STATE_ENABLED_BIT_ROP ((MimiA11yStateFlagsROP)0x2)
+/**
+ * It has the keyboard focus, as the platform says.
+ */
+#define MIMI_A11Y_STATE_FOCUSED_BIT_ROP ((MimiA11yStateFlagsROP)0x4)
+/**
+ * It checks (a checkbox, a switch, a toggle button): `CHECKED` says how.
+ */
+#define MIMI_A11Y_STATE_CHECKABLE_BIT_ROP ((MimiA11yStateFlagsROP)0x8)
+#define MIMI_A11Y_STATE_CHECKED_BIT_ROP ((MimiA11yStateFlagsROP)0x10)
+/**
+ * A checkbox in the mixed state, whatever `CHECKED` says.
+ */
+#define MIMI_A11Y_STATE_MIXED_BIT_ROP ((MimiA11yStateFlagsROP)0x20)
+/**
+ * A row, which `SELECTED` says is selected or not.
+ */
+#define MIMI_A11Y_STATE_SELECTABLE_BIT_ROP ((MimiA11yStateFlagsROP)0x40)
+#define MIMI_A11Y_STATE_SELECTED_BIT_ROP ((MimiA11yStateFlagsROP)0x80)
+/**
+ * A tree's item that opens, which `EXPANDED` says is open or not.
+ */
+#define MIMI_A11Y_STATE_EXPANDABLE_BIT_ROP ((MimiA11yStateFlagsROP)0x100)
+#define MIMI_A11Y_STATE_EXPANDED_BIT_ROP ((MimiA11yStateFlagsROP)0x200)
+/**
+ * A text field shown but not editable.
+ */
+#define MIMI_A11Y_STATE_READ_ONLY_BIT_ROP ((MimiA11yStateFlagsROP)0x400)
+/**
+ * A text field that hides its text, which isn't its value.
+ */
+#define MIMI_A11Y_STATE_PASSWORD_BIT_ROP ((MimiA11yStateFlagsROP)0x800)
+/**
+ * A text field with an error, which is its description.
+ */
+#define MIMI_A11Y_STATE_INVALID_BIT_ROP ((MimiA11yStateFlagsROP)0x1000)
+/**
+ * A tree's item whose children are being read.
+ */
+#define MIMI_A11Y_STATE_BUSY_BIT_ROP ((MimiA11yStateFlagsROP)0x2000)
 
 typedef struct MimiNodeQueryROP MimiNodeQueryROP;
 typedef struct MimiA11yStateROP MimiA11yStateROP;

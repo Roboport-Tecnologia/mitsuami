@@ -12,8 +12,8 @@ use mitsuami::core::{A11yAction, A11yNode, ActionError, Key, NodeId, Point, Role
 use mitsuami_ffi::extend::{self, Error, Extension};
 use mitsuami_ffi::{
     MIMI_A11Y_ROLE_NONE, MIMI_ERROR_CALL_ORDER_INVALID, MIMI_ERROR_FEATURE_UNSUPPORTED, MIMI_ERROR_HANDLE_INVALID,
-    MIMI_ROW_DROP_AT_END, MIMI_ROW_DROP_BEFORE_ROW, MIMI_ROW_DROP_ONTO_ROW, MimiA11yRole, MimiBool32, MimiNode,
-    MimiRect2Df, MimiResult, MimiRowDrop, MimiRowKey, MimiShortcut, MimiStructureType,
+    MIMI_ROW_DROP_AT_END, MIMI_ROW_DROP_BEFORE_ROW, MIMI_ROW_DROP_ONTO_ROW, MimiA11yRole, MimiBool32, MimiFlags64,
+    MimiNode, MimiRect2Df, MimiResult, MimiRowDrop, MimiRowKey, MimiShortcut, MimiStructureType,
 };
 
 pub static EXTENSION: Extension = Extension {
@@ -216,7 +216,7 @@ pub struct MimiNodeQueryROP {
 
 mitsuami_ffi::mimi_structure!(MimiNodeQueryROP = MIMI_TYPE_NODE_QUERY_ROP);
 
-pub type MimiA11yStateFlagsROP = u32;
+pub type MimiA11yStateFlagsROP = MimiFlags64;
 /// It's in what assistive technology reads: shown, not hidden. Without it,
 /// the rest is empty.
 pub const MIMI_A11Y_STATE_SHOWN_BIT_ROP: MimiA11yStateFlagsROP = 0x1;

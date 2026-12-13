@@ -738,6 +738,12 @@ impl Api {
                     }
                     syn::Type::Path(p) => {
                         let target = last_ident(&p.path);
+                        // A mask is a bitmask only as `MimiFlags64`: as
+                        // anything else, its bits would be loose constants.
+                        assert!(
+                            target == "MimiFlags64" || !name.trim_end_matches(char::is_uppercase).ends_with("Flags"),
+                            "pub type {name} = {target}: a mask is a MimiFlags64"
+                        );
                         match target.as_str() {
                             "i32" => self.enums.push((name, doc, Vec::new())),
                             "u32" | "u64" => self.basetypes.push((name, ctype(&t.ty).base, doc)),

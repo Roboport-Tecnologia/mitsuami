@@ -2,7 +2,7 @@
 <registry>
     <comment>The MIMI_ROP_testing extension to mitsuami's C API: a fragment to merge with mimi.xml. Generated from the crate's Rust source by mitsuami-ffi-gen: don't edit.</comment>
     <types>
-        <type category="basetype">typedef <type>uint32_t</type> <name>MimiA11yStateFlagsROP</name>;<comment></comment></type>
+        <type category="bitmask" bitvalues="MimiA11yStateFlagBitsROP">typedef <type>MimiFlags64</type> <name>MimiA11yStateFlagsROP</name>;<comment></comment></type>
         <type name="MimiA11yActionROP" category="enum"/>
         <type name="MimiNodeQueryKindROP" category="enum"/>
         <type name="MimiA11yTextROP" category="enum"/>
@@ -26,20 +26,6 @@
         </type>
     </types>
     <enums name="API Constants" comment="Constants that aren't an enum's">
-        <enum value="0x1" name="MIMI_A11Y_STATE_SHOWN_BIT_ROP" type="MimiA11yStateFlagsROP" comment="It's in what assistive technology reads: shown, not hidden. Without it, the rest is empty."/>
-        <enum value="0x2" name="MIMI_A11Y_STATE_ENABLED_BIT_ROP" type="MimiA11yStateFlagsROP" comment=""/>
-        <enum value="0x4" name="MIMI_A11Y_STATE_FOCUSED_BIT_ROP" type="MimiA11yStateFlagsROP" comment="It has the keyboard focus, as the platform says."/>
-        <enum value="0x8" name="MIMI_A11Y_STATE_CHECKABLE_BIT_ROP" type="MimiA11yStateFlagsROP" comment="It checks (a checkbox, a switch, a toggle button): `CHECKED` says how."/>
-        <enum value="0x10" name="MIMI_A11Y_STATE_CHECKED_BIT_ROP" type="MimiA11yStateFlagsROP" comment=""/>
-        <enum value="0x20" name="MIMI_A11Y_STATE_MIXED_BIT_ROP" type="MimiA11yStateFlagsROP" comment="A checkbox in the mixed state, whatever `CHECKED` says."/>
-        <enum value="0x40" name="MIMI_A11Y_STATE_SELECTABLE_BIT_ROP" type="MimiA11yStateFlagsROP" comment="A row, which `SELECTED` says is selected or not."/>
-        <enum value="0x80" name="MIMI_A11Y_STATE_SELECTED_BIT_ROP" type="MimiA11yStateFlagsROP" comment=""/>
-        <enum value="0x100" name="MIMI_A11Y_STATE_EXPANDABLE_BIT_ROP" type="MimiA11yStateFlagsROP" comment="A tree's item that opens, which `EXPANDED` says is open or not."/>
-        <enum value="0x200" name="MIMI_A11Y_STATE_EXPANDED_BIT_ROP" type="MimiA11yStateFlagsROP" comment=""/>
-        <enum value="0x400" name="MIMI_A11Y_STATE_READ_ONLY_BIT_ROP" type="MimiA11yStateFlagsROP" comment="A text field shown but not editable."/>
-        <enum value="0x800" name="MIMI_A11Y_STATE_PASSWORD_BIT_ROP" type="MimiA11yStateFlagsROP" comment="A text field that hides its text, which isn't its value."/>
-        <enum value="0x1000" name="MIMI_A11Y_STATE_INVALID_BIT_ROP" type="MimiA11yStateFlagsROP" comment="A text field with an error, which is its description."/>
-        <enum value="0x2000" name="MIMI_A11Y_STATE_BUSY_BIT_ROP" type="MimiA11yStateFlagsROP" comment="A tree's item whose children are being read."/>
     </enums>
     <enums name="MimiA11yActionROP" type="enum" comment="What `mimiPerformA11yActionROP` does, as assistive technology does it. Its values are in the extension's thousand.">
         <enum value="1000011401" name="MIMI_A11Y_ACTION_ACTIVATE_ROP" comment="Press, click or toggle: the control's own action."/>
@@ -72,6 +58,22 @@
         <enum value="1000011441" name="MIMI_FILE_DRAG_ENTER_ROP" comment="They come over the node."/>
         <enum value="1000011442" name="MIMI_FILE_DRAG_LEAVE_ROP" comment="They leave it without being dropped."/>
         <enum value="1000011443" name="MIMI_FILE_DRAG_DROP_ROP" comment="They're dropped on it, having come over it first, as a real drop."/>
+    </enums>
+    <enums name="MimiA11yStateFlagBitsROP" type="bitmask">
+        <enum value="0x1" name="MIMI_A11Y_STATE_SHOWN_BIT_ROP" comment="It's in what assistive technology reads: shown, not hidden. Without it, the rest is empty."/>
+        <enum value="0x2" name="MIMI_A11Y_STATE_ENABLED_BIT_ROP" comment=""/>
+        <enum value="0x4" name="MIMI_A11Y_STATE_FOCUSED_BIT_ROP" comment="It has the keyboard focus, as the platform says."/>
+        <enum value="0x8" name="MIMI_A11Y_STATE_CHECKABLE_BIT_ROP" comment="It checks (a checkbox, a switch, a toggle button): `CHECKED` says how."/>
+        <enum value="0x10" name="MIMI_A11Y_STATE_CHECKED_BIT_ROP" comment=""/>
+        <enum value="0x20" name="MIMI_A11Y_STATE_MIXED_BIT_ROP" comment="A checkbox in the mixed state, whatever `CHECKED` says."/>
+        <enum value="0x40" name="MIMI_A11Y_STATE_SELECTABLE_BIT_ROP" comment="A row, which `SELECTED` says is selected or not."/>
+        <enum value="0x80" name="MIMI_A11Y_STATE_SELECTED_BIT_ROP" comment=""/>
+        <enum value="0x100" name="MIMI_A11Y_STATE_EXPANDABLE_BIT_ROP" comment="A tree's item that opens, which `EXPANDED` says is open or not."/>
+        <enum value="0x200" name="MIMI_A11Y_STATE_EXPANDED_BIT_ROP" comment=""/>
+        <enum value="0x400" name="MIMI_A11Y_STATE_READ_ONLY_BIT_ROP" comment="A text field shown but not editable."/>
+        <enum value="0x800" name="MIMI_A11Y_STATE_PASSWORD_BIT_ROP" comment="A text field that hides its text, which isn't its value."/>
+        <enum value="0x1000" name="MIMI_A11Y_STATE_INVALID_BIT_ROP" comment="A text field with an error, which is its description."/>
+        <enum value="0x2000" name="MIMI_A11Y_STATE_BUSY_BIT_ROP" comment="A tree's item whose children are being read."/>
     </enums>
     <commands>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED">
@@ -205,20 +207,6 @@
                 <type name="MimiFileDragROP"/>
                 <type name="MimiNodeQueryROP"/>
                 <type name="MimiA11yStateROP"/>
-                <enum name="MIMI_A11Y_STATE_SHOWN_BIT_ROP"/>
-                <enum name="MIMI_A11Y_STATE_ENABLED_BIT_ROP"/>
-                <enum name="MIMI_A11Y_STATE_FOCUSED_BIT_ROP"/>
-                <enum name="MIMI_A11Y_STATE_CHECKABLE_BIT_ROP"/>
-                <enum name="MIMI_A11Y_STATE_CHECKED_BIT_ROP"/>
-                <enum name="MIMI_A11Y_STATE_MIXED_BIT_ROP"/>
-                <enum name="MIMI_A11Y_STATE_SELECTABLE_BIT_ROP"/>
-                <enum name="MIMI_A11Y_STATE_SELECTED_BIT_ROP"/>
-                <enum name="MIMI_A11Y_STATE_EXPANDABLE_BIT_ROP"/>
-                <enum name="MIMI_A11Y_STATE_EXPANDED_BIT_ROP"/>
-                <enum name="MIMI_A11Y_STATE_READ_ONLY_BIT_ROP"/>
-                <enum name="MIMI_A11Y_STATE_PASSWORD_BIT_ROP"/>
-                <enum name="MIMI_A11Y_STATE_INVALID_BIT_ROP"/>
-                <enum name="MIMI_A11Y_STATE_BUSY_BIT_ROP"/>
                 <command name="mimiFindNodeByA11yLabelROP"/>
                 <command name="mimiPerformA11yActionROP"/>
                 <command name="mimiRequestWindowCloseROP"/>
