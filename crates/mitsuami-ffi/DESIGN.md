@@ -995,6 +995,17 @@ the app allocates that may grow has `type` and `next`.
   they describe the ABI without changing it, and a binding's generator
   ignores what it doesn't know.
 
+**What any release may change:** the words. A doc comment's text, in
+the header and in the registry's `<comment>`s and `comment` attributes,
+may be reworded, corrected or extended in a patch, as can how the
+generated header is laid out: neither changes the ABI, and a binding
+regenerated from the new registry changes only its docs. A regenerated
+`mimi.xml` whose only differences are those is no API change. What a
+comment newly promises can't take back what the old one did; a fix that
+makes a call do what its documentation always said, or what every
+platform's own control does where it said nothing (a split's pane cut at
+its divider, 2026-12-13), is a patch too.
+
 **What never changes within 1.x:**
 - A function's name, parameters, or what a documented call does. A fix
   that makes a call do what its documentation says is a patch.
