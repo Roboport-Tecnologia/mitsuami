@@ -209,6 +209,16 @@ thread_local! {
     /// How deep the library is in callbacks the platform runs while it
     /// applies the turn's changes: a tweak, a native view's `pfnCreate`.
     static MID_TURN: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    /// Whether the call running may run in a [`mid_turn`] callback.
+    static MID_TURN_ALLOWED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Runs `f`, a call that may run in a [`mid_turn`] callback.
+pub(crate) fn mid_turn_allowed<R>(f: impl FnOnce() -> R) -> R {
+    let outer = MID_TURN_ALLOWED.replace(true);
+    let result = f();
+    MID_TURN_ALLOWED.set(outer);
+    result
 }
 
 /// Runs `f`, a callback into the app the platform runs while it applies
@@ -228,12 +238,12 @@ pub(crate) fn mid_turn<R>(f: impl FnOnce() -> R) -> R {
 
 /// An error in a [`mid_turn`] callback.
 fn not_mid_turn() -> Result<()> {
-    if MID_TURN.get() > 0 {
+    if MID_TURN.get() > 0 && !MID_TURN_ALLOWED.get() {
         return Err(Error::new(
             MIMI_ERROR_CALL_ORDER_INVALID,
             "mid-turn",
             "called from a tweak or a native view's create callback, which the platform runs while it \
-             changes the tree: they may make no mimi calls",
+             changes the tree: they may make no mimi calls but those made for them (mimiLoadQmlROP)",
         ));
     }
     Ok(())

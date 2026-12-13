@@ -34,8 +34,9 @@ pub type PFN_mimiQtTweakCallbackROP =
 /// platform makes its node, which then owns it: `mimiLoadQmlROP` makes one
 /// from QML. NULL: an empty item. `userData` is the view's.
 ///
-/// It may make no mimi calls: the platform runs it while it changes the
-/// tree, and they fail with `MIMI_ERROR_CALL_ORDER_INVALID`.
+/// It may make no mimi calls but `mimiLoadQmlROP`: the platform runs it
+/// while it changes the tree, and they fail with
+/// `MIMI_ERROR_CALL_ORDER_INVALID`.
 pub type PFN_mimiCreateQtViewCallbackROP = Option<unsafe extern "C" fn(userData: *mut c_void) -> *mut c_void>;
 
 /// What `mimiCreateQtViewROP` makes.
@@ -129,7 +130,8 @@ pub unsafe extern "C" fn mimiLoadQmlROP(
     qml: *const std::ffi::c_char,
     item: *mut *mut c_void,
 ) -> MimiResult {
-    extend::extension_api(&EXTENSION, "mimiLoadQmlROP", &[("instance", instance.0)], || {
+    // Called from pfnCreate, mid-turn: it only asks Qt for an item.
+    extend::extension_api_mid_turn(&EXTENSION, "mimiLoadQmlROP", &[("instance", instance.0)], || {
         let out = unsafe { extend::out_ref(item, "item")? };
         extend::instance_ui(instance)?;
         let qml = unsafe { extend::text(qml, "qml")? };

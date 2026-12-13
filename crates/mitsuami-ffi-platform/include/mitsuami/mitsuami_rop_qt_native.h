@@ -33,8 +33,9 @@ typedef void (*PFN_mimiQtTweakCallbackROP)(MimiNode node, void *item, void *user
  * platform makes its node, which then owns it: `mimiLoadQmlROP` makes one
  * from QML. NULL: an empty item. `userData` is the view's.
  *
- * It may make no mimi calls: the platform runs it while it changes the
- * tree, and they fail with `MIMI_ERROR_CALL_ORDER_INVALID`.
+ * It may make no mimi calls but `mimiLoadQmlROP`: the platform runs it
+ * while it changes the tree, and they fail with
+ * `MIMI_ERROR_CALL_ORDER_INVALID`.
  */
 typedef void * (*PFN_mimiCreateQtViewCallbackROP)(void *userData);
 

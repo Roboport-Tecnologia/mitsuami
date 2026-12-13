@@ -7,7 +7,7 @@
 It may make no mimi calls: the platform runs it while it changes the tree, and they fail with `MIMI_ERROR_CALL_ORDER_INVALID`.</comment></type>
         <type category="funcpointer">typedef <type>void</type>* (*<name>PFN_mimiCreateQtViewCallbackROP</name>)(<type>void</type>* <name>userData</name>);<comment>Makes the `QObject *` (a `QQuickItem`) a view hosts, once, when the platform makes its node, which then owns it: `mimiLoadQmlROP` makes one from QML. NULL: an empty item. `userData` is the view's.
 
-It may make no mimi calls: the platform runs it while it changes the tree, and they fail with `MIMI_ERROR_CALL_ORDER_INVALID`.</comment></type>
+It may make no mimi calls but `mimiLoadQmlROP`: the platform runs it while it changes the tree, and they fail with `MIMI_ERROR_CALL_ORDER_INVALID`.</comment></type>
         <type category="struct" name="MimiQtViewCreateInfoROP">
             <comment>What `mimiCreateQtViewROP` makes.</comment>
             <member values="MIMI_TYPE_QT_VIEW_CREATE_INFO_ROP"><type>MimiStructureType</type> <name>type</name></member>

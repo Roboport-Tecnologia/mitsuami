@@ -203,6 +203,18 @@ pub fn extension_api(
     })
 }
 
+/// [`extension_api`] for a function that makes only the platform's own
+/// objects, touching no node (`mimiLoadQmlROP`, a QML item): a native
+/// view's create callback, which [`mid_turn`] refuses the rest, may call it.
+pub fn extension_api_mid_turn(
+    extension: &'static Extension,
+    name: &'static str,
+    handles: &[(&'static str, u64)],
+    f: impl FnOnce() -> Result<()>,
+) -> MimiResult {
+    crate::mid_turn_allowed(|| extension_api(extension, name, handles, f))
+}
+
 /// The `Ui` of `instance`, checked to be the running instance, on its
 /// thread.
 pub fn instance_ui(instance: MimiInstance) -> Result<Ui> {

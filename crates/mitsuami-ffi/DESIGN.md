@@ -355,8 +355,9 @@ above: it needs no data back but a call the app already has.) Each is a
 ones are checked. Each says which `mimi*` calls it may make (a draw callback:
 only `mimiCanvas*`; a build callback: making nodes in its row and setting
 their properties, never putting its list in it, destroying nodes or
-turning the loop; a tweak and a native view's creation: none, as the
-platform runs them while it changes the tree), and other calls fail with
+turning the loop; a tweak and a native view's creation: none but a
+platform's loader made for them, `mimiLoadQmlROP`, as the platform runs
+them while it changes the tree), and other calls fail with
 `MIMI_ERROR_CALL_ORDER_INVALID`. The container a build callback is given
 stays its list's: it can't be destroyed or moved.
 
