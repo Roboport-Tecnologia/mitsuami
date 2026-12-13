@@ -65,6 +65,21 @@ typedef MimiResult (*PFN_mimiCreateQtViewROP)(
     MimiNode* view);
 typedef MimiResult (*PFN_mimiLoadQmlROP)(MimiInstance instance, const char* qml,
                                          void** item);
+typedef MimiResult (*PFN_mimiSetQtBoolPropertyROP)(void* object,
+                                                   const char* name,
+                                                   MimiBool32 value);
+typedef MimiResult (*PFN_mimiSetQtIntPropertyROP)(void* object,
+                                                  const char* name,
+                                                  int32_t value);
+typedef MimiResult (*PFN_mimiSetQtRealPropertyROP)(void* object,
+                                                   const char* name,
+                                                   double value);
+typedef MimiResult (*PFN_mimiSetQtStringPropertyROP)(void* object,
+                                                     const char* name,
+                                                     const char* value);
+typedef MimiResult (*PFN_mimiFindQtObjectROP)(void* object,
+                                              const char* property,
+                                              const char* value, void** found);
 
 /**
  * Runs `pfnTweak` on a node's `QtWidget` after its other properties are
@@ -98,6 +113,55 @@ mimiCreateQtViewROP(MimiInstance instance,
  */
 MIMI_API MimiResult mimiLoadQmlROP(MimiInstance instance, const char* qml,
                                    void** item);
+
+/**
+ * Sets a property of a QML object (a tweak's item, or one found in it):
+ * what C can't do itself, `QObject::setProperty`, as Rust's `QmlObject`
+ * does (`flat`, `keyNavigationWraps`). A name the object hasn't is a
+ * dynamic property it gets, as Qt makes one. A tweak may call it.
+ *
+ * `object` is a live `QObject *` on the instance's thread; `name` is a
+ * NUL-terminated string.
+ */
+MIMI_API MimiResult mimiSetQtBoolPropertyROP(void* object, const char* name,
+                                             MimiBool32 value);
+
+/**
+ * `mimiSetQtBoolPropertyROP`, for an `int` (`snapMode`, `wrapMode`).
+ *
+ * As `mimiSetQtBoolPropertyROP`'s.
+ */
+MIMI_API MimiResult mimiSetQtIntPropertyROP(void* object, const char* name,
+                                            int32_t value);
+
+/**
+ * `mimiSetQtBoolPropertyROP`, for a `real` (`padding`, `verticalStepSize`).
+ *
+ * As `mimiSetQtBoolPropertyROP`'s.
+ */
+MIMI_API MimiResult mimiSetQtRealPropertyROP(void* object, const char* name,
+                                             double value);
+
+/**
+ * `mimiSetQtBoolPropertyROP`, for a `string` (UTF-8).
+ *
+ * As `mimiSetQtBoolPropertyROP`'s; `value` is a NUL-terminated string.
+ */
+MIMI_API MimiResult mimiSetQtStringPropertyROP(void* object, const char* name,
+                                               const char* value);
+
+/**
+ * A QML object inside `object` (its `QObject` children, all the way
+ * down) whose `property` reads as `value` (`"scrollFlickableTarget"`,
+ * `"true"`: the desktop style's wheel handler), as Rust's
+ * `QmlObject::find`: `*found` is it, or NULL when none is. A tweak may
+ * call it.
+ *
+ * `object` is a live `QObject *` on the instance's thread; `property`
+ * and `value` are NUL-terminated strings; `found` is valid for a write.
+ */
+MIMI_API MimiResult mimiFindQtObjectROP(void* object, const char* property,
+                                        const char* value, void** found);
 
 #if defined(__cplusplus)
 } /* extern "C" */

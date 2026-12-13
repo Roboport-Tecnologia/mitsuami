@@ -263,6 +263,11 @@ pub fn c_path(path: &std::path::Path) -> std::ffi::CString {
     crate::paths::c_path(path)
 }
 
+/// An error unless every one of `values` is finite: `what` names them.
+pub fn finite(what: &str, values: &[f64]) -> Result<()> {
+    crate::finite(what, values)
+}
+
 /// An array the app passed: `count` items at `ptr`, which may be NULL
 /// only when `count` is 0.
 ///

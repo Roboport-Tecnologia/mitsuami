@@ -217,6 +217,8 @@ mod qt {
 
     unsafe extern "C" fn tweaked(_node: MimiNode, item: *mut c_void, _user: *mut c_void) {
         assert!(!item.is_null());
+        // A tweak sets the item's properties: mid-turn, which these may.
+        assert_eq!(unsafe { mimiSetQtBoolPropertyROP(item, c"flat".as_ptr(), 1) }, MIMI_SUCCESS);
         HEARD.with(|h| h.borrow_mut().push("tweaked".into()));
     }
 
@@ -238,6 +240,44 @@ mod qt {
         assert_eq!(unsafe { mimiSetTextProperty(button, MIMI_TEXT_PROPERTY_LABEL, label.as_ptr()) }, MIMI_SUCCESS);
         app.settle().await;
         assert_eq!(heard(), ["tweaked"]);
+    }
+
+    /// C sets QML objects' properties and finds the one with a property,
+    /// as Rust's QmlObject does.
+    #[mitsuami_test::test]
+    async fn qml_objects_take_properties_and_are_found(app: TestApp) {
+        let instance = Instance::attach(app.ui(), true);
+        if app.is_headless() {
+            return;
+        }
+        let qml = c"Item { Item { property bool marked: true; property real step: 0; property int mode: 0; property string label: \"\" } }";
+        let mut outer = std::ptr::null_mut();
+        assert_eq!(unsafe { mimiLoadQmlROP(instance.0, qml.as_ptr(), &mut outer) }, MIMI_SUCCESS);
+        let mut inner = std::ptr::null_mut();
+        assert_eq!(
+            unsafe { mimiFindQtObjectROP(outer, c"marked".as_ptr(), c"true".as_ptr(), &mut inner) },
+            MIMI_SUCCESS
+        );
+        assert!(!inner.is_null());
+        let mut none = std::ptr::dangling_mut();
+        assert_eq!(unsafe { mimiFindQtObjectROP(outer, c"marked".as_ptr(), c"no".as_ptr(), &mut none) }, MIMI_SUCCESS);
+        assert!(none.is_null());
+        unsafe {
+            assert_eq!(mimiSetQtRealPropertyROP(inner, c"step".as_ptr(), 20.0), MIMI_SUCCESS);
+            assert_eq!(mimiSetQtIntPropertyROP(inner, c"mode".as_ptr(), 3), MIMI_SUCCESS);
+            assert_eq!(mimiSetQtStringPropertyROP(inner, c"label".as_ptr(), c"Mid".as_ptr()), MIMI_SUCCESS);
+            assert_eq!(mimiSetQtBoolPropertyROP(inner, c"marked".as_ptr(), 0), MIMI_SUCCESS);
+            assert_eq!(mimiSetQtRealPropertyROP(inner, c"step".as_ptr(), f64::NAN), MIMI_ERROR_VALIDATION_FAILURE);
+            assert_eq!(
+                mimiSetQtIntPropertyROP(std::ptr::null_mut(), c"mode".as_ptr(), 1),
+                MIMI_ERROR_VALIDATION_FAILURE
+            );
+        }
+        let read = unsafe { mitsuami::kirigami::QmlObject::from_ptr(inner) }.expect("the inner item");
+        assert_eq!(
+            (read.real("step"), read.int("mode"), read.str("label"), read.bool("marked")),
+            (20.0, 3, "Mid".into(), false)
+        );
     }
 
     thread_local! {

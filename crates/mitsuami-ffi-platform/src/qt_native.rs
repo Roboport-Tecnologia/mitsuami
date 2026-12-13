@@ -16,6 +16,11 @@ pub static EXTENSION: Extension = Extension {
         mitsuami_ffi::function!(mimiSetQtTweakROP),
         mitsuami_ffi::function!(mimiCreateQtViewROP),
         mitsuami_ffi::function!(mimiLoadQmlROP),
+        mitsuami_ffi::function!(mimiSetQtBoolPropertyROP),
+        mitsuami_ffi::function!(mimiSetQtIntPropertyROP),
+        mitsuami_ffi::function!(mimiSetQtRealPropertyROP),
+        mitsuami_ffi::function!(mimiSetQtStringPropertyROP),
+        mitsuami_ffi::function!(mimiFindQtObjectROP),
     ],
     kinds: &[],
 };
@@ -138,6 +143,126 @@ pub unsafe extern "C" fn mimiLoadQmlROP(
         let loaded = mitsuami::kirigami::QmlObject::try_load(&qml)
             .map_err(|why| extend::Error::of("qml", "load", format!("the QML didn't load: {why}")))?;
         *out = loaded.as_ptr();
+        Ok(())
+    })
+}
+
+/// A `QObject *` the app was given (a tweak's item, a found one), checked
+/// to be one.
+///
+/// # Safety
+/// `object` is null or a live `QObject *`, on the UI thread.
+unsafe fn qt_object(object: *mut c_void) -> extend::Result<mitsuami::kirigami::QmlObject> {
+    unsafe { mitsuami::kirigami::QmlObject::from_ptr(object) }
+        .ok_or_else(|| extend::Error::of("object", "null", "object is NULL"))
+}
+
+/// Sets a property of a QML object (a tweak's item, or one found in it):
+/// what C can't do itself, `QObject::setProperty`, as Rust's `QmlObject`
+/// does (`flat`, `keyNavigationWraps`). A name the object hasn't is a
+/// dynamic property it gets, as Qt makes one. A tweak may call it.
+///
+/// # Safety
+/// `object` is a live `QObject *` on the instance's thread; `name` is a
+/// NUL-terminated string.
+///
+/// @errors node FUNCTION_UNSUPPORTED
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiSetQtBoolPropertyROP(
+    object: *mut c_void,
+    name: *const std::ffi::c_char,
+    value: mitsuami_ffi::MimiBool32,
+) -> MimiResult {
+    extend::extension_api_mid_turn(&EXTENSION, "mimiSetQtBoolPropertyROP", &[], || {
+        let object = unsafe { qt_object(object)? };
+        object.set_bool(&unsafe { extend::text(name, "name")? }, value != 0);
+        Ok(())
+    })
+}
+
+/// `mimiSetQtBoolPropertyROP`, for an `int` (`snapMode`, `wrapMode`).
+///
+/// # Safety
+/// As `mimiSetQtBoolPropertyROP`'s.
+///
+/// @errors node FUNCTION_UNSUPPORTED
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiSetQtIntPropertyROP(
+    object: *mut c_void,
+    name: *const std::ffi::c_char,
+    value: i32,
+) -> MimiResult {
+    extend::extension_api_mid_turn(&EXTENSION, "mimiSetQtIntPropertyROP", &[], || {
+        let object = unsafe { qt_object(object)? };
+        object.set_int(&unsafe { extend::text(name, "name")? }, value);
+        Ok(())
+    })
+}
+
+/// `mimiSetQtBoolPropertyROP`, for a `real` (`padding`, `verticalStepSize`).
+///
+/// # Safety
+/// As `mimiSetQtBoolPropertyROP`'s.
+///
+/// @errors node FUNCTION_UNSUPPORTED
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiSetQtRealPropertyROP(
+    object: *mut c_void,
+    name: *const std::ffi::c_char,
+    value: f64,
+) -> MimiResult {
+    extend::extension_api_mid_turn(&EXTENSION, "mimiSetQtRealPropertyROP", &[], || {
+        let object = unsafe { qt_object(object)? };
+        mitsuami_ffi::extend::finite("value", &[value])?;
+        object.set_real(&unsafe { extend::text(name, "name")? }, value);
+        Ok(())
+    })
+}
+
+/// `mimiSetQtBoolPropertyROP`, for a `string` (UTF-8).
+///
+/// # Safety
+/// As `mimiSetQtBoolPropertyROP`'s; `value` is a NUL-terminated string.
+///
+/// @errors node FUNCTION_UNSUPPORTED
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiSetQtStringPropertyROP(
+    object: *mut c_void,
+    name: *const std::ffi::c_char,
+    value: *const std::ffi::c_char,
+) -> MimiResult {
+    extend::extension_api_mid_turn(&EXTENSION, "mimiSetQtStringPropertyROP", &[], || {
+        let object = unsafe { qt_object(object)? };
+        let value = unsafe { extend::text(value, "value")? };
+        object.set_str(&unsafe { extend::text(name, "name")? }, &value);
+        Ok(())
+    })
+}
+
+/// A QML object inside `object` (its `QObject` children, all the way
+/// down) whose `property` reads as `value` (`"scrollFlickableTarget"`,
+/// `"true"`: the desktop style's wheel handler), as Rust's
+/// `QmlObject::find`: `*found` is it, or NULL when none is. A tweak may
+/// call it.
+///
+/// # Safety
+/// `object` is a live `QObject *` on the instance's thread; `property`
+/// and `value` are NUL-terminated strings; `found` is valid for a write.
+///
+/// @errors node FUNCTION_UNSUPPORTED
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiFindQtObjectROP(
+    object: *mut c_void,
+    property: *const std::ffi::c_char,
+    value: *const std::ffi::c_char,
+    found: *mut *mut c_void,
+) -> MimiResult {
+    extend::extension_api_mid_turn(&EXTENSION, "mimiFindQtObjectROP", &[], || {
+        let out = unsafe { extend::out_ref(found, "found")? };
+        let object = unsafe { qt_object(object)? };
+        let property = unsafe { extend::text(property, "property")? };
+        let value = unsafe { extend::text(value, "value")? };
+        *out = object.find(&property, &value).map_or(std::ptr::null_mut(), |o| o.as_ptr());
         Ok(())
     })
 }
