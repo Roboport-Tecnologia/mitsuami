@@ -194,11 +194,12 @@
             <member><type>MimiRequestOutcome</type> <name>outcome</name></member>
         </type>
         <type category="struct" name="MimiEventDataNodeDestroyed" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="all">
-            <comment>A node is gone: destroyed by the app, with its parent, or with the instance. The last event that names it: free its `nodeUserData` here. It comes after the call or the turn that destroyed it.</comment>
+            <comment>A node is gone: destroyed by the app, with its parent, or with the instance. The last event that names it: free its `nodeUserData` here. It comes after the call or the turn that destroyed it, and once a node is destroyed it's the only event about it the app gets.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_NODE_DESTROYED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
             <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member><type>MimiInstance</type> <name>instance</name><comment>The instance it was of, which `mimiGetNodeInstance` can't give for a node that's gone: for undoing what the node's code set on it (a menu bar, a tray).</comment></member>
         </type>
         <type category="struct" name="MimiEventDataClicked" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_BUTTON,MIMI_NODE_KIND_TOGGLE_BUTTON,MIMI_NODE_KIND_SPLIT_BUTTON" enabledby="MIMI_BOOL_PROPERTY_CLICKABLE">
             <comment>A button, a toggle button or a container that reports clicks (`MIMI_BOOL_PROPERTY_CLICKABLE`) was clicked.</comment>
@@ -2181,6 +2182,11 @@
 
 `childCountOutput` is valid for a write; `children` holds `childCapacityInput` nodes.</comment>
         </command>
+        <command>
+            <proto><type>MimiBool32</type> <name>mimiIsNodeValid</name></proto>
+            <param optional="true" kinds="all"><type>MimiNode</type> <name>node</name></param>
+            <comment>Whether `node` exists: made and not destroyed, by the app or with its window, its row or its parent. It asks quietly: the answer is the result, and nothing goes to the messenger either way, so an app can check that a node it kept (for a timer, a request's answer) is still there. `MIMI_FALSE` on another thread than the instance's, and once the node is destroyed, before its `NODE_DESTROYED` too.</comment>
+        </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiGetNodeInstance</name></proto>
             <param kinds="all"><type>MimiNode</type> <name>node</name></param>
@@ -2951,6 +2957,7 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <command name="mimiInsertChild"/>
             <command name="mimiGetParent"/>
             <command name="mimiEnumerateChildren"/>
+            <command name="mimiIsNodeValid"/>
             <command name="mimiGetNodeInstance"/>
             <command name="mimiGetNodeKind"/>
             <command name="mimiSetTextProperty"/>

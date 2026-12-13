@@ -683,6 +683,25 @@ pub unsafe extern "C" fn mimiEnumerateChildren(
     })
 }
 
+/// Whether `node` exists: made and not destroyed, by the app or with its
+/// window, its row or its parent. It asks quietly: the answer is the
+/// result, and nothing goes to the messenger either way, so an app can
+/// check that a node it kept (for a timer, a request's answer) is still
+/// there. `MIMI_FALSE` on another thread than the instance's, and once the
+/// node is destroyed, before its `NODE_DESTROYED` too.
+///
+/// @param node optional
+#[unsafe(no_mangle)]
+pub extern "C" fn mimiIsNodeValid(node: MimiNode) -> MimiBool32 {
+    let valid = std::panic::catch_unwind(|| {
+        // Errors here go nowhere: only `api` tells the messenger.
+        on_instance_thread().is_ok()
+            && kinds::node("mimiIsNodeValid", "node", node).is_ok()
+            && !STATE.with(|s| s.borrow().as_ref().is_some_and(|s| s.destroyed.contains(&node.0)))
+    });
+    events::flag(valid.unwrap_or(false))
+}
+
 /// The instance a node belongs to, so code handed only a node (a helper
 /// that makes a child in a parent, a control made of others) needs no
 /// instance passed beside it.

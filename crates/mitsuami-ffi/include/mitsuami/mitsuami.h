@@ -2233,7 +2233,8 @@ struct MimiEventDataRequestHeader {
 /**
  * A node is gone: destroyed by the app, with its parent, or with the
  * instance. The last event that names it: free its `nodeUserData`
- * here. It comes after the call or the turn that destroyed it.
+ * here. It comes after the call or the turn that destroyed it, and once
+ * a node is destroyed it's the only event about it the app gets.
  */
 struct MimiEventDataNodeDestroyed {
   MimiStructureType type;
@@ -2243,6 +2244,12 @@ struct MimiEventDataNodeDestroyed {
    * The `userData` the node was made with.
    */
   void* nodeUserData;
+  /**
+   * The instance it was of, which `mimiGetNodeInstance` can't give for
+   * a node that's gone: for undoing what the node's code set on it (a
+   * menu bar, a tray).
+   */
+  MimiInstance instance;
 };
 
 /**
@@ -4017,6 +4024,7 @@ typedef MimiResult (*PFN_mimiEnumerateChildren)(MimiNode node,
                                                 uint32_t childCapacityInput,
                                                 uint32_t* childCountOutput,
                                                 MimiNode* children);
+typedef MimiBool32 (*PFN_mimiIsNodeValid)(MimiNode node);
 typedef MimiResult (*PFN_mimiGetNodeInstance)(MimiNode node,
                                               MimiInstance* instance);
 typedef MimiResult (*PFN_mimiGetNodeKind)(MimiNode node, MimiNodeKind* kind);
@@ -4600,6 +4608,16 @@ MIMI_API MimiResult mimiEnumerateChildren(MimiNode node,
                                           uint32_t childCapacityInput,
                                           uint32_t* childCountOutput,
                                           MimiNode* children);
+
+/**
+ * Whether `node` exists: made and not destroyed, by the app or with its
+ * window, its row or its parent. It asks quietly: the answer is the
+ * result, and nothing goes to the messenger either way, so an app can
+ * check that a node it kept (for a timer, a request's answer) is still
+ * there. `MIMI_FALSE` on another thread than the instance's, and once the
+ * node is destroyed, before its `NODE_DESTROYED` too.
+ */
+MIMI_API MimiBool32 mimiIsNodeValid(MimiNode node);
 
 /**
  * The instance a node belongs to, so code handed only a node (a helper

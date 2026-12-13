@@ -165,6 +165,10 @@ thread_local! {
     static HEARD: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     /// The handles requests' answers named, in order.
     static ANSWERED: RefCell<Vec<MimiRequest>> = const { RefCell::new(Vec::new()) };
+    /// A node whose size coming destroys another: (it, the other).
+    static DESTROY_ON_RESIZE: std::cell::Cell<Option<(MimiNode, MimiNode)>> = const { std::cell::Cell::new(None) };
+    /// The instance the last NODE_DESTROYED named.
+    static DESTROYED_IN: std::cell::Cell<MimiInstance> = const { std::cell::Cell::new(MimiInstance(0)) };
     /// The paths events gave, as their bytes: the platform's, not text.
     static PATH_BYTES: RefCell<Vec<Vec<u8>>> = const { RefCell::new(Vec::new()) };
 }
@@ -198,7 +202,12 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
         match (*event).r#type {
             MIMI_TYPE_EVENT_DATA_INSTANCE_READY => "ready".to_string(),
             MIMI_TYPE_EVENT_DATA_NODE_DESTROYED => {
-                format!("destroyed {}", tag(cast!(MimiEventDataNodeDestroyed).nodeUserData))
+                let e = cast!(MimiEventDataNodeDestroyed);
+                // The instance it was of, which a gone node can't be asked.
+                let mut theirs = MimiInstance(0);
+                assert_ne!(mimiGetNodeInstance(e.node, &mut theirs), MIMI_SUCCESS);
+                DESTROYED_IN.with(|d| d.set(e.instance));
+                format!("destroyed {}", tag(e.nodeUserData))
             }
             MIMI_TYPE_EVENT_DATA_CLICKED => format!("click {}", tag(cast!(MimiEventDataClicked).nodeUserData)),
             MIMI_TYPE_EVENT_DATA_TEXT_CHANGED => {
@@ -253,6 +262,13 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
             }
             MIMI_TYPE_EVENT_DATA_NODE_RESIZED => {
                 let e = cast!(MimiEventDataNodeResized);
+                // A test's node to destroy when this one's size comes.
+                if let Some((on, then)) = DESTROY_ON_RESIZE.with(std::cell::Cell::get)
+                    && on == e.node
+                {
+                    DESTROY_ON_RESIZE.with(|d| d.set(None));
+                    assert_eq!(mimiDestroyNode(then), MIMI_SUCCESS);
+                }
                 format!("resized {} {}x{}", tag(e.nodeUserData), e.size.width, e.size.height)
             }
             MIMI_TYPE_EVENT_DATA_ALERT_ANSWERED => {
@@ -748,13 +764,30 @@ async fn a_node_gone_is_an_error_and_says_so_once(app: TestApp) {
     let lone = make(&instance, MIMI_NODE_KIND_TEXT, c"Alone", c"lone");
     app.mount(move || Adopt(form));
 
+    // Whether a node is still there is asked quietly: no message either
+    // way, NULL and other threads answering no.
+    messages();
+    assert_eq!(mimiIsNodeValid(form), MIMI_TRUE);
+    assert_eq!(mimiIsNodeValid(MimiNode::NULL), MIMI_FALSE);
+    assert_eq!(mimiIsNodeValid(MimiNode(u64::MAX)), MIMI_FALSE);
+    let handle = form.0;
+    assert_eq!(std::thread::spawn(move || mimiIsNodeValid(MimiNode(handle))).join().unwrap(), MIMI_FALSE);
+    let said = messages();
+    assert!(said.is_empty(), "{said:?}");
+
     // Destroying the form destroys what's in it: each says so after the
-    // call, carrying its data, and is never named again.
+    // call, carrying its data and its instance, and is never named again.
+    // It's gone at once, before its NODE_DESTROYED.
     assert_eq!(mimiDestroyNode(form), MIMI_SUCCESS);
+    messages();
+    assert_eq!(mimiIsNodeValid(form), MIMI_FALSE);
+    let said = messages();
+    assert!(said.is_empty(), "{said:?}");
     app.settle().await;
     let mut gone = heard();
     gone.sort();
     assert_eq!(gone, ["destroyed bare", "destroyed clone", "destroyed form", "destroyed title", "destroyed url"]);
+    assert_eq!(DESTROYED_IN.with(std::cell::Cell::get), instance.0);
     assert_eq!(set_text(form, MIMI_TEXT_PROPERTY_TEXT, c"x"), MIMI_ERROR_HANDLE_INVALID);
     assert!(last_message().contains("destroyed"));
     assert_eq!(mimiDestroyNode(form), MIMI_ERROR_HANDLE_INVALID);
@@ -764,6 +797,36 @@ async fn a_node_gone_is_an_error_and_says_so_once(app: TestApp) {
     assert_eq!(set_text(MimiNode(u64::MAX), MIMI_TEXT_PROPERTY_TEXT, c"x"), MIMI_ERROR_HANDLE_INVALID);
     assert_eq!(set_text(lone, MIMI_TEXT_PROPERTY_TEXT, c"Still here"), MIMI_SUCCESS);
     assert!(heard().is_empty());
+}
+
+#[mitsuami_test::test]
+async fn a_node_destroyed_sends_nothing_but_its_node_destroyed(app: TestApp) {
+    let instance = Instance::attach(app.ui());
+    let column = make(&instance, MIMI_NODE_KIND_CONTAINER, c"", c"column");
+    let first = make(&instance, MIMI_NODE_KIND_TEXT, c"First", c"first");
+    let second = make(&instance, MIMI_NODE_KIND_TEXT, c"Second", c"second");
+    let both = [first, second];
+    assert_eq!(unsafe { mimiAppendChildren(column, 2, both.as_ptr()) }, MIMI_SUCCESS);
+    app.mount(move || Adopt(column));
+    app.settle().await;
+    for node in both {
+        assert_eq!(mimiSetBoolProperty(node, MIMI_BOOL_PROPERTY_REPORTS_SIZE, MIMI_TRUE), MIMI_SUCCESS);
+    }
+    heard();
+    // Both get new sizes in one turn, and the first's report destroys the
+    // second: its own size, queued that turn, isn't reported. Once
+    // destroyed, its NODE_DESTROYED is all that names it.
+    DESTROY_ON_RESIZE.with(|d| d.set(Some((first, second))));
+    let mut wide = layout(MIMI_LAYOUT_WIDTH_BIT);
+    wide.width = points(222.0);
+    for node in both {
+        assert_eq!(unsafe { mimiSetLayout(node, &wide) }, MIMI_SUCCESS);
+    }
+    app.settle().await;
+    let events = heard();
+    assert!(events.iter().any(|e| e.starts_with("resized first 222")), "{events:?}");
+    assert!(events.contains(&"destroyed second".to_string()), "{events:?}");
+    assert!(!events.iter().any(|e| e.starts_with("resized second")), "{events:?}");
 }
 
 #[mitsuami_test::test]

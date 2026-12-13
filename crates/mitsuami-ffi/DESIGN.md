@@ -312,7 +312,13 @@ It's the app's until the object is gone:
   userData of the node and its whole subtree is free to release.
 - So that apps needn't walk subtrees: every node destroyed sends
   `MIMI_TYPE_EVENT_DATA_NODE_DESTROYED` with its userData, the last event
-  that names it. Freeing there is always right.
+  that names it. Freeing there is always right. Once a node is destroyed
+  it's the only event about it: what its code queued that turn (a size,
+  a row shown) is dropped, so a handler never gets a node it can't use.
+  It carries the instance too, which a gone node can't be asked for.
+- Nodes also end on their own (a window closed, a list's row let go), so
+  an app keeping one (for a timer, a request's answer) asks
+  `mimiIsNodeValid`, which tells the messenger nothing either way.
 
 **One-shot requests** (alerts, open and save dialogs, the clipboard,
 launching a file, the trash, notifications, captures) don't take

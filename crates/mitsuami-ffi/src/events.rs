@@ -173,7 +173,8 @@ pub unsafe extern "C" fn mimiGetEventRequest(
 
 /// A node is gone: destroyed by the app, with its parent, or with the
 /// instance. The last event that names it: free its `nodeUserData`
-/// here. It comes after the call or the turn that destroyed it.
+/// here. It comes after the call or the turn that destroyed it, and once
+/// a node is destroyed it's the only event about it the app gets.
 #[repr(C)]
 pub struct MimiEventDataNodeDestroyed {
     pub r#type: MimiStructureType,
@@ -181,6 +182,10 @@ pub struct MimiEventDataNodeDestroyed {
     pub node: MimiNode,
     /// The `userData` the node was made with.
     pub nodeUserData: *mut c_void,
+    /// The instance it was of, which `mimiGetNodeInstance` can't give for
+    /// a node that's gone: for undoing what the node's code set on it (a
+    /// menu bar, a tray).
+    pub instance: MimiInstance,
 }
 
 /// A button, a toggle button or a container that reports clicks
@@ -678,6 +683,12 @@ pub struct MimiEventDataReopened {
 /// Calls the instance's callback with `event`, a struct that starts with
 /// `type` and `next`.
 pub(crate) fn emit<T>(event: &T) {
+    // Nothing about a node that's destroyed but its NODE_DESTROYED: an
+    // event its code queued that turn (a size, a row shown) would name a
+    // node the app can no longer use.
+    if about_a_destroyed_node((event as *const T).cast()) {
+        return;
+    }
     trace_event((event as *const T).cast());
     let callback = STATE.with(|s| s.borrow().as_ref().map(|s| (s.callback, s.user)));
     if let Some((Some(callback), user)) = callback {
@@ -691,6 +702,29 @@ pub(crate) fn emit<T>(event: &T) {
         let _inside = Inside;
         unsafe { callback((event as *const T).cast(), user as *mut c_void) };
     }
+}
+
+/// Whether `event` is a node event (101 to 199 in its thousand) about a
+/// node that's destroyed, and isn't its `NODE_DESTROYED`. Not one naming
+/// no node.
+fn about_a_destroyed_node(event: *const MimiEventDataBaseHeader) -> bool {
+    // SAFETY: every event starts with the base header, and node events
+    // with the node header.
+    let r#type = unsafe { (*event).r#type };
+    if r#type == MIMI_TYPE_EVENT_DATA_NODE_DESTROYED || !(101..=199).contains(&r#type.rem_euclid(1000)) {
+        return false;
+    }
+    let node = unsafe { (*event.cast::<MimiEventDataNodeHeader>()).node.0 };
+    // No node: the app's own (its menu bar's, its tray's).
+    if node == 0 {
+        return false;
+    }
+    STATE.with(|s| {
+        let s = s.borrow();
+        let Some(s) = s.as_ref() else { return true };
+        s.destroyed.contains(&node)
+            || s.ui.as_ref().and_then(|ui| ui.upgrade()).is_none_or(|ui| !ui.exists(NodeId::from_raw(node)))
+    })
 }
 
 thread_local! {
@@ -804,11 +838,13 @@ pub(crate) fn deliver_destroyed() {
         drawn::forget(id);
         dispose_owned(id);
         surfaces::forget(id);
+        let instance = SHARED.lock().ok().and_then(|s| s.as_ref().map(|s| s.instance)).unwrap_or(0);
         emit(&MimiEventDataNodeDestroyed {
             r#type: MIMI_TYPE_EVENT_DATA_NODE_DESTROYED,
             next: std::ptr::null(),
             node: MimiNode(id),
             nodeUserData: user as *mut c_void,
+            instance: MimiInstance(instance),
         });
         // Its name lasts until its last event, for messages about it.
         STATE.with(|s| {
