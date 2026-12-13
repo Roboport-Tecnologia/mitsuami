@@ -237,9 +237,21 @@ impl DocumentTabs {
 
     fn remove(&self, index: usize) {
         let page = self.shared.order.borrow_mut().remove(index);
+        // A tab that has focus takes it nowhere unrelated as it goes: left
+        // to GTK, it went to the window's first focusable widget, a
+        // sidebar's list, which scrolled to its top (the showcase, a new tab
+        // dragged and closed, 2026-12-13). It goes to a tab that stays.
+        let root = self.bar.root();
+        let focused = root.as_ref().and_then(|r| r.focus()).is_some_and(|f| f.is_ancestor(&self.bar));
         self.shared.removing.set(true);
         self.view.close_page(&page);
         self.shared.removing.set(false);
+        if focused
+            && !self.bar.child_focus(gtk::DirectionType::TabForward)
+            && let Some(root) = root
+        {
+            root.set_focus(None::<&gtk::Widget>);
+        }
     }
 
     pub(crate) fn set_selected(&self, index: Option<usize>) {

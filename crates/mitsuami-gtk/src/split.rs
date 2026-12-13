@@ -55,6 +55,13 @@ impl Split {
         paned.set_shrink_start_child(true);
         paned.set_shrink_end_child(true);
         let wrappers = [Host::new(frames.clone(), None), Host::new(frames.clone(), None)];
+        // A pane keeps its frame while the divider moves, until the core
+        // lays it out again, and is larger than its wrapper meanwhile:
+        // clipped, it doesn't draw over the other (GNOME apps' panes are
+        // scrolled windows, which clip).
+        for wrapper in &wrappers {
+            wrapper.set_overflow(gtk::Overflow::Hidden);
+        }
         paned.set_start_child(Some(&wrappers[0]));
         paned.set_end_child(Some(&wrappers[1]));
         let state = Rc::new(State::default());
