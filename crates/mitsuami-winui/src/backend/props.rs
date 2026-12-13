@@ -210,7 +210,10 @@ impl State {
                 set_button_content(node)?;
             }
             // On the icon, which the content makes again with it.
-            (Prop::TextColor(color), Widget::Button(_) | Widget::Toggle(_)) => {
+            (
+                Prop::TextColor(color),
+                Widget::Button(_) | Widget::Toggle(_) | Widget::MenuButton(_) | Widget::SplitButton(_),
+            ) => {
                 node.text_color = Some(*color);
                 set_button_content(node)?;
             }

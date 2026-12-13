@@ -1406,7 +1406,7 @@
         <enum value="13" name="MIMI_CURSOR_RESIZE_NORTH_EAST_SOUTH_WEST" comment=""/>
     </enums>
     <enums name="MimiColorProperty" type="enum" comment="A node's colour that `mimiSetColorProperty` sets.">
-        <enum value="1" name="MIMI_COLOR_PROPERTY_TEXT" kinds="MIMI_NODE_KIND_TEXT,MIMI_NODE_KIND_BUTTON,MIMI_NODE_KIND_TOGGLE_BUTTON,MIMI_NODE_KIND_ICON" comment="A text's or an icon's colour; an icon in full colour keeps its own."/>
+        <enum value="1" name="MIMI_COLOR_PROPERTY_TEXT" kinds="MIMI_NODE_KIND_TEXT,MIMI_NODE_KIND_BUTTON,MIMI_NODE_KIND_TOGGLE_BUTTON,MIMI_NODE_KIND_MENU_BUTTON,MIMI_NODE_KIND_SPLIT_BUTTON,MIMI_NODE_KIND_ICON" comment="A text's or an icon's colour; an icon in full colour keeps its own."/>
         <enum value="2" name="MIMI_COLOR_PROPERTY_COLOR_WELL" kinds="MIMI_NODE_KIND_COLOR_WELL" comment="A colour well's colour: fixed, its alpha ignored."/>
     </enums>
     <enums name="MimiSemanticColor" type="enum" comment="One of the platform's own colours, which follow dark mode, high contrast and the accent.">

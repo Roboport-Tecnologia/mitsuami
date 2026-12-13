@@ -219,6 +219,14 @@ impl State {
                 node.button.color = Some(*color);
                 node.button.color_icon(b);
             }
+            (Prop::TextColor(color), Widget::MenuButton { button, .. }) => {
+                node.button.color = Some(*color);
+                node.button.color_icon(button);
+            }
+            (Prop::TextColor(color), Widget::SplitButton { button, .. }) => {
+                node.button.color = Some(*color);
+                node.button.color_icon(button);
+            }
             (Prop::Label(t), Widget::MenuButton { button, .. }) => {
                 node.button.label = t.clone();
                 node.button.show(button);

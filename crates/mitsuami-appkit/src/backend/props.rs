@@ -130,11 +130,18 @@ impl State {
                     }
                 }
             },
+            // A colour is the image's, as a button's.
             (
-                Prop::Label(_) | Prop::Icon(_) | Prop::VectorIcon(_) | Prop::IconOnly(_) | Prop::Menu(_),
+                Prop::Label(_)
+                | Prop::Icon(_)
+                | Prop::VectorIcon(_)
+                | Prop::IconOnly(_)
+                | Prop::Menu(_)
+                | Prop::TextColor(_),
                 Widget::MenuButton { .. },
             ) => {
                 match prop {
+                    Prop::TextColor(color) => node.text_color = Some(*color),
                     Prop::Icon(name) => node.icon = Some(name.clone()),
                     Prop::VectorIcon(icon) => node.vector_icon = Some(icon.clone()),
                     Prop::IconOnly(only) => node.icon_only = Some(*only),
@@ -149,16 +156,23 @@ impl State {
                     Prop::Label(t) => t.clone(),
                     _ => pull_down_title(&node.widget),
                 };
-                let icon = icon_image(node.icon.as_deref(), node.vector_icon.clone().flatten().as_ref(), None, None);
+                let vector = node.vector_icon.clone().flatten();
+                let icon = icon_image(node.icon.as_deref(), vector.as_ref(), None, node.text_color);
                 show_pull_down(&node.widget, &label, icon, node.icon_only);
             }
             (
-                Prop::Label(_) | Prop::Icon(_) | Prop::VectorIcon(_) | Prop::IconOnly(_) | Prop::Menu(_),
+                Prop::Label(_)
+                | Prop::Icon(_)
+                | Prop::VectorIcon(_)
+                | Prop::IconOnly(_)
+                | Prop::Menu(_)
+                | Prop::TextColor(_),
                 Widget::SplitButton(_),
             ) => {
                 let Widget::SplitButton(button) = &mut node.widget else { unreachable!() };
                 let mut title = button.title();
                 match prop {
+                    Prop::TextColor(color) => node.text_color = Some(*color),
                     Prop::Label(t) => title = t.clone(),
                     Prop::Icon(name) => node.icon = Some(name.clone()),
                     Prop::VectorIcon(icon) => node.vector_icon = Some(icon.clone()),
@@ -166,7 +180,8 @@ impl State {
                     Prop::Menu(entries) => button.sent = entries.clone(),
                     _ => {}
                 }
-                let icon = icon_image(node.icon.as_deref(), node.vector_icon.clone().flatten().as_ref(), None, None);
+                let vector = node.vector_icon.clone().flatten();
+                let icon = icon_image(node.icon.as_deref(), vector.as_ref(), None, node.text_color);
                 button.show(&title, icon, node.icon_only == Some(true));
             }
             // A combo button has one look: kept for the app.

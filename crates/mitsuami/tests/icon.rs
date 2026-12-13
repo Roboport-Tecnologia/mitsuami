@@ -205,6 +205,39 @@ async fn button_icons_take_the_colour_they_are_given(app: TestApp) {
     }
 }
 
+/// A menu button's and a split button's icons take a colour too, as a
+/// button's: a Git client's web links, tinted with the accent.
+#[mitsuami_test::test]
+async fn menu_and_split_button_icons_take_the_colour_they_are_given(app: TestApp) {
+    app.mount(move || {
+        Row::new().align(Align::Start).padding(10).gap(10).children((
+            MenuButton::new("Links")
+                .vector_icon(plus_icon())
+                .icon_only(true)
+                .icon_color(Color::rgb(255, 0, 0))
+                .menu(MenuItem::new("Open").on_select(|| {})),
+            SplitButton::new("Open")
+                .vector_icon(plus_icon())
+                .icon_only(true)
+                .icon_color(Color::rgb(255, 0, 0))
+                .menu(MenuItem::new("Open in").on_select(|| {})),
+        ))
+    });
+    let (menu, split) = (by_role(Role::MenuButton, "Links"), by_role(Role::Button, "Open"));
+    app.expect(menu.clone()).to_be_visible().await;
+    assert!(has(&app, menu.clone(), Prop::TextColor(Color::rgb(255, 0, 0))));
+    assert!(has(&app, split.clone(), Prop::TextColor(Color::rgb(255, 0, 0))));
+    let image = match app.ui().capture(app.window()).await {
+        Err(CaptureError::Unsupported) => return assert!(app.is_headless(), "only headless may lack capture"),
+        Err(e) => panic!("capture failed: {e:?}"),
+        Ok(image) => image,
+    };
+    for query in [menu, split] {
+        let count = red_in(&image, app.get(query.clone()).frame());
+        assert!(count > 10, "{count} red pixels in {query:?}");
+    }
+}
+
 /// An icon goes before the caption and makes the button wider; alone,
 /// the button is narrower than with its caption, and still reads as it.
 #[mitsuami_test::test]

@@ -151,6 +151,14 @@ pub struct MenuButton(Element);
 widget!(MenuButton);
 
 impl MenuButton {
+    /// Its icon's colour, in place of the one the platform gives button
+    /// icons, as for [`Button::icon_color`]; the caption keeps the
+    /// platform's.
+    pub fn icon_color(mut self, color: impl IntoValue<Color>) -> MenuButton {
+        self.0.prop(color.into_value(), Prop::TextColor);
+        self
+    }
+
     pub fn new(label: impl IntoValue<String>) -> MenuButton {
         let mut element = Element::new(WidgetKind::MenuButton);
         element.prop(label.into_value(), Prop::Label);
@@ -242,6 +250,14 @@ pub struct SplitButton(Element);
 widget!(SplitButton);
 
 impl SplitButton {
+    /// Its icon's colour, in place of the one the platform gives button
+    /// icons, as for [`Button::icon_color`]; the caption keeps the
+    /// platform's.
+    pub fn icon_color(mut self, color: impl IntoValue<Color>) -> SplitButton {
+        self.0.prop(color.into_value(), Prop::TextColor);
+        self
+    }
+
     pub fn new(label: impl IntoValue<String>) -> SplitButton {
         let mut element = Element::new(WidgetKind::SplitButton);
         element.prop(label.into_value(), Prop::Label);

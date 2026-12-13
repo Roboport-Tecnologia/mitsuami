@@ -1546,7 +1546,9 @@ impl Prop {
             | Prop::FontWeight(_)
             | Prop::Italic(_)
             | Prop::TextAlign(_) => kind == K::Text,
-            Prop::TextColor(_) => matches!(kind, K::Text | K::Icon | K::Button | K::ToggleButton),
+            Prop::TextColor(_) => {
+                matches!(kind, K::Text | K::Icon | K::Button | K::ToggleButton | K::MenuButton | K::SplitButton)
+            }
             Prop::TextStyle(_) => kind == K::Text || fields,
             Prop::Label(_) => {
                 buttons

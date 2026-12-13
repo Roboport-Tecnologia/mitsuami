@@ -102,6 +102,8 @@ pub(super) fn native_state(state: &State, id: NodeId) -> Option<NativeState> {
             props.push(Prop::Label(button.title()));
             props.extend(node.icon.clone().map(Prop::Icon));
             props.extend(node.vector_icon.clone().map(Prop::VectorIcon));
+            // Drawn into its image, as a button's.
+            props.extend(node.text_color.map(Prop::TextColor));
             if node.icon_only.is_some() {
                 props.push(Prop::IconOnly(button.icon_only()));
             }
@@ -117,6 +119,7 @@ pub(super) fn native_state(state: &State, id: NodeId) -> Option<NativeState> {
             }
             props.extend(node.icon.clone().map(Prop::Icon));
             props.extend(node.vector_icon.clone().map(Prop::VectorIcon));
+            props.extend(node.text_color.map(Prop::TextColor));
             if node.icon_only.is_some() {
                 props.push(Prop::IconOnly(popup.imagePosition() == NSCellImagePosition::ImageOnly));
             }
