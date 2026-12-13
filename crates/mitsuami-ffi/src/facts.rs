@@ -208,6 +208,28 @@ pub fn command_kinds(command: &str, param: &str) -> Option<Vec<i64>> {
     Some(kinds().into_iter().filter(|(_, k)| takes.takes(*k)).map(|(n, _)| i64::from(n)).collect())
 }
 
+/// A setter's value before any set, as its `@param … default=` writes it:
+/// what the C nodes that take it start at (`nodes::starting_props`).
+pub fn param_default(param: &str) -> Option<String> {
+    let start = |kind| crate::nodes::starting_props(kind);
+    let range = |kind| {
+        start(kind).into_iter().find_map(|p| match p {
+            Prop::Range { min, max } => Some((min, max)),
+            _ => None,
+        })
+    };
+    // Every kind that takes a range starts it alike.
+    let (min, max) = range(WidgetKind::Slider)?;
+    assert_eq!(range(WidgetKind::NumberInput), Some((min, max)), "sliders and number inputs start alike");
+    match param {
+        "mimiSetNumberRange.min" => Some(min.to_string()),
+        "mimiSetNumberRange.max" => Some(max.to_string()),
+        // No step: the platform's, which 0 says.
+        "mimiSetNumberRange.step" => Some("0".into()),
+        _ => None,
+    }
+}
+
 /// The core's prop a bool property sets to `on`, for tests that compare
 /// the registry's defaults with what a platform shows.
 pub fn bool_property(property: i64, on: bool) -> Option<Prop> {

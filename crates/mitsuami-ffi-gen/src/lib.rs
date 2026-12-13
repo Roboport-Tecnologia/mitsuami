@@ -101,6 +101,12 @@ pub trait Facts {
         let _ = member;
         None
     }
+    /// A setter's value before any set (`mimiSetNumberRange.max`), as its
+    /// `@param … default=` writes it; `None` for none of this library's.
+    fn param_default(&self, param: &str) -> Option<String> {
+        let _ = param;
+        None
+    }
     /// The `MimiMenuTarget` a struct's menu's choices come with
     /// (`MimiSidebarItem.menuItems`); `None` for none of this library's.
     fn menu_target(&self, member: &str) -> Option<i64> {
@@ -181,6 +187,14 @@ fn fact_attributes(api: &Api, facts: &dyn Facts) -> HashMap<String, String> {
             if let Some(start) = facts.layout_default(&m.name) {
                 assert_eq!(tag, start, "MimiLayoutInfo.{}'s @default isn't what nodes start at", m.name);
             }
+        }
+    }
+    // A setter's value before any set is what the library starts it at.
+    for c in &api.commands {
+        for p in c.params.iter().filter(|p| p.default.is_some()) {
+            let at = format!("{}.{}", c.name, p.name);
+            let start = facts.param_default(&at).unwrap_or_else(|| panic!("no facts for {at}'s default"));
+            assert_eq!(p.default.as_deref(), Some(start.as_str()), "{at}'s default isn't what nodes start at");
         }
     }
     // A menu's target is the one its choices come with.
@@ -583,6 +597,9 @@ struct Param {
     mirrors: Option<String>,
     /// A node output made as another output's child (`parent=column`).
     parent: Option<String>,
+    /// A setter's value before any set, as a property's `@default`
+    /// (`default=100`).
+    default: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -1273,9 +1290,10 @@ fn apply_params(name: &str, doc: &Doc, params: &mut [Param]) {
                 Some(("kind", kind)) => p.kind = Some(kind.to_string()),
                 Some(("mirrors", mirrors)) => p.mirrors = Some(mirrors.to_string()),
                 Some(("parent", parent)) => p.parent = Some(parent.to_string()),
+                Some(("default", default)) => p.default = Some(default.to_string()),
                 _ => panic!(
                     "{name}: @param {param} {word}: optional, path, len=…, array=…, made=…, kinds=…, kind=…, \
-                     mirrors=… or parent=…"
+                     mirrors=…, parent=… or default=…"
                 ),
             }
         }
@@ -1299,6 +1317,7 @@ fn params_of<'a>(inputs: impl Iterator<Item = (String, &'a syn::Type)>) -> Vec<P
                 path: false,
                 mirrors: None,
                 parent: None,
+                default: None,
             }
         })
         .collect()
@@ -1935,7 +1954,7 @@ fn registry(api: &Api, reservations: &Reservations) -> String {
          placement as start,span; an array of tracks, \"\", as none). An event's member that \
          carries a property's new value, as the user changed it, says the property in \
          reports. A struct's menu items say in target the MimiMenuTarget their choices come \
-         with.</comment>"
+         with. A setter's parameter says in default the value before any set.</comment>"
     );
     x.push_str("    <tags>\n");
     for (tag, author, contact) in &reservations.tags {
@@ -2218,6 +2237,9 @@ fn api_enums_and_commands(api: &Api, x: &mut String) {
             }
             if let Some(mirrors) = &p.mirrors {
                 let _ = write!(attrs, " mirrors=\"{mirrors}\"");
+            }
+            if let Some(default) = &p.default {
+                let _ = write!(attrs, " default=\"{}\"", esc(default));
             }
             let _ = writeln!(x, "            <param{attrs}>{}</param>", xml_decl(&p.ty, &p.name, p.array.as_deref()));
         }

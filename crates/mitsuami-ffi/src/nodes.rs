@@ -307,7 +307,7 @@ pub unsafe extern "C" fn mimiCreateNode(
 /// The props a kind starts with, as Rust's builder starts it: without
 /// them, the platforms would start it each their own way (a spinner spins
 /// on WinUI, not on GTK).
-fn starting_props(kind: WidgetKind) -> Vec<Prop> {
+pub(crate) fn starting_props(kind: WidgetKind) -> Vec<Prop> {
     use mitsuami::core::Orientation;
     match kind {
         WidgetKind::Spinner => vec![Prop::Running(true)],

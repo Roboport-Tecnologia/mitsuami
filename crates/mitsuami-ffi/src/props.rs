@@ -867,9 +867,15 @@ pub extern "C" fn mimiSetNumberProperty(node: MimiNode, property: MimiNumberProp
 }
 
 /// A slider's or number field's range, and its step (0: the platform's).
-/// Set it before its value, which it clamps.
+/// Set it before its value: the platform clamps the value it shows into
+/// the new range, and sends no `NUMBER_CHANGED` for it, as for any change
+/// the app makes. An app (or a binding) keeping the value clamps its own
+/// copy too, or sets the value again after.
 ///
 /// @errors node
+/// @param min default=0
+/// @param max default=100
+/// @param step default=0
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSetNumberRange(node: MimiNode, min: f64, max: f64, step: f64) -> MimiResult {
     api("mimiSetNumberRange", &[("node", node.0)], || {

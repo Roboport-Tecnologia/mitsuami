@@ -69,7 +69,7 @@ pub(crate) const COMMANDS: &[(&str, &str, Takes)] = &[
     ("mimiSetTextProperty", "node", Takes::Any),
     ("mimiSetBoolProperty", "node", Takes::Any),
     ("mimiSetNumberProperty", "node", Takes::Any),
-    ("mimiSetNumberRange", "node", Takes::Any),
+    ("mimiSetNumberRange", "node", Takes::Prop(|| Prop::Range { min: 0.0, max: 0.0 })),
     ("mimiSetEnumProperty", "node", Takes::Any),
     ("mimiSetColorProperty", "node", Takes::Any),
     ("mimiSetStringsProperty", "node", Takes::Any),

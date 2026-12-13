@@ -4972,7 +4972,10 @@ MIMI_API MimiResult mimiSetNumberProperty(MimiNode node,
 
 /**
  * A slider's or number field's range, and its step (0: the platform's).
- * Set it before its value, which it clamps.
+ * Set it before its value: the platform clamps the value it shows into
+ * the new range, and sends no `NUMBER_CHANGED` for it, as for any change
+ * the app makes. An app (or a binding) keeping the value clamps its own
+ * copy too, or sets the value again after.
  */
 MIMI_API MimiResult mimiSetNumberRange(MimiNode node, double min, double max,
                                        double step);
