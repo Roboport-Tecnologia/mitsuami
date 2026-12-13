@@ -64,6 +64,9 @@ enum {
   /**
    * Choose the item with id `index` of the node's context menu, without the
    * menu opening. On a sidebar, its own (`MIMI_MENU_TARGET_CONTEXT_MENU`).
+   * A menu built as it opens (`MIMI_BOOL_PROPERTY_BUILDS_CONTEXT_MENU`, and
+   * `…_BUTTON_MENU` for `MENU_ITEM_ROP`) is built first, as the user's
+   * opening builds it: the app hears `MENU_OPENING` during the call.
    */
   MIMI_A11Y_ACTION_CONTEXT_MENU_ITEM_ROP = 1000011412,
   /**

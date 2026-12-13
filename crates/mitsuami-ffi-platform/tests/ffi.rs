@@ -38,6 +38,13 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
             let e = unsafe { &*(event as *const MimiEventDataSelectionChanged) };
             return HEARD.with(|h| h.borrow_mut().push(format!("chose {}", e.index)));
         }
+        // A menu built as it opens: one item, "Built", id 1.
+        MIMI_TYPE_EVENT_DATA_MENU_OPENING => {
+            let e = unsafe { &*(event as *const MimiEventDataMenuOpening) };
+            let built = [menu_item(1, c"Built")];
+            assert_eq!(unsafe { mimiSetMenu(e.node, e.menu, 1, built.as_ptr()) }, MIMI_SUCCESS);
+            return HEARD.with(|h| h.borrow_mut().push(format!("opening {}", e.menu)));
+        }
         MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN => {
             let e = unsafe { &*(event as *const MimiEventDataMenuItemChosen) };
             return HEARD.with(|h| h.borrow_mut().push(format!("menu {} item {}", e.menu, e.itemId)));
@@ -828,6 +835,26 @@ async fn a_test_chooses_in_menus_and_among_options(app: TestApp) {
     assert_eq!(perform(more, MIMI_A11Y_ACTION_MENU_ITEM_ROP, 3, None), MIMI_SUCCESS);
     app.settle().await;
     assert_eq!(heard(), [format!("menu {MIMI_MENU_TARGET_BUTTON_MENU} item 3")]);
+    // Menus built as they open are built first, as the user's opening
+    // builds them, then chosen in.
+    let git_flow = node(&instance, MIMI_NODE_KIND_MENU_BUTTON, c"Git-Flow");
+    let row = node(&instance, MIMI_NODE_KIND_TEXT, c"A row");
+    let built = [git_flow, row];
+    assert_eq!(unsafe { mimiAppendChildren(column, 2, built.as_ptr()) }, MIMI_SUCCESS);
+    assert_eq!(mimiSetBoolProperty(git_flow, MIMI_BOOL_PROPERTY_BUILDS_BUTTON_MENU, MIMI_TRUE), MIMI_SUCCESS);
+    assert_eq!(mimiSetBoolProperty(row, MIMI_BOOL_PROPERTY_BUILDS_CONTEXT_MENU, MIMI_TRUE), MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(perform(git_flow, MIMI_A11Y_ACTION_MENU_ITEM_ROP, 1, None), MIMI_SUCCESS);
+    app.settle().await;
+    let button = MIMI_MENU_TARGET_BUTTON_MENU;
+    assert_eq!(heard(), [format!("opening {button}"), format!("menu {button} item 1")]);
+    assert_eq!(perform(row, MIMI_A11Y_ACTION_CONTEXT_MENU_ITEM_ROP, 1, None), MIMI_SUCCESS);
+    app.settle().await;
+    let context = MIMI_MENU_TARGET_CONTEXT_MENU;
+    assert_eq!(heard(), [format!("opening {context}"), format!("menu {context} item 1")]);
+    // An id the built menu hasn't is refused.
+    assert_eq!(perform(row, MIMI_A11Y_ACTION_CONTEXT_MENU_ITEM_ROP, 7, None), MIMI_ERROR_FEATURE_UNSUPPORTED);
+    assert_eq!(heard(), [format!("opening {context}")]);
     // A radio option, found by its role and text, which finds its group,
     // chosen there by its text.
     let query = MimiNodeQueryROP {

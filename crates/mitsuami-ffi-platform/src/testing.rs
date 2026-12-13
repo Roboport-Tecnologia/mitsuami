@@ -68,6 +68,9 @@ pub const MIMI_A11Y_ACTION_PRESS_HEADER_ROP: MimiA11yActionROP = 1000011410;
 pub const MIMI_A11Y_ACTION_CLOSE_TAB_ROP: MimiA11yActionROP = 1000011411;
 /// Choose the item with id `index` of the node's context menu, without the
 /// menu opening. On a sidebar, its own (`MIMI_MENU_TARGET_CONTEXT_MENU`).
+/// A menu built as it opens (`MIMI_BOOL_PROPERTY_BUILDS_CONTEXT_MENU`, and
+/// `…_BUTTON_MENU` for `MENU_ITEM_ROP`) is built first, as the user's
+/// opening builds it: the app hears `MENU_OPENING` during the call.
 pub const MIMI_A11Y_ACTION_CONTEXT_MENU_ITEM_ROP: MimiA11yActionROP = 1000011412;
 /// Choose the item with id `index` of a menu button's or split button's
 /// menu (`MIMI_MENU_TARGET_BUTTON_MENU`), without the menu opening.
@@ -167,6 +170,25 @@ pub unsafe extern "C" fn mimiPerformA11yActionROP(
                 return Err(Error::of("action", "enum", format!("action is {other}, which isn't a MimiA11yActionROP")));
             }
         };
+        // A menu built as it opens is built now, as the user's opening
+        // does (`MENU_OPENING`, which the app answers with `mimiSetMenu`),
+        // and reaches the platform first: as the Rust test kit does.
+        let props = ui.props(id);
+        let on_open = match &action {
+            A11yAction::ContextMenuItem(_) => mitsuami::core::find_prop!(props, ContextMenuOnOpen).flatten(),
+            A11yAction::MenuItem(_) => mitsuami::core::find_prop!(props, MenuOnOpen).flatten(),
+            _ => None,
+        };
+        if let (Some(on_open), A11yAction::ContextMenuItem(item) | A11yAction::MenuItem(item)) = (on_open, &action) {
+            let menu = on_open.build();
+            if mitsuami::core::services::menu_item_by_id(&menu, *item).is_none() {
+                return Err(Error::new(
+                    MIMI_ERROR_FEATURE_UNSUPPORTED,
+                    "built-menu-item",
+                    format!("the menu the app built as it opened has no item {item}"),
+                ));
+            }
+        }
         ui.commit();
         ui.perform(id, &action).map_err(|e| match e {
             ActionError::UnknownNode => Error::new(MIMI_ERROR_HANDLE_INVALID, "node", "the platform has no such node"),

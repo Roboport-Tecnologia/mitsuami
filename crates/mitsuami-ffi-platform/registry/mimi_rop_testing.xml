@@ -39,7 +39,7 @@
         <enum value="1000011409" name="MIMI_A11Y_ACTION_SELECT_ROP" comment="Select a list's or table's row."/>
         <enum value="1000011410" name="MIMI_A11Y_ACTION_PRESS_HEADER_ROP" comment="Press the header of a table's column `index`."/>
         <enum value="1000011411" name="MIMI_A11Y_ACTION_CLOSE_TAB_ROP" comment="Close document tab `index`."/>
-        <enum value="1000011412" name="MIMI_A11Y_ACTION_CONTEXT_MENU_ITEM_ROP" comment="Choose the item with id `index` of the node's context menu, without the menu opening. On a sidebar, its own (`MIMI_MENU_TARGET_CONTEXT_MENU`)."/>
+        <enum value="1000011412" name="MIMI_A11Y_ACTION_CONTEXT_MENU_ITEM_ROP" comment="Choose the item with id `index` of the node's context menu, without the menu opening. On a sidebar, its own (`MIMI_MENU_TARGET_CONTEXT_MENU`). A menu built as it opens (`MIMI_BOOL_PROPERTY_BUILDS_CONTEXT_MENU`, and `…_BUTTON_MENU` for `MENU_ITEM_ROP`) is built first, as the user's opening builds it: the app hears `MENU_OPENING` during the call."/>
         <enum value="1000011413" name="MIMI_A11Y_ACTION_MENU_ITEM_ROP" comment="Choose the item with id `index` of a menu button's or split button's menu (`MIMI_MENU_TARGET_BUTTON_MENU`), without the menu opening."/>
         <enum value="1000011414" name="MIMI_A11Y_ACTION_CHOOSE_SUGGESTION_ROP" comment="Choose a search field's suggestion `index`."/>
         <enum value="1000011415" name="MIMI_A11Y_ACTION_SIDEBAR_ITEM_MENU_ITEM_ROP" comment="Choose the item with id `index` in one of a sidebar's items' menus (`MIMI_MENU_TARGET_SIDEBAR_ITEM`; ids are unique across its items), on the sidebar, without the menu opening. Version 3."/>
