@@ -291,11 +291,16 @@ impl State {
                         });
                     }
                 });
-                let (follow, last) = (following.clone(), Cell::new(0.0));
+                let (follow, last, last_end) = (following.clone(), Cell::new(0.0), Cell::new(0.0));
                 // Scrolled up, it stops; a value cut short at the end, as
-                // the page grows, is still there.
+                // the page grows, is still there. So is one GTK steps back a
+                // pixel as the text grows (a real window snaps the value
+                // to its pixels; Broadway doesn't): it's judged against
+                // where the end was at the last value, not the end the
+                // grown text has already moved.
                 v.connect_value_changed(move |v| {
-                    let at_end = v.value() + v.page_size() >= v.upper() - 1.0;
+                    let end = v.upper() - v.page_size();
+                    let at_end = v.value() >= end - 1.0 || v.value() >= last_end.replace(end) - 1.0;
                     if v.value() < last.replace(v.value()) - 0.5 && !at_end {
                         follow.set(false);
                     }
