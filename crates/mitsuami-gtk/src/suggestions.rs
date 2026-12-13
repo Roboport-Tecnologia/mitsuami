@@ -32,6 +32,9 @@ struct Inner {
     /// Escape or a pick hid the list, which stays hidden until the user
     /// types again: the app's text after a pick has suggestions too.
     dismissed: Cell<bool>,
+    /// The field has focus, as its focus controller says at each enter and
+    /// leave, from what the entry said when the list was made (below).
+    focused: Cell<bool>,
 }
 
 impl Suggestions {
@@ -66,6 +69,13 @@ impl Suggestions {
             scrolled: scrolled.clone(),
             data: RefCell::default(),
             dismissed: Cell::new(false),
+            // A controller added while the field has focus (suggestions
+            // first set as the user types) hears no enter until focus
+            // leaves and comes back: it starts from the entry's state. The
+            // entry's state can't answer for it after: it drops while a
+            // click on a row moves the pointer into the popover, which
+            // closed the list before the row was picked.
+            focused: Cell::new(entry.state_flags().contains(gtk::StateFlags::FOCUS_WITHIN)),
         }));
 
         // A click on a row picks it.
@@ -78,8 +88,11 @@ impl Suggestions {
         // The list shows while the field has focus.
         for enter in [true, false] {
             let weak = Rc::downgrade(&this.0);
-            let sync = move |_: &gtk::EventControllerFocus| {
+            let sync = move |focus: &gtk::EventControllerFocus| {
                 if let Some(inner) = weak.upgrade() {
+                    // What the controller says now, not which signal: leave
+                    // also comes as focus moves inside the field.
+                    inner.focused.set(focus.contains_focus());
                     Suggestions(inner).sync();
                 }
             };
@@ -157,11 +170,7 @@ impl Suggestions {
     /// hasn't hidden it; hides it otherwise.
     fn sync(&self) {
         let inner = &self.0;
-        // The entry's own state, not the controller's: one added while the
-        // field had focus (suggestions first set after a keystroke) hears
-        // no enter until focus leaves and comes back.
-        let focused = inner.entry.state_flags().contains(gtk::StateFlags::FOCUS_WITHIN);
-        let shown = !inner.data.borrow().is_empty() && focused && !inner.dismissed.get();
+        let shown = !inner.data.borrow().is_empty() && inner.focused.get() && !inner.dismissed.get();
         if shown {
             // As wide as the field, at least.
             inner.popover.set_size_request(inner.entry.width(), -1);
