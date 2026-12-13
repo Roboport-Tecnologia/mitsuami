@@ -2497,6 +2497,13 @@ async fn file_dialogs_answer_with_paths_or_none(app: TestApp) {
 #[mitsuami_test::test]
 async fn services_report_how_they_went(app: TestApp) {
     let instance = Instance::attach(app.ui());
+    // The platform's metrics, as the widgets read them.
+    let mut metrics = MimiPlatformMetrics::default();
+    assert_eq!(unsafe { mimiGetPlatformMetrics(instance.0, &mut metrics) }, MIMI_SUCCESS);
+    let theirs = app.ui().metrics();
+    assert_eq!((metrics.bodySize, metrics.captionSize), (theirs.font_sizes.body, theirs.font_sizes.caption));
+    assert!(metrics.bodySize > 0.0 && metrics.scaleFactor > 0.0);
+    assert_eq!(metrics.darkMode, if theirs.dark_mode { MIMI_TRUE } else { MIMI_FALSE });
     // A fatal error on another thread than the instance's isn't shown
     // (AppKit can't there, and GTK would take the thread): it's refused,
     // and written to stderr.

@@ -720,6 +720,20 @@
             <member><type>float</type> <name>bottom</name></member>
             <member><type>float</type> <name>start</name></member>
         </type>
+        <type category="struct" name="MimiPlatformMetrics">
+            <comment>What the platform sizes and shows things by now, as the Rust API's widgets read it: for what the app draws or lays out itself to match (a drawn widget as tall as a line of body text). Font sizes are in points, the scale in pixels to a point.</comment>
+            <member><type>float</type> <name>scaleFactor</name></member>
+            <member><type>float</type> <name>bodySize</name><comment>Each text style's font size: `MIMI_TEXT_STYLE_BODY`'s, and so on.</comment></member>
+            <member><type>float</type> <name>largeTitleSize</name></member>
+            <member><type>float</type> <name>titleSize</name></member>
+            <member><type>float</type> <name>headlineSize</name></member>
+            <member><type>float</type> <name>calloutSize</name></member>
+            <member><type>float</type> <name>captionSize</name></member>
+            <member><type>float</type> <name>monospaceSize</name></member>
+            <member><type>MimiBool32</type> <name>darkMode</name><comment>The user's settings: dark mode, more contrast, less motion.</comment></member>
+            <member><type>MimiBool32</type> <name>highContrast</name></member>
+            <member><type>MimiBool32</type> <name>reducedMotion</name></member>
+        </type>
         <type category="struct" name="MimiAlertButton">
             <comment>One of an alert's buttons.</comment>
             <member values="MIMI_TYPE_ALERT_BUTTON"><type>MimiStructureType</type> <name>type</name></member>
@@ -2310,6 +2324,14 @@
 
 `focused` is valid for a write.</comment>
         </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiGetPlatformMetrics</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param><type>MimiPlatformMetrics</type>* <name>metrics</name></param>
+            <comment>The platform's metrics now, as the instance's widgets read them.
+
+`metrics` is valid for a write.</comment>
+        </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_RUNTIME_FAILURE" thread="any">
             <proto><type>MimiResult</type> <name>mimiCountGraphemes</name></proto>
             <param optional="true" len="byteCount">const <type>char</type>* <name>text</name></param>
@@ -2903,6 +2925,7 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <type name="MimiColor"/>
             <type name="MimiShortcut"/>
             <type name="MimiInsets"/>
+            <type name="MimiPlatformMetrics"/>
             <type name="MimiAlertButton"/>
             <type name="MimiAlertInfo"/>
             <type name="MimiFileFilter"/>
@@ -3006,6 +3029,7 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <command name="mimiSetA11yLabelledBy"/>
             <command name="mimiFocusNode"/>
             <command name="mimiGetFocusedNode"/>
+            <command name="mimiGetPlatformMetrics"/>
             <command name="mimiCountGraphemes"/>
             <command name="mimiSelectText"/>
             <command name="mimiSetTabIndex"/>

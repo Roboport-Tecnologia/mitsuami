@@ -1978,6 +1978,7 @@ typedef struct MimiScrollViewCreateInfo MimiScrollViewCreateInfo;
 typedef struct MimiColor MimiColor;
 typedef struct MimiShortcut MimiShortcut;
 typedef struct MimiInsets MimiInsets;
+typedef struct MimiPlatformMetrics MimiPlatformMetrics;
 typedef struct MimiAlertButton MimiAlertButton;
 typedef struct MimiAlertInfo MimiAlertInfo;
 typedef struct MimiFileFilter MimiFileFilter;
@@ -3277,6 +3278,32 @@ struct MimiInsets {
 };
 
 /**
+ * What the platform sizes and shows things by now, as the Rust API's
+ * widgets read it: for what the app draws or lays out itself to match
+ * (a drawn widget as tall as a line of body text). Font sizes are in
+ * points, the scale in pixels to a point.
+ */
+struct MimiPlatformMetrics {
+  float scaleFactor;
+  /**
+   * Each text style's font size: `MIMI_TEXT_STYLE_BODY`'s, and so on.
+   */
+  float bodySize;
+  float largeTitleSize;
+  float titleSize;
+  float headlineSize;
+  float calloutSize;
+  float captionSize;
+  float monospaceSize;
+  /**
+   * The user's settings: dark mode, more contrast, less motion.
+   */
+  MimiBool32 darkMode;
+  MimiBool32 highContrast;
+  MimiBool32 reducedMotion;
+};
+
+/**
  * One of an alert's buttons.
  */
 struct MimiAlertButton {
@@ -4066,6 +4093,8 @@ typedef MimiResult (*PFN_mimiSetA11yLabelledBy)(MimiNode node, MimiNode label);
 typedef MimiResult (*PFN_mimiFocusNode)(MimiNode node);
 typedef MimiResult (*PFN_mimiGetFocusedNode)(MimiNode window,
                                              MimiNode* focused);
+typedef MimiResult (*PFN_mimiGetPlatformMetrics)(MimiInstance instance,
+                                                 MimiPlatformMetrics* metrics);
 typedef MimiResult (*PFN_mimiCountGraphemes)(const char* text,
                                              uint32_t byteCount,
                                              uint32_t* count);
@@ -4761,6 +4790,14 @@ MIMI_API MimiResult mimiFocusNode(MimiNode node);
  * `focused` is valid for a write.
  */
 MIMI_API MimiResult mimiGetFocusedNode(MimiNode window, MimiNode* focused);
+
+/**
+ * The platform's metrics now, as the instance's widgets read them.
+ *
+ * `metrics` is valid for a write.
+ */
+MIMI_API MimiResult mimiGetPlatformMetrics(MimiInstance instance,
+                                           MimiPlatformMetrics* metrics);
 
 /**
  * How many graphemes (characters as people see them, what

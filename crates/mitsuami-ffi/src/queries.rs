@@ -46,6 +46,60 @@ pub unsafe extern "C" fn mimiGetFocusedNode(window: MimiNode, focused: *mut Mimi
     })
 }
 
+/// What the platform sizes and shows things by now, as the Rust API's
+/// widgets read it: for what the app draws or lays out itself to match
+/// (a drawn widget as tall as a line of body text). Font sizes are in
+/// points, the scale in pixels to a point.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct MimiPlatformMetrics {
+    pub scaleFactor: f32,
+    /// Each text style's font size: `MIMI_TEXT_STYLE_BODY`'s, and so on.
+    pub bodySize: f32,
+    pub largeTitleSize: f32,
+    pub titleSize: f32,
+    pub headlineSize: f32,
+    pub calloutSize: f32,
+    pub captionSize: f32,
+    pub monospaceSize: f32,
+    /// The user's settings: dark mode, more contrast, less motion.
+    pub darkMode: MimiBool32,
+    pub highContrast: MimiBool32,
+    pub reducedMotion: MimiBool32,
+}
+
+/// The platform's metrics now, as the instance's widgets read them.
+///
+/// # Safety
+/// `metrics` is valid for a write.
+///
+/// @errors HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID RUNTIME_FAILURE
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiGetPlatformMetrics(
+    instance: MimiInstance,
+    metrics: *mut MimiPlatformMetrics,
+) -> MimiResult {
+    api("mimiGetPlatformMetrics", &[("instance", instance.0)], || {
+        let out = unsafe { out_ref(metrics, "metrics")? };
+        let m = nodes::instance_ui(instance)?.metrics();
+        let f = &m.font_sizes;
+        *out = MimiPlatformMetrics {
+            scaleFactor: m.scale_factor,
+            bodySize: f.body,
+            largeTitleSize: f.large_title,
+            titleSize: f.title,
+            headlineSize: f.headline,
+            calloutSize: f.callout,
+            captionSize: f.caption,
+            monospaceSize: f.monospace,
+            darkMode: events::flag(m.dark_mode),
+            highContrast: events::flag(m.high_contrast),
+            reducedMotion: events::flag(m.reduced_motion),
+        };
+        Ok(())
+    })
+}
+
 /// How many graphemes (characters as people see them, what
 /// `mimiSelectText` counts) the first `byteCount` bytes of `text` hold:
 /// with the bytes up to a place in the text, its place in graphemes,
