@@ -28,7 +28,6 @@ struct Inner {
     popover: gtk::Popover,
     list: gtk::ListBox,
     scrolled: gtk::ScrolledWindow,
-    focus: gtk::EventControllerFocus,
     data: RefCell<Vec<Suggestion>>,
     /// Escape or a pick hid the list, which stays hidden until the user
     /// types again: the app's text after a pick has suggestions too.
@@ -65,7 +64,6 @@ impl Suggestions {
             popover,
             list: list.clone(),
             scrolled: scrolled.clone(),
-            focus: focus.clone(),
             data: RefCell::default(),
             dismissed: Cell::new(false),
         }));
@@ -159,7 +157,11 @@ impl Suggestions {
     /// hasn't hidden it; hides it otherwise.
     fn sync(&self) {
         let inner = &self.0;
-        let shown = !inner.data.borrow().is_empty() && inner.focus.contains_focus() && !inner.dismissed.get();
+        // The entry's own state, not the controller's: one added while the
+        // field had focus (suggestions first set after a keystroke) hears
+        // no enter until focus leaves and comes back.
+        let focused = inner.entry.state_flags().contains(gtk::StateFlags::FOCUS_WITHIN);
+        let shown = !inner.data.borrow().is_empty() && focused && !inner.dismissed.get();
         if shown {
             // As wide as the field, at least.
             inner.popover.set_size_request(inner.entry.width(), -1);

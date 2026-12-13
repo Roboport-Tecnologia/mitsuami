@@ -170,6 +170,44 @@ mod gtk {
     }
 
     thread_local! {
+        static ENTRY: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+
+    unsafe extern "C" fn keep_entry(_node: MimiNode, widget: *mut c_void, _user: *mut c_void) {
+        ENTRY.with(|e| e.set(widget as usize));
+    }
+
+    /// A search field's first suggestions show their list whenever they
+    /// come: a C app sets them as the user types, after the field has
+    /// focus. GTK's focus controller, made with the list, hadn't seen the
+    /// focus come, and the list never showed (the C showcase, 2026-12-13).
+    #[mitsuami_test::test]
+    async fn suggestions_first_set_after_focus_show(app: TestApp) {
+        use mitsuami::gtk::gtk::{self, glib::translate::from_glib_none, prelude::*};
+        let instance = Instance::attach(app.ui(), true);
+        let field = node(&instance, MIMI_NODE_KIND_SEARCH_INPUT, c"");
+        assert_eq!(mimiSetGtkTweakROP(field, Some(keep_entry), std::ptr::null_mut()), MIMI_SUCCESS);
+        app.mount(move || Adopt(field));
+        app.settle().await;
+        if app.is_headless() {
+            return;
+        }
+        assert_eq!(mimiFocusNode(field), MIMI_SUCCESS);
+        app.settle().await;
+        let titles = [c"apple".as_ptr(), c"apricot".as_ptr()];
+        assert_eq!(unsafe { mimiSetSuggestions(field, 2, titles.as_ptr(), std::ptr::null()) }, MIMI_SUCCESS);
+        app.settle().await;
+        let entry: gtk::Widget = unsafe { from_glib_none(ENTRY.with(|e| e.get()) as *mut gtk::ffi::GtkWidget) };
+        let mut child = entry.first_child();
+        let mut shown = false;
+        while let Some(c) = child {
+            shown |= c.is::<gtk::Popover>() && c.is_visible();
+            child = c.next_sibling();
+        }
+        assert!(shown, "the suggestions' list isn't shown");
+    }
+
+    thread_local! {
         static LABEL: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     }
 
