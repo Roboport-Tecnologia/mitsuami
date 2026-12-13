@@ -178,7 +178,7 @@ impl GtkBackend {
             }
             Widget::Spinner(s) => {
                 props.extend(node.a11y_label.clone().map(Prop::Label));
-                props.push(Prop::Running(s.is_spinning()));
+                props.push(Prop::Running(crate::list::is_spinning(s)));
             }
             Widget::Separator(line) => props.push(Prop::Orientation(match line.orientation() {
                 gtk::Orientation::Vertical => Orientation::Vertical,

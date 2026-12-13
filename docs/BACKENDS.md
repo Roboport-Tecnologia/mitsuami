@@ -99,7 +99,7 @@ Validate as you go. Panic on protocol violations such as an unknown node, a doub
 | `NumberInput` | `NSTextField` with an `NSStepper` beside it (`mitsuami::appkit::NumberField`) | `gtk::SpinButton` | `NumberBox`, inline spin buttons | `QQC2.SpinBox`, editable |
 | `ColorWell` | `NSColorWell`, its default style (the colour panel) | `gtk::ColorDialogButton` with a `gtk::ColorDialog` | `DropDownButton` showing a swatch, a `ColorPicker` in its `Flyout` | `QQC2.Button` showing a swatch, which opens Qt Quick's `ColorDialog` |
 | `Progress` | `NSProgressIndicator` bar | `gtk::ProgressBar` (pulsed by a timer while indeterminate) | `ProgressBar` | `QQC2.ProgressBar` |
-| `Spinner` | spinning `NSProgressIndicator` (`displayedWhenStopped` off) | `gtk::Spinner` | `ProgressRing` | `QQC2.BusyIndicator` |
+| `Spinner` | spinning `NSProgressIndicator` (`displayedWhenStopped` off) | libadwaita's `AdwSpinner` (clear when stopped), else `gtk::Spinner` | `ProgressRing` | `QQC2.BusyIndicator` |
 | `Separator` | `NSBox` of type separator | `gtk::Separator` | `Border` in `DividerStrokeColorDefaultBrush`, 1 epx across | `Kirigami.Separator` |
 | `Image` | `NSImageView` | `gtk::Picture` | `Image` (a `BitmapImage`, or a `WriteableBitmap` for pixels) | QML `Image` (an image provider for pixels) |
 | `Icon` | `NSImageView` of an SF Symbol (else a named image) | `gtk::Image` of a themed icon | `FontIcon` (a Segoe Fluent Icons glyph) | `Kirigami.Icon` |

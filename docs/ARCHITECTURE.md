@@ -511,7 +511,7 @@ Button::new("Continue").role(ButtonRole::Default).native(platform! {
 | `NumberInput` | `appkit::NumberField` (its `field()` and `stepper()`) | `gtk::SpinButton` | `QQC2.SpinBox` | `NumberBox` |
 | `ColorWell` | `NSColorWell` | `gtk::ColorDialogButton` (its `dialog()`) | `QQC2.Button` (its `ColorDialog` inside) | `DropDownButton` (its flyout's `ColorPicker`) |
 | `Progress` | `NSProgressIndicator` | `gtk::ProgressBar` | `QQC2.ProgressBar` | `ProgressBar` |
-| `Spinner` | `NSProgressIndicator` | `gtk::Spinner` | `QQC2.BusyIndicator` | `ProgressRing` |
+| `Spinner` | `NSProgressIndicator` | `AdwSpinner` (else `gtk::Spinner`) | `QQC2.BusyIndicator` | `ProgressRing` |
 | `Separator` | `NSBox` | `gtk::Separator` | `Kirigami.Separator` | `Border` |
 | `TextInput` | `NSTextField` | `gtk::Entry` | `QQC2.TextField` | `TextBox` |
 | `PasswordInput` | `NSSecureTextField` | `gtk::PasswordEntry` | `Kirigami.PasswordField` | `PasswordBox` |
@@ -830,7 +830,7 @@ Every built-in widget is the platform's own control. §14 covers windows and the
 | NumberInput | `NSTextField` + `NSStepper` | `gtk::SpinButton` | `QQC2.SpinBox` | `NumberBox` |
 | ColorWell | `NSColorWell` | `gtk::ColorDialogButton` | `QQC2.Button` + `ColorDialog` | `DropDownButton` + `ColorPicker` |
 | Progress | `NSProgressIndicator` (bar) | `gtk::ProgressBar` | `QQC2.ProgressBar` | `ProgressBar` |
-| Spinner | `NSProgressIndicator` (spinning) | `gtk::Spinner` | `QQC2.BusyIndicator` | `ProgressRing` |
+| Spinner | `NSProgressIndicator` (spinning) | `AdwSpinner` (else `gtk::Spinner`) | `QQC2.BusyIndicator` | `ProgressRing` |
 | Separator | `NSBox` (separator) | `gtk::Separator` | `Kirigami.Separator` | `Border` in the divider brush |
 | TextInput | `NSTextField` | `gtk::Entry` | `QQC2.TextField` | `TextBox` |
 | PasswordInput | `NSSecureTextField` | `gtk::PasswordEntry` | `Kirigami.PasswordField` | `PasswordBox` |
@@ -1022,6 +1022,7 @@ A label, in a text style (§5), wrapping at words.
 - **`running`, on by default.** Stopped, every platform's spinner shows nothing (AppKit's with `displayedWhenStopped` off, which the backend sets) and keeps its size, so nothing around it moves; apps hide it with `Show` to give the room back.
 - **A progress bar without a value to assistive technology** (`Role::ProgressBar`), as ARIA has it and as GTK and WinUI report theirs; AppKit reports a busy indicator natively. Named by its label; takes no focus.
 - **Sized as the platform sizes it:** AppKit's regular spinner is 32 pt, GTK's 16 px, Breeze's two grid units, WinUI's 16 (its style's minimum); headless measures 16 × 16. A `ProgressRing` has no size until XAML loads it and applies its template, at the frame after it's added, so the backend asks the core to measure it again on `Loaded`, and waits for it in `settle`.
+- **GTK's is libadwaita's `AdwSpinner`,** which GNOME apps show since libadwaita 1.6 replaced GTK's spinner with it, looked up at run time as the tree's row spinner is (§13 Tree), else `gtk::Spinner`. GTK 4.24's own often drew nothing when it went into a window already shown, as the showcase builds a page when it's picked, or was hidden and shown again; the spinner example, built before its window shows, drew it (the showcase, 2026-12-13, and a plain GTK window without mitsuami, on Broadway). `AdwSpinner` spins whenever it's mapped and can't stop, so a stopped one is drawn clear (`opacity` 0), keeping its room; `child-visible` is the backend's own, for nodes with no room. A GTK tweak gets it as a `gtk::Widget`, the backend building against libadwaita 1.4, which can't name it. `spinner.rs`' `draws_when_shown_in_a_window_already_up` renders it after it's put in a shown window, natively on GTK.
 - **The example's tweaks:** a small spinner on AppKit, a 32 px size request on GTK, a larger implicit size on Qt, a determinate ring on WinUI (`IsIndeterminate`, `Value`), which only WinUI's spinner can show.
 - **Where it has run:** every backend, checked by eye.
 

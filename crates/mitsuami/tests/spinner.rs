@@ -76,7 +76,15 @@ fn log_running(log: Rc<RefCell<Vec<bool>>>) -> Tweak<Spinner> {
         macos => mitsuami::appkit::tweak(move |_: &mitsuami::appkit::objc2_app_kit::NSProgressIndicator| {
             log.borrow_mut().push(true)
         }),
-        gtk => mitsuami::gtk::tweak(move |s: &mitsuami::gtk::gtk::Spinner| log.borrow_mut().push(s.is_spinning())),
+        // libadwaita's spinner is clear stopped; GTK's says.
+        gtk => mitsuami::gtk::tweak(move |s: &mitsuami::gtk::gtk::Widget| {
+            use mitsuami::gtk::gtk::prelude::*;
+            let spinning = match s.downcast_ref::<mitsuami::gtk::gtk::Spinner>() {
+                Some(gtk) => gtk.is_spinning(),
+                None => s.opacity() > 0.0,
+            };
+            log.borrow_mut().push(spinning)
+        }),
         kde => mitsuami::kirigami::tweak(move |s: &mitsuami::kirigami::QmlObject| log.borrow_mut().push(s.bool("running"))),
         windows => mitsuami::winui::tweak(move |s: &mitsuami::winui::bindings::ProgressRing| {
             use mitsuami::winui::windows_core::Interface;
@@ -103,6 +111,51 @@ async fn a_tweak_runs_on_the_native_spinner_after_its_props(app: TestApp) {
     loading.set(false);
     app.settle().await;
     assert!(log.borrow().len() > runs);
+}
+
+/// A spinner put in a window already shown, as a page picked in a sidebar
+/// is built, draws. GTK 4.24's own spinner often drew nothing there (the
+/// showcase's spinner page, 2026-12-13), so GTK's backend shows
+/// libadwaita's.
+#[mitsuami_test::test]
+async fn draws_when_shown_in_a_window_already_up(app: TestApp) {
+    let shown = signal(false);
+    let native = Rc::new(RefCell::new(None));
+    let keep = native.clone();
+    let tweak = move || -> Tweak<Spinner> {
+        let _keep = keep.clone();
+        platform! {
+            gtk => mitsuami::gtk::tweak(move |s: &mitsuami::gtk::gtk::Widget| *_keep.borrow_mut() = Some(s.clone())),
+            _ => Tweak::none(),
+        }
+    };
+    app.mount(move || {
+        let tweak = tweak.clone();
+        Show::new(move || shown.get(), move || Spinner::new("Loading").native(tweak()))
+    });
+    app.settle().await;
+    shown.set(true);
+    app.settle().await;
+    app.expect(by_label("Loading")).to_be_visible().await;
+    #[cfg(all(target_os = "linux", not(feature = "kde")))]
+    if let Some(spinner) = native.borrow().as_ref() {
+        use mitsuami::gtk::gtk::{self, prelude::*};
+        // What it draws, as the window would, once a few frames have
+        // passed (a spinner fading in draws nothing on its first).
+        let draws = || {
+            let paintable = gtk::WidgetPaintable::new(Some(spinner));
+            let snapshot = gtk::Snapshot::new();
+            paintable.snapshot(&snapshot, spinner.width().max(1) as f64, spinner.height().max(1) as f64);
+            snapshot.to_node().is_some()
+        };
+        let start = std::time::Instant::now();
+        while !draws() && start.elapsed() < std::time::Duration::from_secs(3) {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            while gtk::glib::MainContext::default().iteration(false) {}
+        }
+        assert!(draws(), "the spinner draws nothing");
+    }
+    let _ = &native;
 }
 
 mitsuami_test::main!();

@@ -186,7 +186,7 @@ impl State {
                 Widget::ColorWell(button)
             }
             WidgetKind::Progress => Widget::Progress { bar: gtk::ProgressBar::new(), pulsing: Rc::default() },
-            WidgetKind::Spinner => Widget::Spinner(gtk::Spinner::new()),
+            WidgetKind::Spinner => Widget::Spinner(crate::list::spinner()),
             WidgetKind::Separator => Widget::Separator(gtk::Separator::new(gtk::Orientation::Horizontal)),
             WidgetKind::Icon => {
                 Widget::Icon { image: gtk::Image::new(), size: None, color: None, name: String::new(), vector: None }

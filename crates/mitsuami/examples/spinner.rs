@@ -77,7 +77,7 @@ fn platform_option() -> impl View {
             "AppKit: controlSize small, as in a text field or a list row.",
         ),
         gtk => (
-            mitsuami::gtk::tweak(|s: &mitsuami::gtk::gtk::Spinner| {
+            mitsuami::gtk::tweak(|s: &mitsuami::gtk::gtk::Widget| {
                 use mitsuami::gtk::gtk::prelude::*;
                 s.set_size_request(32, 32)
             }),

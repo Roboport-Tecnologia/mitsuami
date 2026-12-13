@@ -545,7 +545,7 @@ fn expander_of(item: &gtk::ListItem) -> Option<gtk::TreeExpander> {
 /// libadwaita's spinner, if the libadwaita the app runs with has one (1.6
 /// and later). It's looked up at run time, so the backend builds against
 /// libadwaita 1.4.
-fn adw_spinner_type() -> Option<glib::Type> {
+pub(crate) fn adw_spinner_type() -> Option<glib::Type> {
     static TYPE: OnceLock<Option<glib::Type>> = OnceLock::new();
     *TYPE.get_or_init(|| {
         // SAFETY: the symbol, if libadwaita has it, is its type's getter,
@@ -566,15 +566,51 @@ fn adw_spinner_type() -> Option<glib::Type> {
 /// in over half a second as it starts spinning, after the core's own wait
 /// (`Tree::loading`); without libadwaita 1.6 it's the one, and it spins
 /// from the start, so only its visibility changes.
-fn row_spinner() -> gtk::Widget {
-    let spinner = match adw_spinner_type().and_then(|t| glib::Object::with_type(t).downcast::<gtk::Widget>().ok()) {
+/// The platform's spinner, spinning: libadwaita's, as GNOME apps show
+/// one since libadwaita 1.6 replaced GTK's with it, else GTK's. GTK's, an
+/// animated icon since GTK 4.20, showed nothing in the spinner example in
+/// a real window on Wayland (Hyprland, 2026-10-28; GNOME, 2026-12-13),
+/// though it spun on Broadway.
+pub(crate) fn spinner() -> gtk::Widget {
+    match adw_spinner_type().and_then(|t| glib::Object::with_type(t).downcast::<gtk::Widget>().ok()) {
         Some(spinner) => spinner,
         None => {
             let spinner = gtk::Spinner::new();
             spinner.set_spinning(true);
             spinner.upcast()
         }
-    };
+    }
+}
+
+/// Starts or stops a spinner made by [`spinner`]. libadwaita's spins
+/// whenever it's shown and has no way to stop, so a stopped one is drawn
+/// clear: it keeps its room, as GTK's does stopped. (`child-visible` is
+/// the backend's, for nodes without room, and set again as frames come.)
+pub(crate) fn set_spinning(spinner: &gtk::Widget, on: bool) {
+    match spinner.downcast_ref::<gtk::Spinner>() {
+        Some(gtk) => gtk.set_spinning(on),
+        None => {
+            // SAFETY: only these two read and write it, as a bool.
+            unsafe { spinner.set_data(STOPPED, !on) };
+            spinner.set_opacity(if on { 1.0 } else { 0.0 });
+        }
+    }
+}
+
+/// Set on libadwaita's spinner while it's stopped.
+const STOPPED: &str = "mitsuami-stopped";
+
+/// Whether a spinner made by [`spinner`] spins.
+pub(crate) fn is_spinning(spinner: &gtk::Widget) -> bool {
+    match spinner.downcast_ref::<gtk::Spinner>() {
+        Some(gtk) => gtk.is_spinning(),
+        // SAFETY: as in `set_spinning`.
+        None => !unsafe { spinner.data::<bool>(STOPPED) }.is_some_and(|stopped| unsafe { *stopped.as_ref() }),
+    }
+}
+
+fn row_spinner() -> gtk::Widget {
+    let spinner = spinner();
     spinner.set_visible(false);
     spinner.set_can_target(false);
     spinner

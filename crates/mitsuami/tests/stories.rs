@@ -401,7 +401,7 @@ fn spinner_tweak() -> Tweak<Spinner> {
         macos => mitsuami::appkit::tweak(|s: &mitsuami::appkit::objc2_app_kit::NSProgressIndicator| {
             s.setControlSize(mitsuami::appkit::objc2_app_kit::NSControlSize::Small)
         }),
-        gtk => mitsuami::gtk::tweak(|s: &mitsuami::gtk::gtk::Spinner| {
+        gtk => mitsuami::gtk::tweak(|s: &mitsuami::gtk::gtk::Widget| {
             use mitsuami::gtk::gtk::prelude::*;
             s.set_size_request(32, 32)
         }),

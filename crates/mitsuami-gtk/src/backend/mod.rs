@@ -152,7 +152,8 @@ enum Widget {
         bar: gtk::ProgressBar,
         pulsing: Rc<Cell<bool>>,
     },
-    Spinner(gtk::Spinner),
+    /// [`crate::list::spinner`]: libadwaita's, else GTK's.
+    Spinner(gtk::Widget),
     Separator(gtk::Separator),
     /// A picture, and what it was given: GTK can't give pixels back, and
     /// reads its content fit back whether the app chose one or not.
@@ -251,7 +252,7 @@ impl Widget {
             Widget::ColorWell(w) => w.upcast_ref(),
             Widget::TextArea { scrolled, .. } => scrolled.upcast_ref(),
             Widget::Progress { bar, .. } => bar.upcast_ref(),
-            Widget::Spinner(w) => w.upcast_ref(),
+            Widget::Spinner(w) => w,
             Widget::Separator(w) => w.upcast_ref(),
             Widget::Picture { picture, .. } => picture.upcast_ref(),
             Widget::Icon { image, .. } | Widget::FileIcon { image, .. } => image.upcast_ref(),

@@ -90,8 +90,12 @@ impl Tweakable for Progress {
     type Native = gtk::ProgressBar;
 }
 
+/// libadwaita's `AdwSpinner` where libadwaita has it (1.6 and later), else
+/// GTK's `gtk::Spinner`: a `gtk::Widget`, as the backend builds against
+/// libadwaita 1.4 and can't name the first. GTK 4.24's own spinner often
+/// drew nothing when added to a window already shown.
 impl Tweakable for Spinner {
-    type Native = gtk::Spinner;
+    type Native = gtk::Widget;
 }
 
 impl Tweakable for Separator {

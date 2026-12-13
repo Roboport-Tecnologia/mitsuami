@@ -155,7 +155,7 @@ async fn focus_in_a_row_that_goes_stays_near(app: TestApp) {
     let rows = signal(vec![1, 2, 3]);
     app.mount(move || {
         Column::new().children((
-            List::new(vec!["Inbox".to_string(), "Archive".to_string()], |s: &String| s.clone(), |s| Text::new(s))
+            List::new(vec!["Inbox".to_string(), "Archive".to_string()], |s: &String| s.clone(), Text::new)
                 .a11y_label("Places"),
             For::new(
                 move || rows.get(),
