@@ -101,15 +101,19 @@ struct Held {
 /// over a child window, so the dialog would be under its surfaces, and,
 /// modal, leave the window darkened with nothing to answer: they hide
 /// while it is up, and come back when it goes.
+///
+/// A dialog can come down as the thread ends: an alert still shown is
+/// dropped with the thread-local that holds it, which Windows may destroy
+/// after these. There's nothing left to show again then, so it's nothing.
 pub(crate) fn set_covered(window: w::HWND, covered: bool) {
-    let changed = COVERED.with(|c| {
+    let changed = COVERED.try_with(|c| {
         let mut c = c.borrow_mut();
         if covered { c.insert(window as isize) } else { c.remove(&(window as isize)) }
     });
-    if !changed {
+    if !matches!(changed, Ok(true)) {
         return;
     }
-    let hosts: Vec<_> = HOSTS.with(|h| h.borrow().iter().filter_map(Weak::upgrade).collect());
+    let hosts: Vec<_> = HOSTS.try_with(|h| h.borrow().iter().filter_map(Weak::upgrade).collect()).unwrap_or_default();
     for host in hosts {
         if host.try_borrow().is_ok_and(|s| s.window == window) {
             HostState::place(&Rc::downgrade(&host));
