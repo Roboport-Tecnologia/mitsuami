@@ -228,13 +228,17 @@ pub(crate) fn mid_turn_allowed<R>(f: impl FnOnce() -> R) -> R {
 /// tree is being changed under them.
 pub(crate) fn mid_turn<R>(f: impl FnOnce() -> R) -> R {
     MID_TURN.set(MID_TURN.get() + 1);
-    struct Done;
+    // A callback the platform runs inside an allowed call (a XAML property
+    // set from a tweak running another tweak) is held to the rule too.
+    let allowed = MID_TURN_ALLOWED.replace(false);
+    struct Done(bool);
     impl Drop for Done {
         fn drop(&mut self) {
             MID_TURN.set(MID_TURN.get() - 1);
+            MID_TURN_ALLOWED.set(self.0);
         }
     }
-    let _done = Done;
+    let _done = Done(allowed);
     f()
 }
 

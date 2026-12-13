@@ -43,7 +43,7 @@ pub unsafe extern "C" fn mimiGetAppKitSurfaceROP(
     surface: MimiSurface,
     handles: *mut MimiAppKitSurfaceROP,
 ) -> MimiResult {
-    extend::extension_api(&EXTENSION, "mimiGetAppKitSurfaceROP", &[("surface", surface.0)], || {
+    extend::extension_api_any_thread(&EXTENSION, "mimiGetAppKitSurfaceROP", &[("surface", surface.0)], || {
         let out = unsafe { crate::out_struct(handles, "handles", MIMI_TYPE_APP_KIT_SURFACE_ROP)? };
         match crate::handles(surface)?.0 {
             RawWindowHandle::AppKit(w) => {

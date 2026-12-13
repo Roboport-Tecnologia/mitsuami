@@ -1738,6 +1738,14 @@ async fn images_take_pixels_files_and_vector_icons(app: TestApp) {
         MIMI_ERROR_VALIDATION_FAILURE
     );
     assert!(last_message().contains("[MIMI-SetVectorIcon-pathData-syntax]"));
+    // A number too large for any platform parses, as infinity: refused.
+    assert_eq!(
+        unsafe { mimiSetVectorIcon(icon, c"M0 0L1e999 0Z".as_ptr(), std::ptr::null()) },
+        MIMI_ERROR_VALIDATION_FAILURE
+    );
+    // So is a size that's infinite as the f32 it becomes.
+    assert_eq!(mimiSetNumberProperty(icon, MIMI_NUMBER_PROPERTY_ICON_SIZE, 1e39), MIMI_ERROR_VALIDATION_FAILURE);
+    assert_eq!(mimiSetNumberProperty(icon, MIMI_NUMBER_PROPERTY_ICON_SIZE, 32.0), MIMI_SUCCESS);
     // A button takes one; a text doesn't.
     let button = make(&instance, MIMI_NODE_KIND_BUTTON, c"Add", c"add");
     assert_eq!(unsafe { mimiSetVectorIcon(button, c"M4 4h16v16H4z".as_ptr(), std::ptr::null()) }, MIMI_SUCCESS);
@@ -1793,6 +1801,37 @@ fn list_info(moves: MimiRowMoveFlags) -> MimiListCreateInfo {
         estimatedRowHeight: 0.0,
         pfnBuildRow: Some(build_row),
     }
+}
+
+/// The app's own change of rows takes selected ones out without telling it
+/// the user did, and a removal of several runs takes each from its place.
+#[mitsuami_test::test]
+async fn rows_the_app_removes_leave_the_selection_unreported(app: TestApp) {
+    let instance = Instance::attach(app.ui());
+    let mut sized = layout(MIMI_LAYOUT_HEIGHT_BIT);
+    sized.height = points(300.0);
+    let mut info = list_info(0);
+    info.next = (&sized as *const MimiLayoutInfo).cast();
+    let mut list = MimiNode::NULL;
+    assert_eq!(unsafe { mimiCreateList(instance.0, &info, &mut list) }, MIMI_SUCCESS);
+    app.mount(move || Adopt(list));
+    let keys = [1u64, 2, 3, 4, 5];
+    assert_eq!(unsafe { mimiSetRows(list, 5, keys.as_ptr()) }, MIMI_SUCCESS);
+    // A list selects one row (GTK's shows only one): the first removed.
+    let picked = [2u64];
+    assert_eq!(unsafe { mimiSetRowSelection(list, 1, picked.as_ptr()) }, MIMI_SUCCESS);
+    app.settle().await;
+    heard();
+    let gone = [2u64, 4];
+    assert_eq!(unsafe { mimiRemoveRows(list, 2, gone.as_ptr()) }, MIMI_SUCCESS);
+    app.settle().await;
+    assert!(!heard().iter().any(|e| e.starts_with("rows")));
+    let shown = |n: u64| app.get_by_role(Role::ListItem, format!("Item {n}")).exists();
+    assert!(shown(1) && shown(3) && shown(5));
+    assert!(!shown(2) && !shown(4));
+    let mut count = 0;
+    assert_eq!(unsafe { mimiGetRowSelection(list, 0, &mut count, std::ptr::null_mut()) }, MIMI_SUCCESS);
+    assert_eq!(count, 0);
 }
 
 #[mitsuami_test::test]

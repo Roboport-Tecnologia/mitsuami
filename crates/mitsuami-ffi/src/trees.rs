@@ -312,7 +312,7 @@ fn set_children(tree: MimiNode, parent: Option<u64>, items: Vec<(u64, bool)>) ->
         // Checked, then changed in place: copying every row to change one
         // parent's would make a big tree slow to fill as it opens.
         state.data.with_untracked(|data| check_children(data, parent, &items))?;
-        state.data.update(|data| data.set(parent, &items));
+        rows::app_change(|| state.data.update(|data| data.set(parent, &items)));
         Ok(())
     })
 }

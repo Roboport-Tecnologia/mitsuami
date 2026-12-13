@@ -687,17 +687,21 @@ pub unsafe extern "C" fn mimiEnumerateChildren(
 /// window, its row or its parent. It asks quietly: the answer is the
 /// result, and nothing goes to the messenger either way, so an app can
 /// check that a node it kept (for a timer, a request's answer) is still
-/// there. `MIMI_FALSE` on another thread than the instance's, and once the
-/// node is destroyed, before its `NODE_DESTROYED` too.
+/// there. `MIMI_FALSE` on another thread than the instance's, once the
+/// node is destroyed (before its `NODE_DESTROYED` too), and where no call
+/// can ask about nodes: from a tweak, a native view's `pfnCreate`, or
+/// `pfnDraw`.
 ///
 /// @param node optional
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiIsNodeValid(node: MimiNode) -> MimiBool32 {
     let valid = std::panic::catch_unwind(|| {
-        // Errors here go nowhere: only `api` tells the messenger.
+        // Errors here go nowhere: only `api` tells the messenger. Mid-turn
+        // and while drawing, the core is busy: asking it would panic.
         on_instance_thread().is_ok()
+            && crate::not_mid_turn().is_ok()
+            && drawn::may_call("mimiIsNodeValid").is_ok()
             && kinds::node("mimiIsNodeValid", "node", node).is_ok()
-            && !STATE.with(|s| s.borrow().as_ref().is_some_and(|s| s.destroyed.contains(&node.0)))
     });
     events::flag(valid.unwrap_or(false))
 }

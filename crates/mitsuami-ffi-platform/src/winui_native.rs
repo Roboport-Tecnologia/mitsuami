@@ -177,6 +177,7 @@ pub extern "C" fn mimiSetMenuBarPlaceROP(instance: MimiInstance, place: MimiMenu
     extend::extension_api(&EXTENSION, "mimiSetMenuBarPlaceROP", &[("instance", instance.0)], || {
         use mitsuami::winui::MenuBarPlace;
         extend::instance_ui(instance)?;
+        extend::before_run("The menu bar's place")?;
         let place = match place {
             MIMI_MENU_BAR_PLACE_BELOW_TITLE_BAR_ROP => MenuBarPlace::BelowTitleBar,
             MIMI_MENU_BAR_PLACE_IN_TITLE_BAR_ROP => MenuBarPlace::InTitleBar,
@@ -195,9 +196,17 @@ pub extern "C" fn mimiSetMenuBarPlaceROP(instance: MimiInstance, place: MimiMenu
     })
 }
 
-/// `text` for a XAML attribute's value: its markup characters escaped.
+/// `text` for a XAML attribute's value: its markup characters escaped,
+/// and its line breaks and tabs, which an attribute's value would read as
+/// spaces.
 fn attribute(text: &str) -> String {
-    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\n', "&#10;")
+        .replace('\r', "&#13;")
+        .replace('\t', "&#9;")
 }
 
 /// A XAML element the app was given (a tweak's, an `IInspectable *`),
@@ -223,7 +232,10 @@ fn xaml_error(what: &str, e: mitsuami::winui::windows_core::Error) -> extend::Er
 /// `"ScrollViewer.IsScrollInertiaEnabled"`. XAML resolves the name on the
 /// element's type and converts the value, so C needs no COM. A property
 /// the type hasn't, or a value that isn't one of it, fails, saying why.
-/// A tweak may call it.
+/// A value starting with `{` is a markup extension (`{ThemeResource …}`),
+/// as in markup. The app's own classes need XAML metadata C apps haven't:
+/// set their properties on the platform's elements inside. A tweak may
+/// call it.
 ///
 /// # Safety
 /// `element` is a live `IInspectable *` on the instance's thread; `name`
@@ -264,8 +276,10 @@ pub unsafe extern "C" fn mimiSetWinUiPropertyROP(
 
 /// Merges a `ResourceDictionary`, in XAML, into an element's resources,
 /// as markup's `MergedDictionaries` does: theme resources the element and
-/// what's in it then take (a chosen tab in the content's colour). A tweak
-/// may call it.
+/// what's in it then take (a chosen tab in the content's colour). Each
+/// call merges another: merge once per element, in a view's `pfnCreate`
+/// or the first time a tweak runs, not each time (a tweak runs again
+/// after its node's props change).
 ///
 /// # Safety
 /// `element` is a live `IInspectable *` on the instance's thread;
@@ -300,6 +314,7 @@ pub extern "C" fn mimiSetToolbarPlaceROP(instance: MimiInstance, place: MimiTool
     extend::extension_api(&EXTENSION, "mimiSetToolbarPlaceROP", &[("instance", instance.0)], || {
         use mitsuami::winui::{ToolbarAlign, ToolbarPlace};
         extend::instance_ui(instance)?;
+        extend::before_run("The toolbar's place")?;
         let place = match place {
             MIMI_TOOLBAR_PLACE_BELOW_TITLE_BAR_ROP => ToolbarPlace::BelowTitleBar,
             MIMI_TOOLBAR_PLACE_IN_TITLE_BAR_START_ROP => ToolbarPlace::InTitleBar(ToolbarAlign::Start),
@@ -328,6 +343,7 @@ pub extern "C" fn mimiSetWindowPlacementROP(instance: MimiInstance, placement: M
     extend::extension_api(&EXTENSION, "mimiSetWindowPlacementROP", &[("instance", instance.0)], || {
         use mitsuami::winui::WindowPlacement;
         extend::instance_ui(instance)?;
+        extend::before_run("Where windows open")?;
         let placement = match placement {
             MIMI_WINDOW_PLACEMENT_SYSTEM_ROP => WindowPlacement::System,
             MIMI_WINDOW_PLACEMENT_CENTRED_ROP => WindowPlacement::Centred,
@@ -354,6 +370,7 @@ pub extern "C" fn mimiSetFullScreenMenuBarROP(instance: MimiInstance, menuBar: M
     extend::extension_api(&EXTENSION, "mimiSetFullScreenMenuBarROP", &[("instance", instance.0)], || {
         use mitsuami::winui::FullScreenMenuBar;
         extend::instance_ui(instance)?;
+        extend::before_run("The menu bar in full screen")?;
         let menu_bar = match menuBar {
             MIMI_FULL_SCREEN_MENU_BAR_HIDDEN_ROP => FullScreenMenuBar::Hidden,
             MIMI_FULL_SCREEN_MENU_BAR_AT_TOP_EDGE_ROP => FullScreenMenuBar::AtTopEdge,

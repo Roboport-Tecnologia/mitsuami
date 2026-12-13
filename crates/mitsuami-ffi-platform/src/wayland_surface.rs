@@ -45,7 +45,7 @@ pub unsafe extern "C" fn mimiGetWaylandSurfaceROP(
     surface: MimiSurface,
     handles: *mut MimiWaylandSurfaceROP,
 ) -> MimiResult {
-    extend::extension_api(&EXTENSION, "mimiGetWaylandSurfaceROP", &[("surface", surface.0)], || {
+    extend::extension_api_any_thread(&EXTENSION, "mimiGetWaylandSurfaceROP", &[("surface", surface.0)], || {
         let out = unsafe { crate::out_struct(handles, "handles", MIMI_TYPE_WAYLAND_SURFACE_ROP)? };
         match crate::handles(surface)? {
             (RawWindowHandle::Wayland(w), RawDisplayHandle::Wayland(d)) => {

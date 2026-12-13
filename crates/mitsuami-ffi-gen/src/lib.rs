@@ -255,6 +255,14 @@ pub fn generate(library: &Library) {
             let core = Api::read(&core_dir.join("src"), None, None);
             let api = Api::read(&dir.join("src"), Some(&core), library.file.as_deref());
             let info = api.extension.clone().expect("an extension's source has its `pub static EXTENSION`");
+            // Its name and number are reserved, so no two clash.
+            let reservations = Reservations::read(&core_dir.join(RESERVATIONS));
+            assert!(
+                reservations.extensions.iter().any(|(name, number)| *name == info.name && *number == info.number),
+                "{} (number {}) isn't reserved as that in mitsuami-ffi's {RESERVATIONS}",
+                info.name,
+                info.number
+            );
             check_range(&api, &info);
             let stem = info.stem();
             let file = format!("{stem}.h");
@@ -650,10 +658,15 @@ fn quote_expr(expr: &syn::Expr) -> String {
     expr.to_token_stream().to_string()
 }
 
-/// A constant's value as C writes it: `1`, `-1`, `0x100`.
+/// A constant's value as C writes it: `1`, `-1`, `0x100`. The number is
+/// read and written again, so a Rust spelling C hasn't (`1_000`,
+/// `0x10u64`) doesn't reach the header; hexadecimal stays hexadecimal.
 fn value_of(expr: &syn::Expr) -> String {
     match expr {
-        syn::Expr::Lit(syn::ExprLit { lit: syn::Lit::Int(i), .. }) => i.to_string(),
+        syn::Expr::Lit(syn::ExprLit { lit: syn::Lit::Int(i), .. }) => {
+            let n: u128 = i.base10_parse().unwrap_or_else(|e| panic!("{i}: {e}"));
+            if i.to_string().starts_with("0x") { format!("{n:#x}") } else { n.to_string() }
+        }
         syn::Expr::Unary(syn::ExprUnary { op: syn::UnOp::Neg(_), expr, .. }) => format!("-{}", value_of(expr)),
         other => panic!("a constant whose value isn't a number: {}", quote_expr(other)),
     }
@@ -1553,6 +1566,12 @@ fn comment(doc: &Doc) -> String {
 }
 
 /// A type in the registry's markup: `const <type>char</type>* const*`.
+/// [`comment`] for an attribute's value, where XML reads a line break as a
+/// space: its paragraphs' breaks kept as character references.
+fn attribute_comment(doc: &Doc) -> String {
+    comment(doc).replace('\n', "&#10;")
+}
+
 fn xml_type(ty: &CType) -> String {
     let mut out = if ty.consts.first() == Some(&true) { "const ".to_string() } else { String::new() };
     let _ = write!(out, "<type>{}</type>", ty.base);
@@ -1810,12 +1829,15 @@ fn api_types(api: &Api, x: &mut String) {
 fn api_enums_and_commands(api: &Api, x: &mut String) {
     x.push_str("    <enums name=\"API Constants\" comment=\"Constants that aren't an enum's\">\n");
     for (name, ty, value, doc) in &api.constants {
-        let _ =
-            writeln!(x, "        <enum value=\"{value}\" name=\"{name}\" type=\"{ty}\" comment=\"{}\"/>", comment(doc));
+        let _ = writeln!(
+            x,
+            "        <enum value=\"{value}\" name=\"{name}\" type=\"{ty}\" comment=\"{}\"/>",
+            attribute_comment(doc)
+        );
     }
     x.push_str("    </enums>\n");
     for (name, doc, values) in &api.enums {
-        let _ = writeln!(x, "    <enums name=\"{name}\" type=\"enum\" comment=\"{}\">", comment(doc));
+        let _ = writeln!(x, "    <enums name=\"{name}\" type=\"enum\" comment=\"{}\">", attribute_comment(doc));
         for v in values {
             let _ = writeln!(
                 x,
@@ -1824,7 +1846,7 @@ fn api_enums_and_commands(api: &Api, x: &mut String) {
                 v.name,
                 if v.doc.tag("path").is_some() { " path=\"true\"" } else { "" },
                 extra(&v.name),
-                comment(&v.doc)
+                attribute_comment(&v.doc)
             );
         }
         x.push_str("    </enums>\n");
@@ -1837,7 +1859,7 @@ fn api_enums_and_commands(api: &Api, x: &mut String) {
                 "        <enum value=\"{}\" name=\"{}\" comment=\"{}\"/>",
                 b.value,
                 b.name,
-                comment(&b.doc)
+                attribute_comment(&b.doc)
             );
         }
         x.push_str("    </enums>\n");

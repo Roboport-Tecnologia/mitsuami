@@ -41,7 +41,7 @@ pub struct MimiWin32SurfaceROP {
 /// @errors VALIDATION_FAILURE HANDLE_INVALID FEATURE_UNSUPPORTED FUNCTION_UNSUPPORTED RUNTIME_FAILURE
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiGetWin32SurfaceROP(surface: MimiSurface, handles: *mut MimiWin32SurfaceROP) -> MimiResult {
-    extend::extension_api(&EXTENSION, "mimiGetWin32SurfaceROP", &[("surface", surface.0)], || {
+    extend::extension_api_any_thread(&EXTENSION, "mimiGetWin32SurfaceROP", &[("surface", surface.0)], || {
         let out = unsafe { crate::out_struct(handles, "handles", MIMI_TYPE_WIN32_SURFACE_ROP)? };
         match crate::handles(surface)?.0 {
             RawWindowHandle::Win32(w) => {

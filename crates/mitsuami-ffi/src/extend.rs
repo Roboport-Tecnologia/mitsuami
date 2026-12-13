@@ -184,8 +184,25 @@ pub fn api(name: &'static str, handles: &[(&'static str, u64)], f: impl FnOnce()
 }
 
 /// [`api`] for a function of `extension`: unless the instance enabled it,
-/// `MIMI_ERROR_FUNCTION_UNSUPPORTED`.
+/// `MIMI_ERROR_FUNCTION_UNSUPPORTED`, and on another thread than the
+/// instance's, `MIMI_ERROR_WRONG_THREAD`, as the core's functions are:
+/// the platform's objects it reaches live on that thread.
 pub fn extension_api(
+    extension: &'static Extension,
+    name: &'static str,
+    handles: &[(&'static str, u64)],
+    f: impl FnOnce() -> Result<()>,
+) -> MimiResult {
+    extension_api_any_thread(extension, name, handles, || {
+        crate::on_instance_thread()?;
+        f()
+    })
+}
+
+/// [`extension_api`] for a function any thread may call (`@thread any`),
+/// as a GPU surface's handles are read: it checks the instance enabled
+/// `extension`, not the thread.
+pub fn extension_api_any_thread(
     extension: &'static Extension,
     name: &'static str,
     handles: &[(&'static str, u64)],
@@ -213,6 +230,19 @@ pub fn extension_api_mid_turn(
     f: impl FnOnce() -> Result<()>,
 ) -> MimiResult {
     crate::mid_turn_allowed(|| extension_api(extension, name, handles, f))
+}
+
+/// An error once the instance has started (its loop runs, or an embedded
+/// one is on the host's): for choices the platform reads as it starts.
+pub fn before_run(what: &str) -> Result<()> {
+    if crate::instance::started() {
+        return Err(Error::new(
+            crate::MIMI_ERROR_CALL_ORDER_INVALID,
+            "started",
+            format!("{what} is read as the instance starts: set it before mimiRunInstance"),
+        ));
+    }
+    Ok(())
 }
 
 /// The `Ui` of `instance`, checked to be the running instance, on its

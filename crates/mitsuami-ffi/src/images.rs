@@ -120,9 +120,15 @@ pub(crate) unsafe fn pixels_of(pixels: *const MimiImagePixels, what: &str) -> Re
         .filter(|n| *n <= isize::MAX as usize)
         .ok_or_else(|| Error::of(what, "range", format!("{what} is too large")))?;
     let data = unsafe { std::slice::from_raw_parts(info.data, size) };
-    let mut rgba = Vec::with_capacity(row * height);
-    for y in 0..height {
-        rgba.extend_from_slice(&data[y * pitch..y * pitch + row]);
-    }
+    // Copied once, straight into the shared buffer, when rows are packed.
+    let rgba: std::sync::Arc<[u8]> = if pitch == row {
+        data.into()
+    } else {
+        let mut rgba = Vec::with_capacity(row * height);
+        for y in 0..height {
+            rgba.extend_from_slice(&data[y * pitch..y * pitch + row]);
+        }
+        rgba.into()
+    };
     Ok(Pixels::new(info.width, info.height, rgba).scale(scale))
 }

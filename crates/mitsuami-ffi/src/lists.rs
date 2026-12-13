@@ -164,7 +164,7 @@ pub unsafe extern "C" fn mimiSetRows(node: MimiNode, rowCount: u32, rows: *const
         rows::with_rows(node, "node", |_, _, state| {
             let keys = list_keys(state)?;
             *state.members.borrow_mut() = new.iter().copied().collect();
-            keys.set(new);
+            rows::app_change(|| keys.set(new));
             Ok(())
         })
     })
@@ -216,7 +216,7 @@ pub unsafe extern "C" fn mimiInsertRows(
             }
             members.extend(new.iter().copied());
             drop(members);
-            keys.splice(at..at, new);
+            rows::app_change(|| keys.splice(at..at, new));
             Ok(())
         })
     })
@@ -257,15 +257,17 @@ pub unsafe extern "C" fn mimiRemoveRows(node: MimiNode, rowCount: u32, rows: *co
                 }
             });
             at.sort_unstable();
-            while let Some(&last) = at.last() {
-                let mut first = last;
-                while at.len() > 1 && at[at.len() - 2] + 1 == first {
+            rows::app_change(|| {
+                while let Some(&last) = at.last() {
+                    let mut first = last;
+                    while at.len() > 1 && at[at.len() - 2] + 1 == first {
+                        at.pop();
+                        first -= 1;
+                    }
                     at.pop();
-                    first -= 1;
+                    keys.splice(first..=last, []);
                 }
-                at.pop();
-                keys.splice(first..=last, []);
-            }
+            });
             Ok(())
         })
     })

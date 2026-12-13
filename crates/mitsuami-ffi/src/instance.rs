@@ -784,6 +784,12 @@ fn forget() {
     }
 }
 
+/// Whether the instance has started: its loop runs, or an embedded one
+/// is on the host's.
+pub(crate) fn started() -> bool {
+    RUNNING.with(|r| r.get()) || EMBEDDED.with(|e| e.borrow().0.is_some())
+}
+
 thread_local! {
     /// Whether `mimiRunInstance` is running the platform's loop.
     static RUNNING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };

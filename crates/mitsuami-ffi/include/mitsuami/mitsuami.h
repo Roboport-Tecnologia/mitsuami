@@ -3546,7 +3546,8 @@ struct MimiNotificationInfo {
 /**
  * The user changed which rows are selected: all of them, in the order of
  * the rows. The keys live until the callback returns. Not sent for the
- * app's own `mimiSetRowSelection`.
+ * app's own `mimiSetRowSelection`, nor for selected rows its changes of
+ * rows take out.
  */
 struct MimiEventDataRowSelectionChanged {
   MimiStructureType type;
@@ -4781,8 +4782,10 @@ MIMI_API MimiResult mimiEnumerateChildren(MimiNode node,
  * window, its row or its parent. It asks quietly: the answer is the
  * result, and nothing goes to the messenger either way, so an app can
  * check that a node it kept (for a timer, a request's answer) is still
- * there. `MIMI_FALSE` on another thread than the instance's, and once the
- * node is destroyed, before its `NODE_DESTROYED` too.
+ * there. `MIMI_FALSE` on another thread than the instance's, once the
+ * node is destroyed (before its `NODE_DESTROYED` too), and where no call
+ * can ask about nodes: from a tweak, a native view's `pfnCreate`, or
+ * `pfnDraw`.
  */
 MIMI_API MimiBool32 mimiIsNodeValid(MimiNode node);
 
@@ -5132,8 +5135,10 @@ mimiResultToString(MimiResult value, char buffer[MIMI_MAX_RESULT_STRING_SIZE]);
 
 /**
  * Selects the rows with these keys in a list, table or tree; none: no row
- * is selected. Keys it doesn't have are kept, and selected once it has
- * them. Not reported back as `ROW_SELECTION_CHANGED`.
+ * is selected. Keys it doesn't have are kept until its rows next change,
+ * and selected if they come with that change. Not reported back as
+ * `ROW_SELECTION_CHANGED`, nor are selected rows the app's changes of
+ * rows take out.
  *
  * `rows` points to `rowCount` keys.
  */

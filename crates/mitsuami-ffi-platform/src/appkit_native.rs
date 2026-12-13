@@ -103,11 +103,26 @@ pub unsafe extern "C" fn mimiCreateAppKitViewROP(
             .ok_or_else(|| extend::Error::of("createInfo.pfnCreate", "null", "createInfo.pfnCreate is NULL"))?;
         let user = info.userData as usize;
         let native = mitsuami::appkit::NativeView::appkit(move |_| {
+            use mitsuami::appkit::objc2::rc::Retained;
+            use mitsuami::appkit::objc2::runtime::NSObject;
             use mitsuami::appkit::objc2_app_kit::NSView;
-            let made = crate::created(instance, || unsafe { create(user as *mut c_void) }).cast::<NSView>();
-            unsafe { mitsuami::appkit::objc2::rc::Retained::from_raw(made) }.unwrap_or_else(|| {
-                NSView::new(mitsuami::appkit::objc2::MainThreadMarker::new().expect("the UI thread"))
-            })
+            let empty = || NSView::new(mitsuami::appkit::objc2::MainThreadMarker::new().expect("the UI thread"));
+            let made = crate::created(instance, || unsafe { create(user as *mut c_void) }).cast::<NSObject>();
+            // A view, checked: taken unchecked, any other object would get
+            // views' messages, and throw.
+            match unsafe { Retained::from_raw(made) }.map(Retained::downcast::<NSView>) {
+                None => empty(),
+                Some(Ok(view)) => view,
+                Some(Err(_)) => {
+                    extend::warn(
+                        "mimiCreateAppKitViewROP",
+                        "not-view",
+                        None,
+                        "pfnCreate returned an object that isn't an NSView: the view is empty",
+                    );
+                    empty()
+                }
+            }
         });
         *out = crate::create_view(instance, info.parent, info.userData, native)?;
         Ok(())

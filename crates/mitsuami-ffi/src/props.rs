@@ -678,7 +678,8 @@ pub(crate) fn number_prop(property: MimiNumberProperty, value: f64) -> Result<Pr
             return Err(Error::of("value", "finite", format!("value is {value}: this property takes a finite number")));
         }
         MIMI_NUMBER_PROPERTY_VALUE => Prop::Number(value),
-        MIMI_NUMBER_PROPERTY_ICON_SIZE if value > 0.0 => Prop::IconSize(value as f32),
+        // Checked as the f32 it becomes: past f32's range, it's infinite.
+        MIMI_NUMBER_PROPERTY_ICON_SIZE if value > 0.0 && (value as f32).is_finite() => Prop::IconSize(value as f32),
         MIMI_NUMBER_PROPERTY_MAX_LINES if value >= 0.0 => Prop::MaxLines((value >= 1.0).then_some(value as u32)),
         MIMI_NUMBER_PROPERTY_LINES if value >= 1.0 => Prop::Lines(value as u32),
         MIMI_NUMBER_PROPERTY_ICON_SIZE | MIMI_NUMBER_PROPERTY_MAX_LINES | MIMI_NUMBER_PROPERTY_LINES => {

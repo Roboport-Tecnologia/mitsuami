@@ -42,7 +42,7 @@ pub struct MimiXlibSurfaceROP {
 #[unsafe(no_mangle)]
 #[allow(clippy::useless_conversion, reason = "an Xlib window is a c_ulong, 32 bits on Windows")]
 pub unsafe extern "C" fn mimiGetXlibSurfaceROP(surface: MimiSurface, handles: *mut MimiXlibSurfaceROP) -> MimiResult {
-    extend::extension_api(&EXTENSION, "mimiGetXlibSurfaceROP", &[("surface", surface.0)], || {
+    extend::extension_api_any_thread(&EXTENSION, "mimiGetXlibSurfaceROP", &[("surface", surface.0)], || {
         let out = unsafe { crate::out_struct(handles, "handles", MIMI_TYPE_XLIB_SURFACE_ROP)? };
         match crate::handles(surface)? {
             (RawWindowHandle::Xlib(w), RawDisplayHandle::Xlib(d)) => {

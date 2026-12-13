@@ -148,14 +148,28 @@ pub unsafe extern "C" fn mimiLoadQmlROP(
     })
 }
 
-/// A `QObject *` the app was given (a tweak's item, a found one), checked
-/// to be one.
+/// A `QObject *` the app was given (a tweak's item, a found one). Only
+/// NULL is checked: as in Qt, a pointer to an object that's gone (its
+/// node destroyed) is the app's error, which nothing can tell from a new
+/// object at the same address.
 ///
 /// # Safety
 /// `object` is null or a live `QObject *`, on the UI thread.
 unsafe fn qt_object(object: *mut c_void) -> extend::Result<mitsuami::kirigami::QmlObject> {
     unsafe { mitsuami::kirigami::QmlObject::from_ptr(object) }
         .ok_or_else(|| extend::Error::of("object", "null", "object is NULL"))
+}
+
+/// A property's name, which Qt needs: an error for NULL or empty.
+///
+/// # Safety
+/// `name` is null or a NUL-terminated string.
+unsafe fn property_name(name: *const std::ffi::c_char) -> extend::Result<String> {
+    let name = unsafe { extend::text(name, "name")? };
+    if name.is_empty() {
+        return Err(extend::Error::of("name", "empty", "name is NULL or empty: name a property"));
+    }
+    Ok(name)
 }
 
 /// Sets a property of a QML object (a tweak's item, or one found in it):
@@ -176,7 +190,7 @@ pub unsafe extern "C" fn mimiSetQtBoolPropertyROP(
 ) -> MimiResult {
     extend::extension_api_mid_turn(&EXTENSION, "mimiSetQtBoolPropertyROP", &[], || {
         let object = unsafe { qt_object(object)? };
-        object.set_bool(&unsafe { extend::text(name, "name")? }, value != 0);
+        object.set_bool(&unsafe { property_name(name)? }, value != 0);
         Ok(())
     })
 }
@@ -195,7 +209,7 @@ pub unsafe extern "C" fn mimiSetQtIntPropertyROP(
 ) -> MimiResult {
     extend::extension_api_mid_turn(&EXTENSION, "mimiSetQtIntPropertyROP", &[], || {
         let object = unsafe { qt_object(object)? };
-        object.set_int(&unsafe { extend::text(name, "name")? }, value);
+        object.set_int(&unsafe { property_name(name)? }, value);
         Ok(())
     })
 }
@@ -215,7 +229,7 @@ pub unsafe extern "C" fn mimiSetQtRealPropertyROP(
     extend::extension_api_mid_turn(&EXTENSION, "mimiSetQtRealPropertyROP", &[], || {
         let object = unsafe { qt_object(object)? };
         mitsuami_ffi::extend::finite("value", &[value])?;
-        object.set_real(&unsafe { extend::text(name, "name")? }, value);
+        object.set_real(&unsafe { property_name(name)? }, value);
         Ok(())
     })
 }
@@ -235,7 +249,7 @@ pub unsafe extern "C" fn mimiSetQtStringPropertyROP(
     extend::extension_api_mid_turn(&EXTENSION, "mimiSetQtStringPropertyROP", &[], || {
         let object = unsafe { qt_object(object)? };
         let value = unsafe { extend::text(value, "value")? };
-        object.set_str(&unsafe { extend::text(name, "name")? }, &value);
+        object.set_str(&unsafe { property_name(name)? }, &value);
         Ok(())
     })
 }
@@ -287,7 +301,7 @@ pub unsafe extern "C" fn mimiGetQtObjectPropertyROP(
     extend::extension_api_mid_turn(&EXTENSION, "mimiGetQtObjectPropertyROP", &[], || {
         let out = unsafe { extend::out_ref(value, "value")? };
         let object = unsafe { qt_object(object)? };
-        let name = unsafe { extend::text(name, "name")? };
+        let name = unsafe { property_name(name)? };
         *out = object.object(&name).map_or(std::ptr::null_mut(), |o| o.as_ptr());
         Ok(())
     })

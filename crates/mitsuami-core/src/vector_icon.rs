@@ -117,6 +117,11 @@ fn parse(data: &str) -> Result<(BezPath, bool), String> {
         _ => (data, false),
     };
     let path = BezPath::from_svg(data).map_err(|e| format!("bad path data: {e}"))?;
+    // SVG's numbers take exponents: `1e999` parses, as infinity, which no
+    // platform can draw.
+    if !path.is_empty() && !path.bounding_box().is_finite() {
+        return Err("bad path data: a number is too large".to_string());
+    }
     Ok((path, even_odd))
 }
 

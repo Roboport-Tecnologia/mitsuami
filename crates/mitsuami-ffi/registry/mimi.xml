@@ -826,7 +826,7 @@
             <member optional="true" len="null-terminated">const <type>char</type>* <name>body</name></member>
         </type>
         <type category="struct" name="MimiEventDataRowSelectionChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_LIST,MIMI_NODE_KIND_TABLE,MIMI_NODE_KIND_TREE">
-            <comment>The user changed which rows are selected: all of them, in the order of the rows. The keys live until the callback returns. Not sent for the app's own `mimiSetRowSelection`.</comment>
+            <comment>The user changed which rows are selected: all of them, in the order of the rows. The keys live until the callback returns. Not sent for the app's own `mimiSetRowSelection`, nor for selected rows its changes of rows take out.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_ROW_SELECTION_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
@@ -2233,7 +2233,7 @@
         <command>
             <proto><type>MimiBool32</type> <name>mimiIsNodeValid</name></proto>
             <param optional="true" kinds="all"><type>MimiNode</type> <name>node</name></param>
-            <comment>Whether `node` exists: made and not destroyed, by the app or with its window, its row or its parent. It asks quietly: the answer is the result, and nothing goes to the messenger either way, so an app can check that a node it kept (for a timer, a request's answer) is still there. `MIMI_FALSE` on another thread than the instance's, and once the node is destroyed, before its `NODE_DESTROYED` too.</comment>
+            <comment>Whether `node` exists: made and not destroyed, by the app or with its window, its row or its parent. It asks quietly: the answer is the result, and nothing goes to the messenger either way, so an app can check that a node it kept (for a timer, a request's answer) is still there. `MIMI_FALSE` on another thread than the instance's, once the node is destroyed (before its `NODE_DESTROYED` too), and where no call can ask about nodes: from a tweak, a native view's `pfnCreate`, or `pfnDraw`.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiGetNodeInstance</name></proto>
@@ -2541,7 +2541,7 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <param kinds="MIMI_NODE_KIND_LIST,MIMI_NODE_KIND_TABLE,MIMI_NODE_KIND_TREE"><type>MimiNode</type> <name>node</name></param>
             <param><type>uint32_t</type> <name>rowCount</name></param>
             <param len="rowCount">const <type>MimiRowKey</type>* <name>rows</name></param>
-            <comment>Selects the rows with these keys in a list, table or tree; none: no row is selected. Keys it doesn't have are kept, and selected once it has them. Not reported back as `ROW_SELECTION_CHANGED`.
+            <comment>Selects the rows with these keys in a list, table or tree; none: no row is selected. Keys it doesn't have are kept until its rows next change, and selected if they come with that change. Not reported back as `ROW_SELECTION_CHANGED`, nor are selected rows the app's changes of rows take out.
 
 `rows` points to `rowCount` keys.</comment>
         </command>

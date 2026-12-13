@@ -189,7 +189,10 @@ MIMI_API MimiResult mimiSetMenuBarPlaceROP(MimiInstance instance,
  * `"ScrollViewer.IsScrollInertiaEnabled"`. XAML resolves the name on the
  * element's type and converts the value, so C needs no COM. A property
  * the type hasn't, or a value that isn't one of it, fails, saying why.
- * A tweak may call it.
+ * A value starting with `{` is a markup extension (`{ThemeResource …}`),
+ * as in markup. The app's own classes need XAML metadata C apps haven't:
+ * set their properties on the platform's elements inside. A tweak may
+ * call it.
  *
  * `element` is a live `IInspectable *` on the instance's thread; `name`
  * and `value` are NUL-terminated strings.
@@ -200,8 +203,10 @@ MIMI_API MimiResult mimiSetWinUiPropertyROP(void* element, const char* name,
 /**
  * Merges a `ResourceDictionary`, in XAML, into an element's resources,
  * as markup's `MergedDictionaries` does: theme resources the element and
- * what's in it then take (a chosen tab in the content's colour). A tweak
- * may call it.
+ * what's in it then take (a chosen tab in the content's colour). Each
+ * call merges another: merge once per element, in a view's `pfnCreate`
+ * or the first time a tweak runs, not each time (a tweak runs again
+ * after its node's props change).
  *
  * `element` is a live `IInspectable *` on the instance's thread;
  * `resourceDictionaryXaml` is a NUL-terminated string.

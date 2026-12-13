@@ -954,7 +954,12 @@ pub unsafe extern "C" fn mimiShowFatalError(title: *const c_char, message: *cons
         let title = unsafe { text(title, "title")? };
         let message = unsafe { text(message, "message")? };
         let instance = SHARED.lock().map(|s| s.is_some()).unwrap_or(false);
-        let right = if instance { on_instance_thread().is_ok() } else { on_main_thread() };
+        // AppKit shows it only on the main thread, wherever the instance is.
+        let right = if instance {
+            on_instance_thread().is_ok() && (!cfg!(target_os = "macos") || on_main_thread())
+        } else {
+            on_main_thread()
+        };
         if !right {
             // Still where a person running it from a terminal sees it.
             eprintln!("{title}: {message}");

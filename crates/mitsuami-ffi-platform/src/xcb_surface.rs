@@ -41,7 +41,7 @@ pub struct MimiXcbSurfaceROP {
 /// @errors VALIDATION_FAILURE HANDLE_INVALID FEATURE_UNSUPPORTED FUNCTION_UNSUPPORTED RUNTIME_FAILURE
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiGetXcbSurfaceROP(surface: MimiSurface, handles: *mut MimiXcbSurfaceROP) -> MimiResult {
-    extend::extension_api(&EXTENSION, "mimiGetXcbSurfaceROP", &[("surface", surface.0)], || {
+    extend::extension_api_any_thread(&EXTENSION, "mimiGetXcbSurfaceROP", &[("surface", surface.0)], || {
         let out = unsafe { crate::out_struct(handles, "handles", MIMI_TYPE_XCB_SURFACE_ROP)? };
         match crate::handles(surface)? {
             (RawWindowHandle::Xcb(w), RawDisplayHandle::Xcb(d)) => {

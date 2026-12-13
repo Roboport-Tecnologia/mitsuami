@@ -877,9 +877,14 @@ pub(crate) fn end() {
     STATE.with(|s| {
         if let Some(s) = s.borrow_mut().as_mut() {
             s.ui = None;
-            let mut left: Vec<u64> = s.nodes.keys().copied().filter(|id| !s.destroyed.contains(id)).collect();
-            left.sort_unstable_by(|a, b| b.cmp(a));
-            s.destroyed.extend(left);
+            // Every node left, those the core dropped as the run ended
+            // among them (queued oldest first): newest first, so a node's
+            // children come before it.
+            let mut all: Vec<u64> = s.destroyed.drain(..).collect();
+            let queued: std::collections::HashSet<u64> = all.iter().copied().collect();
+            all.extend(s.nodes.keys().copied().filter(|id| !queued.contains(id)));
+            all.sort_unstable_by(|a, b| b.cmp(a));
+            s.destroyed.extend(all);
         }
     });
     deliver_destroyed();
@@ -896,7 +901,8 @@ fn warn_left_out() {
     let mut left: Vec<u64> = STATE.with(|s| {
         let s = s.borrow();
         let Some(s) = s.as_ref() else { return Vec::new() };
-        s.nodes.keys().copied().filter(|id| !s.destroyed.contains(id)).collect()
+        let destroyed: std::collections::HashSet<u64> = s.destroyed.iter().copied().collect();
+        s.nodes.keys().copied().filter(|id| !destroyed.contains(id)).collect()
     });
     left.retain(|id| {
         let id = NodeId::from_raw(*id);

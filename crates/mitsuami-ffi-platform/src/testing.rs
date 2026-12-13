@@ -103,7 +103,7 @@ pub unsafe extern "C" fn mimiFindNodeByA11yLabelROP(
         let found = ui.a11y_tree(id).and_then(|tree| {
             let mut stack = vec![&tree];
             while let Some(at) = stack.pop() {
-                if at.name.as_deref() == Some(label.as_str()) {
+                if same_text(at.name.as_ref(), &label) {
                     return Some(at.id);
                 }
                 stack.extend(at.children.iter().rev());
@@ -589,7 +589,13 @@ pub unsafe extern "C" fn mimiDragFilesROP(
             unsafe { extend::array(paths, pathCount, "paths")? }
                 .iter()
                 .enumerate()
-                .map(|(i, p)| unsafe { extend::path(*p, &format!("paths[{i}]")) })
+                .map(|(i, p)| {
+                    let what = format!("paths[{i}]");
+                    if p.is_null() {
+                        return Err(Error::of(&what, "null", format!("{what} is NULL")));
+                    }
+                    unsafe { extend::path(*p, &what) }
+                })
                 .collect()
         };
         let input = match drag {

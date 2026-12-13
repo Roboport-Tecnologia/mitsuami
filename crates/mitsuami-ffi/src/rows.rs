@@ -26,7 +26,8 @@ pub const MIMI_ROW_DROP_AT_END: MimiRowDrop = 2;
 
 /// The user changed which rows are selected: all of them, in the order of
 /// the rows. The keys live until the callback returns. Not sent for the
-/// app's own `mimiSetRowSelection`.
+/// app's own `mimiSetRowSelection`, nor for selected rows its changes of
+/// rows take out.
 #[repr(C)]
 pub struct MimiEventDataRowSelectionChanged {
     pub r#type: MimiStructureType,
@@ -103,15 +104,33 @@ pub(crate) fn parts() -> Parts {
     (signal(Vec::new()), Rc::new(RefCell::new(Vec::new())), ListHandle::new(), signal(HashMap::new()))
 }
 
+thread_local! {
+    /// The app is changing rows ([`app_change`]).
+    static APP_CHANGE: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Runs the app's change of rows (setting, inserting, removing them, a
+/// tree's children) as one: the list takes every splice in one turn, so a
+/// removal's indices are all used before an event can reach the app, and
+/// the rows the change takes out of the selection aren't reported as the
+/// user's choice.
+pub(crate) fn app_change<R>(f: impl FnOnce() -> R) -> R {
+    let outer = APP_CHANGE.replace(true);
+    let result = mitsuami::reactive::batch(f);
+    APP_CHANGE.set(outer);
+    result
+}
+
 /// Sends `ROW_SELECTION_CHANGED` when the user changes `selected`, not
-/// when the app does.
+/// when the app does: by `mimiSetRowSelection`, or by its change of rows
+/// taking selected ones out.
 pub(crate) fn report_selection(id: Rc<Cell<u64>>, selected: Signal<Vec<u64>>, set: Rc<RefCell<Vec<u64>>>) {
     watch(
         move || selected.get(),
         // What the app set comes back once; from then on the user can pick
         // it again.
         move |now, _| {
-            if set.replace(now.clone()) != *now {
+            if set.replace(now.clone()) != *now && !APP_CHANGE.get() {
                 let node = NodeId::from_raw(id.get());
                 events::emit(&MimiEventDataRowSelectionChanged {
                     r#type: MIMI_TYPE_EVENT_DATA_ROW_SELECTION_CHANGED,
@@ -345,8 +364,10 @@ pub(crate) unsafe fn unique_keys(keys: *const MimiRowKey, count: u32, what: &str
 }
 
 /// Selects the rows with these keys in a list, table or tree; none: no row
-/// is selected. Keys it doesn't have are kept, and selected once it has
-/// them. Not reported back as `ROW_SELECTION_CHANGED`.
+/// is selected. Keys it doesn't have are kept until its rows next change,
+/// and selected if they come with that change. Not reported back as
+/// `ROW_SELECTION_CHANGED`, nor are selected rows the app's changes of
+/// rows take out.
 ///
 /// # Safety
 /// `rows` points to `rowCount` keys.

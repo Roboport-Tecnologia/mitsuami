@@ -103,9 +103,28 @@ pub unsafe extern "C" fn mimiCreateGtkViewROP(
             .ok_or_else(|| extend::Error::of("createInfo.pfnCreate", "null", "createInfo.pfnCreate is NULL"))?;
         let user = info.userData as usize;
         let native = mitsuami::gtk::NativeView::gtk(move |_| {
-            use mitsuami::gtk::gtk::{self, glib::translate::from_glib_none, prelude::*};
+            use mitsuami::gtk::gtk::glib::gobject_ffi;
+            use mitsuami::gtk::gtk::{
+                self,
+                glib::translate::{IntoGlib, from_glib_none},
+                prelude::*,
+            };
             match crate::created(instance, || unsafe { create(user as *mut c_void) }) {
                 p if p.is_null() => gtk::Box::default().upcast(),
+                // A widget, checked: taken unchecked, any other object
+                // would be used as one (glib checks only in debug builds).
+                p if unsafe {
+                    gobject_ffi::g_type_check_instance_is_a(p.cast(), gtk::Widget::static_type().into_glib())
+                } == 0 =>
+                {
+                    extend::warn(
+                        "mimiCreateGtkViewROP",
+                        "not-widget",
+                        None,
+                        "pfnCreate returned an object that isn't a GtkWidget: the view is empty",
+                    );
+                    gtk::Box::default().upcast()
+                }
                 // Takes the floating reference.
                 p => unsafe { from_glib_none::<_, gtk::Widget>(p.cast::<gtk::ffi::GtkWidget>()) },
             }
