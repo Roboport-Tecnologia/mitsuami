@@ -563,6 +563,8 @@ fn layout(mask: MimiLayoutFlags) -> MimiLayoutInfo {
         gridColumnCount: 0,
         gridColumns: std::ptr::null(),
         hidden: 0,
+        gridRow: MimiGridPlacement::default(),
+        gridColumn: MimiGridPlacement::default(),
     }
 }
 
@@ -1159,6 +1161,18 @@ async fn a_layout_changes_only_what_its_mask_names(app: TestApp) {
     assert_eq!(style(column).grid_template_columns.len(), 1);
     grid.gridColumns = std::ptr::null();
     assert_eq!(unsafe { mimiSetLayout(column, &grid) }, MIMI_ERROR_VALIDATION_FAILURE);
+    // A grid's child goes where it says: from a line, across tracks.
+    let cell = make(&instance, MIMI_NODE_KIND_TEXT, c"Cell", c"cell");
+    let mut placed = layout(MIMI_LAYOUT_GRID_ROW_BIT | MIMI_LAYOUT_GRID_COLUMN_BIT);
+    placed.gridRow = MimiGridPlacement { start: 2, span: 0 };
+    placed.gridColumn = MimiGridPlacement { start: -1, span: 2 };
+    assert_eq!(unsafe { mimiSetLayout(cell, &placed) }, MIMI_SUCCESS);
+    let s = style(cell);
+    assert_eq!((s.grid_row.start, s.grid_row.span), (Some(2), None));
+    assert_eq!((s.grid_column.start, s.grid_column.span), (Some(-1), Some(2)));
+    placed.gridRow.start = 70_000;
+    assert_eq!(unsafe { mimiSetLayout(cell, &placed) }, MIMI_ERROR_VALIDATION_FAILURE);
+    assert!(last_message().contains("layoutInfo.gridRow.start is 70000"));
 }
 
 #[mitsuami_test::test]

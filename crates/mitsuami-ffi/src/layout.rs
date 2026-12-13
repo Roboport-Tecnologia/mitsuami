@@ -132,7 +132,22 @@ pub const MIMI_LAYOUT_GRID_COLUMNS_BIT: MimiLayoutFlags = 0x200000;
 /// shows again.
 pub const MIMI_LAYOUT_HIDDEN_BIT: MimiLayoutFlags = 0x400000;
 
-const ALL_BITS: MimiLayoutFlags = 0x7fffff;
+/// `gridRow`: the grid rows a child of a grid takes.
+pub const MIMI_LAYOUT_GRID_ROW_BIT: MimiLayoutFlags = 0x800000;
+/// `gridColumn`: the grid columns a child of a grid takes.
+pub const MIMI_LAYOUT_GRID_COLUMN_BIT: MimiLayoutFlags = 0x1000000;
+const ALL_BITS: MimiLayoutFlags = 0x1ffffff;
+
+/// Where a grid's child goes along one of its axes, as CSS's `grid-row`
+/// and `grid-column`: from line `start` (1 is the first; a negative one
+/// counts from the end; 0: where the grid's flow puts it), across `span`
+/// tracks (0: one).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct MimiGridPlacement {
+    pub start: i32,
+    pub span: u32,
+}
 
 /// Part of a node's layout: the fields `mask` names, as flexbox and CSS
 /// grid have them. Fields it doesn't name are left as they were, and
@@ -201,9 +216,31 @@ pub struct MimiLayoutInfo {
     pub gridColumns: *const MimiTrack,
     /// @mask MIMI_LAYOUT_HIDDEN_BIT
     pub hidden: MimiBool32,
+    /// @mask MIMI_LAYOUT_GRID_ROW_BIT
+    pub gridRow: MimiGridPlacement,
+    /// @mask MIMI_LAYOUT_GRID_COLUMN_BIT
+    pub gridColumn: MimiGridPlacement,
 }
 
 in_structure!(MimiLayoutInfo = MIMI_TYPE_LAYOUT_INFO);
+
+fn grid_placement(at: MimiGridPlacement, what: &str) -> Result<mitsuami::core::style::GridPlacement> {
+    let start = match at.start {
+        0 => None,
+        line => Some(
+            i16::try_from(line)
+                .map_err(|_| Error::of(what, "range", format!("{what}.start is {line}: a grid has fewer lines")))?,
+        ),
+    };
+    let span = match at.span {
+        0 => None,
+        tracks => Some(
+            u16::try_from(tracks)
+                .map_err(|_| Error::of(what, "range", format!("{what}.span is {tracks}: a grid has fewer tracks")))?,
+        ),
+    };
+    Ok(mitsuami::core::style::GridPlacement { start, span })
+}
 
 fn length(l: MimiLength, what: &str) -> Result<Length> {
     // NaN or an infinity would reach the layout, and every frame from it.
@@ -428,6 +465,17 @@ pub(crate) unsafe fn read(info: *const MimiLayoutInfo, what: &str) -> Result<Lay
             s.display = mitsuami::core::style::Display::Grid;
             s.grid_template_columns = columns.clone();
         }));
+    }
+    for (bit, at, field) in
+        [(MIMI_LAYOUT_GRID_ROW_BIT, l.gridRow, "gridRow"), (MIMI_LAYOUT_GRID_COLUMN_BIT, l.gridColumn, "gridColumn")]
+    {
+        if on(bit) {
+            let placement = grid_placement(at, &format!("{what}.{field}"))?;
+            match field {
+                "gridRow" => changes.push(Box::new(move |s| s.grid_row = placement)),
+                _ => changes.push(Box::new(move |s| s.grid_column = placement)),
+            }
+        }
     }
     if on(MIMI_LAYOUT_HIDDEN_BIT) {
         let hidden = boolean(l.hidden);

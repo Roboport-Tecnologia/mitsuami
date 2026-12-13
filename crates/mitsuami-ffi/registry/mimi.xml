@@ -619,6 +619,11 @@
             <member><type>MimiLength</type> <name>min</name></member>
             <member><type>MimiLength</type> <name>max</name></member>
         </type>
+        <type category="struct" name="MimiGridPlacement">
+            <comment>Where a grid's child goes along one of its axes, as CSS's `grid-row` and `grid-column`: from line `start` (1 is the first; a negative one counts from the end; 0: where the grid's flow puts it), across `span` tracks (0: one).</comment>
+            <member><type>int32_t</type> <name>start</name></member>
+            <member><type>uint32_t</type> <name>span</name></member>
+        </type>
         <type category="struct" name="MimiLayoutInfo" structextends="MimiNodeCreateInfo">
             <comment>Part of a node's layout: the fields `mask` names, as flexbox and CSS grid have them. Fields it doesn't name are left as they were, and aren't read. Chained on a `MimiNodeCreateInfo`, the node is made with it.</comment>
             <member values="MIMI_TYPE_LAYOUT_INFO"><type>MimiStructureType</type> <name>type</name></member>
@@ -650,6 +655,8 @@
             <member mask="MIMI_LAYOUT_GRID_COLUMNS_BIT"><type>uint32_t</type> <name>gridColumnCount</name></member>
             <member len="gridColumnCount" mask="MIMI_LAYOUT_GRID_COLUMNS_BIT">const <type>MimiTrack</type>* <name>gridColumns</name></member>
             <member mask="MIMI_LAYOUT_HIDDEN_BIT"><type>MimiBool32</type> <name>hidden</name></member>
+            <member mask="MIMI_LAYOUT_GRID_ROW_BIT"><type>MimiGridPlacement</type> <name>gridRow</name></member>
+            <member mask="MIMI_LAYOUT_GRID_COLUMN_BIT"><type>MimiGridPlacement</type> <name>gridColumn</name></member>
         </type>
         <type category="struct" name="MimiListCreateInfo">
             <comment>What `mimiCreateList` makes. Chain a `MimiLayoutInfo` on `next` to lay it out from the start.</comment>
@@ -1830,6 +1837,8 @@
         <enum value="0x100000" name="MIMI_LAYOUT_GRID_ROWS_BIT" comment="`gridRowCount` and `gridRows`: makes it a grid."/>
         <enum value="0x200000" name="MIMI_LAYOUT_GRID_COLUMNS_BIT" comment="`gridColumnCount` and `gridColumns`: makes it a grid."/>
         <enum value="0x400000" name="MIMI_LAYOUT_HIDDEN_BIT" comment="`hidden`: a hidden node takes no room, and keeps its layout for when it shows again."/>
+        <enum value="0x800000" name="MIMI_LAYOUT_GRID_ROW_BIT" comment="`gridRow`: the grid rows a child of a grid takes."/>
+        <enum value="0x1000000" name="MIMI_LAYOUT_GRID_COLUMN_BIT" comment="`gridColumn`: the grid columns a child of a grid takes."/>
     </enums>
     <enums name="MimiFileDropFlagBits" type="bitmask">
         <enum value="0x1" name="MIMI_FILE_DROP_FOLDERS_BIT" comment=""/>
@@ -2961,6 +2970,7 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <type name="MimiLength"/>
             <type name="MimiEdges"/>
             <type name="MimiTrack"/>
+            <type name="MimiGridPlacement"/>
             <type name="MimiLayoutInfo"/>
             <type name="MimiListCreateInfo"/>
             <type name="MimiMenuItem"/>

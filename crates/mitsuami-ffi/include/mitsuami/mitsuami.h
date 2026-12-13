@@ -1811,6 +1811,14 @@ typedef MimiFlags64 MimiLayoutFlags;
  * shows again.
  */
 #define MIMI_LAYOUT_HIDDEN_BIT ((MimiLayoutFlags)0x400000)
+/**
+ * `gridRow`: the grid rows a child of a grid takes.
+ */
+#define MIMI_LAYOUT_GRID_ROW_BIT ((MimiLayoutFlags)0x800000)
+/**
+ * `gridColumn`: the grid columns a child of a grid takes.
+ */
+#define MIMI_LAYOUT_GRID_COLUMN_BIT ((MimiLayoutFlags)0x1000000)
 
 /**
  * What a node takes dropped on it.
@@ -2008,6 +2016,7 @@ typedef struct MimiTranslationArg MimiTranslationArg;
 typedef struct MimiLength MimiLength;
 typedef struct MimiEdges MimiEdges;
 typedef struct MimiTrack MimiTrack;
+typedef struct MimiGridPlacement MimiGridPlacement;
 typedef struct MimiLayoutInfo MimiLayoutInfo;
 typedef struct MimiListCreateInfo MimiListCreateInfo;
 typedef struct MimiMenuItem MimiMenuItem;
@@ -3120,6 +3129,17 @@ struct MimiTrack {
 };
 
 /**
+ * Where a grid's child goes along one of its axes, as CSS's `grid-row`
+ * and `grid-column`: from line `start` (1 is the first; a negative one
+ * counts from the end; 0: where the grid's flow puts it), across `span`
+ * tracks (0: one).
+ */
+struct MimiGridPlacement {
+  int32_t start;
+  uint32_t span;
+};
+
+/**
  * Part of a node's layout: the fields `mask` names, as flexbox and CSS
  * grid have them. Fields it doesn't name are left as they were, and
  * aren't read. Chained on a `MimiNodeCreateInfo`, the node is made with
@@ -3161,6 +3181,8 @@ struct MimiLayoutInfo {
   uint32_t gridColumnCount;
   const MimiTrack* gridColumns;
   MimiBool32 hidden;
+  MimiGridPlacement gridRow;
+  MimiGridPlacement gridColumn;
 };
 
 /**
