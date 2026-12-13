@@ -238,8 +238,11 @@ fn xaml_error(what: &str, e: mitsuami::winui::windows_core::Error) -> extend::Er
 /// `"ScrollViewer.IsScrollInertiaEnabled"`. XAML resolves the name on the
 /// element's type and converts the value, so C needs no COM. A property
 /// the type hasn't, or a value that isn't one of it, fails, saying why.
-/// A value starting with `{` is a markup extension (`{ThemeResource …}`),
-/// as in markup. The app's own classes need XAML metadata C apps haven't:
+/// A value starting with `{` is a markup extension, as in markup. A
+/// `{ThemeResource …}` follows the theme live, as markup's does: XAML
+/// resolves one only in a style, so it's a setter in a style the element
+/// wears, based on the one it had, which every theme resource set on it
+/// shares. The app's own classes need XAML metadata C apps haven't:
 /// set their properties on the platform's elements inside. A tweak may
 /// call it.
 ///
@@ -266,16 +269,20 @@ pub unsafe extern "C" fn mimiSetWinUiPropertyROP(
         // `x:` is declared, as a page declares it, for `{x:Null}`.
         let class = object.GetRuntimeClassName().map_err(|e| xaml_error("element", e))?.to_string_lossy();
         let (namespace, ty) = class.rsplit_once('.').unwrap_or(("Microsoft.UI.Xaml.Controls", &class));
-        let xaml = format!(
-            r#"<Style xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:t="using:{namespace}" TargetType="t:{ty}"><Setter Property="{}" Value="{}"/></Style>"#,
-            attribute(&name),
-            attribute(&value)
-        );
+        let style = |setters: &str| {
+            format!(
+                r#"<Style xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:t="using:{namespace}" TargetType="t:{ty}">{setters}</Style>"#
+            )
+        };
         let setter = (|| -> mitsuami::winui::windows_core::Result<w::Setter> {
-            let style: w::Style = w::XamlReader::Load(&xaml)?.cast()?;
+            let style: w::Style = w::XamlReader::Load(&style(&setter(&name, &value)))?.cast()?;
             style.Setters()?.cast::<IVector<w::SetterBase>>()?.GetAt(0)?.cast()
         })()
         .map_err(|e| xaml_error("name and value", e))?;
+        let property = setter.Property().map_err(|e| xaml_error("name", e))?;
+        if value.trim_start().starts_with("{ThemeResource") {
+            return themed::wear(&object, &property, &name, Some(&value), &style);
+        }
         let set = (|| {
             // `{x:Null}`'s value is null, which windows-rs reads as an error
             // that succeeded.
@@ -284,10 +291,121 @@ pub unsafe extern "C" fn mimiSetWinUiPropertyROP(
                 Err(e) if e.code().is_ok() => None,
                 Err(e) => return Err(e),
             };
-            object.cast::<w::DependencyObject>()?.SetValue(&setter.Property()?, value.as_ref())
+            object.cast::<w::DependencyObject>()?.SetValue(&property, value.as_ref())
         })();
-        set.map_err(|e| xaml_error("name and value", e))
+        set.map_err(|e| xaml_error("name and value", e))?;
+        // A value of its own: the property's theme resource, if it had one,
+        // goes from the element's style.
+        themed::wear(&object, &property, &name, None, &style)
     })
+}
+
+/// A setter for a style's markup.
+fn setter(name: &str, value: &str) -> String {
+    format!(r#"<Setter Property="{}" Value="{}"/>"#, attribute(name), attribute(value))
+}
+
+/// The theme resources C set on elements, which XAML resolves only in a
+/// style: each such element wears one of its own, based on the style it
+/// had (mitsuami's look, or none), with a setter per theme resource set
+/// on it.
+mod themed {
+    use std::cell::RefCell;
+
+    use mitsuami::winui::bindings as w;
+    use mitsuami::winui::windows_core::{IInspectable, IUnknown, Interface, Weak};
+    use mitsuami_ffi::extend;
+
+    use super::{setter, xaml_error};
+
+    struct Themed {
+        element: Weak<IInspectable>,
+        /// The element's identity, its `IUnknown`.
+        identity: usize,
+        /// The style it wears, which these made.
+        worn: w::Style,
+        /// The style it had, which `worn` is based on.
+        base: Option<w::Style>,
+        /// Each theme resource set on it, by its property's name.
+        setters: Vec<(String, String)>,
+    }
+
+    thread_local! {
+        static THEMED: RefCell<Vec<Themed>> = const { RefCell::new(Vec::new()) };
+    }
+
+    fn identity(object: &impl Interface) -> mitsuami::winui::windows_core::Result<usize> {
+        Ok(object.cast::<IUnknown>()?.as_raw() as usize)
+    }
+
+    /// Sets `name` to `value`, a theme resource, in the style `object`
+    /// wears, or with none takes it out. `style` makes a style's markup
+    /// from its setters'.
+    pub(super) fn wear(
+        object: &IInspectable,
+        property: &w::DependencyProperty,
+        name: &str,
+        value: Option<&str>,
+        style: &dyn Fn(&str) -> String,
+    ) -> extend::Result<()> {
+        let id = identity(object).map_err(|e| xaml_error("element", e))?;
+        let mut entry = THEMED.with(|t| {
+            let mut t = t.borrow_mut();
+            // Elements gone take their records with them.
+            t.retain(|e| e.element.upgrade().is_some());
+            t.iter().position(|e| e.identity == id).map(|i| t.swap_remove(i))
+        });
+        let had = entry.as_ref().is_some_and(|e| e.setters.iter().any(|(n, _)| n == name));
+        if value.is_none() && !had {
+            if let Some(entry) = entry {
+                THEMED.with(|t| t.borrow_mut().push(entry));
+            }
+            return Ok(());
+        }
+        let Ok(element) = object.cast::<w::IFrameworkElement>() else {
+            return Err(extend::Error::of(
+                "element",
+                "style",
+                "a theme resource needs a style, and element isn't a FrameworkElement",
+            ));
+        };
+        let worn = (|| -> mitsuami::winui::windows_core::Result<()> {
+            // The style it wears now: this one's, unless the platform gave it
+            // another since (its look changed), which is the base then.
+            let current = match element.Style() {
+                Ok(style) => Some(style),
+                Err(e) if e.code().is_ok() => None,
+                Err(e) => return Err(e),
+            };
+            let ours = match (&current, &entry) {
+                (Some(current), Some(entry)) => identity(current)? == identity(&entry.worn)?,
+                _ => false,
+            };
+            let base = if ours { entry.as_ref().and_then(|e| e.base.clone()) } else { current };
+            let mut setters = entry.take().map(|e| e.setters).unwrap_or_default();
+            setters.retain(|(n, _)| n != name);
+            if let Some(value) = value {
+                setters.push((name.to_owned(), value.to_owned()));
+                // A value of the element's own would hide the style's.
+                object.cast::<w::DependencyObject>()?.ClearValue(property)?;
+            }
+            if setters.is_empty() {
+                return element.SetStyle(base.as_ref());
+            }
+            let markup: String = setters.iter().map(|(n, v)| setter(n, v)).collect();
+            let worn: w::Style = w::XamlReader::Load(&style(&markup))?.cast()?;
+            if let Some(base) = &base {
+                worn.cast::<w::IStyle>()?.SetBasedOn(base)?;
+            }
+            element.SetStyle(&worn)?;
+            entry = Some(Themed { element: object.downgrade()?, identity: id, worn, base, setters });
+            Ok(())
+        })();
+        if let Some(entry) = entry {
+            THEMED.with(|t| t.borrow_mut().push(entry));
+        }
+        worn.map_err(|e| xaml_error("name and value", e))
+    }
 }
 
 /// Merges a `ResourceDictionary`, in XAML, into an element's resources,

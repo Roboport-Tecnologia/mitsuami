@@ -936,10 +936,11 @@ on `mimi*` through libmitsuami's `mitsuami_helpers.h` (2026-12-13).
    app-wide choices (the menu bar's and toolbar's places, where windows
    open, the menu bar in full screen) set before the run, and has them
    refused during it. They found `x:` undeclared in the setter's
-   markup and `{x:Null}` refused as an error, both fixed.
-   `{ThemeResource …}` still doesn't take, though the function's
-   comment offers it: XAML resolves a theme resource only once a style
-   is applied, so its value can't be lifted out of a setter.)
+   markup and `{x:Null}` refused as an error, both fixed, and
+   `{ThemeResource …}` refused, as XAML resolves a theme resource only in
+   a style: it's now a setter in a style the element wears, based on the
+   one it had, and follows the theme live over the node's look
+   (2026-12-13).)
    With the generator a crate, what the wrappers (§12b) need of the
    ABI: `mimiGetNodeInstance`, the core's tables of which kinds take
    which props and send which events (§13), the check they give every

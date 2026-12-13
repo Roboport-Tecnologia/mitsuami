@@ -198,8 +198,11 @@ MIMI_API MimiResult mimiSetMenuBarPlaceROP(MimiInstance instance,
  * `"ScrollViewer.IsScrollInertiaEnabled"`. XAML resolves the name on the
  * element's type and converts the value, so C needs no COM. A property
  * the type hasn't, or a value that isn't one of it, fails, saying why.
- * A value starting with `{` is a markup extension (`{ThemeResource …}`),
- * as in markup. The app's own classes need XAML metadata C apps haven't:
+ * A value starting with `{` is a markup extension, as in markup. A
+ * `{ThemeResource …}` follows the theme live, as markup's does: XAML
+ * resolves one only in a style, so it's a setter in a style the element
+ * wears, based on the one it had, which every theme resource set on it
+ * shares. The app's own classes need XAML metadata C apps haven't:
  * set their properties on the platform's elements inside. A tweak may
  * call it.
  *

@@ -367,6 +367,73 @@ mod winui {
         assert_eq!(mimiSetWinUiTweakROP(other, None, std::ptr::null_mut()), MIMI_ERROR_VALIDATION_FAILURE);
     }
 
+    thread_local! {
+        static THEMED: RefCell<Option<IInspectable>> = const { RefCell::new(None) };
+    }
+
+    unsafe extern "C" fn theme_foreground(_node: MimiNode, element: *mut c_void, _user: *mut c_void) {
+        let foreground = c"{ThemeResource TextFillColorPrimaryBrush}";
+        let set = unsafe { mimiSetWinUiPropertyROP(element, c"Foreground".as_ptr(), foreground.as_ptr()) };
+        assert_eq!(set, MIMI_SUCCESS);
+        let element = unsafe { IInspectable::from_raw_borrowed(&element) }.expect("the node's element");
+        THEMED.with(|t| *t.borrow_mut() = Some(element.clone()));
+    }
+
+    /// A text's foreground in `theme`.
+    fn foreground(text: &IInspectable, theme: w::ElementTheme) -> w::Color {
+        let element = text.cast::<w::IFrameworkElement>().unwrap();
+        element.SetRequestedTheme(theme).unwrap();
+        let brush = text.cast::<w::DependencyObject>().unwrap().GetValue(&w::TextBlock::ForegroundProperty().unwrap());
+        brush.unwrap().cast::<w::ISolidColorBrush>().unwrap().Color().unwrap()
+    }
+
+    /// A theme resource set by name follows the theme live, over the
+    /// node's own look, as markup's does; a value of the element's own
+    /// then takes its place.
+    #[mitsuami_test::test]
+    async fn a_theme_resource_follows_the_theme_over_the_node_s_look(app: TestApp) {
+        let instance = Instance::attach(app.ui(), true);
+        let label = node(&instance, MIMI_NODE_KIND_TEXT, c"Themed");
+        // mitsuami's look for a caption: a style of its own.
+        assert_eq!(mimiSetEnumProperty(label, MIMI_ENUM_PROPERTY_TEXT_STYLE, MIMI_TEXT_STYLE_CAPTION), MIMI_SUCCESS);
+        app.mount(move || Adopt(label));
+        assert_eq!(mimiSetWinUiTweakROP(label, Some(theme_foreground), std::ptr::null_mut()), MIMI_SUCCESS);
+        app.settle().await;
+        if app.is_headless() {
+            return;
+        }
+        let text = THEMED.with(|t| t.borrow_mut().take()).expect("the tweak ran");
+        let light = foreground(&text, w::ElementTheme::Light);
+        let dark = foreground(&text, w::ElementTheme::Dark);
+        // Primary text is near black in light, white in dark.
+        assert!(light.r < 0x40 && dark.r > 0xC0, "light {light:?}, dark {dark:?}");
+        // The caption's look stays under it.
+        assert_eq!(text.cast::<w::ITextBlock>().unwrap().FontSize().unwrap(), 12.0);
+
+        // The tweak runs again as the label changes: still one theme style.
+        assert_eq!(unsafe { mimiSetTextProperty(label, MIMI_TEXT_PROPERTY_TEXT, c"Again".as_ptr()) }, MIMI_SUCCESS);
+        app.settle().await;
+        let text = THEMED.with(|t| t.borrow_mut().take()).expect("the tweak ran again");
+        assert!(foreground(&text, w::ElementTheme::Dark).r > 0xC0);
+        assert_eq!(text.cast::<w::ITextBlock>().unwrap().FontSize().unwrap(), 12.0);
+
+        // A value of its own takes the theme resource's place.
+        assert_eq!(mimiSetWinUiTweakROP(label, None, std::ptr::null_mut()), MIMI_SUCCESS);
+        let red = unsafe { mimiSetWinUiPropertyROP(text.as_raw(), c"Foreground".as_ptr(), c"#FFFF0000".as_ptr()) };
+        assert_eq!(red, MIMI_SUCCESS);
+        for theme in [w::ElementTheme::Light, w::ElementTheme::Dark] {
+            let color = foreground(&text, theme);
+            assert_eq!((color.r, color.g, color.b), (0xFF, 0, 0));
+        }
+        assert_eq!(text.cast::<w::ITextBlock>().unwrap().FontSize().unwrap(), 12.0);
+        // An unknown resource, and one on what has no style, say why.
+        let unknown = c"{ThemeResource NoSuchResourceBrush}";
+        assert_eq!(
+            unsafe { mimiSetWinUiPropertyROP(text.as_raw(), c"Foreground".as_ptr(), unknown.as_ptr()) },
+            MIMI_ERROR_VALIDATION_FAILURE
+        );
+    }
+
     /// C sets XAML properties by name, in markup's syntax, and merges
     /// resources, and hears why what XAML refuses didn't take.
     #[mitsuami_test::test]
@@ -388,6 +455,8 @@ mod winui {
         assert_eq!(set(c"ToolTipService.ToolTip", c"A hint"), MIMI_SUCCESS);
         assert_eq!(set(c"Style", c"{StaticResource CaptionTextBlockStyle}"), MIMI_SUCCESS);
         assert_eq!(set(c"Tag", c"{x:Null}"), MIMI_SUCCESS);
+        // A theme resource, on an element in no window yet.
+        assert_eq!(set(c"Foreground", c"{ThemeResource TextFillColorSecondaryBrush}"), MIMI_SUCCESS);
         let read = text.cast::<w::ITextBlock>().unwrap();
         assert_eq!(read.Text().unwrap(), "Tab\there <&>");
         assert_eq!(read.FontSize().unwrap(), 20.0);
