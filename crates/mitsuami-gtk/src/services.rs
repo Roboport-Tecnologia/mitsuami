@@ -780,7 +780,98 @@ pub struct GtkServices {
 /// on and what cancels them, when it goes or the app dismisses them.
 #[derive(Default)]
 struct OpenDialogs {
-    open: Vec<(DialogId, Option<NodeId>, gio::Cancellable)>,
+    open: Vec<(DialogId, Option<NodeId>, Cancel)>,
+}
+
+/// What closes an open dialog.
+#[derive(Clone)]
+struct Cancel {
+    cancellable: gio::Cancellable,
+    /// A file dialog's window, which GTK's portal chooser exports first.
+    exported: Option<gtk::Window>,
+}
+
+impl Cancel {
+    /// Cancels the dialog, a file dialog once it's safe to. GTK's portal
+    /// chooser asks for its window's handle as it shows, and the answer,
+    /// coming later, reads what cancelling frees: GTK 4.24 crashed when a
+    /// dialog was cancelled at once (pymitsuami, on Broadway). So a file
+    /// dialog is cancelled after that answer: from an idle below GTK's
+    /// own, where the answer comes from one (X11, Broadway), or on
+    /// Wayland once the compositor answers a handle asked for after it.
+    fn cancel(&self) {
+        let Some(window) = &self.exported else { return self.cancellable.cancel() };
+        let cancellable = self.cancellable.clone();
+        let later = move || cancellable.cancel();
+        if let Some(later) = window.surface().and_then(|surface| after_wayland_export(&surface, later)) {
+            glib::idle_add_local_full(glib::Priority::LOW, move || {
+                later();
+                glib::ControlFlow::Break
+            });
+        }
+    }
+}
+
+/// Runs `then` once the compositor has answered a handle of the surface's
+/// asked for now, so once it has answered every one asked for before
+/// (they're answered in order), and drops the handle. Gives `then` back
+/// where it can't: a surface that isn't Wayland's, or GTK before 4.12,
+/// where a surface's handles can't be asked for twice. Looked up at run
+/// time, so the backend needn't link GDK's Wayland side.
+fn after_wayland_export<F: FnOnce() + 'static>(surface: &gdk::Surface, then: F) -> Option<F> {
+    type Exported = unsafe extern "C" fn(*mut gdk::ffi::GdkToplevel, *const std::ffi::c_char, glib::ffi::gpointer);
+    type Export = unsafe extern "C" fn(
+        *mut gdk::ffi::GdkToplevel,
+        Exported,
+        glib::ffi::gpointer,
+        glib::ffi::GDestroyNotify,
+    ) -> glib::ffi::gboolean;
+    type Drop = unsafe extern "C" fn(*mut gdk::ffi::GdkToplevel, *const std::ffi::c_char);
+    struct Calls {
+        export: Export,
+        drop: Drop,
+    }
+    static CALLS: std::sync::OnceLock<Option<Calls>> = std::sync::OnceLock::new();
+    // SAFETY: the symbols, if GDK has them, are these functions (GTK 4.12's
+    // `gdk_wayland_toplevel_export_handle` and `drop_exported_handle`).
+    let calls = CALLS.get_or_init(|| unsafe {
+        let export = libc::dlsym(libc::RTLD_DEFAULT, c"gdk_wayland_toplevel_export_handle".as_ptr());
+        let drop = libc::dlsym(libc::RTLD_DEFAULT, c"gdk_wayland_toplevel_drop_exported_handle".as_ptr());
+        (!export.is_null() && !drop.is_null()).then(|| Calls {
+            export: std::mem::transmute::<*mut libc::c_void, Export>(export),
+            drop: std::mem::transmute::<*mut libc::c_void, Drop>(drop),
+        })
+    });
+    let wayland = glib::Type::from_name("GdkWaylandToplevel").is_some_and(|t| surface.type_().is_a(t));
+    let (Some(calls), true) = (calls, wayland) else { return Some(then) };
+
+    struct Pending {
+        then: Option<Box<dyn FnOnce()>>,
+        drop: Drop,
+    }
+    unsafe extern "C" fn exported(
+        toplevel: *mut gdk::ffi::GdkToplevel,
+        handle: *const std::ffi::c_char,
+        data: glib::ffi::gpointer,
+    ) {
+        // SAFETY: `data` is the `Pending` below, until `forget` frees it.
+        let pending = unsafe { &mut *(data as *mut Pending) };
+        if !handle.is_null() {
+            unsafe { (pending.drop)(toplevel, handle) };
+        }
+        if let Some(then) = pending.then.take() {
+            then();
+        }
+    }
+    unsafe extern "C" fn forget(data: glib::ffi::gpointer) {
+        // SAFETY: made by `Box::into_raw` below; GDK frees it once.
+        drop(unsafe { Box::from_raw(data as *mut Pending) });
+    }
+    let pending = Box::into_raw(Box::new(Pending { then: Some(Box::new(then)), drop: calls.drop }));
+    let toplevel = surface.as_ptr() as *mut gdk::ffi::GdkToplevel;
+    // SAFETY: a Wayland toplevel, and callbacks of the types GDK calls.
+    unsafe { (calls.export)(toplevel, exported, pending as glib::ffi::gpointer, Some(forget)) };
+    None
 }
 
 impl GtkServices {
@@ -797,16 +888,18 @@ impl GtkServices {
     }
 
     /// The window a dialog goes on, and the cancellable that closes it,
-    /// with that window or when dismissed. `done` forgets the dialog once
-    /// it has answered.
+    /// with that window or when dismissed (a file dialog's safely: see
+    /// [`Cancel`]). `done` forgets the dialog once it has answered.
     fn open_dialog(
         &self,
         dialog: DialogId,
         parent: Option<NodeId>,
+        file: bool,
     ) -> (Option<gtk::Window>, gio::Cancellable, Box<dyn Fn()>) {
         let cancellable = gio::Cancellable::new();
         let (node, window) = dialog_parent(&self.backend, parent).unzip();
-        self.dialogs.borrow_mut().open.push((dialog, node, cancellable.clone()));
+        let exported = window.clone().filter(|_| file);
+        self.dialogs.borrow_mut().open.push((dialog, node, Cancel { cancellable: cancellable.clone(), exported }));
         let dialogs = Rc::downgrade(&self.dialogs);
         let done = move || {
             if let Some(dialogs) = dialogs.upgrade() {
@@ -875,7 +968,7 @@ impl Services for GtkServices {
         // convention is the least committal one (Cancel).
         let cancel = buttons.len() - 1;
         dialog.set_cancel_button(cancel as i32);
-        let (window, cancellable, done) = self.open_dialog(id, parent);
+        let (window, cancellable, done) = self.open_dialog(id, parent, false);
         // Cancelled (its window went): an error, so the cancel button.
         dialog.choose(window.as_ref(), Some(&cancellable), move |result| {
             done();
@@ -900,7 +993,7 @@ impl Services for GtkServices {
         if let Some(folder) = existing_folder(&request.start_folder) {
             dialog.set_initial_folder(Some(&gio::File::for_path(folder)));
         }
-        let (window, cancellable, done) = self.open_dialog(id, parent);
+        let (window, cancellable, done) = self.open_dialog(id, parent, true);
         let reply = Rc::new(once(Box::new(move |paths| {
             done();
             reply(paths)
@@ -939,7 +1032,7 @@ impl Services for GtkServices {
         if let Some(folder) = existing_folder(&request.start_folder) {
             dialog.set_initial_folder(Some(&gio::File::for_path(folder)));
         }
-        let (window, cancellable, done) = self.open_dialog(id, parent);
+        let (window, cancellable, done) = self.open_dialog(id, parent, true);
         dialog.save(window.as_ref(), Some(&cancellable), move |result| {
             done();
             reply(result.ok().and_then(|f| path(&f)))
@@ -990,7 +1083,7 @@ impl Services for GtkServices {
     /// GTK's dialogs take a cancellable for this: cancelled, they close and
     /// answer with an error, which is the cancel answer.
     fn window_destroyed(&mut self, window: NodeId) {
-        let gone: Vec<gio::Cancellable> = {
+        let gone: Vec<Cancel> = {
             let dialogs = self.dialogs.borrow();
             dialogs.open.iter().filter(|(_, w, _)| *w == Some(window)).map(|(.., c)| c.clone()).collect()
         };
@@ -1014,9 +1107,9 @@ impl Services for GtkServices {
 
     /// Cancelled, it closes and answers as its cancel would.
     fn dismiss(&mut self, dialog: DialogId) {
-        let cancellable = self.dialogs.borrow().open.iter().find(|(d, ..)| *d == dialog).map(|(.., c)| c.clone());
-        if let Some(cancellable) = cancellable {
-            cancellable.cancel();
+        let cancel = self.dialogs.borrow().open.iter().find(|(d, ..)| *d == dialog).map(|(.., c)| c.clone());
+        if let Some(cancel) = cancel {
+            cancel.cancel();
         }
     }
 

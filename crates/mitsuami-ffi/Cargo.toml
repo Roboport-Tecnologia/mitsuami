@@ -49,5 +49,9 @@ name = "runs"
 harness = false
 
 [[test]]
+name = "dialog_cancel"
+harness = false
+
+[[test]]
 name = "header"
 harness = false

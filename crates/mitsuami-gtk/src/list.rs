@@ -560,17 +560,14 @@ pub(crate) fn adw_spinner_type() -> Option<glib::Type> {
     })
 }
 
-/// A tree row's spinner, hidden, showing at once when it's shown: Nautilus's
-/// rows' `AdwSpinner`, which spins while it's mapped and draws in full from
-/// its first frame. GTK's own spinner, since 4.20 an animated icon, fades
-/// in over half a second as it starts spinning, after the core's own wait
-/// (`Tree::loading`); without libadwaita 1.6 it's the one, and it spins
-/// from the start, so only its visibility changes.
 /// The platform's spinner, spinning: libadwaita's, as GNOME apps show
 /// one since libadwaita 1.6 replaced GTK's with it, else GTK's. GTK's, an
 /// animated icon since GTK 4.20, showed nothing in the spinner example in
 /// a real window on Wayland (Hyprland, 2026-10-28; GNOME, 2026-12-13),
-/// though it spun on Broadway.
+/// though it spun on Broadway, and fades in over half a second as it
+/// starts; libadwaita's draws in full from its first frame, as a tree
+/// row's (Nautilus's rows') shows at once after the core's own wait
+/// (`Tree::loading`).
 pub(crate) fn spinner() -> gtk::Widget {
     match adw_spinner_type().and_then(|t| glib::Object::with_type(t).downcast::<gtk::Widget>().ok()) {
         Some(spinner) => spinner,
