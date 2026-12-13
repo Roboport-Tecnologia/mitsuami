@@ -2025,11 +2025,12 @@ fn api_enums_and_commands(api: &Api, x: &mut String) {
         for v in values {
             let _ = writeln!(
                 x,
-                "        <enum value=\"{}\" name=\"{}\"{}{} comment=\"{}\"/>",
+                "        <enum value=\"{}\" name=\"{}\"{}{}{} comment=\"{}\"/>",
                 v.value,
                 v.name,
                 if v.doc.tag("path").is_some() { " path=\"true\"" } else { "" },
-                format!("{}{}", default_attrs(&v.doc), extra(&v.name)),
+                default_attrs(&v.doc),
+                extra(&v.name),
                 attribute_comment(&v.doc)
             );
         }
