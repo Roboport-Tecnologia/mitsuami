@@ -163,7 +163,10 @@ struct Inner {
     menu_installs: BTreeMap<Option<NodeId>, u64>,
     /// Menu item ids are unique across every bar.
     next_menu_id: u32,
-    menu_queue: std::collections::VecDeque<u32>,
+    /// Menu items chosen, waiting for their handlers. In a cell of its
+    /// own: the platform may choose one while the tree is borrowed (GTK
+    /// runs a menu's action at once when a test presses its shortcut).
+    menu_queue: Rc<RefCell<std::collections::VecDeque<u32>>>,
     /// The app's Quit item in each menu bar (the app's, `None`, or a
     /// window's), if it has one that's enabled.
     quit_items: BTreeMap<Option<NodeId>, u32>,

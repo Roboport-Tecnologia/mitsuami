@@ -18,8 +18,8 @@ impl Ui {
     fn dispatch_events(&self) {
         loop {
             let chosen = {
-                let mut inner = self.inner.borrow_mut();
-                let id = inner.menu_queue.pop_front();
+                let inner = self.inner.borrow();
+                let id = inner.menu_queue.borrow_mut().pop_front();
                 id.and_then(|id| {
                     let mut bars = inner.menu_handlers.values().chain(std::iter::once(&inner.tray_handlers));
                     bars.find_map(|handlers| handlers.get(&id)).cloned()
@@ -164,7 +164,7 @@ impl Ui {
         let queued = {
             let inner = self.inner.borrow();
             !inner.events.is_empty()
-                || !inner.menu_queue.is_empty()
+                || !inner.menu_queue.borrow().is_empty()
                 || !inner.notification_queue.is_empty()
                 || !inner.reopen_queue.is_empty()
                 || inner.commit_scheduled
@@ -193,7 +193,7 @@ impl Ui {
             let idle = {
                 let inner = self.inner.borrow();
                 inner.events.is_empty()
-                    && inner.menu_queue.is_empty()
+                    && inner.menu_queue.borrow().is_empty()
                     && inner.notification_queue.is_empty()
                     && inner.reopen_queue.is_empty()
             };

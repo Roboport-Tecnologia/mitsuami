@@ -453,7 +453,7 @@ impl Ui {
             (quit, inner.events.clone(), inner.windows.clone())
         };
         match quit {
-            Some(id) => self.inner.borrow_mut().menu_queue.push_back(id),
+            Some(id) => self.inner.borrow().menu_queue.borrow_mut().push_back(id),
             None => {
                 for window in windows {
                     events.emit(window, UiEvent::WindowCloseRequested);
@@ -466,9 +466,15 @@ impl Ui {
     /// What platforms call with the id of the item chosen.
     fn menu_activate(&self) -> Rc<dyn Fn(u32)> {
         let weak = self.downgrade();
+        let queue = self.inner.borrow().menu_queue.clone();
         Rc::new(move |id| {
-            if let Some(ui) = weak.upgrade() {
-                ui.inner.borrow_mut().menu_queue.push_back(id);
+            queue.borrow_mut().push_back(id);
+            // With the tree borrowed, the platform chose it inside a call
+            // of the core's (a test's synthesized shortcut), which
+            // dispatches events as it returns.
+            if let Some(ui) = weak.upgrade()
+                && ui.inner.try_borrow_mut().is_ok()
+            {
                 ui.changed();
             }
         })

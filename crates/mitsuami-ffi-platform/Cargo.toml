@@ -35,5 +35,9 @@ name = "before_run"
 harness = false
 
 [[test]]
+name = "menu_shortcuts"
+harness = false
+
+[[test]]
 name = "header"
 harness = false
