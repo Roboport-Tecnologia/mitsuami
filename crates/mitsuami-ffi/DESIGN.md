@@ -932,7 +932,10 @@ on `mimi*` through libmitsuami's `mitsuami_helpers.h` (2026-12-13).
    gets its node's element after its props, a view hosts the app's
    element and lets it go with its node, and C sets XAML properties by
    name, attached ones and `{StaticResource …}` and `{x:Null}` included,
-   and merges resources. They found `x:` undeclared in the setter's
+   and merges resources; `tests/before_run.rs` runs an instance with the
+   app-wide choices (the menu bar's and toolbar's places, where windows
+   open, the menu bar in full screen) set before the run, and has them
+   refused during it. They found `x:` undeclared in the setter's
    markup and `{x:Null}` refused as an error, both fixed.
    `{ThemeResource …}` still doesn't take, though the function's
    comment offers it: XAML resolves a theme resource only once a style
