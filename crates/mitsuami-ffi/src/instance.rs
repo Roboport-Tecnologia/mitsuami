@@ -385,6 +385,7 @@ pub unsafe extern "C" fn mimiCreateInstance(
                 observers: Vec::new(),
                 tray: None,
                 sizes: HashMap::new(),
+                menu_bars: HashMap::new(),
                 names: HashMap::new(),
                 shown: std::collections::HashSet::new(),
                 unnamed_check: Vec::new(),

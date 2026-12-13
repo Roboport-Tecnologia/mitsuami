@@ -158,6 +158,9 @@ mod needs_echo {
     };
 }
 
+/// What a test does inside an event, with the event's node.
+type Hook = RefCell<Option<Box<dyn Fn(MimiNode)>>>;
+
 // The test binary is a library of the core and these.
 mitsuami_ffi::extensions![echo, needs_echo];
 
@@ -171,6 +174,11 @@ thread_local! {
     static DESTROYED_IN: std::cell::Cell<MimiInstance> = const { std::cell::Cell::new(MimiInstance(0)) };
     /// The paths events gave, as their bytes: the platform's, not text.
     static PATH_BYTES: RefCell<Vec<Vec<u8>>> = const { RefCell::new(Vec::new()) };
+    /// What a test does as a row is activated, inside the event.
+    static ON_ACTIVATED: Hook = const { RefCell::new(None) };
+    /// What a test does as the user changes the rows selected, inside the
+    /// event.
+    static ON_SELECTED: Hook = const { RefCell::new(None) };
 }
 
 /// Keeps the bytes of the `count` paths at `paths`.
@@ -322,11 +330,21 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
             }
             MIMI_TYPE_EVENT_DATA_ROW_SELECTION_CHANGED => {
                 let e = cast!(MimiEventDataRowSelectionChanged);
+                ON_SELECTED.with(|a| {
+                    if let Some(act) = &*a.borrow() {
+                        act(e.node)
+                    }
+                });
                 let rows = std::slice::from_raw_parts(e.rows, e.rowCount as usize);
                 format!("rows {} {rows:?}", tag(e.nodeUserData))
             }
             MIMI_TYPE_EVENT_DATA_ROW_ACTIVATED => {
                 let e = cast!(MimiEventDataRowActivated);
+                ON_ACTIVATED.with(|a| {
+                    if let Some(act) = &*a.borrow() {
+                        act(e.node)
+                    }
+                });
                 format!("activated {} row {}", tag(e.nodeUserData), e.row)
             }
             MIMI_TYPE_EVENT_DATA_ROWS_MOVED => {
@@ -1868,6 +1886,68 @@ async fn rows_the_app_removes_leave_the_selection_unreported(app: TestApp) {
     let mut count = 0;
     assert_eq!(unsafe { mimiGetRowSelection(list, 0, &mut count, std::ptr::null_mut()) }, MIMI_SUCCESS);
     assert_eq!(count, 0);
+}
+
+/// A window's menu bar replaced while a row is activated stays. The bar
+/// set as the user selected the row was set in the scope of the watch
+/// that reports selections; replacing the rows changed the selection, the
+/// watch ran again, and its last run's scope, ending, took the window's
+/// bar away: the new one, and GTK's menu button with it (the C showcase's
+/// Shortcuts page, 2026-12-13).
+#[mitsuami_test::test]
+async fn a_menu_bar_set_as_a_row_is_activated_stays(app: TestApp) {
+    let instance = Instance::attach(app.ui());
+    let mut sized = layout(MIMI_LAYOUT_HEIGHT_BIT);
+    sized.height = points(200.0);
+    let mut info = list_info(0);
+    info.next = (&sized as *const MimiLayoutInfo).cast();
+    let mut list = MimiNode::NULL;
+    assert_eq!(unsafe { mimiCreateList(instance.0, &info, &mut list) }, MIMI_SUCCESS);
+    assert_eq!(set_text(list, MIMI_TEXT_PROPERTY_A11Y_LABEL, c"Places"), MIMI_SUCCESS);
+    app.mount(move || Adopt(list));
+    let keys = [1u64, 2, 3];
+    assert_eq!(unsafe { mimiSetRows(list, 3, keys.as_ptr()) }, MIMI_SUCCESS);
+    let window = MimiNode(app.window().raw());
+    let bar = |disabled: MimiBool32| {
+        [
+            menu_item(MIMI_MENU_ITEM_KIND_SUBMENU_BEGIN, 0, c"Go"),
+            MimiMenuItem { disabled, ..menu_item(MIMI_MENU_ITEM_KIND_ITEM, 10, c"Up") },
+            menu_item(MIMI_MENU_ITEM_KIND_SUBMENU_END, 0, c""),
+        ]
+    };
+    let first = bar(MIMI_TRUE);
+    assert_eq!(unsafe { mimiSetMenuBar(instance.0, window, 3, first.as_ptr()) }, MIMI_SUCCESS);
+    app.settle().await;
+    // As the showcase does: the bar set again as the user selects a row,
+    // then into the row, the rows replaced, and Up enabled now that
+    // there's somewhere to go up to.
+    let inst = instance.0;
+    ON_SELECTED.with(|a| {
+        *a.borrow_mut() = Some(Box::new(move |_| {
+            let same = bar(MIMI_TRUE);
+            assert_eq!(unsafe { mimiSetMenuBar(inst, window, 3, same.as_ptr()) }, MIMI_SUCCESS);
+        }))
+    });
+    ON_ACTIVATED.with(|a| {
+        *a.borrow_mut() = Some(Box::new(move |list| {
+            let deeper = [4u64, 5];
+            assert_eq!(unsafe { mimiSetRows(list, 2, deeper.as_ptr()) }, MIMI_SUCCESS);
+            let enabled = bar(MIMI_FALSE);
+            assert_eq!(unsafe { mimiSetMenuBar(inst, window, 3, enabled.as_ptr()) }, MIMI_SUCCESS);
+        }))
+    });
+    app.get_by_role(Role::ListItem, "Item 2").select().await;
+    app.get_by_role(Role::List, "Places").press(Key::Enter).await;
+    app.settle().await;
+    ON_ACTIVATED.with(|a| *a.borrow_mut() = None);
+    ON_SELECTED.with(|a| *a.borrow_mut() = None);
+    let order = heard();
+    assert!(order.iter().any(|e| e.starts_with("activated")));
+    // The selection the new rows took out is the app's doing, even from
+    // inside an event, where the list takes the rows after the call.
+    assert!(!order.contains(&"rows list []".to_string()), "{order:?}");
+    let shown = app.services().window_menu(window.id()).expect("the window keeps its menu bar");
+    assert!(shown.items().iter().all(|item| item.enabled), "and it's the new one");
 }
 
 #[mitsuami_test::test]

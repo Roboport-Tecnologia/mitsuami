@@ -158,6 +158,9 @@ struct Inner {
     menu_handlers: BTreeMap<Option<NodeId>, std::collections::HashMap<u32, Handler0>>,
     /// The effect keeping each menu bar up to date.
     menu_effects: BTreeMap<Option<NodeId>, mitsuami_reactive::Effect>,
+    /// How many menus each target has had installed: a scope that ends
+    /// takes its menus away only if none came after them.
+    menu_installs: BTreeMap<Option<NodeId>, u64>,
     /// Menu item ids are unique across every bar.
     next_menu_id: u32,
     menu_queue: std::collections::VecDeque<u32>,
@@ -319,6 +322,7 @@ impl Ui {
                 focused: BTreeMap::new(),
                 menu_handlers: BTreeMap::new(),
                 menu_effects: BTreeMap::new(),
+                menu_installs: BTreeMap::new(),
                 next_menu_id: 1,
                 menu_queue: Default::default(),
                 quit_items: BTreeMap::new(),

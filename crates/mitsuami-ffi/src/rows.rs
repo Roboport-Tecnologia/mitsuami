@@ -123,14 +123,34 @@ pub(crate) fn app_change<R>(f: impl FnOnce() -> R) -> R {
 
 /// Sends `ROW_SELECTION_CHANGED` when the user changes `selected`, not
 /// when the app does: by `mimiSetRowSelection`, or by its change of rows
-/// taking selected ones out.
+/// taking selected ones out (told apart by what's left: only rows that
+/// left the list are gone).
 pub(crate) fn report_selection(id: Rc<Cell<u64>>, selected: Signal<Vec<u64>>, set: Rc<RefCell<Vec<u64>>>) {
     watch(
         move || selected.get(),
         // What the app set comes back once; from then on the user can pick
         // it again.
         move |now, _| {
-            if set.replace(now.clone()) != *now && !APP_CHANGE.get() {
+            let before = set.replace(now.clone());
+            // Only rows that left the list dropped: the app's change of
+            // rows took them out, which no user can, whenever the list
+            // takes it (in an event handler, after `app_change` returns).
+            let pruned = || {
+                let list = MimiNode(id.get());
+                let kept: Option<Vec<u64>> = with_rows(list, "node", |_, _, state| {
+                    Ok(before
+                        .iter()
+                        .copied()
+                        .filter(|k| match &state.tree {
+                            Some(tree) => tree.data.with_untracked(|d| d.parent.contains_key(k)),
+                            None => state.members.borrow().contains(k),
+                        })
+                        .collect())
+                })
+                .ok();
+                kept.as_ref() == Some(now)
+            };
+            if before != *now && !APP_CHANGE.get() && !pruned() {
                 let node = NodeId::from_raw(id.get());
                 events::emit(&MimiEventDataRowSelectionChanged {
                     r#type: MIMI_TYPE_EVENT_DATA_ROW_SELECTION_CHANGED,

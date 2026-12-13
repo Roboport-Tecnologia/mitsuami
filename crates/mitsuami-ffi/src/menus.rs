@@ -348,9 +348,20 @@ pub unsafe extern "C" fn mimiSetMenuBar(
             };
             bar = bar.menu(menu_of(menu, MIMI_MENU_TARGET_MENU_BAR, owner));
         }
-        match owner {
+        // A scope of its own, not the current one: set during an event
+        // (a list's ROW_ACTIVATED, in the scope of the row the list then
+        // let go), the bar went with that row, and the window's menu
+        // button with it (the C showcase on GTK, 2026-12-13). The bar it
+        // replaces goes after, its scope's end leaving this one, so a
+        // change of items' states is made in place, as an open menu needs.
+        let scope = Owner::new_root();
+        scope.with(|| match owner {
             Some(window) => ui.set_window_menu(window, bar),
             None => ui.set_menu(bar),
+        });
+        let old = STATE.with(|s| s.borrow_mut().as_mut().and_then(|s| s.menu_bars.insert(window.0, scope)));
+        if let Some(old) = old {
+            old.dispose();
         }
         Ok(())
     })

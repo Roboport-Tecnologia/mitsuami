@@ -192,6 +192,10 @@ pub(crate) struct State {
     pub tray: Option<mitsuami::reactive::Owner>,
     /// Nodes that report their size, and what watches it.
     pub sizes: HashMap<u64, mitsuami::reactive::Owner>,
+    /// Each menu bar's scope, by window (0: the app's): a bar ends with
+    /// it, replaced, rather than with whatever scope was current when the
+    /// app set it (a list's row, during its ROW_ACTIVATED).
+    pub menu_bars: HashMap<u64, mitsuami::reactive::Owner>,
     /// Nodes' debug names, for messages.
     pub names: HashMap<u64, std::ffi::CString>,
     /// Nodes that have been in a window, for the warning about one

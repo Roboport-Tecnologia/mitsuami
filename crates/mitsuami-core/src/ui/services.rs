@@ -206,16 +206,18 @@ impl Ui {
     /// Installs a window's own menus, shown with the app's, until the
     /// current scope ends. A [`MenuBar`] in the window's content does this.
     pub fn set_window_menu(&self, window: NodeId, menu: MenuBar) {
-        self.install_menu(Some(window), menu);
+        let install = self.install_menu(Some(window), menu);
         let ui = self.downgrade();
         mitsuami_reactive::on_cleanup(move || {
             if let Some(ui) = ui.upgrade() {
-                ui.remove_menu(Some(window));
+                ui.remove_menu(Some(window), install);
             }
         });
     }
 
-    fn install_menu(&self, target: Option<NodeId>, menu: MenuBar) {
+    /// Installs `target`'s menus, returning which install of the target's
+    /// this is, for [`remove_menu`](Self::remove_menu).
+    fn install_menu(&self, target: Option<NodeId>, menu: MenuBar) -> u64 {
         // Handlers run in the scope the menu was installed from, so they
         // can spawn tasks that live as long as it.
         let scope = mitsuami_reactive::Owner::current();
@@ -255,15 +257,28 @@ impl Ui {
             drop(inner);
             ui.services.borrow_mut().set_menu(target, &data, activate.clone());
         });
-        if let Some(replaced) = self.inner.borrow_mut().menu_effects.insert(target, effect) {
+        let (replaced, install) = {
+            let mut inner = self.inner.borrow_mut();
+            let install = inner.menu_installs.entry(target).or_default();
+            *install += 1;
+            let install = *install;
+            (inner.menu_effects.insert(target, effect), install)
+        };
+        if let Some(replaced) = replaced {
             replaced.dispose();
         }
+        install
     }
 
-    /// Removes a window's menus, when the scope that installed them ends.
-    fn remove_menu(&self, target: Option<NodeId>) {
+    /// Removes a window's menus, when the scope that installed them ends:
+    /// unless menus installed since have replaced them, as a C app's
+    /// replacement does, whose scope ends after it.
+    fn remove_menu(&self, target: Option<NodeId>, install: u64) {
         let effect = {
             let mut inner = self.inner.borrow_mut();
+            if inner.menu_installs.get(&target) != Some(&install) {
+                return;
+            }
             inner.menu_handlers.remove(&target);
             inner.quit_items.remove(&target);
             inner.menu_effects.remove(&target)
