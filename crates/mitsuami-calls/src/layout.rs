@@ -120,8 +120,14 @@ pub fn laid(style: &Style) -> Laid {
     let columns: Vec<_> = s.grid_template_columns.iter().map(|t| track_of(t, &mut gaps)).collect();
     info.gridRowCount = u32::try_from(rows.len()).unwrap_or(u32::MAX);
     info.gridColumnCount = u32::try_from(columns.len()).unwrap_or(u32::MAX);
-    if s.display == Display::Grid || !rows.is_empty() || !columns.is_empty() {
-        info.mask |= sys::MIMI_LAYOUT_GRID_ROWS_BIT | sys::MIMI_LAYOUT_GRID_COLUMNS_BIT;
+    // Always: a node is a grid while it has tracks, so none takes a grid
+    // that was back to a flex box.
+    info.mask |= sys::MIMI_LAYOUT_GRID_ROWS_BIT | sys::MIMI_LAYOUT_GRID_COLUMNS_BIT;
+    if s.display == Display::Grid && rows.is_empty() && columns.is_empty() {
+        gaps.push("a grid with no tracks of its own");
+    }
+    if s.align_content.is_some() {
+        gaps.push("a wrapped flex's line alignment (align-content)");
     }
     if matches!(s.flex_direction, FlexDirection::RowReverse | FlexDirection::ColumnReverse) {
         gaps.push("a reversed direction");

@@ -72,6 +72,8 @@ pub struct Calls {
     cell_hosts: RefCell<HashMap<(NodeId, RowKey, usize), NodeId>>,
     live_cells: RefCell<HashMap<(NodeId, RowKey), usize>>,
     building_cells: RefCell<Option<BuildingCells>>,
+    /// The deadline the one armed C timer fires for, if one is.
+    armed: std::cell::Cell<Option<Duration>>,
     /// Menus built as they open, by node and C menu target.
     menus_on_open: RefCell<HashMap<(NodeId, sys::MimiMenuTarget), mitsuami_model::services::MenuOnOpen>>,
 }
@@ -139,6 +141,7 @@ impl Calls {
             building: RefCell::default(),
             row_nodes: RefCell::default(),
             menus_on_open: RefCell::default(),
+            armed: std::cell::Cell::new(None),
             cell_nodes: RefCell::default(),
             cell_hosts: RefCell::default(),
             live_cells: RefCell::default(),
@@ -270,11 +273,12 @@ impl Calls {
                 });
             }
             let size = node.map(|id| self.measured_size(Some(id)));
-            if let Some(observer) = self.observers.borrow_mut().get_mut(&key) {
+            let signal = self.observers.borrow_mut().get_mut(&key).map(|observer| {
                 observer.node = node;
-                if let Some(size) = size {
-                    observer.size.set(size);
-                }
+                observer.size
+            });
+            if let (Some(signal), Some(size)) = (signal, size) {
+                self.set_sizes(vec![(signal, size)]);
             }
         }
     }
@@ -283,11 +287,23 @@ impl Calls {
     fn resized(&self, id: NodeId, size: Size) {
         self.sizes.borrow_mut().insert(id, size);
         let signals: Vec<_> = self.observers.borrow().values().filter(|o| o.node == Some(id)).map(|o| o.size).collect();
-        for signal in signals {
-            if signal.get_untracked() != size {
-                signal.set(size);
-            }
-        }
+        self.set_sizes(signals.into_iter().map(|s| (s, size)).collect());
+    }
+
+    /// Sets watched sizes, with no borrow held (an effect they run may
+    /// watch another), only those that changed and still live, in the
+    /// views' scope, as the core's layout does.
+    fn set_sizes(&self, sizes: Vec<(mitsuami_reactive::Signal<Size>, Size)>) {
+        let ui = self.ui();
+        mitsuami_model::task::with_current(&ui, || {
+            mitsuami_reactive::batch(|| {
+                for (signal, size) in sizes {
+                    if signal.is_alive() && signal.get_untracked() != size {
+                        signal.set(size);
+                    }
+                }
+            });
+        });
     }
 
     /// Hands `event` to node `id`'s handlers, in its scope, then runs what
@@ -346,9 +362,14 @@ impl Calls {
         self.sizes.borrow_mut().remove(&id);
     }
 
-    /// A one-shot C timer for the next deadline, which polls the tasks.
+    /// A one-shot C timer for the next deadline, which polls the tasks:
+    /// one at a time, armed again only for an earlier deadline or once it
+    /// has fired, so tasks waiting don't pile up timers with each event.
     fn arm_timer(&self) {
         let Some(deadline) = self.executor.next_deadline() else { return };
+        if self.armed.get().is_some_and(|armed| armed <= deadline) {
+            return;
+        }
         let wait = deadline.saturating_sub(self.executor.now());
         let info = sys::MimiTimerCreateInfo {
             r#type: sys::MIMI_TYPE_TIMER_CREATE_INFO,
@@ -361,13 +382,16 @@ impl Calls {
         }
         // One fire: its listener destroys it, then frees this, so it never
         // fires with this gone, even with the Calls gone first.
-        let data = Box::into_raw(Box::new(Fire { calls: self.me.clone(), destroy: self.api.mimiDestroyTimer }));
+        let data =
+            Box::into_raw(Box::new(Fire { calls: self.me.clone(), destroy: self.api.mimiDestroyTimer, deadline }));
         if unsafe { (self.api.mimiSetTimerListener)(timer, Some(timer_fired), data as *mut c_void) }
             != sys::MIMI_SUCCESS
         {
             unsafe { (self.api.mimiDestroyTimer)(timer) };
             drop(unsafe { Box::from_raw(data) });
+            return;
         }
+        self.armed.set(Some(deadline));
     }
 }
 
@@ -428,6 +452,7 @@ unsafe extern "C" fn poll_once(user_data: *mut c_void) {
 struct Fire {
     calls: Weak<Calls>,
     destroy: unsafe extern "C" fn(sys::MimiTimer) -> sys::MimiResult,
+    deadline: Duration,
 }
 
 unsafe extern "C" fn timer_fired(event: *const sys::MimiEventDataBaseHeader, user_data: *mut c_void) {
@@ -439,6 +464,10 @@ unsafe extern "C" fn timer_fired(event: *const sys::MimiEventDataBaseHeader, use
     let fire = unsafe { Box::from_raw(user_data as *mut Fire) };
     unsafe { (fire.destroy)(fired.timer) };
     if let Some(calls) = fire.calls.upgrade() {
+        // The one armed: the next deadline arms the next.
+        if calls.armed.get() == Some(fire.deadline) {
+            calls.armed.set(None);
+        }
         calls.run_tasks();
     }
 }
@@ -690,7 +719,7 @@ impl Calls {
                 self.ok(unsafe { (api.mimiSetTextProperty)(n, property, value.as_ptr()) });
             }
             Carried::Path(property, path) => {
-                let value = c(&path.to_string_lossy());
+                let value = path_bytes(&path);
                 self.ok(unsafe { (api.mimiSetTextProperty)(n, property, value.as_ptr()) });
             }
             Carried::Bool(property, value) => self.ok(unsafe { (api.mimiSetBoolProperty)(n, property, flag(value)) }),
@@ -770,6 +799,9 @@ impl Calls {
                 }
             }
             Carried::Call(_) if matches!(prop, Prop::Sort(_)) => {
+                if let Prop::Sort(None) = &prop {
+                    self.gap("a table's sort taken away (C sets one, and can't clear it)");
+                }
                 if let Prop::Sort(Some(sort)) = &prop {
                     let order = match sort.order {
                         mitsuami_model::widget::SortOrder::Ascending => sys::MIMI_SORT_ORDER_ASCENDING,
@@ -828,6 +860,22 @@ impl Calls {
 
     /// The library builds a row of `list`: the model's `List` mounts into it.
     fn build(&self, list: NodeId, row: NodeId, key: RowKey) {
+        // The library built this key's row again, before its old row's end
+        // is heard: the list lets the old one go first, or it'd keep the
+        // key mounted and leave the new row empty.
+        let stale: Vec<NodeId> = self
+            .row_nodes
+            .borrow()
+            .iter()
+            .filter(|(node, (l, k))| **node != row && *l == list && *k == key)
+            .map(|(node, _)| *node)
+            .collect();
+        if !stale.is_empty() {
+            for node in &stale {
+                self.row_nodes.borrow_mut().remove(node);
+            }
+            self.dispatch(list, &UiEvent::RowHidden(key));
+        }
         self.row_nodes.borrow_mut().insert(row, (list, key));
         // Heard so its end tells the list the row went.
         self.add_handler(row, Rc::new(|_: &UiEvent| {}));
@@ -905,6 +953,18 @@ impl Calls {
     /// The library builds a cell of `table`: the row's first mounts the
     /// model's row, and each cell gets its host.
     fn build_cell(&self, table: NodeId, cell: NodeId, key: RowKey, column: usize) {
+        // The library built a cell again for a row the list has mounted:
+        // the row's mounted again, from its first cell built.
+        let rebuilt = self
+            .cell_nodes
+            .borrow()
+            .iter()
+            .any(|(node, (t, k, c))| *node != cell && *t == table && *k == key && *c == column);
+        if rebuilt {
+            self.cell_nodes.borrow_mut().retain(|_, (t, k, _)| !(*t == table && *k == key));
+            self.live_cells.borrow_mut().remove(&(table, key));
+            self.dispatch(table, &UiEvent::RowHidden(key));
+        }
         self.cell_nodes.borrow_mut().insert(cell, (table, key, column));
         *self.live_cells.borrow_mut().entry((table, key)).or_default() += 1;
         self.add_handler(cell, Rc::new(|_: &UiEvent| {}));
@@ -1201,12 +1261,14 @@ impl Operations for Calls {
         }
         let info = laid.info();
         self.ok(unsafe { (self.api.mimiSetLayout)(node(id), &info) });
-        // Text alignment and direction are enum properties in C.
-        if let Some(align) = style.text_align {
-            let value = match align {
-                mitsuami_model::widget::TextAlign::Start => sys::MIMI_TEXT_ALIGN_START,
-                mitsuami_model::widget::TextAlign::Center => sys::MIMI_TEXT_ALIGN_CENTER,
-                mitsuami_model::widget::TextAlign::End => sys::MIMI_TEXT_ALIGN_END,
+        // Text alignment and direction are enum properties in C. None is
+        // the start, C's default: sent when it goes back to none.
+        let was_align = self.styles.borrow().get(&id).and_then(|s| s.text_align);
+        if style.text_align.is_some() || was_align.is_some() {
+            let value = match style.text_align {
+                Some(mitsuami_model::widget::TextAlign::Center) => sys::MIMI_TEXT_ALIGN_CENTER,
+                Some(mitsuami_model::widget::TextAlign::End) => sys::MIMI_TEXT_ALIGN_END,
+                Some(mitsuami_model::widget::TextAlign::Start) | None => sys::MIMI_TEXT_ALIGN_START,
             };
             self.ok(unsafe { (self.api.mimiSetEnumProperty)(node(id), sys::MIMI_ENUM_PROPERTY_TEXT_ALIGN, value) });
         }
@@ -1641,7 +1703,7 @@ impl Operations for Calls {
         let filters = Filters::new(&request.filters);
         let title = request.title.as_deref().map(c);
         let name = request.default_name.as_deref().map(c);
-        let start = request.start_folder.as_ref().map(|p| c(&p.to_string_lossy()));
+        let start = request.start_folder.as_deref().map(path_bytes);
         let info = sys::MimiSaveFileDialogInfo {
             r#type: sys::MIMI_TYPE_SAVE_FILE_DIALOG_INFO,
             window: parent.and_then(|p| self.window_of(p)).map_or(sys::MimiNode::NULL, node),

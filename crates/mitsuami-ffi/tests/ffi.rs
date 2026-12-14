@@ -1705,6 +1705,10 @@ async fn a_nodes_user_data_can_be_given_after_it_is_made(app: TestApp) {
     assert_eq!(mimiSetNodeUserData(button, std::ptr::null_mut()), MIMI_SUCCESS);
     app.get_by_role(Role::Button, "Go").click().await;
     assert_eq!(heard(), ["click -"]);
+    // Still watched: its end is heard, once.
+    assert_eq!(mimiDestroyNode(button), MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(heard().iter().filter(|e| e.starts_with("destroyed")).count(), 1);
     assert_eq!(mimiSetNodeUserData(MimiNode(u64::MAX), std::ptr::null_mut()), MIMI_ERROR_HANDLE_INVALID);
 }
 

@@ -668,7 +668,7 @@
             <member mask="MIMI_LAYOUT_JUSTIFY_CONTENT_BIT" default="MIMI_JUSTIFY_AUTO"><type>MimiJustify</type> <name>justifyContent</name></member>
             <member mask="MIMI_LAYOUT_POSITION_BIT" default="MIMI_POSITION_RELATIVE"><type>MimiPosition</type> <name>position</name></member>
             <member mask="MIMI_LAYOUT_POSITION_BIT" default="MIMI_LENGTH_UNIT_AUTO"><type>MimiEdges</type> <name>inset</name></member>
-            <member mask="MIMI_LAYOUT_GRID_ROWS_BIT" default="0"><type>uint32_t</type> <name>gridRowCount</name></member>
+            <member mask="MIMI_LAYOUT_GRID_ROWS_BIT" default="0"><type>uint32_t</type> <name>gridRowCount</name><comment>A node is a grid while it has tracks, its rows' or its columns': none for both makes it a flex box again.</comment></member>
             <member len="gridRowCount" mask="MIMI_LAYOUT_GRID_ROWS_BIT" default="">const <type>MimiTrack</type>* <name>gridRows</name></member>
             <member mask="MIMI_LAYOUT_GRID_COLUMNS_BIT" default="0"><type>uint32_t</type> <name>gridColumnCount</name></member>
             <member len="gridColumnCount" mask="MIMI_LAYOUT_GRID_COLUMNS_BIT" default="">const <type>MimiTrack</type>* <name>gridColumns</name></member>

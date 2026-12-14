@@ -359,16 +359,24 @@ pub unsafe extern "C" fn mimiCreateScrollView(
 pub extern "C" fn mimiSetNodeUserData(node: MimiNode, userData: *mut c_void) -> MimiResult {
     api("mimiSetNodeUserData", &[("node", node.0)], || {
         kinds::node("mimiSetNodeUserData", "node", node)?;
-        crate::node(node)?;
-        STATE.with(|s| {
+        let (ui, id) = crate::node(node)?;
+        // The map is also which nodes are watched: NULL is 0 in it, never
+        // an entry taken out, which would leave its listeners without its
+        // NODE_DESTROYED and have it watched again, twice over.
+        let watched = STATE.with(|s| {
             let mut s = s.borrow_mut();
             let nodes = &mut s.as_mut().expect("checked").nodes;
-            if userData.is_null() {
-                nodes.remove(&node.0);
-            } else {
-                nodes.insert(node.0, userData as usize);
+            match nodes.get_mut(&node.0) {
+                Some(user) => {
+                    *user = userData as usize;
+                    true
+                }
+                None => false,
             }
         });
+        if !watched {
+            events::watch(&ui, id, userData);
+        }
         Ok(())
     })
 }

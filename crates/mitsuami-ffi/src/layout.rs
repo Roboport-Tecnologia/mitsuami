@@ -229,6 +229,9 @@ pub struct MimiLayoutInfo {
     /// @mask MIMI_LAYOUT_POSITION_BIT
     /// @default MIMI_LENGTH_UNIT_AUTO
     pub inset: MimiEdges,
+    /// A node is a grid while it has tracks, its rows' or its columns':
+    /// none for both makes it a flex box again.
+    ///
     /// @mask MIMI_LAYOUT_GRID_ROWS_BIT
     /// @default 0
     pub gridRowCount: u32,
@@ -501,6 +504,7 @@ pub(crate) unsafe fn read(info: *const MimiLayoutInfo, what: &str) -> Result<Lay
         changes.push(Box::new(move |s| {
             s.display = mitsuami::core::style::Display::Grid;
             s.grid_template_rows = rows.clone();
+            ungrid(s);
         }));
     }
     if on(MIMI_LAYOUT_GRID_COLUMNS_BIT) {
@@ -508,6 +512,7 @@ pub(crate) unsafe fn read(info: *const MimiLayoutInfo, what: &str) -> Result<Lay
         changes.push(Box::new(move |s| {
             s.display = mitsuami::core::style::Display::Grid;
             s.grid_template_columns = columns.clone();
+            ungrid(s);
         }));
     }
     for (bit, at, field) in
@@ -581,4 +586,12 @@ pub unsafe extern "C" fn mimiGetNodeFrame(node: MimiNode, frame: *mut MimiRect2D
             .into();
         Ok(())
     })
+}
+
+/// A grid with no tracks left is a flex box again: C has no other way
+/// back from a grid, which a Rust style has (its `display`).
+fn ungrid(s: &mut mitsuami::core::style::Style) {
+    if s.grid_template_rows.is_empty() && s.grid_template_columns.is_empty() {
+        s.display = mitsuami::core::style::Display::Flex;
+    }
 }

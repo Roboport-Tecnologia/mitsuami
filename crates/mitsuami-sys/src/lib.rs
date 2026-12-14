@@ -2712,6 +2712,8 @@ pub struct MimiLayoutInfo {
     pub justifyContent: MimiJustify,
     pub position: MimiPosition,
     pub inset: MimiEdges,
+    /// A node is a grid while it has tracks, its rows' or its columns':
+    /// none for both makes it a flex box again.
     pub gridRowCount: u32,
     pub gridRows: *const MimiTrack,
     pub gridColumnCount: u32,
