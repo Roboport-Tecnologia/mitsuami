@@ -43,6 +43,7 @@ pub(crate) static COMMANDS: &[(bool, Function)] = &[
     (false, crate::function!(mimiGetNodeFrame)),
     (false, crate::function!(mimiGetNodeInstance)),
     (false, crate::function!(mimiGetNodeKind)),
+    (false, crate::function!(mimiGetNodeListenerData)),
     (false, crate::function!(mimiGetParent)),
     (false, crate::function!(mimiGetPlatformMetrics)),
     (false, crate::function!(mimiGetRowSelection)),

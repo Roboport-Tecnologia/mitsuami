@@ -502,6 +502,26 @@ async fn a_plug_in_hears_its_nodes_before_the_app_and_sends_its_own_events(app: 
     assert_eq!(destroyed, ["destroyed -", "destroyed column", "destroyed field"]);
 
     // A listener is a function, on a node there is.
+    // Its data is found again from the node, by the listener: each its
+    // own, none on a node it wasn't added to, and none once the node is
+    // gone, which is no error.
+    let data_of = |node: MimiNode, listener: PFN_mimiNodeListener| {
+        let (mut found, mut data) = (MIMI_TRUE, std::ptr::dangling_mut::<c_void>());
+        let result = unsafe { mimiGetNodeListenerData(node, listener, &mut found, &mut data) };
+        (result, found == MIMI_TRUE, data)
+    };
+    unsafe extern "C" fn another(_: *const MimiEventDataBaseHeader, _: *mut c_void) {}
+    let (kept, field_of_kept) = counted(&instance, c"kept", c"kept field");
+    let tagged = c"another's".as_ptr() as *mut c_void;
+    assert_eq!(mimiAddNodeListener(kept, Some(another), tagged), MIMI_SUCCESS);
+    messages();
+    assert_eq!(data_of(kept, Some(another)), (MIMI_SUCCESS, true, tagged));
+    assert_eq!(data_of(field_of_kept, Some(another)), (MIMI_SUCCESS, false, std::ptr::null_mut()));
+    assert_eq!(data_of(column, Some(another)), (MIMI_SUCCESS, false, std::ptr::null_mut()));
+    assert!(messages().is_empty(), "nothing is said about a node that's gone");
+    assert_eq!(data_of(kept, None).0, MIMI_ERROR_VALIDATION_FAILURE);
+    messages();
+
     let (other, _) = counted(&instance, c"other", c"other field");
     assert_eq!(mimiAddNodeListener(other, None, std::ptr::null_mut()), MIMI_ERROR_VALIDATION_FAILURE);
     assert!(last_message().contains("[MIMI-AddNodeListener-pfnListener-null]"));

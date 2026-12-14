@@ -10,7 +10,7 @@ use core::ffi::{CStr, c_char, c_void};
 // What a plug-in is written with, by hand. Its `Error` and `Result` stay in it:
 // the names are everyone's.
 pub mod plugin;
-pub use plugin::{Extension, Function, api, c_string, load, ok, say, text};
+pub use plugin::{Extension, Function, api, c_string, listener_data, load, ok, say, text};
 
 // The extensions a library may have in it, each declared in a module of its own.
 pub mod extensions;
@@ -4301,6 +4301,22 @@ pub struct Api {
     ///
     /// `kind` is valid for a write.
     pub mimiGetNodeKind: unsafe extern "C" fn(node: MimiNode, kind: *mut MimiNodeKind) -> MimiResult,
+    /// The `userData` a listener was added to `node` with: where what follows
+    /// a node keeps its state, found again from the node alone, as the app
+    /// finds its own in an event's `nodeUserData`. `pfnListener` is the key,
+    /// so each finds only its own. `*found` says whether `node` has that
+    /// listener; without it, or once the node is gone, it's false and
+    /// `*userData` NULL, and nothing is said to the messenger, as
+    /// `mimiIsNodeValid` says nothing: asking is how a control's functions
+    /// tell their own nodes from others. Added twice, the first.
+    ///
+    /// `found` and `userData` are valid for writes.
+    pub mimiGetNodeListenerData: unsafe extern "C" fn(
+        node: MimiNode,
+        pfnListener: PFN_mimiNodeListener,
+        found: *mut MimiBool32,
+        userData: *mut *mut c_void,
+    ) -> MimiResult,
     /// A node's parent: `MIMI_NULL_HANDLE` for a window, or a node in no tree.
     ///
     /// `parent` is valid for a write.
@@ -5253,6 +5269,17 @@ impl Api {
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(node: MimiNode, kind: *mut MimiNodeKind) -> MimiResult,
                 >(find(c"mimiGetNodeKind")?)
+            },
+            mimiGetNodeListenerData: unsafe {
+                core::mem::transmute::<
+                    unsafe extern "C" fn(),
+                    unsafe extern "C" fn(
+                        node: MimiNode,
+                        pfnListener: PFN_mimiNodeListener,
+                        found: *mut MimiBool32,
+                        userData: *mut *mut c_void,
+                    ) -> MimiResult,
+                >(find(c"mimiGetNodeListenerData")?)
             },
             mimiGetParent: unsafe {
                 core::mem::transmute::<

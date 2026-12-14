@@ -4425,6 +4425,9 @@ typedef MimiResult (*PFN_mimiGetEventNode)(const MimiEventDataBaseHeader* event,
                                            MimiEventDataNodeHeader* header);
 typedef MimiResult (*PFN_mimiGetEventRequest)(
     const MimiEventDataBaseHeader* event, MimiEventDataRequestHeader* header);
+typedef MimiResult (*PFN_mimiGetNodeListenerData)(
+    MimiNode node, PFN_mimiNodeListener pfnListener, MimiBool32* found,
+    void** userData);
 typedef MimiResult (*PFN_mimiAddNodeListener)(MimiNode node,
                                               PFN_mimiNodeListener pfnListener,
                                               void* userData);
@@ -4776,6 +4779,22 @@ MIMI_API MimiResult mimiGetEventNode(const MimiEventDataBaseHeader* event,
  */
 MIMI_API MimiResult mimiGetEventRequest(const MimiEventDataBaseHeader* event,
                                         MimiEventDataRequestHeader* header);
+
+/**
+ * The `userData` a listener was added to `node` with: where what follows
+ * a node keeps its state, found again from the node alone, as the app
+ * finds its own in an event's `nodeUserData`. `pfnListener` is the key,
+ * so each finds only its own. `*found` says whether `node` has that
+ * listener; without it, or once the node is gone, it's false and
+ * `*userData` NULL, and nothing is said to the messenger, as
+ * `mimiIsNodeValid` says nothing: asking is how a control's functions
+ * tell their own nodes from others. Added twice, the first.
+ *
+ * `found` and `userData` are valid for writes.
+ */
+MIMI_API MimiResult mimiGetNodeListenerData(MimiNode node,
+                                            PFN_mimiNodeListener pfnListener,
+                                            MimiBool32* found, void** userData);
 
 /**
  * Calls `pfnListener` with each event about `node` from now on, before

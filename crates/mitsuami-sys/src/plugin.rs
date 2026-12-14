@@ -216,6 +216,18 @@ pub fn say(
     unsafe { (api().mimiSubmitDebugMessage)(instance, severity, &data) };
 }
 
+/// What `listener` was added to `node` with (`mimiGetNodeListenerData`):
+/// a control's state, from its node alone. `None` if `node` hasn't that
+/// listener (it's another's node) or is gone.
+pub fn listener_data(
+    node: MimiNode,
+    listener: unsafe extern "C" fn(*const MimiEventDataBaseHeader, *mut core::ffi::c_void),
+) -> Option<*mut core::ffi::c_void> {
+    let (mut found, mut data) = (MIMI_FALSE, std::ptr::null_mut());
+    let result = unsafe { (api().mimiGetNodeListenerData)(node, Some(listener), &mut found, &mut data) };
+    (result == MIMI_SUCCESS && found != MIMI_FALSE).then_some(data)
+}
+
 /// `text` for C: what follows a NUL in it is cut.
 pub fn c_string(text: &str) -> CString {
     CString::new(text.split('\0').next().unwrap_or_default()).unwrap_or_default()

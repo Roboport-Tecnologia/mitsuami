@@ -2056,6 +2056,16 @@
 
 `event` points to an event the callback was given, while the callback runs; `header` is valid for a write.</comment>
         </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiGetNodeListenerData</name></proto>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
+            <param><type>PFN_mimiNodeListener</type> <name>pfnListener</name></param>
+            <param><type>MimiBool32</type>* <name>found</name></param>
+            <param optional="true"><type>void</type>** <name>userData</name></param>
+            <comment>The `userData` a listener was added to `node` with: where what follows a node keeps its state, found again from the node alone, as the app finds its own in an event's `nodeUserData`. `pfnListener` is the key, so each finds only its own. `*found` says whether `node` has that listener; without it, or once the node is gone, it's false and `*userData` NULL, and nothing is said to the messenger, as `mimiIsNodeValid` says nothing: asking is how a control's functions tell their own nodes from others. Added twice, the first.
+
+`found` and `userData` are valid for writes.</comment>
+        </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiAddNodeListener</name></proto>
             <param kinds="all"><type>MimiNode</type> <name>node</name></param>
@@ -3304,6 +3314,7 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <command name="mimiCanvasDrawPath"/>
             <command name="mimiGetEventNode"/>
             <command name="mimiGetEventRequest"/>
+            <command name="mimiGetNodeListenerData"/>
             <command name="mimiAddNodeListener"/>
             <command name="mimiSetImagePixels"/>
             <command name="mimiSetVectorIcon"/>

@@ -2327,7 +2327,7 @@ fn rust_sys(api: &Api) -> String {
          // What a plug-in is written with, by hand. Its `Error` and `Result` stay in it:\n\
          // the names are everyone's.\n\
          pub mod plugin;\n\
-         pub use plugin::{{Extension, Function, api, c_string, load, ok, say, text}};\n\n\
+         pub use plugin::{{Extension, Function, api, c_string, listener_data, load, ok, say, text}};\n\n\
          // The extensions a library may have in it, each declared in a module of its own.\n\
          pub mod extensions;\n\n\
          /// The API these declarations are of: what a plug-in registers with.\n\

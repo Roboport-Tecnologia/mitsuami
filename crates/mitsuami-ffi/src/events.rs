@@ -737,6 +737,48 @@ pub(crate) fn emit_raw(event: *const MimiEventDataBaseHeader) {
     }
 }
 
+/// The `userData` a listener was added to `node` with: where what follows
+/// a node keeps its state, found again from the node alone, as the app
+/// finds its own in an event's `nodeUserData`. `pfnListener` is the key,
+/// so each finds only its own. `*found` says whether `node` has that
+/// listener; without it, or once the node is gone, it's false and
+/// `*userData` NULL, and nothing is said to the messenger, as
+/// `mimiIsNodeValid` says nothing: asking is how a control's functions
+/// tell their own nodes from others. Added twice, the first.
+///
+/// # Safety
+/// `found` and `userData` are valid for writes.
+///
+/// @errors VALIDATION_FAILURE WRONG_THREAD CALL_ORDER_INVALID RUNTIME_FAILURE
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiGetNodeListenerData(
+    node: MimiNode,
+    pfnListener: PFN_mimiNodeListener,
+    found: *mut MimiBool32,
+    userData: *mut *mut c_void,
+) -> MimiResult {
+    api("mimiGetNodeListenerData", &[("node", node.0)], || {
+        let found = unsafe { out_ref(found, "found")? };
+        let data = unsafe { out_ref(userData, "userData")? };
+        (*found, *data) = (MIMI_FALSE, std::ptr::null_mut());
+        let listener = pfnListener.ok_or_else(|| Error::of("pfnListener", "null", "pfnListener is NULL"))?;
+        ui()?;
+        // A node that's gone has none: no error, it's what's asked.
+        if kinds::node("mimiGetNodeListenerData", "node", node).is_err() {
+            return Ok(());
+        }
+        let added = STATE.with(|s| {
+            let s = s.borrow();
+            let listeners = s.as_ref()?.listeners.get(&node.0)?;
+            listeners.iter().find(|(l, _)| std::ptr::fn_addr_eq(*l, listener)).map(|(_, user)| *user)
+        });
+        if let Some(user) = added {
+            (*found, *data) = (MIMI_TRUE, user as *mut c_void);
+        }
+        Ok(())
+    })
+}
+
 /// Tells each node's listeners the node is gone to them, newest node
 /// first, and forgets them: the instance is being destroyed, and the
 /// run's end didn't tell them.
