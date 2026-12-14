@@ -539,6 +539,14 @@ pub(crate) fn discover() {
         // setgid) takes no folders from its environment, as the dynamic
         // linker takes no LD_LIBRARY_PATH there.
         let mut folders: Vec<PathBuf> = if platform::privileged() {
+            // Said, as the other folders passed over are: an elevated user
+            // would otherwise wonder where their plug-ins went.
+            if std::env::var_os("MIMI_EXTENSION_PATH").is_some() {
+                eprintln!(
+                    "mitsuami: MIMI_EXTENSION_PATH: passed over in a process with more rights than who \
+                     started it; only the plug-ins beside the library load"
+                );
+            }
             Vec::new()
         } else {
             std::env::var_os("MIMI_EXTENSION_PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default()
