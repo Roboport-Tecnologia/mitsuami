@@ -295,25 +295,6 @@ fn direction_value(takes: &[(i32, EnumTarget)], direction: TextDirection) -> Opt
     takes.iter().find(|(_, t)| matches!(t, EnumTarget::Direction(d) if *d == direction)).map(|(v, _)| *v)
 }
 
-/// A colour as the API has it.
-fn color_of(color: Color) -> MimiColor {
-    let semantic = |semantic| MimiColor { semantic, r: 0, g: 0, b: 0, a: 0 };
-    match color {
-        Color::Rgba(r, g, b, a) => MimiColor { semantic: MIMI_SEMANTIC_COLOR_NONE, r, g, b, a },
-        Color::Label => semantic(MIMI_SEMANTIC_COLOR_LABEL),
-        Color::SecondaryLabel => semantic(MIMI_SEMANTIC_COLOR_SECONDARY_LABEL),
-        Color::Placeholder => semantic(MIMI_SEMANTIC_COLOR_PLACEHOLDER),
-        Color::Accent => semantic(MIMI_SEMANTIC_COLOR_ACCENT),
-        Color::OnAccent => semantic(MIMI_SEMANTIC_COLOR_ON_ACCENT),
-        Color::Separator => semantic(MIMI_SEMANTIC_COLOR_SEPARATOR),
-        Color::ControlBackground => semantic(MIMI_SEMANTIC_COLOR_CONTROL_BACKGROUND),
-        Color::WindowBackground => semantic(MIMI_SEMANTIC_COLOR_WINDOW_BACKGROUND),
-        Color::Error => semantic(MIMI_SEMANTIC_COLOR_ERROR),
-        Color::Warning => semantic(MIMI_SEMANTIC_COLOR_WARNING),
-        Color::Success => semantic(MIMI_SEMANTIC_COLOR_SUCCESS),
-    }
-}
-
 /// One of a node's colours: what `mimiSetColorProperty` set, or the user
 /// picked since (a colour well). `*set`, if given, is whether the node has
 /// a colour of its own; without one it's the platform's, and `*value` is
@@ -339,7 +320,7 @@ pub unsafe extern "C" fn mimiGetColorProperty(
         let like = color_prop(property, Color::Rgba(0, 0, 0, 255))?;
         check_prop(&ui, id, &like)?;
         let has = held(&ui, id, &like).map(|p| match p {
-            Prop::TextColor(c) | Prop::ColorValue(c) => color_of(c),
+            Prop::TextColor(c) | Prop::ColorValue(c) => props::color_value(c),
             _ => unreachable!("color_prop's props"),
         });
         *out = has.unwrap_or(MimiColor { semantic: MIMI_SEMANTIC_COLOR_NONE, r: 0, g: 0, b: 0, a: 0 });

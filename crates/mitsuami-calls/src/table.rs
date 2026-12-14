@@ -102,6 +102,48 @@ pub enum Carried {
     Gap(&'static str),
 }
 
+/// A colour as the C API has it: a semantic one by its name alone.
+pub fn color_value(color: Color) -> sys::MimiColor {
+    let semantic = |semantic| sys::MimiColor { semantic, r: 0, g: 0, b: 0, a: 0 };
+    match color {
+        Color::Rgba(r, g, b, a) => sys::MimiColor { semantic: sys::MIMI_SEMANTIC_COLOR_NONE, r, g, b, a },
+        Color::Label => semantic(sys::MIMI_SEMANTIC_COLOR_LABEL),
+        Color::SecondaryLabel => semantic(sys::MIMI_SEMANTIC_COLOR_SECONDARY_LABEL),
+        Color::Placeholder => semantic(sys::MIMI_SEMANTIC_COLOR_PLACEHOLDER),
+        Color::Accent => semantic(sys::MIMI_SEMANTIC_COLOR_ACCENT),
+        Color::OnAccent => semantic(sys::MIMI_SEMANTIC_COLOR_ON_ACCENT),
+        Color::Separator => semantic(sys::MIMI_SEMANTIC_COLOR_SEPARATOR),
+        Color::ControlBackground => semantic(sys::MIMI_SEMANTIC_COLOR_CONTROL_BACKGROUND),
+        Color::WindowBackground => semantic(sys::MIMI_SEMANTIC_COLOR_WINDOW_BACKGROUND),
+        Color::Error => semantic(sys::MIMI_SEMANTIC_COLOR_ERROR),
+        Color::Warning => semantic(sys::MIMI_SEMANTIC_COLOR_WARNING),
+        Color::Success => semantic(sys::MIMI_SEMANTIC_COLOR_SUCCESS),
+    }
+}
+
+/// A C colour as the model has it; `None` for a semantic colour C doesn't
+/// name.
+pub fn color(c: sys::MimiColor) -> Option<Color> {
+    if c.semantic == sys::MIMI_SEMANTIC_COLOR_NONE {
+        return Some(Color::Rgba(c.r, c.g, c.b, c.a));
+    }
+    [
+        Color::Label,
+        Color::SecondaryLabel,
+        Color::Placeholder,
+        Color::Accent,
+        Color::OnAccent,
+        Color::Separator,
+        Color::ControlBackground,
+        Color::WindowBackground,
+        Color::Error,
+        Color::Warning,
+        Color::Success,
+    ]
+    .into_iter()
+    .find(|color| color_value(*color).semantic == c.semantic)
+}
+
 /// Two-way maps between a C enum's values and a Rust enum's.
 macro_rules! enum_map {
     ($($from:ident / $to:ident: $ty:ty { $($c:ident => $r:expr),* $(,)? })*) => {$(

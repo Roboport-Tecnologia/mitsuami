@@ -91,7 +91,7 @@ fn flatten(entries: &[MenuEntry], titles: &mut Vec<CString>, items: &mut Vec<sys
 }
 
 /// A shortcut as the C API has it.
-fn shortcut(shortcut: &Shortcut) -> sys::MimiShortcut {
+pub(crate) fn shortcut(shortcut: &Shortcut) -> sys::MimiShortcut {
     let (key, character) = match shortcut.key {
         Key::Char(c) => (sys::MIMI_KEY_CHARACTER, u32::from(c)),
         Key::Enter => (sys::MIMI_KEY_ENTER, 0),

@@ -6,7 +6,7 @@ use std::task::Poll;
 
 use std::collections::HashSet;
 
-use mitsuami::core::{Color, EventValue, Prop, UiEvent, WidgetKind};
+use mitsuami::core::{EventValue, Prop, UiEvent, WidgetKind};
 
 use super::*;
 
@@ -1282,6 +1282,14 @@ pub(crate) async fn destroyed_task() {
     .await
 }
 
+/// Sends `event` about `node` to its listeners as the core's would go, and
+/// changes nothing in the core: for the parity test, which checks that
+/// the calls read every event C carries back as it was.
+#[doc(hidden)]
+pub fn send_to_listeners(node: MimiNode, event: &UiEvent) {
+    deliver(NodeId::from_raw(node.0), event);
+}
+
 /// Sends the event for `event` on node `id`, if the API has one.
 fn deliver(id: NodeId, event: &UiEvent) {
     let node = MimiNode(id.raw());
@@ -1309,9 +1317,8 @@ fn deliver(id: NodeId, event: &UiEvent) {
             let index = u32::try_from(*index).unwrap_or(u32::MAX);
             send!(MimiEventDataSelectionChanged, MIMI_TYPE_EVENT_DATA_SELECTION_CHANGED, index: index)
         }
-        UiEvent::Changed(EventValue::Color(Color::Rgba(r, g, b, a))) => {
-            let color = MimiColor { semantic: MIMI_SEMANTIC_COLOR_NONE, r: *r, g: *g, b: *b, a: *a };
-            send!(MimiEventDataColorChanged, MIMI_TYPE_EVENT_DATA_COLOR_CHANGED, color: color)
+        UiEvent::Changed(EventValue::Color(color)) => {
+            send!(MimiEventDataColorChanged, MIMI_TYPE_EVENT_DATA_COLOR_CHANGED, color: props::color_value(*color))
         }
         UiEvent::Submit => send!(MimiEventDataSubmitted, MIMI_TYPE_EVENT_DATA_SUBMITTED),
         UiEvent::Search(text) => {
@@ -1422,7 +1429,26 @@ fn deliver(id: NodeId, event: &UiEvent) {
                 hasPosition: flag(has_position)
             )
         }
-        _ => {}
+        // Sent by the modules that own them, from their own listeners:
+        // lists' and tables' rows (`rows`, `tables`, `trees`), a drawn
+        // node's pointer (`drawn`).
+        UiEvent::Changed(EventValue::Rows(_) | EventValue::Sort(_))
+        | UiEvent::RowActivated(_)
+        | UiEvent::RowsMoved { .. }
+        | UiEvent::RowExpanded(..)
+        | UiEvent::Pointer(_) => {}
+        // The core's own, which no app hears (mitsuami-calls' `events`
+        // table says why of each).
+        UiEvent::MetricsChanged
+        | UiEvent::RowShown(_)
+        | UiEvent::RowHidden(_)
+        | UiEvent::RowWidth(_)
+        | UiEvent::RowHeight(..)
+        | UiEvent::ColumnWidths(_)
+        | UiEvent::TreeIndent(_)
+        | UiEvent::ViewportInsets(_)
+        | UiEvent::Remeasure
+        | UiEvent::Custom(_) => {}
     }
 }
 

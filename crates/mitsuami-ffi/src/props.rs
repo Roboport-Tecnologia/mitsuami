@@ -944,22 +944,17 @@ pub extern "C" fn mimiSetEnumProperty(node: MimiNode, property: MimiEnumProperty
     })
 }
 
+/// A C colour, by the table (mitsuami-calls' `table`).
 pub(crate) fn color(c: MimiColor, what: &str) -> Result<Color> {
-    Ok(match c.semantic {
-        MIMI_SEMANTIC_COLOR_NONE => Color::Rgba(c.r, c.g, c.b, c.a),
-        MIMI_SEMANTIC_COLOR_LABEL => Color::Label,
-        MIMI_SEMANTIC_COLOR_SECONDARY_LABEL => Color::SecondaryLabel,
-        MIMI_SEMANTIC_COLOR_PLACEHOLDER => Color::Placeholder,
-        MIMI_SEMANTIC_COLOR_ACCENT => Color::Accent,
-        MIMI_SEMANTIC_COLOR_ON_ACCENT => Color::OnAccent,
-        MIMI_SEMANTIC_COLOR_SEPARATOR => Color::Separator,
-        MIMI_SEMANTIC_COLOR_CONTROL_BACKGROUND => Color::ControlBackground,
-        MIMI_SEMANTIC_COLOR_WINDOW_BACKGROUND => Color::WindowBackground,
-        MIMI_SEMANTIC_COLOR_ERROR => Color::Error,
-        MIMI_SEMANTIC_COLOR_WARNING => Color::Warning,
-        MIMI_SEMANTIC_COLOR_SUCCESS => Color::Success,
-        other => return Err(unknown(&format!("{what}.semantic"), other, "MimiSemanticColor")),
-    })
+    let same = mitsuami_calls::sys::MimiColor { semantic: c.semantic, r: c.r, g: c.g, b: c.b, a: c.a };
+    mitsuami_calls::table::color(same)
+        .ok_or_else(|| unknown(&format!("{what}.semantic"), c.semantic, "MimiSemanticColor"))
+}
+
+/// A colour as the C API has it, by the table.
+pub(crate) fn color_value(color: Color) -> MimiColor {
+    let c = mitsuami_calls::table::color_value(color);
+    MimiColor { semantic: c.semantic, r: c.r, g: c.g, b: c.b, a: c.a }
 }
 
 /// The prop a colour property sets.

@@ -170,6 +170,66 @@ async fn a_reversed_row_on_the_calls(app: TestApp) {
     assert_eq!(plugin.gaps(), Vec::<String>::new());
 }
 
+/// Every core event C carries reaches a view on the calls as it left the
+/// core: mitsuami-calls' events table, both ways. Rows', sorts' and a drawn
+/// node's go out only from their own kinds of node, which their own tests
+/// build.
+#[mitsuami_test::test]
+async fn every_event_crosses_the_calls_as_it_left(app: TestApp) {
+    use mitsuami::core::services::Shortcut;
+    use mitsuami::core::{EventValue, Key, Prop, UiEvent};
+    use mitsuami_calls::events::{EventCarried, carried, samples};
+    let plugin = Plugin::attach(&app);
+    let column = plugin.build(Column::new().child(Text::new("Events")));
+    let surface = plugin.build(GpuSurface::new().label("Screen").on_input(|_| {}));
+    app.mount(move || Adopt(column));
+    plugin.ui.append_child(column, surface);
+    plugin.ui.set_prop(column, Prop::Keys(vec![Shortcut::new(Key::Enter)]));
+    app.settle().await;
+    let heard = Rc::new(std::cell::RefCell::new(Vec::new()));
+    for id in [column, surface] {
+        let heard = heard.clone();
+        plugin.ui.on_event(id, move |event| heard.borrow_mut().push(event.clone()));
+    }
+
+    let elsewhere = |e: &UiEvent| {
+        matches!(
+            e,
+            UiEvent::Changed(EventValue::Rows(_) | EventValue::Sort(_))
+                | UiEvent::RowActivated(_)
+                | UiEvent::RowsMoved { .. }
+                | UiEvent::RowExpanded(..)
+                | UiEvent::Pointer(_)
+        )
+    };
+    let mut wrong = Vec::new();
+    for event in samples().into_iter().filter(|e| !elsewhere(e)) {
+        assert!(matches!(carried(&event), EventCarried::Node(_)), "{event:?}");
+        let on_surface = matches!(
+            event,
+            UiEvent::SurfaceInput(_)
+                | UiEvent::SurfaceResized(_)
+                | UiEvent::PointerLockEnded
+                | UiEvent::KeyboardGrabEnded
+        );
+        heard.borrow_mut().clear();
+        let to = if on_surface { surface } else { column };
+        // Straight to the node's C listeners: through the core, a popover
+        // shown or a focus moved would be the core's, and not the
+        // platform's, and the test kit would say so.
+        mitsuami_ffi::send_to_listeners(MimiNode(to.raw()), &event);
+        app.settle().await;
+        if !heard.borrow().contains(&event) {
+            wrong.push(format!("{event:?} came back as {:?}", heard.borrow()));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    // The surface has no handles here: the instance enabled no surface
+    // extension, as headless has none.
+    let gaps: Vec<String> = plugin.gaps().into_iter().filter(|g| !g.contains("surface's handles")).collect();
+    assert_eq!(gaps, Vec::<String>::new());
+}
+
 #[mitsuami_test::test]
 async fn sizes_and_a_widgets_own_events_on_the_calls(app: TestApp) {
     use mitsuami::core::{AnyValue, Length, UiEvent};

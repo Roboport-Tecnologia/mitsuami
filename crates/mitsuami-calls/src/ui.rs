@@ -15,10 +15,8 @@ use std::time::Duration;
 
 use mitsuami_model::a11y::A11yProps;
 use mitsuami_model::backend::{FontSizes, PlatformMetrics, Toolkit};
-use mitsuami_model::command::{EventValue, UiEvent};
-use mitsuami_model::draw::Color;
+use mitsuami_model::command::UiEvent;
 use mitsuami_model::geometry::{Insets, Point, Rect, Size, WindowSize};
-use mitsuami_model::input::{KeyCode, Modifiers, MouseButton, ScrollDelta, SurfaceInput};
 use mitsuami_model::services::{
     Alert, Launch, MenuBar, Notification, OpenFile, Reopen, Reply, SaveFile, ServiceError, TrayIcon, reply_future,
 };
@@ -30,6 +28,7 @@ use mitsuami_model::units::SpacingScale;
 use mitsuami_model::widget::{NodeId, Prop, RowKey, WidgetKind};
 use mitsuami_sys as sys;
 
+use crate::events::Decoded;
 use crate::table::{self, Carried};
 
 /// The calls' side of the seam: a plug-in's `Ui`.
@@ -452,24 +451,6 @@ fn flag(on: bool) -> sys::MimiBool32 {
     if on { sys::MIMI_TRUE } else { sys::MIMI_FALSE }
 }
 
-fn color_value(color: Color) -> sys::MimiColor {
-    let semantic = |semantic| sys::MimiColor { semantic, r: 0, g: 0, b: 0, a: 0 };
-    match color {
-        Color::Rgba(r, g, b, a) => sys::MimiColor { semantic: sys::MIMI_SEMANTIC_COLOR_NONE, r, g, b, a },
-        Color::Label => semantic(sys::MIMI_SEMANTIC_COLOR_LABEL),
-        Color::SecondaryLabel => semantic(sys::MIMI_SEMANTIC_COLOR_SECONDARY_LABEL),
-        Color::Placeholder => semantic(sys::MIMI_SEMANTIC_COLOR_PLACEHOLDER),
-        Color::Accent => semantic(sys::MIMI_SEMANTIC_COLOR_ACCENT),
-        Color::OnAccent => semantic(sys::MIMI_SEMANTIC_COLOR_ON_ACCENT),
-        Color::Separator => semantic(sys::MIMI_SEMANTIC_COLOR_SEPARATOR),
-        Color::ControlBackground => semantic(sys::MIMI_SEMANTIC_COLOR_CONTROL_BACKGROUND),
-        Color::WindowBackground => semantic(sys::MIMI_SEMANTIC_COLOR_WINDOW_BACKGROUND),
-        Color::Error => semantic(sys::MIMI_SEMANTIC_COLOR_ERROR),
-        Color::Warning => semantic(sys::MIMI_SEMANTIC_COLOR_WARNING),
-        Color::Success => semantic(sys::MIMI_SEMANTIC_COLOR_SUCCESS),
-    }
-}
-
 /// Runs a C callback's body: a panic in a view's code (a handler, a row
 /// builder) is said and stops there, as unwinding out of a C callback
 /// would abort the host app, whose code it isn't.
@@ -541,177 +522,6 @@ unsafe fn timer_fired_unguarded(event: *const sys::MimiEventDataBaseHeader, user
     }
 }
 
-/// A node's event, decoded; `None` for what the calls' side doesn't hear
-/// yet, and `Some(None)` for the node going.
-unsafe fn decode(event: &sys::MimiEventDataBaseHeader) -> Option<Option<UiEvent>> {
-    macro_rules! as_ {
-        ($t:ty) => {
-            unsafe { &*(event as *const _ as *const $t) }
-        };
-    }
-    let text = |p: *const std::ffi::c_char| {
-        if p.is_null() { String::new() } else { unsafe { std::ffi::CStr::from_ptr(p) }.to_string_lossy().into_owned() }
-    };
-    Some(Some(match event.r#type {
-        sys::MIMI_TYPE_EVENT_DATA_NODE_DESTROYED => return Some(None),
-        sys::MIMI_TYPE_EVENT_DATA_CLICKED => UiEvent::Click,
-        sys::MIMI_TYPE_EVENT_DATA_DOUBLE_CLICKED => UiEvent::DoubleClick,
-        sys::MIMI_TYPE_EVENT_DATA_TEXT_CHANGED => {
-            UiEvent::Changed(EventValue::Text(text(as_!(sys::MimiEventDataTextChanged).text)))
-        }
-        sys::MIMI_TYPE_EVENT_DATA_TOGGLED => {
-            UiEvent::Changed(EventValue::Bool(as_!(sys::MimiEventDataToggled).checked != sys::MIMI_FALSE))
-        }
-        sys::MIMI_TYPE_EVENT_DATA_NUMBER_CHANGED => {
-            UiEvent::Changed(EventValue::Number(as_!(sys::MimiEventDataNumberChanged).value))
-        }
-        sys::MIMI_TYPE_EVENT_DATA_SELECTION_CHANGED => {
-            let index = as_!(sys::MimiEventDataSelectionChanged).index;
-            UiEvent::Changed(EventValue::Index(usize::try_from(index).ok()?))
-        }
-        sys::MIMI_TYPE_EVENT_DATA_SUBMITTED => UiEvent::Submit,
-        sys::MIMI_TYPE_EVENT_DATA_SEARCHED => UiEvent::Search(text(as_!(sys::MimiEventDataSearched).text)),
-        sys::MIMI_TYPE_EVENT_DATA_FOCUS_CHANGED => {
-            if as_!(sys::MimiEventDataFocusChanged).focused != sys::MIMI_FALSE {
-                UiEvent::FocusIn
-            } else {
-                UiEvent::FocusOut
-            }
-        }
-        sys::MIMI_TYPE_EVENT_DATA_HOVER_CHANGED => {
-            UiEvent::Hover(as_!(sys::MimiEventDataHoverChanged).hovered != sys::MIMI_FALSE)
-        }
-        sys::MIMI_TYPE_EVENT_DATA_WINDOW_CLOSE_REQUESTED => UiEvent::WindowCloseRequested,
-        sys::MIMI_TYPE_EVENT_DATA_TABLE_SORT_CHANGED => {
-            let e = as_!(sys::MimiEventDataTableSortChanged);
-            UiEvent::Changed(EventValue::Sort(mitsuami_model::widget::ColumnSort {
-                column: e.column as usize,
-                order: if e.order == sys::MIMI_SORT_ORDER_DESCENDING {
-                    mitsuami_model::widget::SortOrder::Descending
-                } else {
-                    mitsuami_model::widget::SortOrder::Ascending
-                },
-            }))
-        }
-        sys::MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN => {
-            let e = as_!(sys::MimiEventDataMenuItemChosen);
-            match e.menu {
-                sys::MIMI_MENU_TARGET_CONTEXT_MENU => UiEvent::ContextMenuItem(e.itemId),
-                sys::MIMI_MENU_TARGET_SIDEBAR_ITEM => UiEvent::SidebarItemMenuItem(e.itemId),
-                _ => UiEvent::MenuItem(e.itemId),
-            }
-        }
-        sys::MIMI_TYPE_EVENT_DATA_ROW_SELECTION_CHANGED => {
-            let e = as_!(sys::MimiEventDataRowSelectionChanged);
-            let rows = if e.rows.is_null() {
-                Vec::new()
-            } else {
-                unsafe { std::slice::from_raw_parts(e.rows, e.rowCount as usize) }.iter().map(|k| RowKey(*k)).collect()
-            };
-            UiEvent::Changed(EventValue::Rows(rows))
-        }
-        sys::MIMI_TYPE_EVENT_DATA_ROW_ACTIVATED => {
-            UiEvent::RowActivated(RowKey(as_!(sys::MimiEventDataRowActivated).row))
-        }
-        sys::MIMI_TYPE_EVENT_DATA_WINDOW_RESIZED => {
-            let size = as_!(sys::MimiEventDataWindowResized).size;
-            UiEvent::WindowResized(Size::new(size.width, size.height))
-        }
-        sys::MIMI_TYPE_EVENT_DATA_WINDOW_FRAME_CHANGED => {
-            let e = as_!(sys::MimiEventDataWindowFrameChanged);
-            UiEvent::FrameChanged(mitsuami_model::geometry::WindowFrame {
-                position: (e.hasPosition != sys::MIMI_FALSE).then(|| Point::new(e.frame.offset.x, e.frame.offset.y)),
-                size: Size::new(e.frame.extent.width, e.frame.extent.height),
-            })
-        }
-        sys::MIMI_TYPE_EVENT_DATA_WINDOW_ACTIVE_CHANGED => {
-            UiEvent::WindowActiveChanged(as_!(sys::MimiEventDataWindowActiveChanged).active != sys::MIMI_FALSE)
-        }
-        sys::MIMI_TYPE_EVENT_DATA_SURFACE_RESIZED => {
-            let s = as_!(sys::MimiEventDataSurfaceResized).size;
-            UiEvent::SurfaceResized(SurfaceSize { width: s.width, height: s.height, scale: s.scale })
-        }
-        sys::MIMI_TYPE_EVENT_DATA_POINTER_LOCK_ENDED => UiEvent::PointerLockEnded,
-        sys::MIMI_TYPE_EVENT_DATA_KEYBOARD_GRAB_ENDED => UiEvent::KeyboardGrabEnded,
-        sys::MIMI_TYPE_EVENT_DATA_SURFACE_KEY => {
-            let k = as_!(sys::MimiEventDataSurfaceKey);
-            UiEvent::SurfaceInput(SurfaceInput::Key {
-                code: table::key_code(k.keyCode).unwrap_or(KeyCode::Unidentified),
-                native: k.nativeCode,
-                pressed: k.pressed != sys::MIMI_FALSE,
-                repeat: k.repeat != sys::MIMI_FALSE,
-                modifiers: modifiers(k.modifiers),
-                text: (!k.text.is_null()).then(|| text(k.text)),
-                unmodified: char::from_u32(k.unmodified).filter(|c| *c != '\0'),
-            })
-        }
-        sys::MIMI_TYPE_EVENT_DATA_SURFACE_TEXT => {
-            UiEvent::SurfaceInput(SurfaceInput::Text(text(as_!(sys::MimiEventDataSurfaceText).text)))
-        }
-        sys::MIMI_TYPE_EVENT_DATA_SURFACE_PREEDIT => {
-            let p = as_!(sys::MimiEventDataSurfacePreedit);
-            UiEvent::SurfaceInput(SurfaceInput::Preedit { text: text(p.text), cursor: usize::try_from(p.cursor).ok() })
-        }
-        sys::MIMI_TYPE_EVENT_DATA_SURFACE_DELETE_SURROUNDING => {
-            let d = as_!(sys::MimiEventDataSurfaceDeleteSurrounding);
-            UiEvent::SurfaceInput(SurfaceInput::DeleteSurrounding {
-                before: d.before as usize,
-                after: d.after as usize,
-            })
-        }
-        sys::MIMI_TYPE_EVENT_DATA_SURFACE_POINTER_MOVED => {
-            let m = as_!(sys::MimiEventDataSurfacePointerMoved);
-            UiEvent::SurfaceInput(SurfaceInput::PointerMoved {
-                position: Point::new(m.position.x, m.position.y),
-                modifiers: modifiers(m.modifiers),
-            })
-        }
-        sys::MIMI_TYPE_EVENT_DATA_SURFACE_POINTER_LEFT => UiEvent::SurfaceInput(SurfaceInput::PointerLeft),
-        sys::MIMI_TYPE_EVENT_DATA_SURFACE_BUTTON => {
-            let b = as_!(sys::MimiEventDataSurfaceButton);
-            let button = match b.button {
-                sys::MIMI_MOUSE_BUTTON_OTHER => MouseButton::Other(u16::try_from(b.otherButton).unwrap_or(u16::MAX)),
-                other => table::mouse_button(other)?,
-            };
-            UiEvent::SurfaceInput(SurfaceInput::Button {
-                button,
-                pressed: b.pressed != sys::MIMI_FALSE,
-                position: Point::new(b.position.x, b.position.y),
-                modifiers: modifiers(b.modifiers),
-            })
-        }
-        sys::MIMI_TYPE_EVENT_DATA_SURFACE_SCROLL => {
-            let s = as_!(sys::MimiEventDataSurfaceScroll);
-            let (x, y) = (s.delta.x, s.delta.y);
-            let delta = if s.unit == sys::MIMI_SCROLL_UNIT_LINES {
-                ScrollDelta::Lines { x, y }
-            } else {
-                ScrollDelta::Points { x, y }
-            };
-            UiEvent::SurfaceInput(SurfaceInput::Scroll { delta, modifiers: modifiers(s.modifiers) })
-        }
-        sys::MIMI_TYPE_EVENT_DATA_SURFACE_MOTION => {
-            let m = as_!(sys::MimiEventDataSurfaceMotion);
-            UiEvent::SurfaceInput(SurfaceInput::Motion { dx: m.delta.x, dy: m.delta.y })
-        }
-        sys::MIMI_TYPE_EVENT_DATA_SURFACE_RAW_MOTION => {
-            let m = as_!(sys::MimiEventDataSurfaceRawMotion);
-            UiEvent::SurfaceInput(SurfaceInput::RawMotion { dx: m.delta.x, dy: m.delta.y })
-        }
-        _ => return None,
-    }))
-}
-
-/// The keys held, as the model has them.
-fn modifiers(flags: sys::MimiKeyModifierFlags) -> Modifiers {
-    Modifiers {
-        shift: flags & sys::MIMI_KEY_MODIFIER_SHIFT_BIT != 0,
-        control: flags & sys::MIMI_KEY_MODIFIER_CONTROL_BIT != 0,
-        alt: flags & sys::MIMI_KEY_MODIFIER_ALT_BIT != 0,
-        meta: flags & sys::MIMI_KEY_MODIFIER_META_BIT != 0,
-    }
-}
-
 unsafe extern "C" fn listen(event: *const sys::MimiEventDataBaseHeader, user_data: *mut c_void) {
     guard("listen", || unsafe { listen_unguarded(event, user_data) });
 }
@@ -756,26 +566,38 @@ unsafe fn listen_unguarded(event: *const sys::MimiEventDataBaseHeader, user_data
         }
         return;
     }
-    match unsafe { decode(event) } {
+    let listener_ref = unsafe { &*listener };
+    match unsafe { crate::events::decode(event) } {
         // The node is gone, and its handler with it.
-        Some(None) => {
+        Decoded::Destroyed => {
             let listener = unsafe { Box::from_raw(listener) };
             if let Some(calls) = listener.calls.upgrade() {
                 calls.forget(listener.id);
             }
         }
-        Some(Some(event)) => {
-            let listener = unsafe { &*listener };
-            if let Some(calls) = listener.calls.upgrade() {
-                calls.dispatch(listener.id, &event);
+        Decoded::Event(event) => {
+            if let Some(calls) = listener_ref.calls.upgrade() {
+                calls.dispatch(listener_ref.id, &event);
+            }
+        }
+        // One of the node's keys, as the view set them.
+        Decoded::Key(index) => {
+            if let Some(calls) = listener_ref.calls.upgrade() {
+                let keys = calls.props(listener_ref.id).into_iter().find_map(|p| match p {
+                    Prop::Keys(keys) => Some(keys),
+                    _ => None,
+                });
+                match keys.and_then(|keys| keys.get(index).cloned()) {
+                    Some(key) => calls.dispatch(listener_ref.id, &UiEvent::Key(key)),
+                    None => calls.gap(format!("a key the node wasn't given, at {index}")),
+                }
             }
         }
         // An extension's own events (numbered from 1000000000, §10) are
         // its to hear: only the core's are the calls' to decode.
-        None if event.r#type >= 1_000_000_000 => {}
-        None => {
-            let listener = unsafe { &*listener };
-            if let Some(calls) = listener.calls.upgrade() {
+        Decoded::Other if event.r#type >= 1_000_000_000 => {}
+        Decoded::Other => {
+            if let Some(calls) = listener_ref.calls.upgrade() {
                 calls.gap(format!("a node's event of type {}", event.r#type));
             }
         }
@@ -799,7 +621,7 @@ impl Calls {
             Carried::Number(property, value) => self.ok(unsafe { (api.mimiSetNumberProperty)(n, property, value) }),
             Carried::Enum(property, value) => self.ok(unsafe { (api.mimiSetEnumProperty)(n, property, value) }),
             Carried::Color(property, value) => {
-                self.ok(unsafe { (api.mimiSetColorProperty)(n, property, color_value(value)) });
+                self.ok(unsafe { (api.mimiSetColorProperty)(n, property, table::color_value(value)) });
             }
             Carried::Strings(property, values) => {
                 let values: Vec<CString> = values.iter().map(|v| c(v)).collect();
@@ -827,6 +649,11 @@ impl Calls {
                 let keys: Vec<u64> = keys.iter().map(|k| k.0).collect();
                 let count = u32::try_from(keys.len()).unwrap_or(u32::MAX);
                 self.ok(unsafe { (api.mimiSetRows)(n, count, keys.as_ptr()) });
+            }
+            Carried::Call(_) if matches!(prop, Prop::Keys(_)) => {
+                let Prop::Keys(keys) = &prop else { unreachable!() };
+                let keys: Vec<sys::MimiShortcut> = keys.iter().map(crate::menus::shortcut).collect();
+                self.ok(unsafe { (api.mimiSetKeys)(n, keys.len() as u32, keys.as_ptr()) });
             }
             Carried::Call(_) if matches!(prop, Prop::Selected(_)) => {
                 let Prop::Selected(keys) = &prop else { unreachable!() };
@@ -1198,7 +1025,7 @@ fn path_bytes(path: &std::path::Path) -> CString {
 }
 
 /// A path's bytes, as the C API gives them.
-fn path(bytes: *const std::ffi::c_char) -> Option<std::path::PathBuf> {
+pub(crate) fn path(bytes: *const std::ffi::c_char) -> Option<std::path::PathBuf> {
     if bytes.is_null() {
         return None;
     }

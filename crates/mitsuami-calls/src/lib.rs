@@ -5,6 +5,7 @@
 //! are set through. This crate links no core: in a plug-in, the host's core
 //! is the only one.
 
+pub mod events;
 pub mod layout;
 mod menus;
 mod surface;

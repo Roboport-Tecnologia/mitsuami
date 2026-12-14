@@ -6,13 +6,8 @@
 //! with what its create info's `text` sets. The header test hands them to
 //! the generator, which writes them into `mimi.xml`.
 
-use std::path::PathBuf;
-
 use mitsuami::core::services::{MenuEntry, Shortcut};
-use mitsuami::core::{
-    Color, ColumnSort, EventValue, FileDrop, Key, Point, PointerEvent, PointerKind, Prop, RowDrop, RowKey, Size,
-    SortOrder, SurfaceInput, SurfaceSize, UiEvent, WidgetKind, WindowFrame,
-};
+use mitsuami::core::{Color, FileDrop, Key, Prop, UiEvent, WidgetKind};
 
 use super::*;
 
@@ -86,70 +81,14 @@ fn turners() -> Vec<(Prop, &'static str)> {
     ]
 }
 
-/// The core's events an API event stands for, one of each shape.
+/// The core's events an API event stands for, one of each shape: the
+/// table's (mitsuami-calls' `events`), which the calls read back.
 fn samples(ty: MimiStructureType) -> Option<Vec<UiEvent>> {
-    let row = RowKey(1);
-    Some(match ty {
-        MIMI_TYPE_EVENT_DATA_CLICKED => vec![UiEvent::Click],
-        MIMI_TYPE_EVENT_DATA_DOUBLE_CLICKED => vec![UiEvent::DoubleClick],
-        MIMI_TYPE_EVENT_DATA_TEXT_CHANGED => vec![UiEvent::Changed(EventValue::Text(String::new()))],
-        MIMI_TYPE_EVENT_DATA_TOGGLED => vec![UiEvent::Changed(EventValue::Bool(true))],
-        MIMI_TYPE_EVENT_DATA_NUMBER_CHANGED => vec![UiEvent::Changed(EventValue::Number(0.0))],
-        MIMI_TYPE_EVENT_DATA_SELECTION_CHANGED => vec![UiEvent::Changed(EventValue::Index(0))],
-        MIMI_TYPE_EVENT_DATA_COLOR_CHANGED => vec![UiEvent::Changed(EventValue::Color(Color::Rgba(0, 0, 0, 255)))],
-        MIMI_TYPE_EVENT_DATA_SUBMITTED => vec![UiEvent::Submit],
-        MIMI_TYPE_EVENT_DATA_SEARCHED => vec![UiEvent::Search(String::new())],
-        MIMI_TYPE_EVENT_DATA_SUGGESTION_CHOSEN => vec![UiEvent::SuggestionChosen(0)],
-        MIMI_TYPE_EVENT_DATA_FOCUS_CHANGED => vec![UiEvent::FocusIn],
-        MIMI_TYPE_EVENT_DATA_HOVER_CHANGED => vec![UiEvent::Hover(true)],
-        MIMI_TYPE_EVENT_DATA_KEY_PRESSED => vec![UiEvent::Key(Shortcut::new(Key::Enter))],
-        MIMI_TYPE_EVENT_DATA_SCROLLED => vec![UiEvent::Scrolled(Point::ZERO)],
-        MIMI_TYPE_EVENT_DATA_POPOVER_SHOWN_CHANGED => vec![UiEvent::PopoverShownChanged(true)],
-        MIMI_TYPE_EVENT_DATA_TAB_CLOSE_REQUESTED => vec![UiEvent::TabCloseRequested(0)],
-        MIMI_TYPE_EVENT_DATA_TAB_MOVED => vec![UiEvent::TabMoved { from: 0, to: 1 }],
-        MIMI_TYPE_EVENT_DATA_NEW_TAB_REQUESTED => vec![UiEvent::NewTabRequested],
-        MIMI_TYPE_EVENT_DATA_WINDOW_CLOSE_REQUESTED => vec![UiEvent::WindowCloseRequested],
-        MIMI_TYPE_EVENT_DATA_WINDOW_RESIZED => vec![UiEvent::WindowResized(Size::ZERO)],
-        MIMI_TYPE_EVENT_DATA_WINDOW_ACTIVE_CHANGED => vec![UiEvent::WindowActiveChanged(true)],
-        MIMI_TYPE_EVENT_DATA_WINDOW_FULL_SCREEN_CHANGED => vec![UiEvent::FullScreenChanged(true)],
-        MIMI_TYPE_EVENT_DATA_WINDOW_MAXIMIZED_CHANGED => vec![UiEvent::MaximizedChanged(true)],
-        MIMI_TYPE_EVENT_DATA_WINDOW_FRAME_CHANGED => {
-            vec![UiEvent::FrameChanged(WindowFrame { position: None, size: Size::ZERO })]
-        }
-        MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN => {
-            vec![UiEvent::MenuItem(0), UiEvent::ContextMenuItem(0), UiEvent::SidebarItemMenuItem(0)]
-        }
-        MIMI_TYPE_EVENT_DATA_FILES_DROPPED => vec![UiEvent::FilesDropped(vec![PathBuf::new()])],
-        MIMI_TYPE_EVENT_DATA_FILE_DROP_HOVER_CHANGED => vec![UiEvent::DropHover(true)],
-        MIMI_TYPE_EVENT_DATA_SIDEBAR_SHOWN_CHANGED => vec![UiEvent::SidebarShownChanged(true)],
-        MIMI_TYPE_EVENT_DATA_SIDEBAR_ITEM_ACTIVATED => vec![UiEvent::SidebarItemActivated(0)],
-        MIMI_TYPE_EVENT_DATA_ROW_SELECTION_CHANGED => vec![UiEvent::Changed(EventValue::Rows(vec![row]))],
-        MIMI_TYPE_EVENT_DATA_ROW_ACTIVATED => vec![UiEvent::RowActivated(row)],
-        MIMI_TYPE_EVENT_DATA_ROWS_MOVED => vec![UiEvent::RowsMoved { rows: vec![row], to: RowDrop::End }],
-        MIMI_TYPE_EVENT_DATA_TABLE_SORT_CHANGED => {
-            vec![UiEvent::Changed(EventValue::Sort(ColumnSort { column: 0, order: SortOrder::Ascending }))]
-        }
-        MIMI_TYPE_EVENT_DATA_TREE_ROW_EXPANDED_CHANGED => vec![UiEvent::RowExpanded(row, true)],
-        MIMI_TYPE_EVENT_DATA_DRAWN_POINTER => {
-            vec![UiEvent::Pointer(PointerEvent { kind: PointerKind::Down, position: Point::ZERO })]
-        }
-        MIMI_TYPE_EVENT_DATA_SURFACE_READY | MIMI_TYPE_EVENT_DATA_SURFACE_RESIZED => {
-            vec![UiEvent::SurfaceResized(SurfaceSize::default())]
-        }
-        MIMI_TYPE_EVENT_DATA_SURFACE_KEY
-        | MIMI_TYPE_EVENT_DATA_SURFACE_TEXT
-        | MIMI_TYPE_EVENT_DATA_SURFACE_PREEDIT
-        | MIMI_TYPE_EVENT_DATA_SURFACE_DELETE_SURROUNDING
-        | MIMI_TYPE_EVENT_DATA_SURFACE_POINTER_MOVED
-        | MIMI_TYPE_EVENT_DATA_SURFACE_POINTER_LEFT
-        | MIMI_TYPE_EVENT_DATA_SURFACE_BUTTON
-        | MIMI_TYPE_EVENT_DATA_SURFACE_SCROLL
-        | MIMI_TYPE_EVENT_DATA_SURFACE_MOTION
-        | MIMI_TYPE_EVENT_DATA_SURFACE_RAW_MOTION => vec![UiEvent::SurfaceInput(SurfaceInput::Text(String::new()))],
-        MIMI_TYPE_EVENT_DATA_POINTER_LOCK_ENDED => vec![UiEvent::PointerLockEnded],
-        MIMI_TYPE_EVENT_DATA_KEYBOARD_GRAB_ENDED => vec![UiEvent::KeyboardGrabEnded],
-        _ => return None,
-    })
+    // A surface's handle can't be made here; the nodes that send its size
+    // send it.
+    let ty = if ty == MIMI_TYPE_EVENT_DATA_SURFACE_READY { MIMI_TYPE_EVENT_DATA_SURFACE_RESIZED } else { ty };
+    let samples = mitsuami_calls::events::samples_of(ty);
+    (!samples.is_empty()).then_some(samples)
 }
 
 /// For a node event, by its structure type: the kinds that send it by
