@@ -1434,15 +1434,45 @@ impl Api {
                 // create call made: that call's output, and a property.
                 if let Some(mirrors) = &p.mirrors {
                     let at = format!("{}'s {} mirrors={mirrors}", c.name, p.name);
-                    let (output, property) =
-                        mirrors.split_once('.').unwrap_or_else(|| panic!("{at}: not output.PROPERTY"));
+                    let (node, property) =
+                        mirrors.rsplit_once('.').unwrap_or_else(|| panic!("{at}: not output.PROPERTY"));
                     let made = c
                         .params
                         .iter()
                         .find_map(|q| q.made.as_deref())
                         .unwrap_or_else(|| panic!("{at}: no parameter of {} is made= a create call's", c.name));
                     let (maker, _) = made.split_once('.').expect("checked above");
-                    self.check_made(base, &at, &format!("{maker}.{output}"));
+                    match node.split_once('.') {
+                        // A node the app gave the create call, in its create
+                        // info: the app holds its handle already.
+                        Some(("createInfo", member)) => {
+                            let call = self
+                                .commands
+                                .iter()
+                                .chain(base.into_iter().flat_map(|b| &b.commands))
+                                .find(|o| o.name == maker)
+                                .unwrap_or_else(|| panic!("{at}: no command {maker}"));
+                            let info = call
+                                .params
+                                .iter()
+                                .find(|q| q.name == "createInfo")
+                                .unwrap_or_else(|| panic!("{at}: {maker} takes no createInfo"));
+                            let s = self
+                                .structs
+                                .iter()
+                                .chain(base.into_iter().flat_map(|b| &b.structs))
+                                .find(|s| s.name == info.ty.base)
+                                .unwrap_or_else(|| panic!("{at}: no struct {}", info.ty.base));
+                            let m = s
+                                .members
+                                .iter()
+                                .find(|m| m.name == member)
+                                .unwrap_or_else(|| panic!("{at}: {} has no {member}", s.name));
+                            assert!(m.ty.base == "MimiNode", "{at}: {}.{member} isn't a node", s.name);
+                        }
+                        Some(_) => panic!("{at}: not output.PROPERTY or createInfo.member.PROPERTY"),
+                        None => self.check_made(base, &at, &format!("{maker}.{node}")),
+                    }
                     let properties = self.enums.iter().chain(base.into_iter().flat_map(|b| &b.enums));
                     assert!(
                         properties.filter(|e| e.0.ends_with("Property")).flat_map(|e| &e.2).any(|v| v.name == property),
@@ -2566,7 +2596,8 @@ fn registry(api: &Api, reservations: &Reservations) -> String {
          parent; a create info's node that the call moves into an output says the output in \
          reparents; a setter's value that's a property of a node its create call made, which the \
          user may change after, says the output and the property in mirrors \
-         (area.MIMI_TEXT_PROPERTY_TEXT). A property value says its value before any set in \
+         (area.MIMI_TEXT_PROPERTY_TEXT), or, for a node the app gave the create call, its \
+         create info's member and the property (createInfo.field.MIMI_TEXT_PROPERTY_ERROR). A property value says its value before any set in \
          default, as does a member of a struct with a mask (a length as UNIT,value, the unit \
          alone for MIMI_LENGTH_UNIT_AUTO; edges as one length, every side's; a grid \
          placement as start,span; an array of tracks, \"\", as none). An event's member that \
