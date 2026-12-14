@@ -1540,8 +1540,11 @@ replaces the audit.
    `mimiPostCallback` and C timers. What it can't carry yet it says to the
    debug messenger and lists in `Calls::gaps`: lists, tables and trees
    (made by calls of their own, with row builders), menus and the tray
-   from Rust's `MenuBar`, services as futures, and the props the table
-   names as gaps. A composed widget's own events go to its handlers on
+   from Rust's `MenuBar`, the services but opening, saving and the
+   clipboard's text (futures over their requests), and the props the
+   table names as gaps. A GPU surface is acquired at `SURFACE_READY`,
+   with its handles from the surface extension the instance enabled, and
+   hears its resizes, input and window as on the core. A composed widget's own events go to its handlers on
    the calls' side, in the next turn, as on the core: a Rust value no C
    event carries. A size watched follows `NODE_RESIZED`, which the
    calls' side turns on (`REPORTS_SIZE`) for each node a view watches. `mitsuami-ffi/tests/parity.rs` builds views
@@ -1559,7 +1562,14 @@ replaces the audit.
    `platform!` picks at compile time. A crate of views depends on
    `mitsuami-widgets` (its `prelude`), not on `mitsuami`, which brings
    the core and a backend.
-5. Extras as one crate. bemtvi's editor on its view.
+5. (Extras built; bemtvi's editor under way.) Extras as one crate.
+   bemtvi's editor on its view. Extras' widgets are one source, in the
+   published crate on `mitsuami-widgets` alone; its plug-in (the
+   unpublished `mitsuami-extras-ffi`) builds them on `Calls`, tags them
+   with the app's `userData`, and links no core. bemtvi's view builds on
+   the model and the widgets, and its plug-in builds it on `Calls`; its
+   second host goes once the editor draws and types on a real display
+   through the calls.
 
 ## 15. Compatibility
 
