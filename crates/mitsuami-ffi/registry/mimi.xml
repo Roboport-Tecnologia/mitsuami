@@ -163,7 +163,7 @@
             <member values="MIMI_TYPE_EVENT_DATA_DRAWN_POINTER"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member><type>MimiPointerKind</type> <name>kind</name></member>
             <member><type>MimiOffset2Df</type> <name>position</name></member>
         </type>
@@ -172,7 +172,7 @@
             <member values="MIMI_TYPE_EVENT_DATA_DRAWN_ACTION"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member><type>MimiDrawnAction</type> <name>action</name></member>
             <member optional="true" len="null-terminated">const <type>char</type>* <name>value</name></member>
         </type>
@@ -199,11 +199,11 @@
             <member><type>MimiInstance</type> <name>instance</name></member>
         </type>
         <type category="struct" name="MimiEventDataNodeHeader" returnedonly="true" parentstruct="MimiEventDataBaseHeader">
-            <comment>How every event about a node starts: after `type` and `next`, the node and the `userData` it was made with. `mimiGetEventNode` gives it for any event, so an app that keeps an object per node sends each event to its object without a case per event type.</comment>
+            <comment>How every event about a node starts: after `type` and `next`, the node and its `userData` (what it was made with, or what `mimiSetNodeUserData` set since). `mimiGetEventNode` gives it for any event, so an app that keeps an object per node sends each event to its object without a case per event type.</comment>
             <member><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name><comment>The node the event is about; `MIMI_NULL_HANDLE` in an event about none.</comment></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
         </type>
         <type category="struct" name="MimiEventDataRequestHeader" returnedonly="true" parentstruct="MimiEventDataBaseHeader">
             <comment>How every answer to a request starts: after `type` and `next`, the request, the `userData` it was made with, and how it ended. `mimiGetEventRequest` gives it for any event, so an app or binding that keeps what waits for each request finds it without a case per answer, an extension's answers too.</comment>
@@ -218,7 +218,7 @@
             <member values="MIMI_TYPE_EVENT_DATA_NODE_DESTROYED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member><type>MimiInstance</type> <name>instance</name><comment>The instance it was of, which `mimiGetNodeInstance` can't give for a node that's gone: for undoing what the node's code set on it (a menu bar, a tray).</comment></member>
         </type>
         <type category="struct" name="MimiEventDataClicked" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_BUTTON,MIMI_NODE_KIND_TOGGLE_BUTTON,MIMI_NODE_KIND_SPLIT_BUTTON" enabledby="MIMI_BOOL_PROPERTY_CLICKABLE">
@@ -226,21 +226,21 @@
             <member values="MIMI_TYPE_EVENT_DATA_CLICKED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
         </type>
         <type category="struct" name="MimiEventDataDoubleClicked" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="" enabledby="MIMI_BOOL_PROPERTY_DOUBLE_CLICKABLE">
             <comment>A container that reports it (`MIMI_BOOL_PROPERTY_DOUBLE_CLICKABLE`) was double-clicked.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_DOUBLE_CLICKED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
         </type>
         <type category="struct" name="MimiEventDataTextChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_TEXT_INPUT,MIMI_NODE_KIND_PASSWORD_INPUT,MIMI_NODE_KIND_SEARCH_INPUT,MIMI_NODE_KIND_TEXT_AREA">
             <comment>The user changed a text field's text.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_TEXT_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member optional="true" len="null-terminated" reports="MIMI_TEXT_PROPERTY_VALUE">const <type>char</type>* <name>text</name></member>
         </type>
         <type category="struct" name="MimiEventDataToggled" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_TOGGLE_BUTTON,MIMI_NODE_KIND_CHECKBOX,MIMI_NODE_KIND_SWITCH">
@@ -248,7 +248,7 @@
             <member values="MIMI_TYPE_EVENT_DATA_TOGGLED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member reports="MIMI_BOOL_PROPERTY_CHECKED"><type>MimiBool32</type> <name>checked</name></member>
         </type>
         <type category="struct" name="MimiEventDataNumberChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_SLIDER,MIMI_NODE_KIND_NUMBER_INPUT,MIMI_NODE_KIND_SPLIT">
@@ -256,7 +256,7 @@
             <member values="MIMI_TYPE_EVENT_DATA_NUMBER_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member reports="MIMI_NUMBER_PROPERTY_VALUE"><type>double</type> <name>value</name></member>
         </type>
         <type category="struct" name="MimiEventDataSelectionChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_SELECT,MIMI_NODE_KIND_RADIO_GROUP,MIMI_NODE_KIND_TABS,MIMI_NODE_KIND_DOCUMENT_TABS,MIMI_NODE_KIND_SIDEBAR">
@@ -264,7 +264,7 @@
             <member values="MIMI_TYPE_EVENT_DATA_SELECTION_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member reports="MIMI_INDEX_PROPERTY_SELECTED"><type>uint32_t</type> <name>index</name></member>
         </type>
         <type category="struct" name="MimiColor">
@@ -280,7 +280,7 @@
             <member values="MIMI_TYPE_EVENT_DATA_COLOR_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member reports="MIMI_COLOR_PROPERTY_COLOR_WELL"><type>MimiColor</type> <name>color</name></member>
         </type>
         <type category="struct" name="MimiEventDataSubmitted" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_TEXT_INPUT,MIMI_NODE_KIND_PASSWORD_INPUT,MIMI_NODE_KIND_SEARCH_INPUT">
@@ -288,14 +288,14 @@
             <member values="MIMI_TYPE_EVENT_DATA_SUBMITTED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
         </type>
         <type category="struct" name="MimiEventDataSearched" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_SEARCH_INPUT">
             <comment>A search field searches, when its platform does: `text` is what for.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_SEARCHED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member optional="true" len="null-terminated">const <type>char</type>* <name>text</name></member>
         </type>
         <type category="struct" name="MimiEventDataSuggestionChosen" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_SEARCH_INPUT">
@@ -303,7 +303,7 @@
             <member values="MIMI_TYPE_EVENT_DATA_SUGGESTION_CHOSEN"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member><type>uint32_t</type> <name>index</name></member>
         </type>
         <type category="struct" name="MimiEventDataFocusChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_CONTAINER,MIMI_NODE_KIND_TEXT,MIMI_NODE_KIND_BUTTON,MIMI_NODE_KIND_TOGGLE_BUTTON,MIMI_NODE_KIND_MENU_BUTTON,MIMI_NODE_KIND_SPLIT_BUTTON,MIMI_NODE_KIND_TEXT_INPUT,MIMI_NODE_KIND_PASSWORD_INPUT,MIMI_NODE_KIND_SEARCH_INPUT,MIMI_NODE_KIND_TEXT_AREA,MIMI_NODE_KIND_CHECKBOX,MIMI_NODE_KIND_SWITCH,MIMI_NODE_KIND_SELECT,MIMI_NODE_KIND_RADIO_GROUP,MIMI_NODE_KIND_SLIDER,MIMI_NODE_KIND_NUMBER_INPUT,MIMI_NODE_KIND_COLOR_WELL,MIMI_NODE_KIND_PROGRESS,MIMI_NODE_KIND_SPINNER,MIMI_NODE_KIND_SEPARATOR,MIMI_NODE_KIND_IMAGE,MIMI_NODE_KIND_ICON,MIMI_NODE_KIND_FILE_ICON,MIMI_NODE_KIND_GROUP,MIMI_NODE_KIND_SPLIT,MIMI_NODE_KIND_TABS,MIMI_NODE_KIND_DOCUMENT_TABS,MIMI_NODE_KIND_POPOVER,MIMI_NODE_KIND_TOOLBAR_ITEM,MIMI_NODE_KIND_SIDEBAR,MIMI_NODE_KIND_GPU_SURFACE,MIMI_NODE_KIND_SCROLL_VIEW,MIMI_NODE_KIND_LIST,MIMI_NODE_KIND_TABLE,MIMI_NODE_KIND_TREE,MIMI_NODE_KIND_NATIVE_VIEW,MIMI_NODE_KIND_DRAWN">
@@ -311,7 +311,7 @@
             <member values="MIMI_TYPE_EVENT_DATA_FOCUS_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member><type>MimiBool32</type> <name>focused</name></member>
         </type>
         <type category="struct" name="MimiEventDataHoverChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="" enabledby="MIMI_BOOL_PROPERTY_REPORTS_HOVER">
@@ -319,7 +319,7 @@
             <member values="MIMI_TYPE_EVENT_DATA_HOVER_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member><type>MimiBool32</type> <name>hovered</name></member>
         </type>
         <type category="struct" name="MimiEventDataKeyPressed" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="" enabledby="mimiSetKeys">
@@ -327,7 +327,7 @@
             <member values="MIMI_TYPE_EVENT_DATA_KEY_PRESSED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member><type>uint32_t</type> <name>index</name></member>
         </type>
         <type category="struct" name="MimiEventDataScrolled" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_SCROLL_VIEW,MIMI_NODE_KIND_LIST,MIMI_NODE_KIND_TABLE,MIMI_NODE_KIND_TREE">
@@ -335,7 +335,7 @@
             <member values="MIMI_TYPE_EVENT_DATA_SCROLLED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member><type>MimiOffset2Df</type> <name>offset</name></member>
         </type>
         <type category="struct" name="MimiEventDataPopoverShownChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_POPOVER">
@@ -343,7 +343,7 @@
             <member values="MIMI_TYPE_EVENT_DATA_POPOVER_SHOWN_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member reports="MIMI_BOOL_PROPERTY_POPOVER_SHOWN"><type>MimiBool32</type> <name>shown</name></member>
         </type>
         <type category="struct" name="MimiEventDataTabCloseRequested" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_DOCUMENT_TABS">
@@ -351,7 +351,7 @@
             <member values="MIMI_TYPE_EVENT_DATA_TAB_CLOSE_REQUESTED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member><type>uint32_t</type> <name>index</name></member>
         </type>
         <type category="struct" name="MimiEventDataTabMoved" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_DOCUMENT_TABS">
@@ -359,7 +359,7 @@
             <member values="MIMI_TYPE_EVENT_DATA_TAB_MOVED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member><type>uint32_t</type> <name>fromIndex</name></member>
             <member><type>uint32_t</type> <name>toIndex</name></member>
         </type>
@@ -368,21 +368,21 @@
             <member values="MIMI_TYPE_EVENT_DATA_NEW_TAB_REQUESTED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
         </type>
         <type category="struct" name="MimiEventDataWindowCloseRequested" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_WINDOW">
             <comment>The user asked to close a window: its close button, Escape on a modal one, quitting. It stays until the app destroys it, unless it was made with `MIMI_WINDOW_CREATE_DESTROY_ON_CLOSE_BIT`.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_WINDOW_CLOSE_REQUESTED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
         </type>
         <type category="struct" name="MimiEventDataWindowResized" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_WINDOW">
             <comment>A window's content was resized, by the user or the platform.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_WINDOW_RESIZED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member><type>MimiExtent2Df</type> <name>size</name></member>
         </type>
         <type category="struct" name="MimiEventDataWindowActiveChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_WINDOW">
@@ -390,7 +390,7 @@
             <member values="MIMI_TYPE_EVENT_DATA_WINDOW_ACTIVE_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member><type>MimiBool32</type> <name>active</name></member>
         </type>
         <type category="struct" name="MimiEventDataWindowFullScreenChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_WINDOW">
@@ -398,7 +398,7 @@
             <member values="MIMI_TYPE_EVENT_DATA_WINDOW_FULL_SCREEN_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member reports="MIMI_BOOL_PROPERTY_FULL_SCREEN"><type>MimiBool32</type> <name>fullScreen</name></member>
         </type>
         <type category="struct" name="MimiEventDataWindowMaximizedChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_WINDOW">
@@ -406,7 +406,7 @@
             <member values="MIMI_TYPE_EVENT_DATA_WINDOW_MAXIMIZED_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member reports="MIMI_BOOL_PROPERTY_MAXIMIZED"><type>MimiBool32</type> <name>maximized</name></member>
         </type>
         <type category="struct" name="MimiRect2Df">
@@ -419,7 +419,7 @@
             <member values="MIMI_TYPE_EVENT_DATA_WINDOW_FRAME_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member><type>MimiRect2Df</type> <name>frame</name></member>
             <member><type>MimiBool32</type> <name>hasPosition</name></member>
         </type>
@@ -428,7 +428,7 @@
             <member values="MIMI_TYPE_EVENT_DATA_NODE_RESIZED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member><type>MimiExtent2Df</type> <name>size</name></member>
         </type>
         <type category="struct" name="MimiEventDataMenuItemChosen" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_MENU_BUTTON,MIMI_NODE_KIND_SPLIT_BUTTON,MIMI_NODE_KIND_SIDEBAR" enabledby="mimiSetMenu,mimiSetMenuBar">
@@ -436,7 +436,7 @@
             <member values="MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member><type>MimiMenuTarget</type> <name>menu</name></member>
             <member><type>uint32_t</type> <name>itemId</name><comment>The `id` the item was given.</comment></member>
         </type>
@@ -445,7 +445,7 @@
             <member values="MIMI_TYPE_EVENT_DATA_MENU_OPENING"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member><type>MimiMenuTarget</type> <name>menu</name></member>
         </type>
         <type category="struct" name="MimiEventDataFilesDropped" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="" enabledby="mimiSetFileDrop">
@@ -453,7 +453,7 @@
             <member values="MIMI_TYPE_EVENT_DATA_FILES_DROPPED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member><type>uint32_t</type> <name>pathCount</name></member>
             <member len="pathCount" path="true">const <type>char</type>* const* <name>paths</name><comment>Paths in the platform's own encoding, not necessarily UTF-8: on Unix their bytes, on Windows WTF-8.</comment></member>
         </type>
@@ -462,7 +462,7 @@
             <member values="MIMI_TYPE_EVENT_DATA_FILE_DROP_HOVER_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member><type>MimiBool32</type> <name>hovering</name></member>
         </type>
         <type category="struct" name="MimiEventDataSidebarShownChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_SIDEBAR">
@@ -470,7 +470,7 @@
             <member values="MIMI_TYPE_EVENT_DATA_SIDEBAR_SHOWN_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member reports="MIMI_BOOL_PROPERTY_SIDEBAR_SHOWN"><type>MimiBool32</type> <name>shown</name></member>
         </type>
         <type category="struct" name="MimiEventDataSidebarItemActivated" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_SIDEBAR">
@@ -478,7 +478,7 @@
             <member values="MIMI_TYPE_EVENT_DATA_SIDEBAR_ITEM_ACTIVATED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member><type>uint32_t</type> <name>index</name></member>
         </type>
         <type category="struct" name="MimiEventDataAlertAnswered" returnedonly="true" parentstruct="MimiEventDataRequestHeader">
@@ -909,7 +909,7 @@
             <member values="MIMI_TYPE_EVENT_DATA_ROW_SELECTION_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member><type>uint32_t</type> <name>rowCount</name></member>
             <member len="rowCount">const <type>MimiRowKey</type>* <name>rows</name></member>
         </type>
@@ -918,7 +918,7 @@
             <member values="MIMI_TYPE_EVENT_DATA_ROW_ACTIVATED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member><type>MimiRowKey</type> <name>row</name></member>
         </type>
         <type category="struct" name="MimiEventDataRowsMoved" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_LIST,MIMI_NODE_KIND_TREE">
@@ -926,7 +926,7 @@
             <member values="MIMI_TYPE_EVENT_DATA_ROWS_MOVED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member><type>uint32_t</type> <name>rowCount</name></member>
             <member len="rowCount">const <type>MimiRowKey</type>* <name>rows</name></member>
             <member><type>MimiRowDrop</type> <name>drop</name></member>
@@ -961,7 +961,7 @@
             <member values="MIMI_TYPE_EVENT_DATA_SURFACE_READY"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member><type>MimiSurfaceSize</type> <name>size</name></member>
         </type>
         <type category="struct" name="MimiEventDataSurfaceResized" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_GPU_SURFACE">
@@ -969,7 +969,7 @@
             <member values="MIMI_TYPE_EVENT_DATA_SURFACE_RESIZED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member><type>MimiSurfaceSize</type> <name>size</name></member>
         </type>
         <type category="struct" name="MimiEventDataSurfaceKey" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_GPU_SURFACE">
@@ -977,7 +977,7 @@
             <member values="MIMI_TYPE_EVENT_DATA_SURFACE_KEY"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member><type>MimiKeyCode</type> <name>keyCode</name></member>
             <member><type>uint32_t</type> <name>nativeCode</name><comment>The platform's own code for the key: a macOS virtual key code, a Linux evdev code, a Windows scan code (`0xE0` in the high byte for extended keys).</comment></member>
             <member><type>MimiBool32</type> <name>pressed</name></member>
@@ -991,7 +991,7 @@
             <member values="MIMI_TYPE_EVENT_DATA_SURFACE_TEXT"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member optional="true" len="null-terminated">const <type>char</type>* <name>text</name></member>
         </type>
         <type category="struct" name="MimiEventDataSurfacePreedit" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_GPU_SURFACE">
@@ -999,7 +999,7 @@
             <member values="MIMI_TYPE_EVENT_DATA_SURFACE_PREEDIT"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member optional="true" len="null-terminated">const <type>char</type>* <name>text</name></member>
             <member><type>int32_t</type> <name>cursor</name></member>
         </type>
@@ -1008,7 +1008,7 @@
             <member values="MIMI_TYPE_EVENT_DATA_SURFACE_DELETE_SURROUNDING"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member><type>uint32_t</type> <name>before</name></member>
             <member><type>uint32_t</type> <name>after</name></member>
         </type>
@@ -1017,7 +1017,7 @@
             <member values="MIMI_TYPE_EVENT_DATA_SURFACE_POINTER_MOVED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member><type>MimiOffset2Df</type> <name>position</name></member>
             <member><type>MimiKeyModifierFlags</type> <name>modifiers</name></member>
         </type>
@@ -1026,14 +1026,14 @@
             <member values="MIMI_TYPE_EVENT_DATA_SURFACE_POINTER_LEFT"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
         </type>
         <type category="struct" name="MimiEventDataSurfaceButton" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_GPU_SURFACE">
             <comment>A pointer button went down or up at `position`, in points from the surface's top left.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_SURFACE_BUTTON"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member><type>MimiMouseButton</type> <name>button</name></member>
             <member><type>uint32_t</type> <name>otherButton</name><comment>For `MIMI_MOUSE_BUTTON_OTHER`, the platform's number for it.</comment></member>
             <member><type>MimiBool32</type> <name>pressed</name></member>
@@ -1045,7 +1045,7 @@
             <member values="MIMI_TYPE_EVENT_DATA_SURFACE_SCROLL"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member><type>MimiScrollUnit</type> <name>unit</name></member>
             <member><type>MimiOffset2Df</type> <name>delta</name></member>
             <member><type>MimiKeyModifierFlags</type> <name>modifiers</name></member>
@@ -1055,7 +1055,7 @@
             <member values="MIMI_TYPE_EVENT_DATA_SURFACE_MOTION"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member><type>MimiOffset2Df</type> <name>delta</name></member>
         </type>
         <type category="struct" name="MimiEventDataSurfaceRawMotion" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_GPU_SURFACE">
@@ -1063,7 +1063,7 @@
             <member values="MIMI_TYPE_EVENT_DATA_SURFACE_RAW_MOTION"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member><type>MimiOffset2Df</type> <name>delta</name></member>
         </type>
         <type category="struct" name="MimiEventDataPointerLockEnded" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_GPU_SURFACE">
@@ -1071,14 +1071,14 @@
             <member values="MIMI_TYPE_EVENT_DATA_POINTER_LOCK_ENDED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
         </type>
         <type category="struct" name="MimiEventDataKeyboardGrabEnded" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_GPU_SURFACE">
             <comment>The platform ended the surface's keyboard grab (it lost focus): `MIMI_BOOL_PROPERTY_KEYBOARD_GRAB` is false now.</comment>
             <member values="MIMI_TYPE_EVENT_DATA_KEYBOARD_GRAB_ENDED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
         </type>
         <type category="struct" name="MimiTableColumn">
             <comment>One of a table's columns.</comment>
@@ -1105,7 +1105,7 @@
             <member values="MIMI_TYPE_EVENT_DATA_TABLE_SORT_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member><type>uint32_t</type> <name>column</name></member>
             <member><type>MimiSortOrder</type> <name>order</name></member>
         </type>
@@ -1140,7 +1140,7 @@
             <member values="MIMI_TYPE_EVENT_DATA_TREE_ROW_EXPANDED_CHANGED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
-            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The `userData` the node was made with.</comment></member>
+            <member optional="true"><type>void</type>* <name>nodeUserData</name><comment>The node's `userData`: what it was made with, or what `mimiSetNodeUserData` set since.</comment></member>
             <member><type>MimiRowKey</type> <name>row</name></member>
             <member><type>MimiBool32</type> <name>expanded</name></member>
         </type>

@@ -1462,7 +1462,8 @@ pub struct MimiEventDataDrawnPointer {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub kind: MimiPointerKind,
     pub position: MimiOffset2Df,
@@ -1483,7 +1484,8 @@ pub struct MimiEventDataDrawnAction {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub action: MimiDrawnAction,
     pub value: *const c_char,
@@ -1558,7 +1560,8 @@ impl Default for MimiEventDataInstanceEnded {
 }
 
 /// How every event about a node starts: after `type` and `next`, the node
-/// and the `userData` it was made with. `mimiGetEventNode` gives it for any
+/// and its `userData` (what it was made with, or what `mimiSetNodeUserData`
+/// set since). `mimiGetEventNode` gives it for any
 /// event, so an app that keeps an object per node sends each event to its
 /// object without a case per event type.
 #[repr(C)]
@@ -1569,7 +1572,8 @@ pub struct MimiEventDataNodeHeader {
     /// The node the event is about; `MIMI_NULL_HANDLE` in an event about
     /// none.
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
 }
 
@@ -1613,7 +1617,8 @@ pub struct MimiEventDataNodeDestroyed {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     /// The instance it was of, which `mimiGetNodeInstance` can't give for
     /// a node that's gone: for undoing what the node's code set on it (a
@@ -1635,7 +1640,8 @@ pub struct MimiEventDataClicked {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
 }
 
@@ -1653,7 +1659,8 @@ pub struct MimiEventDataDoubleClicked {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
 }
 
@@ -1670,7 +1677,8 @@ pub struct MimiEventDataTextChanged {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub text: *const c_char,
 }
@@ -1688,7 +1696,8 @@ pub struct MimiEventDataToggled {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub checked: MimiBool32,
 }
@@ -1706,7 +1715,8 @@ pub struct MimiEventDataNumberChanged {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub value: f64,
 }
@@ -1731,7 +1741,8 @@ pub struct MimiEventDataSelectionChanged {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub index: u32,
 }
@@ -1752,7 +1763,8 @@ pub struct MimiEventDataColorChanged {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub color: MimiColor,
 }
@@ -1770,7 +1782,8 @@ pub struct MimiEventDataSubmitted {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
 }
 
@@ -1787,7 +1800,8 @@ pub struct MimiEventDataSearched {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub text: *const c_char,
 }
@@ -1805,7 +1819,8 @@ pub struct MimiEventDataSuggestionChosen {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub index: u32,
 }
@@ -1826,7 +1841,8 @@ pub struct MimiEventDataFocusChanged {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub focused: MimiBool32,
 }
@@ -1845,7 +1861,8 @@ pub struct MimiEventDataHoverChanged {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub hovered: MimiBool32,
 }
@@ -1864,7 +1881,8 @@ pub struct MimiEventDataKeyPressed {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub index: u32,
 }
@@ -1882,7 +1900,8 @@ pub struct MimiEventDataScrolled {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub offset: MimiOffset2Df,
 }
@@ -1901,7 +1920,8 @@ pub struct MimiEventDataPopoverShownChanged {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub shown: MimiBool32,
 }
@@ -1923,7 +1943,8 @@ pub struct MimiEventDataTabCloseRequested {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub index: u32,
 }
@@ -1945,7 +1966,8 @@ pub struct MimiEventDataTabMoved {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub fromIndex: u32,
     pub toIndex: u32,
@@ -1964,7 +1986,8 @@ pub struct MimiEventDataNewTabRequested {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
 }
 
@@ -1986,7 +2009,8 @@ pub struct MimiEventDataWindowCloseRequested {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
 }
 
@@ -2006,7 +2030,8 @@ pub struct MimiEventDataWindowResized {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub size: MimiExtent2Df,
 }
@@ -2024,7 +2049,8 @@ pub struct MimiEventDataWindowActiveChanged {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub active: MimiBool32,
 }
@@ -2046,7 +2072,8 @@ pub struct MimiEventDataWindowFullScreenChanged {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub fullScreen: MimiBool32,
 }
@@ -2068,7 +2095,8 @@ pub struct MimiEventDataWindowMaximizedChanged {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub maximized: MimiBool32,
 }
@@ -2090,7 +2118,8 @@ pub struct MimiEventDataWindowFrameChanged {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub frame: MimiRect2Df,
     pub hasPosition: MimiBool32,
@@ -2113,7 +2142,8 @@ pub struct MimiEventDataNodeResized {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub size: MimiExtent2Df,
 }
@@ -2134,7 +2164,8 @@ pub struct MimiEventDataMenuItemChosen {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub menu: MimiMenuTarget,
     /// The `id` the item was given.
@@ -2156,7 +2187,8 @@ pub struct MimiEventDataMenuOpening {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub menu: MimiMenuTarget,
 }
@@ -2175,7 +2207,8 @@ pub struct MimiEventDataFilesDropped {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub pathCount: u32,
     /// Paths in the platform's own encoding, not necessarily UTF-8: on
@@ -2196,7 +2229,8 @@ pub struct MimiEventDataFileDropHoverChanged {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub hovering: MimiBool32,
 }
@@ -2219,7 +2253,8 @@ pub struct MimiEventDataSidebarShownChanged {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub shown: MimiBool32,
 }
@@ -2242,7 +2277,8 @@ pub struct MimiEventDataSidebarItemActivated {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub index: u32,
 }
@@ -3291,7 +3327,8 @@ pub struct MimiEventDataRowSelectionChanged {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub rowCount: u32,
     pub rows: *const MimiRowKey,
@@ -3313,7 +3350,8 @@ pub struct MimiEventDataRowActivated {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub row: MimiRowKey,
 }
@@ -3334,7 +3372,8 @@ pub struct MimiEventDataRowsMoved {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub rowCount: u32,
     pub rows: *const MimiRowKey,
@@ -3420,7 +3459,8 @@ pub struct MimiEventDataSurfaceReady {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub size: MimiSurfaceSize,
 }
@@ -3439,7 +3479,8 @@ pub struct MimiEventDataSurfaceResized {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub size: MimiSurfaceSize,
 }
@@ -3459,7 +3500,8 @@ pub struct MimiEventDataSurfaceKey {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub keyCode: MimiKeyCode,
     /// The platform's own code for the key: a macOS virtual key code, a
@@ -3495,7 +3537,8 @@ pub struct MimiEventDataSurfaceText {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub text: *const c_char,
 }
@@ -3516,7 +3559,8 @@ pub struct MimiEventDataSurfacePreedit {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub text: *const c_char,
     pub cursor: i32,
@@ -3537,7 +3581,8 @@ pub struct MimiEventDataSurfaceDeleteSurrounding {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub before: u32,
     pub after: u32,
@@ -3560,7 +3605,8 @@ pub struct MimiEventDataSurfacePointerMoved {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub position: MimiOffset2Df,
     pub modifiers: MimiKeyModifierFlags,
@@ -3582,7 +3628,8 @@ pub struct MimiEventDataSurfacePointerLeft {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
 }
 
@@ -3603,7 +3650,8 @@ pub struct MimiEventDataSurfaceButton {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub button: MimiMouseButton,
     /// For `MIMI_MOUSE_BUTTON_OTHER`, the platform's number for it.
@@ -3627,7 +3675,8 @@ pub struct MimiEventDataSurfaceScroll {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub unit: MimiScrollUnit,
     pub delta: MimiOffset2Df,
@@ -3648,7 +3697,8 @@ pub struct MimiEventDataSurfaceMotion {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub delta: MimiOffset2Df,
 }
@@ -3668,7 +3718,8 @@ pub struct MimiEventDataSurfaceRawMotion {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub delta: MimiOffset2Df,
 }
@@ -3691,7 +3742,8 @@ pub struct MimiEventDataPointerLockEnded {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
 }
 
@@ -3712,7 +3764,8 @@ pub struct MimiEventDataKeyboardGrabEnded {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
 }
 
@@ -3783,7 +3836,8 @@ pub struct MimiEventDataTableSortChanged {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub column: u32,
     pub order: MimiSortOrder,
@@ -3874,7 +3928,8 @@ pub struct MimiEventDataTreeRowExpandedChanged {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub row: MimiRowKey,
     pub expanded: MimiBool32,

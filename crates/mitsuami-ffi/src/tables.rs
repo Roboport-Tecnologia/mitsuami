@@ -79,7 +79,8 @@ pub struct MimiEventDataTableSortChanged {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub column: u32,
     pub order: MimiSortOrder,

@@ -33,7 +33,8 @@ pub struct MimiEventDataRowSelectionChanged {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub rowCount: u32,
     /// @len rowCount
@@ -46,7 +47,8 @@ pub struct MimiEventDataRowActivated {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub row: MimiRowKey,
 }
@@ -60,7 +62,8 @@ pub struct MimiEventDataRowsMoved {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub node: MimiNode,
-    /// The `userData` the node was made with.
+    /// The node's `userData`: what it was made with, or what
+    /// `mimiSetNodeUserData` set since.
     pub nodeUserData: *mut c_void,
     pub rowCount: u32,
     /// @len rowCount
