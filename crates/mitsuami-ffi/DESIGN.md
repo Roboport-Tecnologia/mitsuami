@@ -550,8 +550,10 @@ three files, and a system has the ones it wants. It works the same in a
 library that isn't libmitsuami and in a Rust app with mitsuami-ffi linked
 in, as it never names the library that loads it.
 
-What it can't be is what needs the core's inside: a new kind of node, a
-change to how a platform's control behaves. Those are mitsuami's.
+It composes the core's kinds, draws (`mimiCreateDrawn`, a GPU surface),
+or wraps a platform's own view through its `*_native` extension. What it
+can't be is what needs the core's inside: a new kind of node, a change to
+how a platform's control behaves. Those are mitsuami's.
 
 #### Loading
 
@@ -659,8 +661,11 @@ Beyond what an app does, it has to keep out of the app's way: a node's
 | To say what's wrong with a call to it | `mimiSubmitDebugMessage(instance, severity, data)` |
 
 - **A node's listener** hears each event about the node before the app's
-  callback does, with data of its own. A node has as many as were added,
-  called in that order, and they go with it: there's no removing one. It
+  callback does, with data of its own. It's added by a call on a node
+  there is, not chained on a create info, so a plug-in follows a node the
+  app handed it as it follows one it made. A node has as many as were
+  added, called in that order, and they go with it: there's no removing
+  one. It
   hears; it can't keep an event from the app. `NODE_DESTROYED` is the
   last it hears, and it always hears it, also when the instance is
   destroyed with the node still in a host's `Ui`.
@@ -853,6 +858,23 @@ Rust API. A plug-in can't use them: they're the core. So a control that's
 both a Rust view and a C extension is built twice today, as extras' are
 (§14 has what would make it once).
 
+A view written on mitsuami's Rust API has its calls here, one for one.
+What a plug-in's author looks for first:
+
+| In Rust | On the calls |
+|---|---|
+| `Column`, `Row`, `align`, `gap`, `grow`, children | `mimiCreateNode`, `mimiSetLayout`, `mimiAppendChildren` |
+| `.hidden(…)`, `.absolute()` with `top`, `start`, `end` | `MimiLayoutInfo`'s `hidden`, `position` and `inset`, by mask |
+| A prop a signal drives (`.text(move \|\| …)`) | The setter, called from a listener: there are no signals across the calls |
+| `bind(signal)`, `on_click`, `on_change` | `mimiAddNodeListener`, and the event's type |
+| `platform! { macos \| gtk => … }` | `mimiGetToolkit`, asked as it runs: one library serves each OS's toolkits |
+| `ui.metrics()` | `mimiGetPlatformMetrics`, `mimiGetTextAreaInsets` |
+| `ui.kind(node)`, `ui.parent(node)` | `mimiGetNodeKind`, `mimiGetParent` |
+| A view the app passes in (`impl View`) | A node the app made, moved in with `mimiAppendChildren` |
+| `spawn_local`, `sleep` | `mimiPostCallback`, a one-shot timer with `mimiSetTimerListener` |
+| `open_file(…).await`, `clipboard_text().await` | The request, with `mimiSetRequestListener` |
+| `on_cleanup` | The listener's `NODE_DESTROYED` |
+
 A plug-in needn't be Rust. The calls are C's, and one written in C
 against `mitsuami.h` writes its own header.
 
@@ -904,6 +926,11 @@ its nodes as any test does, headless and natively.
   takes the API's from mitsuami-sys, the test from mitsuami-ffi.
 - Its functions come from `mimiGetInstanceProcAddr` on an instance that
   enabled it, as an app's do.
+- What a listener does is in the tree before the turn that called it
+  commits, so the kit's settling sees it as it sees any change. What it
+  can't see is work a plug-in does off the turn, on a thread of its own,
+  until that comes back by `mimiPostCallback` or a timer: a test waits
+  for what it shows, as it would for any app's.
 
 #### Shipping one
 
