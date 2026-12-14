@@ -96,7 +96,8 @@ async fn on_appkit_it_is_in_the_title_bar(app: TestApp) {
         }
 
         // A capture draws it where the core put it, and leaves it there.
-        let image = app.ui().capture(app.window()).await.expect("captured");
+        use mitsuami::core::UiCore;
+        let image = app.ui().core().capture(app.window()).await.expect("captured");
         let rows = (button.frame().size.height as f32 * image.scale_factor) as usize;
         let header = &image.rgba[..image.width as usize * 4 * rows];
         assert!(header.chunks(4).any(|p| p != &header[..4]), "the capture shows the header");

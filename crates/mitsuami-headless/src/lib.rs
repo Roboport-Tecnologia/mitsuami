@@ -121,6 +121,9 @@ struct Placed {
 
 struct State {
     nodes: BTreeMap<NodeId, HeadlessNode>,
+    /// The toolkit it stands in for (`HeadlessHandle::set_toolkit`); none:
+    /// the target's own.
+    toolkit: Option<mitsuami_core::backend::Toolkit>,
     events: Option<EventSink>,
     metrics: PlatformMetrics,
     /// Whether commands go into `log`: only once a test asks for them
@@ -144,7 +147,7 @@ struct State {
     locale: Option<(LanguageIdentifier, bool)>,
 }
 
-/// The backend. Hand it to [`Ui::new`](mitsuami_core::Ui::new); keep a
+/// The backend. Hand it to [`Core::start`](mitsuami_core::Core::start); keep a
 /// [`HeadlessHandle`] to inspect it afterwards.
 pub struct HeadlessBackend {
     state: Rc<RefCell<State>>,
@@ -167,6 +170,7 @@ impl HeadlessBackend {
         HeadlessBackend {
             state: Rc::new(RefCell::new(State {
                 nodes: BTreeMap::new(),
+                toolkit: None,
                 events: None,
                 metrics: metrics(),
                 recording: false,
@@ -195,6 +199,10 @@ impl Backend for HeadlessBackend {
 
     fn metrics(&self) -> PlatformMetrics {
         self.state.borrow().metrics.clone()
+    }
+
+    fn toolkit(&self) -> Option<mitsuami_core::backend::Toolkit> {
+        self.state.borrow().toolkit
     }
 
     fn apply(&mut self, batch: &[Command]) {

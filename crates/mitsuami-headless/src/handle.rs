@@ -152,6 +152,13 @@ impl HeadlessHandle {
     }
 
     /// Simulates a change of system settings (text size, dark mode, …).
+    /// The toolkit it stands in for, as `Ui::toolkit` says: a test built
+    /// for KDE runs headless as Qt's would, as the C library it links says
+    /// (`mimiGetToolkit`).
+    pub fn set_toolkit(&self, toolkit: mitsuami_core::backend::Toolkit) {
+        self.state.borrow_mut().toolkit = Some(toolkit);
+    }
+
     pub fn set_metrics(&self, metrics: PlatformMetrics) {
         let mut state = self.state.borrow_mut();
         state.metrics = metrics;

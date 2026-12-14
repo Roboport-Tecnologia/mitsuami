@@ -25,6 +25,9 @@ impl Driver {
                 let handle = backend.handle();
                 // Tests read the commands, as native backends keep them.
                 handle.record_commands(true);
+                // Built for KDE, it stands in for Qt, as the C library does.
+                #[cfg(feature = "kde")]
+                handle.set_toolkit(mitsuami_core::backend::Toolkit::Qt);
                 handle.set_metrics(mitsuami_core::PlatformMetrics {
                     dark_mode: appearance == Appearance::Dark,
                     ..mitsuami_headless::metrics()
