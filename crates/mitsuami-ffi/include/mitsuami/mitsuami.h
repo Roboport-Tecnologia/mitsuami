@@ -4466,10 +4466,16 @@ typedef MimiResult (*PFN_mimiGetGridTracks)(MimiNode node, MimiLayoutFlags axis,
                                             uint32_t trackCapacityInput,
                                             uint32_t* trackCountOutput,
                                             MimiTrack* tracks);
-typedef MimiResult (*PFN_mimiGetSuggestions)(
-    MimiNode node, uint32_t index, uint32_t* suggestionCount,
-    uint32_t titleCapacityInput, uint32_t* titleCountOutput, char* title,
-    uint32_t detailCapacityInput, uint32_t* detailCountOutput, char* detail);
+typedef MimiResult (*PFN_mimiGetSuggestionCount)(MimiNode node,
+                                                 uint32_t* suggestionCount);
+typedef MimiResult (*PFN_mimiGetSuggestionTitle)(MimiNode node, uint32_t index,
+                                                 uint32_t titleCapacityInput,
+                                                 uint32_t* titleCountOutput,
+                                                 char* title);
+typedef MimiResult (*PFN_mimiGetSuggestionDetail)(MimiNode node, uint32_t index,
+                                                  uint32_t detailCapacityInput,
+                                                  uint32_t* detailCountOutput,
+                                                  char* detail);
 typedef MimiResult (*PFN_mimiGetKeys)(MimiNode node, uint32_t keyCapacityInput,
                                       uint32_t* keyCountOutput,
                                       MimiShortcut* keys);
@@ -4979,19 +4985,38 @@ MIMI_API MimiResult mimiGetGridTracks(MimiNode node, MimiLayoutFlags axis,
                                       MimiTrack* tracks);
 
 /**
- * A field's suggestions, as `mimiSetSuggestions` set them:
- * `*suggestionCount` is how many, and the title and detail of the one at
- * `index`, if there's one, are each given by the two-call idiom (§8); a
- * suggestion without a detail has an empty one. With `index` past the
- * last, only the count is.
+ * How many suggestions a field has, as `mimiSetSuggestions` set them:
+ * `mimiGetSuggestionTitle` and `mimiGetSuggestionDetail` read each.
  *
- * The counts are valid for writes; `title` holds `titleCapacityInput`
- * bytes and `detail` `detailCapacityInput`.
+ * `suggestionCount` is valid for writes.
  */
-MIMI_API MimiResult mimiGetSuggestions(
-    MimiNode node, uint32_t index, uint32_t* suggestionCount,
-    uint32_t titleCapacityInput, uint32_t* titleCountOutput, char* title,
-    uint32_t detailCapacityInput, uint32_t* detailCountOutput, char* detail);
+MIMI_API MimiResult mimiGetSuggestionCount(MimiNode node,
+                                           uint32_t* suggestionCount);
+
+/**
+ * The title of a field's suggestion `index`, by the two-call idiom (§8).
+ * `index` past the last is `VALIDATION_FAILURE`.
+ *
+ * `titleCountOutput` is valid for writes; `title` holds
+ * `titleCapacityInput` bytes.
+ */
+MIMI_API MimiResult mimiGetSuggestionTitle(MimiNode node, uint32_t index,
+                                           uint32_t titleCapacityInput,
+                                           uint32_t* titleCountOutput,
+                                           char* title);
+
+/**
+ * The detail of a field's suggestion `index`, by the two-call idiom
+ * (§8): a suggestion without one has an empty one. `index` past the last
+ * is `VALIDATION_FAILURE`.
+ *
+ * `detailCountOutput` is valid for writes; `detail` holds
+ * `detailCapacityInput` bytes.
+ */
+MIMI_API MimiResult mimiGetSuggestionDetail(MimiNode node, uint32_t index,
+                                            uint32_t detailCapacityInput,
+                                            uint32_t* detailCountOutput,
+                                            char* detail);
 
 /**
  * The keys a node takes, as `mimiSetKeys` set them, by the two-call

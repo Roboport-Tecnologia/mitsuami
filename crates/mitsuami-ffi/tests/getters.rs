@@ -396,52 +396,38 @@ async fn layout_keys_suggestions_and_roles_read_back(app: TestApp) {
         MIMI_ERROR_VALIDATION_FAILURE
     );
 
-    // A search field's suggestions, one at a time; one without a detail
-    // has an empty one.
-    let suggestion = |index: u32| {
-        let (mut count, mut title_size, mut detail_size) = (0, 0, 0);
-        let sizes = unsafe {
-            mimiGetSuggestions(
-                search,
-                index,
-                &mut count,
-                0,
-                &mut title_size,
-                std::ptr::null_mut(),
-                0,
-                &mut detail_size,
-                std::ptr::null_mut(),
-            )
-        };
-        assert_eq!(sizes, MIMI_SUCCESS);
-        let (mut title, mut detail) = (vec![0 as c_char; title_size as usize], vec![0 as c_char; detail_size as usize]);
-        if title_size > 0 {
-            let filled = unsafe {
-                mimiGetSuggestions(
-                    search,
-                    index,
-                    &mut count,
-                    title_size,
-                    &mut title_size,
-                    title.as_mut_ptr(),
-                    detail_size,
-                    &mut detail_size,
-                    detail.as_mut_ptr(),
-                )
-            };
-            assert_eq!(filled, MIMI_SUCCESS);
-        }
-        let read = |b: &[c_char]| {
-            if b.is_empty() { String::new() } else { unsafe { CStr::from_ptr(b.as_ptr()) }.to_string_lossy().into() }
-        };
-        (count, read(&title), read(&detail))
+    // A search field's suggestions: how many, then each one's title and
+    // detail; one without a detail has an empty one.
+    let count = || {
+        let mut count = 99;
+        assert_eq!(unsafe { mimiGetSuggestionCount(search, &mut count) }, MIMI_SUCCESS);
+        count
     };
-    assert_eq!(suggestion(0), (0, String::new(), String::new()));
+    type Get = unsafe extern "C" fn(MimiNode, u32, u32, *mut u32, *mut c_char) -> MimiResult;
+    let read = |get: Get, index: u32| {
+        let mut size = 0;
+        assert_eq!(unsafe { get(search, index, 0, &mut size, std::ptr::null_mut()) }, MIMI_SUCCESS);
+        let mut text = vec![0 as c_char; size as usize];
+        assert_eq!(unsafe { get(search, index, size, &mut size, text.as_mut_ptr()) }, MIMI_SUCCESS);
+        unsafe { CStr::from_ptr(text.as_ptr()) }.to_string_lossy().into_owned()
+    };
+    assert_eq!(count(), 0);
+    let mut size = 0;
+    assert_eq!(
+        unsafe { mimiGetSuggestionTitle(search, 0, 0, &mut size, std::ptr::null_mut()) },
+        MIMI_ERROR_VALIDATION_FAILURE
+    );
     let (titles, details) = ([c"main".as_ptr(), c"develop".as_ptr()], [c"default branch".as_ptr(), c"".as_ptr()]);
     assert_eq!(unsafe { mimiSetSuggestions(search, 2, titles.as_ptr(), details.as_ptr()) }, MIMI_SUCCESS);
-    assert_eq!(suggestion(0), (2, "main".to_string(), "default branch".to_string()));
-    assert_eq!(suggestion(1), (2, "develop".to_string(), String::new()));
-    assert_eq!(suggestion(2), (2, String::new(), String::new()));
+    assert_eq!(count(), 2);
+    assert_eq!(read(mimiGetSuggestionTitle, 0), "main");
+    assert_eq!(read(mimiGetSuggestionDetail, 0), "default branch");
+    assert_eq!(read(mimiGetSuggestionTitle, 1), "develop");
+    assert_eq!(read(mimiGetSuggestionDetail, 1), "");
+    assert_eq!(
+        unsafe { mimiGetSuggestionDetail(search, 2, 0, &mut size, std::ptr::null_mut()) },
+        MIMI_ERROR_VALIDATION_FAILURE
+    );
 
     // The keys a node takes.
     let keys_of = |node: MimiNode| {

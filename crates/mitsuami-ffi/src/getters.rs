@@ -12,7 +12,8 @@ use std::ffi::c_char;
 use mitsuami::core::services::Shortcut;
 use mitsuami::core::style::{Edges, Position, TextDirection, Track};
 use mitsuami::core::{
-    Align, Color, FlexDirection, ImageSource, Justify, Key, Length, NodeId, Prop, Spacing, TextAlign, Ui, find_prop,
+    Align, Color, FlexDirection, ImageSource, Justify, Key, Length, NodeId, Prop, Spacing, Suggestion, TextAlign, Ui,
+    find_prop,
 };
 
 use super::*;
@@ -618,45 +619,90 @@ pub unsafe extern "C" fn mimiGetGridTracks(
     })
 }
 
-/// A field's suggestions, as `mimiSetSuggestions` set them:
-/// `*suggestionCount` is how many, and the title and detail of the one at
-/// `index`, if there's one, are each given by the two-call idiom (§8); a
-/// suggestion without a detail has an empty one. With `index` past the
-/// last, only the count is.
+/// How many suggestions a field has, as `mimiSetSuggestions` set them:
+/// `mimiGetSuggestionTitle` and `mimiGetSuggestionDetail` read each.
 ///
 /// # Safety
-/// The counts are valid for writes; `title` holds `titleCapacityInput`
-/// bytes and `detail` `detailCapacityInput`.
+/// `suggestionCount` is valid for writes.
+///
+/// @errors node
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiGetSuggestionCount(node: MimiNode, suggestionCount: *mut u32) -> MimiResult {
+    api("mimiGetSuggestionCount", &[("node", node.0)], || {
+        kinds::node("mimiGetSuggestionCount", "node", node)?;
+        let count = unsafe { out_ref(suggestionCount, "suggestionCount")? };
+        *count = 0;
+        *count = u32::try_from(suggestions(node)?.len())
+            .map_err(|_| Error::new(MIMI_ERROR_RUNTIME_FAILURE, "internal", "too many"))?;
+        Ok(())
+    })
+}
+
+/// The title of a field's suggestion `index`, by the two-call idiom (§8).
+/// `index` past the last is `VALIDATION_FAILURE`.
+///
+/// # Safety
+/// `titleCountOutput` is valid for writes; `title` holds
+/// `titleCapacityInput` bytes.
 ///
 /// @errors node SIZE_INSUFFICIENT
 /// @param title optional len=titleCapacityInput
-/// @param detail optional len=detailCapacityInput
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mimiGetSuggestions(
+pub unsafe extern "C" fn mimiGetSuggestionTitle(
     node: MimiNode,
     index: u32,
-    suggestionCount: *mut u32,
     titleCapacityInput: u32,
     titleCountOutput: *mut u32,
     title: *mut c_char,
+) -> MimiResult {
+    api("mimiGetSuggestionTitle", &[("node", node.0)], || {
+        kinds::node("mimiGetSuggestionTitle", "node", node)?;
+        unsafe { *out_ref(titleCountOutput, "titleCountOutput")? = 0 };
+        let one = suggestion(node, index)?;
+        unsafe { write_string(&one.title, titleCapacityInput, titleCountOutput, title) }
+    })
+}
+
+/// The detail of a field's suggestion `index`, by the two-call idiom
+/// (§8): a suggestion without one has an empty one. `index` past the last
+/// is `VALIDATION_FAILURE`.
+///
+/// # Safety
+/// `detailCountOutput` is valid for writes; `detail` holds
+/// `detailCapacityInput` bytes.
+///
+/// @errors node SIZE_INSUFFICIENT
+/// @param detail optional len=detailCapacityInput
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiGetSuggestionDetail(
+    node: MimiNode,
+    index: u32,
     detailCapacityInput: u32,
     detailCountOutput: *mut u32,
     detail: *mut c_char,
 ) -> MimiResult {
-    api("mimiGetSuggestions", &[("node", node.0)], || {
-        kinds::node("mimiGetSuggestions", "node", node)?;
-        let count = unsafe { out_ref(suggestionCount, "suggestionCount")? };
-        let title_size = unsafe { out_ref(titleCountOutput, "titleCountOutput")? };
-        let detail_size = unsafe { out_ref(detailCountOutput, "detailCountOutput")? };
-        (*count, *title_size, *detail_size) = (0, 0, 0);
-        let (ui, id) = crate::node(node)?;
-        let all = find_prop!(ui.props(id), Suggestions).unwrap_or_default();
-        *count =
-            u32::try_from(all.len()).map_err(|_| Error::new(MIMI_ERROR_RUNTIME_FAILURE, "internal", "too many"))?;
-        let Some(one) = all.get(index as usize) else { return Ok(()) };
-        unsafe { write_string(&one.title, titleCapacityInput, titleCountOutput, title)? };
+    api("mimiGetSuggestionDetail", &[("node", node.0)], || {
+        kinds::node("mimiGetSuggestionDetail", "node", node)?;
+        unsafe { *out_ref(detailCountOutput, "detailCountOutput")? = 0 };
+        let one = suggestion(node, index)?;
         unsafe { write_string(one.detail.as_deref().unwrap_or(""), detailCapacityInput, detailCountOutput, detail) }
     })
+}
+
+/// A field's suggestions.
+fn suggestions(node: MimiNode) -> Result<Vec<Suggestion>> {
+    let (ui, id) = crate::node(node)?;
+    Ok(find_prop!(ui.props(id), Suggestions).unwrap_or_default())
+}
+
+/// A field's suggestion `index`, or why there's none.
+fn suggestion(node: MimiNode, index: u32) -> Result<Suggestion> {
+    let mut all = suggestions(node)?;
+    let count = all.len();
+    if index as usize >= count {
+        return Err(Error::of("index", "range", format!("index is {index}, and the field has {count} suggestions")));
+    }
+    Ok(all.swap_remove(index as usize))
 }
 
 /// A shortcut as the API has it.

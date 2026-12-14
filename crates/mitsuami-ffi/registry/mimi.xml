@@ -2177,20 +2177,35 @@
 
 `trackCountOutput` is valid for a write; `tracks` holds `trackCapacityInput` tracks.</comment>
         </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiGetSuggestionCount</name></proto>
+            <param kinds="MIMI_NODE_KIND_SEARCH_INPUT"><type>MimiNode</type> <name>node</name></param>
+            <param><type>uint32_t</type>* <name>suggestionCount</name></param>
+            <comment>How many suggestions a field has, as `mimiSetSuggestions` set them: `mimiGetSuggestionTitle` and `mimiGetSuggestionDetail` read each.
+
+`suggestionCount` is valid for writes.</comment>
+        </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_SIZE_INSUFFICIENT">
-            <proto><type>MimiResult</type> <name>mimiGetSuggestions</name></proto>
+            <proto><type>MimiResult</type> <name>mimiGetSuggestionTitle</name></proto>
             <param kinds="MIMI_NODE_KIND_SEARCH_INPUT"><type>MimiNode</type> <name>node</name></param>
             <param><type>uint32_t</type> <name>index</name></param>
-            <param><type>uint32_t</type>* <name>suggestionCount</name></param>
             <param><type>uint32_t</type> <name>titleCapacityInput</name></param>
             <param><type>uint32_t</type>* <name>titleCountOutput</name></param>
             <param optional="true" len="titleCapacityInput"><type>char</type>* <name>title</name></param>
+            <comment>The title of a field's suggestion `index`, by the two-call idiom (§8). `index` past the last is `VALIDATION_FAILURE`.
+
+`titleCountOutput` is valid for writes; `title` holds `titleCapacityInput` bytes.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_SIZE_INSUFFICIENT">
+            <proto><type>MimiResult</type> <name>mimiGetSuggestionDetail</name></proto>
+            <param kinds="MIMI_NODE_KIND_SEARCH_INPUT"><type>MimiNode</type> <name>node</name></param>
+            <param><type>uint32_t</type> <name>index</name></param>
             <param><type>uint32_t</type> <name>detailCapacityInput</name></param>
             <param><type>uint32_t</type>* <name>detailCountOutput</name></param>
             <param optional="true" len="detailCapacityInput"><type>char</type>* <name>detail</name></param>
-            <comment>A field's suggestions, as `mimiSetSuggestions` set them: `*suggestionCount` is how many, and the title and detail of the one at `index`, if there's one, are each given by the two-call idiom (§8); a suggestion without a detail has an empty one. With `index` past the last, only the count is.
+            <comment>The detail of a field's suggestion `index`, by the two-call idiom (§8): a suggestion without one has an empty one. `index` past the last is `VALIDATION_FAILURE`.
 
-The counts are valid for writes; `title` holds `titleCapacityInput` bytes and `detail` `detailCapacityInput`.</comment>
+`detailCountOutput` is valid for writes; `detail` holds `detailCapacityInput` bytes.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_SIZE_INSUFFICIENT">
             <proto><type>MimiResult</type> <name>mimiGetKeys</name></proto>
@@ -3471,7 +3486,9 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <command name="mimiGetIndexProperty"/>
             <command name="mimiGetLayout"/>
             <command name="mimiGetGridTracks"/>
-            <command name="mimiGetSuggestions"/>
+            <command name="mimiGetSuggestionCount"/>
+            <command name="mimiGetSuggestionTitle"/>
+            <command name="mimiGetSuggestionDetail"/>
             <command name="mimiGetKeys"/>
             <command name="mimiGetA11yRole"/>
             <command name="mimiGetA11yLabelledBy"/>

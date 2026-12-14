@@ -4475,24 +4475,35 @@ pub struct Api {
         countOutput: *mut u32,
         buffer: *mut c_char,
     ) -> MimiResult,
-    /// A field's suggestions, as `mimiSetSuggestions` set them:
-    /// `*suggestionCount` is how many, and the title and detail of the one at
-    /// `index`, if there's one, are each given by the two-call idiom (§8); a
-    /// suggestion without a detail has an empty one. With `index` past the
-    /// last, only the count is.
+    /// How many suggestions a field has, as `mimiSetSuggestions` set them:
+    /// `mimiGetSuggestionTitle` and `mimiGetSuggestionDetail` read each.
     ///
-    /// The counts are valid for writes; `title` holds `titleCapacityInput`
-    /// bytes and `detail` `detailCapacityInput`.
-    pub mimiGetSuggestions: unsafe extern "C" fn(
+    /// `suggestionCount` is valid for writes.
+    pub mimiGetSuggestionCount: unsafe extern "C" fn(node: MimiNode, suggestionCount: *mut u32) -> MimiResult,
+    /// The detail of a field's suggestion `index`, by the two-call idiom
+    /// (§8): a suggestion without one has an empty one. `index` past the last
+    /// is `VALIDATION_FAILURE`.
+    ///
+    /// `detailCountOutput` is valid for writes; `detail` holds
+    /// `detailCapacityInput` bytes.
+    pub mimiGetSuggestionDetail: unsafe extern "C" fn(
         node: MimiNode,
         index: u32,
-        suggestionCount: *mut u32,
-        titleCapacityInput: u32,
-        titleCountOutput: *mut u32,
-        title: *mut c_char,
         detailCapacityInput: u32,
         detailCountOutput: *mut u32,
         detail: *mut c_char,
+    ) -> MimiResult,
+    /// The title of a field's suggestion `index`, by the two-call idiom (§8).
+    /// `index` past the last is `VALIDATION_FAILURE`.
+    ///
+    /// `titleCountOutput` is valid for writes; `title` holds
+    /// `titleCapacityInput` bytes.
+    pub mimiGetSuggestionTitle: unsafe extern "C" fn(
+        node: MimiNode,
+        index: u32,
+        titleCapacityInput: u32,
+        titleCountOutput: *mut u32,
+        title: *mut c_char,
     ) -> MimiResult,
     /// Which platform an acquired surface's native surface is, so the app
     /// asks that platform's extension for its handles rather than trying
@@ -5597,21 +5608,35 @@ impl Api {
                     ) -> MimiResult,
                 >(find(c"mimiGetStringsProperty")?)
             },
-            mimiGetSuggestions: unsafe {
+            mimiGetSuggestionCount: unsafe {
+                core::mem::transmute::<
+                    unsafe extern "C" fn(),
+                    unsafe extern "C" fn(node: MimiNode, suggestionCount: *mut u32) -> MimiResult,
+                >(find(c"mimiGetSuggestionCount")?)
+            },
+            mimiGetSuggestionDetail: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(
                         node: MimiNode,
                         index: u32,
-                        suggestionCount: *mut u32,
-                        titleCapacityInput: u32,
-                        titleCountOutput: *mut u32,
-                        title: *mut c_char,
                         detailCapacityInput: u32,
                         detailCountOutput: *mut u32,
                         detail: *mut c_char,
                     ) -> MimiResult,
-                >(find(c"mimiGetSuggestions")?)
+                >(find(c"mimiGetSuggestionDetail")?)
+            },
+            mimiGetSuggestionTitle: unsafe {
+                core::mem::transmute::<
+                    unsafe extern "C" fn(),
+                    unsafe extern "C" fn(
+                        node: MimiNode,
+                        index: u32,
+                        titleCapacityInput: u32,
+                        titleCountOutput: *mut u32,
+                        title: *mut c_char,
+                    ) -> MimiResult,
+                >(find(c"mimiGetSuggestionTitle")?)
             },
             mimiGetSurfacePlatform: unsafe {
                 core::mem::transmute::<

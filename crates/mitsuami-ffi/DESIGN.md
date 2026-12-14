@@ -451,9 +451,10 @@ What's set by a call of its own is read by one too. `mimiGetLayout`
 fills a `MimiLayoutInfo` with every field and a mask that names them, so
 it goes back to `mimiSetLayout` as it is or with one field changed; a
 grid's tracks, which the struct can only count, come from
-`mimiGetGridTracks`. `mimiGetSuggestions`, `mimiGetKeys`,
-`mimiGetA11yRole` and `mimiGetA11yLabelledBy` are their setters' other
-halves. What a host's Rust set and the API has no value for (a length
+`mimiGetGridTracks`. `mimiGetSuggestionCount` with
+`mimiGetSuggestionTitle` and `mimiGetSuggestionDetail` (a string each, so
+every call is one plain two-call), `mimiGetKeys`, `mimiGetA11yRole` and
+`mimiGetA11yLabelledBy` are their setters' other halves. What a host's Rust set and the API has no value for (a length
 that's a share of the window, a reversed direction) is given as the
 nearest it has: auto, the direction's axis.
 
