@@ -1191,7 +1191,11 @@ pub const MIMI_INSTANCE_CREATE_RUNS_WITHOUT_WINDOWS_BIT: MimiInstanceCreateFlags
 /// app hosting the windows) or its code through `mimiPumpEvents`.
 /// `mimiRunInstance` isn't called. Not with
 /// `MIMI_INSTANCE_CREATE_SINGLE_INSTANCE_BIT`: the host's app is the
-/// instance.
+/// instance. As a run does, it ends when its last window goes, and at
+/// once if it has none when `INSTANCE_READY`'s callback returns: a host
+/// that makes its windows later, or only shows dialogs or a tray, adds
+/// `MIMI_INSTANCE_CREATE_RUNS_WITHOUT_WINDOWS_BIT` and ends it with
+/// `mimiRequestExit` or `mimiDestroyInstance`.
 pub const MIMI_INSTANCE_CREATE_EMBEDDED_BIT: MimiInstanceCreateFlags = 0x4;
 
 /// How serious a message is; as flags, which ones the messenger hears.

@@ -1903,7 +1903,7 @@
     <enums name="MimiInstanceCreateFlagBits" type="bitmask">
         <enum value="0x1" name="MIMI_INSTANCE_CREATE_SINGLE_INSTANCE_BIT" comment="One process per app id and user session: launching it again hands the launch to the running one, and the new one ends."/>
         <enum value="0x2" name="MIMI_INSTANCE_CREATE_RUNS_WITHOUT_WINDOWS_BIT" comment="It keeps running while no window is open, until `mimiRequestExit`."/>
-        <enum value="0x4" name="MIMI_INSTANCE_CREATE_EMBEDDED_BIT" comment="The host owns the loop: the platform starts as the instance is made, and the host's loop turns it, the platform's own (a GTK, Qt or AppKit app hosting the windows) or its code through `mimiPumpEvents`. `mimiRunInstance` isn't called. Not with `MIMI_INSTANCE_CREATE_SINGLE_INSTANCE_BIT`: the host's app is the instance."/>
+        <enum value="0x4" name="MIMI_INSTANCE_CREATE_EMBEDDED_BIT" comment="The host owns the loop: the platform starts as the instance is made, and the host's loop turns it, the platform's own (a GTK, Qt or AppKit app hosting the windows) or its code through `mimiPumpEvents`. `mimiRunInstance` isn't called. Not with `MIMI_INSTANCE_CREATE_SINGLE_INSTANCE_BIT`: the host's app is the instance. As a run does, it ends when its last window goes, and at once if it has none when `INSTANCE_READY`'s callback returns: a host that makes its windows later, or only shows dialogs or a tray, adds `MIMI_INSTANCE_CREATE_RUNS_WITHOUT_WINDOWS_BIT` and ends it with `mimiRequestExit` or `mimiDestroyInstance`."/>
     </enums>
     <enums name="MimiDebugMessageSeverityFlagBits" type="bitmask">
         <enum value="0x1" name="MIMI_DEBUG_MESSAGE_SEVERITY_VERBOSE_BIT" comment=""/>
