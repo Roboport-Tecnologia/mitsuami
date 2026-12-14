@@ -306,6 +306,32 @@ async fn roles_labels_and_window_sizing_on_the_calls(app: TestApp) {
     assert_eq!(plugin.gaps(), Vec::<String>::new());
 }
 
+/// A scroll view built on the calls is the platform's, laid out as on
+/// the core: its content scrolls, and the tree is the core's own.
+#[mitsuami_test::test]
+async fn a_scroll_view_on_the_calls(app: TestApp) {
+    use mitsuami::core::{Length, WidgetKind};
+    let plugin = Plugin::attach(&app);
+    let built = plugin.build(
+        ScrollView::new()
+            .child(Column::new().children((0..30).map(|i| Text::new(format!("Line {i}"))).collect::<Vec<_>>()))
+            .height(Length::Px(100.0)),
+    );
+    let core = ScrollView::new()
+        .child(Column::new().children((0..30).map(|i| Text::new(format!("Line {i}"))).collect::<Vec<_>>()))
+        .height(Length::Px(100.0))
+        .build(app.ui());
+    app.mount(move || Column::new().children((Adopt(built), Adopt(core))));
+    app.settle().await;
+    assert_eq!(app.ui().kind(built), Some(WidgetKind::ScrollView));
+    let shape = |id: NodeId| {
+        let content = app.ui().children(id);
+        (content.len(), content.first().map(|c| app.ui().children(*c).len()), app.ui().frame(id).map(|f| f.size))
+    };
+    assert_eq!(shape(built), shape(core));
+    assert_eq!(plugin.gaps(), Vec::<String>::new());
+}
+
 #[mitsuami_test::test]
 async fn sizes_and_a_widgets_own_events_on_the_calls(app: TestApp) {
     use mitsuami::core::{AnyValue, Length, UiEvent};

@@ -40,6 +40,9 @@ pub struct Calls {
     /// What this side set, which the C API reads back only in part: a
     /// style changed in place (`update_style`) starts from it.
     styles: RefCell<HashMap<NodeId, Style>>,
+    /// Scroll views the library made, which scroll by their axes, not
+    /// their style.
+    scroll_views: RefCell<std::collections::HashSet<NodeId>>,
     a11y: RefCell<HashMap<NodeId, A11yProps>>,
     props: RefCell<HashMap<NodeId, Vec<Prop>>>,
     test_ids: RefCell<HashMap<NodeId, String>>,
@@ -133,6 +136,7 @@ impl Calls {
             me: me.clone(),
             executor: Executor::default(),
             styles: RefCell::default(),
+            scroll_views: RefCell::default(),
             a11y: RefCell::default(),
             props: RefCell::default(),
             test_ids: RefCell::default(),
@@ -357,6 +361,7 @@ impl Calls {
     /// A node is gone: what's kept about it goes.
     fn forget(&self, id: NodeId) {
         self.styles.borrow_mut().remove(&id);
+        self.scroll_views.borrow_mut().remove(&id);
         self.a11y.borrow_mut().remove(&id);
         self.props.borrow_mut().remove(&id);
         self.test_ids.borrow_mut().remove(&id);
@@ -879,6 +884,42 @@ impl Calls {
 }
 
 impl Calls {
+    /// A scroll view, by `mimiCreateScrollView`, along the axes it's made
+    /// with. The library makes its content too; the model's view gives its
+    /// own, as on the core, so the library's goes.
+    fn create_scroll_view(&self, props: Vec<Prop>) -> NodeId {
+        use mitsuami_model::widget::ScrollAxes;
+        let axes = props
+            .iter()
+            .find_map(|p| match p {
+                Prop::ScrollAxes(axes) => Some(*axes),
+                _ => None,
+            })
+            .unwrap_or(ScrollAxes::Vertical);
+        let info = sys::MimiScrollViewCreateInfo {
+            r#type: sys::MIMI_TYPE_SCROLL_VIEW_CREATE_INFO,
+            axes: match axes {
+                ScrollAxes::Vertical => sys::MIMI_SCROLL_AXES_VERTICAL,
+                ScrollAxes::Horizontal => sys::MIMI_SCROLL_AXES_HORIZONTAL,
+                ScrollAxes::Both => sys::MIMI_SCROLL_AXES_BOTH,
+            },
+            ..Default::default()
+        };
+        let (mut scroll, mut content) = (sys::MimiNode::NULL, sys::MimiNode::NULL);
+        self.ok(unsafe { (self.api.mimiCreateScrollView)(self.instance, &info, &mut scroll, &mut content) });
+        self.ok(unsafe { (self.api.mimiDestroyNode)(content) });
+        let id = id(scroll);
+        self.scroll_views.borrow_mut().insert(id);
+        for prop in props {
+            match prop {
+                // Made with it.
+                Prop::ScrollAxes(_) => self.held(id, prop),
+                prop => self.set(id, prop),
+            }
+        }
+        id
+    }
+
     /// A list, by `mimiCreateList`: the library builds each row as it
     /// shows it, through `build_row`.
     fn create_list(&self, props: Vec<Prop>) -> NodeId {
@@ -1257,6 +1298,9 @@ impl Operations for Calls {
         if kind == WidgetKind::Table {
             return self.create_table(props);
         }
+        if kind == WidgetKind::ScrollView {
+            return self.create_scroll_view(props);
+        }
         // A table's cell host, as the model makes a row's cells: the
         // library's cell node where it built it, else a container that
         // goes into the cell when the library builds it.
@@ -1323,8 +1367,12 @@ impl Operations for Calls {
             return;
         }
         let laid = crate::layout::laid(&style);
+        let scrolls = self.scroll_views.borrow().contains(&id);
         for gap in &laid.gaps {
-            self.gap(*gap);
+            // A scroll view the library made scrolls by its axes.
+            if !(scrolls && gap.starts_with("a style's scrolling")) {
+                self.gap(*gap);
+            }
         }
         let info = laid.info();
         self.ok(unsafe { (self.api.mimiSetLayout)(node(id), &info) });

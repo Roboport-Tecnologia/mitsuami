@@ -434,7 +434,12 @@ pub extern "C" fn mimiDestroyNode(node: MimiNode) -> MimiResult {
             ));
         }
         let parent = ui.parent(id);
-        if heard(MIMI_DEBUG_MESSAGE_SEVERITY_WARNING_BIT) && ui.kind(id) != Some(WidgetKind::Window) {
+        // A scroll view's content given back before it showed is chosen, not
+        // forgotten: one that brings its own content (as the calls' side
+        // does, for a view built on them) lets the library's go.
+        let scroll_content = parent.is_some_and(|p| ui.kind(p) == Some(WidgetKind::ScrollView));
+        if heard(MIMI_DEBUG_MESSAGE_SEVERITY_WARNING_BIT) && ui.kind(id) != Some(WidgetKind::Window) && !scroll_content
+        {
             let shown = STATE.with(|s| s.borrow().as_ref().is_some_and(|s| s.shown.contains(&node.0)));
             if !shown {
                 warn(
