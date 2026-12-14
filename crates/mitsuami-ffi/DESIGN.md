@@ -1517,8 +1517,17 @@ replaces the audit.
    is where it was. mitsuami-widgets depends on the model alone. A
    host reaches a `Ui`'s core with `ui.core()` (`UiCore`), and makes
    one with `Core::start(backend)`.
-3. The table, with the setters, getters and events of mitsuami-ffi read
-   from it. The header doesn't change; its test says so.
+3. (Built for properties.) The table, with the setters, getters and
+   events of mitsuami-ffi read from it. The header doesn't change; its
+   test says so. It's `mitsuami-calls`' `table`: a two-way map per C
+   property (texts, flags, numbers, colours, strings, every choice's
+   enum), which mitsuami-ffi's setters read and its getters through them,
+   and `carried`, which says for every `Prop`, with no `_` arm, the
+   property or call that sets it, or why none does: made with its node,
+   a platform's extension's, or a gap. The gaps it names today: a text's
+   horizontal alignment and a node's layout direction as props, a split's
+   panes' minimums and which panes show. Events and the layout follow
+   with step 4, which reads them the other way.
 4. The calls' side, and the widgets' tests run on it. The gaps it finds,
    closed.
 5. Extras as one crate. bemtvi's editor on its view.

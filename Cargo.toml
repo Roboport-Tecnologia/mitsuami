@@ -29,6 +29,8 @@ mitsuami-gtk = { path = "crates/mitsuami-gtk", version = "=3.0.0-alpha.1" }
 mitsuami-winui = { path = "crates/mitsuami-winui", version = "=3.0.0-alpha.1" }
 mitsuami-kirigami = { path = "crates/mitsuami-kirigami", version = "=3.0.0-alpha.1" }
 mitsuami-linux = { path = "crates/mitsuami-linux", version = "=3.0.0-alpha.1" }
+mitsuami-sys = { path = "crates/mitsuami-sys", version = "=3.0.0-alpha.1" }
+mitsuami-calls = { path = "crates/mitsuami-calls", version = "=3.0.0-alpha.1" }
 
 slotmap = "1.1"
 taffy = "0.14"

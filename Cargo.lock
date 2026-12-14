@@ -790,6 +790,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "mitsuami-calls"
+version = "3.0.0-alpha.1"
+dependencies = [
+ "mitsuami-model",
+ "mitsuami-sys",
+]
+
+[[package]]
 name = "mitsuami-core"
 version = "3.0.0-alpha.1"
 dependencies = [
@@ -805,6 +813,7 @@ version = "3.0.0-alpha.1"
 dependencies = [
  "libc",
  "mitsuami",
+ "mitsuami-calls",
  "mitsuami-ffi-gen",
  "mitsuami-test",
  "png",

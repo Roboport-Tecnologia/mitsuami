@@ -1,0 +1,21 @@
+[package]
+name = "mitsuami-calls"
+description = "mitsuami's model carried out over the C API: the table between the model and the calls, and the Ui a plug-in builds on"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+# Not published until the ABI settles, as mitsuami-sys.
+publish = false
+
+# The model and the calls only: no core, which would be a second one in a
+# host's process.
+[dependencies]
+mitsuami-model.workspace = true
+mitsuami-sys.workspace = true
+
+[lints]
+workspace = true

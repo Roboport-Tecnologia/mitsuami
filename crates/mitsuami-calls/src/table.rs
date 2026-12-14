@@ -1,0 +1,423 @@
+//! The table between the model and the C API: each property, by the value
+//! that carries it.
+//!
+//! One description per property, read both ways: from a C property and its
+//! value to a [`Prop`] (what mitsuami-ffi's setters and getters do), and from
+//! a `Prop` to the C property, or the call, that sets it (what a plug-in's
+//! views do through the calls). [`carried`] matches every `Prop` with no `_`
+//! arm, so a prop the model gains doesn't build here until the C API says
+//! how it's set, or this table says why it isn't.
+
+use std::path::PathBuf;
+
+use mitsuami_model::widget::{
+    ButtonRole, ButtonStyle, Cursor, DocumentTabsStyle, FileLookup, FontWeight, HeaderEdge, ImageFit, ImageSource,
+    InputPurpose, ListStyle, Orientation, Prop, SelectionMode, SystemCursor, TabsStyle, TextStyle, Truncation,
+};
+use mitsuami_model::{Color, Placement};
+use mitsuami_sys as sys;
+
+/// How a prop reaches the C API.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Carried {
+    /// `mimiSetTextProperty`.
+    Text(sys::MimiTextProperty, String),
+    /// `mimiSetTextProperty`, a path's bytes.
+    Path(sys::MimiTextProperty, PathBuf),
+    /// `mimiSetBoolProperty`.
+    Bool(sys::MimiBoolProperty, bool),
+    /// `mimiSetNumberProperty`.
+    Number(sys::MimiNumberProperty, f64),
+    /// `mimiSetEnumProperty`.
+    Enum(sys::MimiEnumProperty, i32),
+    /// `mimiSetColorProperty`.
+    Color(sys::MimiColorProperty, Color),
+    /// `mimiSetStringsProperty`.
+    Strings(sys::MimiStringsProperty, Vec<String>),
+    /// `mimiSetIndexProperty`; -1 for none.
+    Index(sys::MimiIndexProperty, i32),
+    /// A call of its own, named.
+    Call(&'static str),
+    /// Set by the node's create info, or by the core as it builds the node
+    /// (a list's rows' cells): never by itself.
+    Made(&'static str),
+    /// Not the core API's: a platform's extension carries it, or it's code in
+    /// the backends (§10's limit).
+    Elsewhere(&'static str),
+    /// The C API has no way to set it yet: a gap, which the calls' side
+    /// finds and closes (DESIGN.md §14, step 4).
+    Gap(&'static str),
+}
+
+/// Two-way maps between a C enum's values and a Rust enum's.
+macro_rules! enum_map {
+    ($($from:ident / $to:ident: $ty:ty { $($c:ident => $r:expr),* $(,)? })*) => {$(
+        /// The Rust value of a C value, if the C enum has it.
+        pub fn $from(value: i32) -> Option<$ty> {
+            #[allow(unreachable_patterns)]
+            match value {
+                $(sys::$c => Some($r),)*
+                _ => None,
+            }
+        }
+
+        /// The C value of a Rust value.
+        pub fn $to(value: &$ty) -> i32 {
+            $(if *value == $r { return sys::$c; })*
+            unreachable!("every value is in the table")
+        }
+    )*};
+}
+
+enum_map! {
+    text_style / text_style_value: TextStyle {
+        MIMI_TEXT_STYLE_BODY => TextStyle::Body,
+        MIMI_TEXT_STYLE_LARGE_TITLE => TextStyle::LargeTitle,
+        MIMI_TEXT_STYLE_TITLE => TextStyle::Title,
+        MIMI_TEXT_STYLE_HEADLINE => TextStyle::Headline,
+        MIMI_TEXT_STYLE_CALLOUT => TextStyle::Callout,
+        MIMI_TEXT_STYLE_CAPTION => TextStyle::Caption,
+        MIMI_TEXT_STYLE_MONOSPACE => TextStyle::Monospace,
+    }
+    font_weight / font_weight_value: FontWeight {
+        MIMI_FONT_WEIGHT_REGULAR => FontWeight::Regular,
+        MIMI_FONT_WEIGHT_MEDIUM => FontWeight::Medium,
+        MIMI_FONT_WEIGHT_SEMIBOLD => FontWeight::Semibold,
+        MIMI_FONT_WEIGHT_BOLD => FontWeight::Bold,
+    }
+    truncation / truncation_value: Truncation {
+        MIMI_TRUNCATION_END => Truncation::End,
+        MIMI_TRUNCATION_START => Truncation::Start,
+        MIMI_TRUNCATION_MIDDLE => Truncation::Middle,
+    }
+    button_role / button_role_value: ButtonRole {
+        MIMI_BUTTON_ROLE_NORMAL => ButtonRole::Normal,
+        MIMI_BUTTON_ROLE_DEFAULT => ButtonRole::Default,
+        MIMI_BUTTON_ROLE_CANCEL => ButtonRole::Cancel,
+        MIMI_BUTTON_ROLE_DESTRUCTIVE => ButtonRole::Destructive,
+    }
+    button_style / button_style_value: ButtonStyle {
+        MIMI_BUTTON_STYLE_AUTOMATIC => ButtonStyle::Automatic,
+        MIMI_BUTTON_STYLE_BORDERED => ButtonStyle::Bordered,
+        MIMI_BUTTON_STYLE_BORDERLESS => ButtonStyle::Borderless,
+        MIMI_BUTTON_STYLE_PROMINENT => ButtonStyle::Prominent,
+    }
+    input_purpose / input_purpose_value: InputPurpose {
+        MIMI_INPUT_PURPOSE_TEXT => InputPurpose::Text,
+        MIMI_INPUT_PURPOSE_EMAIL => InputPurpose::Email,
+        MIMI_INPUT_PURPOSE_URL => InputPurpose::Url,
+        MIMI_INPUT_PURPOSE_PHONE => InputPurpose::Phone,
+    }
+    orientation / orientation_value: Orientation {
+        MIMI_ORIENTATION_HORIZONTAL => Orientation::Horizontal,
+        MIMI_ORIENTATION_VERTICAL => Orientation::Vertical,
+    }
+    tabs_style / tabs_style_value: TabsStyle {
+        MIMI_TABS_STYLE_AUTOMATIC => TabsStyle::Automatic,
+        MIMI_TABS_STYLE_TAB_BAR => TabsStyle::TabBar,
+        MIMI_TABS_STYLE_NAVIGATION => TabsStyle::Navigation,
+    }
+    document_tabs_style / document_tabs_style_value: DocumentTabsStyle {
+        MIMI_DOCUMENT_TABS_STYLE_AUTOMATIC => DocumentTabsStyle::Automatic,
+        MIMI_DOCUMENT_TABS_STYLE_STRIP => DocumentTabsStyle::Strip,
+        MIMI_DOCUMENT_TABS_STYLE_WINDOW => DocumentTabsStyle::Window,
+        MIMI_DOCUMENT_TABS_STYLE_TITLE_ROW => DocumentTabsStyle::TitleRow,
+    }
+    header_edge / header_edge_value: HeaderEdge {
+        MIMI_HEADER_EDGE_AUTOMATIC => HeaderEdge::Automatic,
+        MIMI_HEADER_EDGE_SOFT => HeaderEdge::Soft,
+        MIMI_HEADER_EDGE_HARD => HeaderEdge::Hard,
+    }
+    selection_mode / selection_mode_value: SelectionMode {
+        MIMI_SELECTION_MODE_NONE => SelectionMode::None,
+        MIMI_SELECTION_MODE_SINGLE => SelectionMode::Single,
+        MIMI_SELECTION_MODE_MULTIPLE => SelectionMode::Multiple,
+    }
+    list_style / list_style_value: ListStyle {
+        MIMI_LIST_STYLE_AUTOMATIC => ListStyle::Automatic,
+        MIMI_LIST_STYLE_PLAIN => ListStyle::Plain,
+        MIMI_LIST_STYLE_FRAMED => ListStyle::Framed,
+    }
+    file_lookup / file_lookup_value: FileLookup {
+        MIMI_FILE_LOOKUP_DISK => FileLookup::Disk,
+        MIMI_FILE_LOOKUP_FILE_NAME => FileLookup::FileName,
+        MIMI_FILE_LOOKUP_FOLDER => FileLookup::Folder,
+    }
+    image_fit / image_fit_value: ImageFit {
+        MIMI_IMAGE_FIT_CONTAIN => ImageFit::Contain,
+        MIMI_IMAGE_FIT_STRETCH => ImageFit::Stretch,
+    }
+    cursor / cursor_value: Cursor {
+        MIMI_CURSOR_DEFAULT => Cursor::Default,
+        MIMI_CURSOR_HIDDEN => Cursor::Hidden,
+        MIMI_CURSOR_TEXT => Cursor::System(SystemCursor::Text),
+        MIMI_CURSOR_WAIT => Cursor::System(SystemCursor::Wait),
+        MIMI_CURSOR_PROGRESS => Cursor::System(SystemCursor::Progress),
+        MIMI_CURSOR_POINTER => Cursor::System(SystemCursor::Pointer),
+        MIMI_CURSOR_CROSSHAIR => Cursor::System(SystemCursor::Crosshair),
+        MIMI_CURSOR_NOT_ALLOWED => Cursor::System(SystemCursor::NotAllowed),
+        MIMI_CURSOR_HELP => Cursor::System(SystemCursor::Help),
+        MIMI_CURSOR_MOVE => Cursor::System(SystemCursor::Move),
+        MIMI_CURSOR_RESIZE_NORTH_SOUTH => Cursor::System(SystemCursor::ResizeNorthSouth),
+        MIMI_CURSOR_RESIZE_EAST_WEST => Cursor::System(SystemCursor::ResizeEastWest),
+        MIMI_CURSOR_RESIZE_NORTH_WEST_SOUTH_EAST => Cursor::System(SystemCursor::ResizeNorthWestSouthEast),
+        MIMI_CURSOR_RESIZE_NORTH_EAST_SOUTH_WEST => Cursor::System(SystemCursor::ResizeNorthEastSouthWest),
+    }
+    placement / placement_value: Placement {
+        MIMI_PLACEMENT_SYSTEM => Placement::System,
+        MIMI_PLACEMENT_CENTERED => Placement::Centred,
+    }
+}
+
+/// Props a C property carries as it is: `(C property, Prop variant)`, each
+/// list read both ways.
+macro_rules! plain {
+    ($($from:ident: $ty:ty { $($c:ident => $v:ident),* $(,)? })*) => {
+        $(
+            /// The prop a C property and its value set, if it's one of the
+            /// plain ones.
+            pub fn $from(property: i32, value: $ty) -> Option<Prop> {
+                match property {
+                    $(sys::$c => Some(Prop::$v(value)),)*
+                    _ => None,
+                }
+            }
+        )*
+
+        /// How a plain prop is carried; `None` for the others.
+        fn plain(prop: &Prop) -> Option<Carried> {
+            plain!(@arms prop; $($from: $ty { $($c => $v),* })*)
+        }
+    };
+    (@arms $prop:ident; $($from:ident: $ty:ty { $($c:ident => $v:ident),* })*) => {
+        match $prop {
+            $($(Prop::$v(value) => Some(plain!(@carry $from, sys::$c, value)),)*)*
+            _ => None,
+        }
+    };
+    (@carry text_prop, $c:expr, $value:ident) => { Carried::Text($c, $value.clone()) };
+    (@carry bool_prop, $c:expr, $value:ident) => { Carried::Bool($c, *$value) };
+    (@carry number_prop, $c:expr, $value:ident) => { Carried::Number($c, *$value) };
+    (@carry color_prop, $c:expr, $value:ident) => { Carried::Color($c, *$value) };
+    (@carry strings_prop, $c:expr, $value:ident) => { Carried::Strings($c, $value.clone()) };
+}
+
+plain! {
+    text_prop: String {
+        MIMI_TEXT_PROPERTY_TEXT => Text,
+        MIMI_TEXT_PROPERTY_LABEL => Label,
+        MIMI_TEXT_PROPERTY_TITLE => Title,
+        MIMI_TEXT_PROPERTY_VALUE => Value,
+        MIMI_TEXT_PROPERTY_PLACEHOLDER => Placeholder,
+        MIMI_TEXT_PROPERTY_TOOLTIP => Tooltip,
+        MIMI_TEXT_PROPERTY_ICON => Icon,
+    }
+    bool_prop: bool {
+        MIMI_BOOL_PROPERTY_ENABLED => Enabled,
+        MIMI_BOOL_PROPERTY_CHECKED => Checked,
+        MIMI_BOOL_PROPERTY_TABS_CLOSABLE => TabsClosable,
+        MIMI_BOOL_PROPERTY_TABS_REORDERABLE => TabsReorderable,
+        MIMI_BOOL_PROPERTY_NEW_TAB_BUTTON => NewTabButton,
+        MIMI_BOOL_PROPERTY_ICON_ONLY => IconOnly,
+        MIMI_BOOL_PROPERTY_HEADER => Header,
+        MIMI_BOOL_PROPERTY_CLICKABLE => Click,
+        MIMI_BOOL_PROPERTY_SIDEBAR_PANE => SidebarPane,
+        MIMI_BOOL_PROPERTY_SELECTABLE => Selectable,
+        MIMI_BOOL_PROPERTY_POPOVER_SHOWN => PopoverShown,
+        MIMI_BOOL_PROPERTY_SEARCH_ON_RETURN => SearchOnReturn,
+        MIMI_BOOL_PROPERTY_CLICK_THROUGH => ClickThrough,
+        MIMI_BOOL_PROPERTY_READ_ONLY => ReadOnly,
+        MIMI_BOOL_PROPERTY_LINE_WRAP => LineWrap,
+        MIMI_BOOL_PROPERTY_FOLLOWS_END => FollowsEnd,
+        MIMI_BOOL_PROPERTY_REPORTS_HOVER => Hover,
+        MIMI_BOOL_PROPERTY_SIDEBAR_SHOWN => SidebarShown,
+        MIMI_BOOL_PROPERTY_MIXED => Mixed,
+        MIMI_BOOL_PROPERTY_WRAP_AROUND => WrapAround,
+        MIMI_BOOL_PROPERTY_ITALIC => Italic,
+        MIMI_BOOL_PROPERTY_RUNNING => Running,
+        MIMI_BOOL_PROPERTY_SCROLL_BARS => ScrollBars,
+        MIMI_BOOL_PROPERTY_DOUBLE_CLICKABLE => DoubleClick,
+        MIMI_BOOL_PROPERTY_THUMBNAIL => Thumbnail,
+        MIMI_BOOL_PROPERTY_TAKES_INPUT => TakesInput,
+        MIMI_BOOL_PROPERTY_POINTER_LOCK => PointerLock,
+        MIMI_BOOL_PROPERTY_KEYBOARD_GRAB => KeyboardGrab,
+        MIMI_BOOL_PROPERTY_TEXT_INPUT => TextInput,
+        MIMI_BOOL_PROPERTY_INPUT_METHOD => InputMethod,
+        MIMI_BOOL_PROPERTY_TRANSPARENT => Transparent,
+        MIMI_BOOL_PROPERTY_FULL_SCREEN => FullScreen,
+        MIMI_BOOL_PROPERTY_MAXIMIZED => Maximized,
+        MIMI_BOOL_PROPERTY_RESIZABLE => Resizable,
+    }
+    number_prop: f64 {
+        MIMI_NUMBER_PROPERTY_VALUE => Number,
+    }
+    color_prop: Color {
+        MIMI_COLOR_PROPERTY_TEXT => TextColor,
+    }
+    strings_prop: Vec<String> {
+        MIMI_STRINGS_PROPERTY_OPTIONS => Options,
+        MIMI_STRINGS_PROPERTY_TAB_ICONS => TabIcons,
+    }
+}
+
+/// The prop an enum property's value sets, if it's a prop's (text alignment
+/// and direction are style) and the value is the enum's: `Err` for a value
+/// the enum hasn't.
+pub fn enum_prop(property: sys::MimiEnumProperty, value: i32) -> Option<Result<Prop, ()>> {
+    let got = match property {
+        sys::MIMI_ENUM_PROPERTY_TEXT_STYLE => text_style(value).map(Prop::TextStyle),
+        sys::MIMI_ENUM_PROPERTY_FONT_WEIGHT => font_weight(value).map(Prop::FontWeight),
+        sys::MIMI_ENUM_PROPERTY_TRUNCATION => truncation(value).map(Prop::Truncation),
+        sys::MIMI_ENUM_PROPERTY_BUTTON_ROLE => button_role(value).map(Prop::ButtonRole),
+        sys::MIMI_ENUM_PROPERTY_BUTTON_STYLE => button_style(value).map(Prop::ButtonStyle),
+        sys::MIMI_ENUM_PROPERTY_INPUT_PURPOSE => input_purpose(value).map(Prop::InputPurpose),
+        sys::MIMI_ENUM_PROPERTY_ORIENTATION => orientation(value).map(Prop::Orientation),
+        sys::MIMI_ENUM_PROPERTY_TABS_STYLE => tabs_style(value).map(Prop::TabsStyle),
+        sys::MIMI_ENUM_PROPERTY_DOCUMENT_TABS_STYLE => document_tabs_style(value).map(Prop::DocumentTabsStyle),
+        sys::MIMI_ENUM_PROPERTY_HEADER_EDGE => header_edge(value).map(Prop::HeaderEdge),
+        sys::MIMI_ENUM_PROPERTY_SELECTION_MODE => selection_mode(value).map(Prop::SelectionMode),
+        sys::MIMI_ENUM_PROPERTY_LIST_STYLE => list_style(value).map(Prop::ListStyle),
+        sys::MIMI_ENUM_PROPERTY_FILE_LOOKUP => file_lookup(value).map(Prop::FileLookup),
+        sys::MIMI_ENUM_PROPERTY_IMAGE_FIT => image_fit(value).map(Prop::ImageFit),
+        sys::MIMI_ENUM_PROPERTY_CURSOR => cursor(value).map(Prop::Cursor),
+        sys::MIMI_ENUM_PROPERTY_PLACEMENT => placement(value).map(Prop::Placement),
+        _ => return None,
+    };
+    Some(got.ok_or(()))
+}
+
+/// How `prop` is set through the C API.
+pub fn carried(prop: &Prop) -> Carried {
+    if let Some(plain) = plain(prop) {
+        return plain;
+    }
+    use sys::*;
+    match prop {
+        // The plain ones, above.
+        Prop::Text(_)
+        | Prop::Label(_)
+        | Prop::Title(_)
+        | Prop::Value(_)
+        | Prop::Placeholder(_)
+        | Prop::Tooltip(_)
+        | Prop::Icon(_)
+        | Prop::Enabled(_)
+        | Prop::Checked(_)
+        | Prop::TabsClosable(_)
+        | Prop::TabsReorderable(_)
+        | Prop::NewTabButton(_)
+        | Prop::IconOnly(_)
+        | Prop::Header(_)
+        | Prop::Click(_)
+        | Prop::SidebarPane(_)
+        | Prop::Selectable(_)
+        | Prop::PopoverShown(_)
+        | Prop::SearchOnReturn(_)
+        | Prop::ClickThrough(_)
+        | Prop::ReadOnly(_)
+        | Prop::LineWrap(_)
+        | Prop::FollowsEnd(_)
+        | Prop::Hover(_)
+        | Prop::SidebarShown(_)
+        | Prop::Mixed(_)
+        | Prop::WrapAround(_)
+        | Prop::Italic(_)
+        | Prop::Running(_)
+        | Prop::ScrollBars(_)
+        | Prop::DoubleClick(_)
+        | Prop::Thumbnail(_)
+        | Prop::TakesInput(_)
+        | Prop::PointerLock(_)
+        | Prop::KeyboardGrab(_)
+        | Prop::TextInput(_)
+        | Prop::InputMethod(_)
+        | Prop::Transparent(_)
+        | Prop::FullScreen(_)
+        | Prop::Maximized(_)
+        | Prop::Resizable(_)
+        | Prop::Number(_)
+        | Prop::TextColor(_)
+        | Prop::Options(_)
+        | Prop::TabIcons(_) => unreachable!("plain props are carried above"),
+
+        // Texts with a value of their own.
+        Prop::Error(error) => Carried::Text(MIMI_TEXT_PROPERTY_ERROR, error.clone().unwrap_or_default()),
+        Prop::File(path) => Carried::Path(MIMI_TEXT_PROPERTY_FILE, path.clone()),
+        Prop::Image(ImageSource::File(path)) => Carried::Path(MIMI_TEXT_PROPERTY_IMAGE_FILE, path.clone()),
+        Prop::Image(_) => Carried::Call("mimiSetImagePixels"),
+
+        // Numbers with a value of their own.
+        Prop::Progress(progress) => Carried::Number(MIMI_NUMBER_PROPERTY_PROGRESS, progress.unwrap_or(-1.0)),
+        Prop::IconSize(size) => Carried::Number(MIMI_NUMBER_PROPERTY_ICON_SIZE, f64::from(*size)),
+        Prop::MaxLines(lines) => Carried::Number(MIMI_NUMBER_PROPERTY_MAX_LINES, f64::from(lines.unwrap_or(0))),
+        Prop::Lines(lines) => Carried::Number(MIMI_NUMBER_PROPERTY_LINES, f64::from(*lines)),
+        Prop::Range { .. } | Prop::Step(_) => Carried::Call("mimiSetNumberRange"),
+
+        // Choices.
+        Prop::TextStyle(v) => Carried::Enum(MIMI_ENUM_PROPERTY_TEXT_STYLE, text_style_value(v)),
+        Prop::FontWeight(v) => Carried::Enum(MIMI_ENUM_PROPERTY_FONT_WEIGHT, font_weight_value(v)),
+        Prop::Truncation(v) => Carried::Enum(MIMI_ENUM_PROPERTY_TRUNCATION, truncation_value(v)),
+        Prop::ButtonRole(v) => Carried::Enum(MIMI_ENUM_PROPERTY_BUTTON_ROLE, button_role_value(v)),
+        Prop::ButtonStyle(v) => Carried::Enum(MIMI_ENUM_PROPERTY_BUTTON_STYLE, button_style_value(v)),
+        Prop::InputPurpose(v) => Carried::Enum(MIMI_ENUM_PROPERTY_INPUT_PURPOSE, input_purpose_value(v)),
+        Prop::Orientation(v) => Carried::Enum(MIMI_ENUM_PROPERTY_ORIENTATION, orientation_value(v)),
+        Prop::TabsStyle(v) => Carried::Enum(MIMI_ENUM_PROPERTY_TABS_STYLE, tabs_style_value(v)),
+        Prop::DocumentTabsStyle(v) => {
+            Carried::Enum(MIMI_ENUM_PROPERTY_DOCUMENT_TABS_STYLE, document_tabs_style_value(v))
+        }
+        Prop::HeaderEdge(v) => Carried::Enum(MIMI_ENUM_PROPERTY_HEADER_EDGE, header_edge_value(v)),
+        Prop::SelectionMode(v) => Carried::Enum(MIMI_ENUM_PROPERTY_SELECTION_MODE, selection_mode_value(v)),
+        Prop::ListStyle(v) => Carried::Enum(MIMI_ENUM_PROPERTY_LIST_STYLE, list_style_value(v)),
+        Prop::FileLookup(v) => Carried::Enum(MIMI_ENUM_PROPERTY_FILE_LOOKUP, file_lookup_value(v)),
+        Prop::ImageFit(v) => Carried::Enum(MIMI_ENUM_PROPERTY_IMAGE_FIT, image_fit_value(v)),
+        Prop::Cursor(v) => Carried::Enum(MIMI_ENUM_PROPERTY_CURSOR, cursor_value(v)),
+        Prop::Placement(v) => Carried::Enum(MIMI_ENUM_PROPERTY_PLACEMENT, placement_value(v)),
+
+        // Colours and indexes with a rule of their own.
+        Prop::ColorValue(color) => Carried::Color(MIMI_COLOR_PROPERTY_COLOR_WELL, *color),
+        Prop::SelectedIndex(index) => {
+            Carried::Index(MIMI_INDEX_PROPERTY_SELECTED, index.map_or(-1, |i| i32::try_from(i).unwrap_or(i32::MAX)))
+        }
+        Prop::TabTitles(titles) => Carried::Strings(MIMI_STRINGS_PROPERTY_TAB_TITLES, titles.clone()),
+
+        // Calls of their own.
+        Prop::Frame(_) => Carried::Call("mimiSetWindowFrame"),
+        Prop::MinSize(_) => Carried::Call("mimiSetWindowMinSize"),
+        Prop::Modal { .. } => Carried::Call("mimiSetWindowModal"),
+        Prop::VectorIcon(_) => Carried::Call("mimiSetVectorIcon"),
+        Prop::ContextMenu(_) | Prop::ContextMenuOnOpen(_) | Prop::Menu(_) | Prop::MenuOnOpen(_) => {
+            Carried::Call("mimiSetMenu")
+        }
+        Prop::Sections(_) => Carried::Call("mimiSetSidebarSections"),
+        Prop::Suggestions(_) => Carried::Call("mimiSetSuggestions"),
+        Prop::Rows(_) => Carried::Call("mimiSetRows"),
+        Prop::TreeRows(_) => Carried::Call("mimiSetTreeRoots"),
+        Prop::TreeLoading(_) => Carried::Call("mimiSetTreeRowLoading"),
+        Prop::Sort(_) => Carried::Call("mimiSetTableSort"),
+        Prop::Selected(_) => Carried::Call("mimiSetRowSelection"),
+        Prop::TextCursor(_) => Carried::Call("mimiSetTextCursor"),
+        Prop::FileDrop(_) => Carried::Call("mimiSetFileDrop"),
+        Prop::RowFiles(_) => Carried::Call("mimiSetRowFiles"),
+        Prop::Keys(_) => Carried::Call("mimiSetKeys"),
+
+        // Made with the node.
+        Prop::ScrollAxes(_) => Carried::Made("mimiCreateScrollView"),
+        Prop::Columns(_) => Carried::Made("mimiCreateTable"),
+        Prop::EstimatedRowHeight(_) | Prop::Row(_) | Prop::Cell(_) | Prop::RowMoves(_) => {
+            Carried::Made("mimiCreateList's create info and row builder")
+        }
+        Prop::Drawing(_) => Carried::Made("mimiCreateDrawn's draw callback"),
+        Prop::HeightFollowsContent(_) => Carried::Made("mimiCreateWindow's size"),
+
+        // Not the core API's.
+        Prop::Native(_) => Carried::Elsewhere("a platform's native view, through its extension"),
+        Prop::Tweak(_) => Carried::Elsewhere("a platform's tweak, through its extension"),
+        Prop::Custom(_) => Carried::Elsewhere("a custom widget is code in the backends"),
+
+        // Gaps.
+        Prop::TextAlign(_) => Carried::Gap("a text's horizontal alignment as a prop (C sets the style's)"),
+        Prop::LayoutDirection(_) => Carried::Gap("a node's layout direction as a prop"),
+        Prop::PaneMinimums(_) => Carried::Gap("a split's panes' minimum sizes"),
+        Prop::PanesShown(_) => Carried::Gap("which of a split's panes show"),
+    }
+}
