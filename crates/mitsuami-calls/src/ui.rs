@@ -59,6 +59,12 @@ pub struct Calls {
     /// the core, and the windows listened to for them.
     surfaces: RefCell<Vec<NodeId>>,
     windows_heard: RefCell<std::collections::HashSet<NodeId>>,
+    /// Lists: each one's rows, the row the library is building, and each
+    /// row node's list and key, so the model's `List` mounts into the
+    /// library's rows and hears them go.
+    rows: RefCell<HashMap<NodeId, Vec<RowKey>>>,
+    building: RefCell<Option<(RowKey, NodeId)>>,
+    row_nodes: RefCell<HashMap<NodeId, (NodeId, RowKey)>>,
 }
 
 /// A size a view watches: the node its target gives now, and the signal.
@@ -115,6 +121,9 @@ impl Calls {
             sizes: RefCell::default(),
             surfaces: RefCell::default(),
             windows_heard: RefCell::default(),
+            rows: RefCell::default(),
+            building: RefCell::default(),
+            row_nodes: RefCell::default(),
         });
         // A task woken (by another thread too) is polled from a posted
         // callback, on the instance's thread.
@@ -263,6 +272,12 @@ impl Calls {
 
     /// A node is gone: what's kept about it goes.
     fn forget(&self, id: NodeId) {
+        // A row the library let go of: its list hears it, in the next turn.
+        if let Some((list, key)) = self.row_nodes.borrow_mut().remove(&id) {
+            self.emitted.borrow_mut().push((list, UiEvent::RowHidden(key)));
+            self.post();
+        }
+        self.rows.borrow_mut().remove(&id);
         self.surfaces.borrow_mut().retain(|s| *s != id);
         self.windows_heard.borrow_mut().remove(&id);
         self.handlers.borrow_mut().remove(&id);
@@ -395,6 +410,18 @@ unsafe fn decode(event: &sys::MimiEventDataBaseHeader) -> Option<Option<UiEvent>
             UiEvent::Hover(as_!(sys::MimiEventDataHoverChanged).hovered != sys::MIMI_FALSE)
         }
         sys::MIMI_TYPE_EVENT_DATA_WINDOW_CLOSE_REQUESTED => UiEvent::WindowCloseRequested,
+        sys::MIMI_TYPE_EVENT_DATA_ROW_SELECTION_CHANGED => {
+            let e = as_!(sys::MimiEventDataRowSelectionChanged);
+            let rows = if e.rows.is_null() {
+                Vec::new()
+            } else {
+                unsafe { std::slice::from_raw_parts(e.rows, e.rowCount as usize) }.iter().map(|k| RowKey(*k)).collect()
+            };
+            UiEvent::Changed(EventValue::Rows(rows))
+        }
+        sys::MIMI_TYPE_EVENT_DATA_ROW_ACTIVATED => {
+            UiEvent::RowActivated(RowKey(as_!(sys::MimiEventDataRowActivated).row))
+        }
         sys::MIMI_TYPE_EVENT_DATA_WINDOW_RESIZED => {
             let size = as_!(sys::MimiEventDataWindowResized).size;
             UiEvent::WindowResized(Size::new(size.width, size.height))
@@ -589,6 +616,21 @@ impl Calls {
                 }
                 self.ok(unsafe { (api.mimiSetNumberRange)(n, min, max, step) });
             }
+            Carried::Call(_) if matches!(prop, Prop::Rows(_)) => {
+                let Prop::Rows(keys) = &prop else { unreachable!() };
+                self.rows.borrow_mut().insert(id, keys.clone());
+                let keys: Vec<u64> = keys.iter().map(|k| k.0).collect();
+                let count = u32::try_from(keys.len()).unwrap_or(u32::MAX);
+                self.ok(unsafe { (api.mimiSetRows)(n, count, keys.as_ptr()) });
+            }
+            Carried::Call(_) if matches!(prop, Prop::Selected(_)) => {
+                let Prop::Selected(keys) = &prop else { unreachable!() };
+                let keys: Vec<u64> = keys.iter().map(|k| k.0).collect();
+                let count = u32::try_from(keys.len()).unwrap_or(u32::MAX);
+                self.ok(unsafe { (api.mimiSetRowSelection)(n, count, keys.as_ptr()) });
+            }
+            // Given with the list as it's made.
+            Carried::Made(_) if matches!(prop, Prop::EstimatedRowHeight(_)) => {}
             Carried::Call(_) if matches!(prop, Prop::TextCursor(_)) => {
                 let Prop::TextCursor(rect) = &prop else { unreachable!() };
                 let rect = rect.map(|r| sys::MimiRect2Df {
@@ -607,6 +649,59 @@ impl Calls {
         let held = props.entry(id).or_default();
         held.retain(|p| p.key() != prop.key());
         held.push(prop);
+    }
+}
+
+impl Calls {
+    /// A list, by `mimiCreateList`: the library builds each row as it
+    /// shows it, through `build_row`.
+    fn create_list(&self, props: Vec<Prop>) -> NodeId {
+        let estimate = props.iter().find_map(|p| match p {
+            Prop::EstimatedRowHeight(h) => Some(*h),
+            _ => None,
+        });
+        let info = sys::MimiListCreateInfo {
+            r#type: sys::MIMI_TYPE_LIST_CREATE_INFO,
+            estimatedRowHeight: estimate.unwrap_or(0.0),
+            pfnBuildRow: Some(build_row),
+            ..Default::default()
+        };
+        let mut list = sys::MimiNode::NULL;
+        self.ok(unsafe { (self.api.mimiCreateList)(self.instance, &info, &mut list) });
+        let id = id(list);
+        LISTS.with(|l| l.borrow_mut().insert(list.0, self.me.clone()));
+        self.rows.borrow_mut().insert(id, Vec::new());
+        for prop in props {
+            self.set(id, prop);
+        }
+        id
+    }
+
+    /// The library builds a row of `list`: the model's `List` mounts into it.
+    fn build(&self, list: NodeId, row: NodeId, key: RowKey) {
+        self.row_nodes.borrow_mut().insert(row, (list, key));
+        // Heard so its end tells the list the row went.
+        self.add_handler(row, Rc::new(|_: &UiEvent| {}));
+        let handlers = self.handlers.borrow().get(&list).cloned().unwrap_or_default();
+        let ui = self.ui();
+        let was = self.building.replace(Some((key, row)));
+        let event = UiEvent::RowShown(key);
+        mitsuami_model::task::with_current(&ui, || {
+            mitsuami_reactive::batch(|| handlers.iter().for_each(|h| h(&event)));
+        });
+        *self.building.borrow_mut() = was;
+    }
+}
+
+thread_local! {
+    /// The lists the calls made, by handle, for `build_row`, whose
+    /// `userData` is the app's.
+    static LISTS: RefCell<HashMap<u64, Weak<Calls>>> = RefCell::default();
+}
+
+unsafe extern "C" fn build_row(list: sys::MimiNode, row: sys::MimiNode, key: sys::MimiRowKey, _: *mut c_void) {
+    if let Some(calls) = LISTS.with(|l| l.borrow().get(&list.0).and_then(Weak::upgrade)) {
+        calls.build(id(list), id(row), RowKey(key));
     }
 }
 
@@ -739,18 +834,25 @@ impl Operations for Calls {
     }
 
     fn create(&self, kind: WidgetKind, props: Vec<Prop>) -> NodeId {
+        // A list's row host, as the model makes it while the library builds
+        // that row: the library's row node is it.
+        if kind == WidgetKind::Container
+            && let [Prop::Row(key)] = props.as_slice()
+            && let Some((building, row)) = *self.building.borrow()
+            && building == *key
+        {
+            return row;
+        }
+        if kind == WidgetKind::List {
+            return self.create_list(props);
+        }
         let Some(c_kind) = table::node_kind(kind) else {
             self.gap(format!("a node of kind {kind:?}"));
             return self.create(WidgetKind::Container, props);
         };
         if !matches!(
             kind,
-            WidgetKind::Window
-                | WidgetKind::ScrollView
-                | WidgetKind::List
-                | WidgetKind::Table
-                | WidgetKind::Tree
-                | WidgetKind::Native
+            WidgetKind::Window | WidgetKind::ScrollView | WidgetKind::Table | WidgetKind::Tree | WidgetKind::Native
         ) {
             let info =
                 sys::MimiNodeCreateInfo { r#type: sys::MIMI_TYPE_NODE_CREATE_INFO, kind: c_kind, ..Default::default() };
@@ -867,6 +969,10 @@ impl Operations for Calls {
     }
 
     fn set_children(&self, parent: NodeId, children: Vec<NodeId>) {
+        // A list's rows are the library's to place.
+        if self.rows.borrow().contains_key(&parent) {
+            return;
+        }
         // C has no call for a whole list: each in its place, then the rest
         // destroyed, as the core drops those left out.
         let old = self.children(parent);
@@ -879,6 +985,10 @@ impl Operations for Calls {
     }
 
     fn destroy(&self, id: NodeId) {
+        // A row is the library's, and goes as it lets it go.
+        if self.row_nodes.borrow().contains_key(&id) || !self.exists(id) {
+            return;
+        }
         self.ok(unsafe { (self.api.mimiDestroyNode)(node(id)) });
         self.styles.borrow_mut().remove(&id);
         self.a11y.borrow_mut().remove(&id);
@@ -1030,12 +1140,27 @@ impl Operations for Calls {
         self.ok(unsafe { (self.api.mimiScrollIntoView)(node(id)) });
     }
 
-    fn scroll_to_row(&self, _id: NodeId, _row: RowKey) {
-        self.gap("scrolling to a list's row by its key");
+    fn scroll_to_row(&self, id: NodeId, row: RowKey) {
+        self.ok(unsafe { (self.api.mimiScrollToRow)(node(id), row.0) });
     }
 
-    fn splice_rows(&self, _id: NodeId, _at: usize, _remove: usize, _insert: Vec<RowKey>) {
-        self.gap("a list's rows spliced by key");
+    fn splice_rows(&self, id: NodeId, at: usize, remove: usize, insert: Vec<RowKey>) {
+        let removed: Vec<u64> = {
+            let mut rows = self.rows.borrow_mut();
+            let rows = rows.entry(id).or_default();
+            let end = (at + remove).min(rows.len());
+            let start = at.min(end);
+            let removed: Vec<u64> = rows.splice(start..end, insert.iter().copied()).map(|k| k.0).collect();
+            removed
+        };
+        let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+        if !removed.is_empty() {
+            self.ok(unsafe { (self.api.mimiRemoveRows)(node(id), count(removed.len()), removed.as_ptr()) });
+        }
+        if !insert.is_empty() {
+            let keys: Vec<u64> = insert.iter().map(|k| k.0).collect();
+            self.ok(unsafe { (self.api.mimiInsertRows)(node(id), count(at), count(keys.len()), keys.as_ptr()) });
+        }
     }
 
     fn measured_size(&self, id: Option<NodeId>) -> Size {

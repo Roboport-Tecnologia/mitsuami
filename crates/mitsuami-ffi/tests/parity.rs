@@ -259,4 +259,47 @@ async fn a_surface_and_services_on_the_calls(app: TestApp) {
     assert_eq!(plugin.gaps(), ["a GPU surface's handles, which the instance's surface extension gives"]);
 }
 
+#[mitsuami_test::test]
+async fn a_list_built_on_the_calls(app: TestApp) {
+    let plugin = Plugin::attach(&app);
+    let data = signal((1..=20u32).map(|i| (i, format!("Item {i}"))).collect::<Vec<_>>());
+    let owner = Owner::new_root();
+    let list = owner.with(|| {
+        mitsuami::core::task::with_current(&plugin.ui, || {
+            plugin.build(
+                List::new(
+                    data,
+                    |i: &(u32, String)| i.0,
+                    |i| {
+                        let done = signal(false);
+                        Row::new().height(20).child(Checkbox::new(i.1.clone()).bind(done))
+                    },
+                )
+                .height(100),
+            )
+        })
+    });
+    app.mount(move || Adopt(list));
+    app.settle().await;
+
+    // The library builds the rows it shows, each through the model's List.
+    app.get_by_role(Role::Checkbox, "Item 2").click().await;
+    let checkbox = app.get_by_role(Role::Checkbox, "Item 2");
+    assert!(checkbox.is_checked());
+    let row = checkbox.id();
+
+    // The data changes: rows stay with their state, new ones come, gone
+    // ones go.
+    data.update(|items| items.insert(0, (100, "New".to_owned())));
+    app.settle().await;
+    assert_eq!(app.get_by_role(Role::Checkbox, "Item 2").id(), row);
+    assert!(app.get_by_role(Role::Checkbox, "Item 2").is_checked());
+    assert!(app.get_by_role(Role::Checkbox, "New").exists());
+    data.update(|items| items.retain(|i| i.0 != 2));
+    app.settle().await;
+    app.expect(by_role(Role::Checkbox, "Item 2")).not_to_exist().await;
+    assert_eq!(plugin.gaps(), Vec::<String>::new());
+    owner.dispose();
+}
+
 mitsuami_test::main!();
