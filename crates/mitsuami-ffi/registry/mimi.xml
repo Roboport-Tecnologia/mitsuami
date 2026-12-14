@@ -2516,6 +2516,11 @@ Plug-ins stay loaded for the process (§10), so the functions `mimiGetInstancePr
             <comment>Puts `child` in `parent` at `index`, clamped to where nodes of its sort go (see `mimiAppendChildren`), moving it from where it was.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiDetachNode</name></proto>
+            <param kinds="MIMI_NODE_KIND_CONTAINER,MIMI_NODE_KIND_TEXT,MIMI_NODE_KIND_BUTTON,MIMI_NODE_KIND_TOGGLE_BUTTON,MIMI_NODE_KIND_MENU_BUTTON,MIMI_NODE_KIND_SPLIT_BUTTON,MIMI_NODE_KIND_TEXT_INPUT,MIMI_NODE_KIND_PASSWORD_INPUT,MIMI_NODE_KIND_SEARCH_INPUT,MIMI_NODE_KIND_TEXT_AREA,MIMI_NODE_KIND_CHECKBOX,MIMI_NODE_KIND_SWITCH,MIMI_NODE_KIND_SELECT,MIMI_NODE_KIND_RADIO_GROUP,MIMI_NODE_KIND_SLIDER,MIMI_NODE_KIND_NUMBER_INPUT,MIMI_NODE_KIND_COLOR_WELL,MIMI_NODE_KIND_PROGRESS,MIMI_NODE_KIND_SPINNER,MIMI_NODE_KIND_SEPARATOR,MIMI_NODE_KIND_IMAGE,MIMI_NODE_KIND_ICON,MIMI_NODE_KIND_FILE_ICON,MIMI_NODE_KIND_GROUP,MIMI_NODE_KIND_SPLIT,MIMI_NODE_KIND_TABS,MIMI_NODE_KIND_DOCUMENT_TABS,MIMI_NODE_KIND_POPOVER,MIMI_NODE_KIND_TOOLBAR_ITEM,MIMI_NODE_KIND_SIDEBAR,MIMI_NODE_KIND_GPU_SURFACE,MIMI_NODE_KIND_SCROLL_VIEW,MIMI_NODE_KIND_LIST,MIMI_NODE_KIND_TABLE,MIMI_NODE_KIND_TREE,MIMI_NODE_KIND_NATIVE_VIEW,MIMI_NODE_KIND_DRAWN"><type>MimiNode</type> <name>node</name></param>
+            <comment>Takes a node out of its parent and keeps it, in no tree, as it was made: until it's put somewhere again (`mimiAppendChildren`, `mimiInsertChild`) or destroyed. A node in no tree already is left as it is. A list's, table's or tree's rows are the library's, which takes them out as it lets them go: `VALIDATION_FAILURE`.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiGetParent</name></proto>
             <param kinds="all"><type>MimiNode</type> <name>node</name></param>
             <param><type>MimiNode</type>* <name>parent</name></param>
@@ -3545,6 +3550,7 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <command name="mimiDestroyNode"/>
             <command name="mimiAppendChildren"/>
             <command name="mimiInsertChild"/>
+            <command name="mimiDetachNode"/>
             <command name="mimiGetParent"/>
             <command name="mimiEnumerateChildren"/>
             <command name="mimiIsNodeValid"/>

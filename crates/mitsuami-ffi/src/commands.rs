@@ -30,6 +30,7 @@ pub(crate) static COMMANDS: &[(bool, Function)] = &[
     (false, crate::function!(mimiDestroyInstance)),
     (false, crate::function!(mimiDestroyNode)),
     (false, crate::function!(mimiDestroyTimer)),
+    (false, crate::function!(mimiDetachNode)),
     (false, crate::function!(mimiEmitEvent)),
     (false, crate::function!(mimiEnumerateChildren)),
     (true, crate::function!(mimiEnumerateInstanceExtensionProperties)),

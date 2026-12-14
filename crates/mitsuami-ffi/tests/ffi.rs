@@ -1659,6 +1659,37 @@ async fn every_answer_gives_its_request(_app: TestApp) {
 }
 
 #[mitsuami_test::test]
+async fn a_node_taken_out_of_its_parent_lives_on(app: TestApp) {
+    let instance = Instance::attach(app.ui());
+    let column = make(&instance, MIMI_NODE_KIND_CONTAINER, c"", c"column");
+    let other = make(&instance, MIMI_NODE_KIND_CONTAINER, c"", c"other");
+    let text = make(&instance, MIMI_NODE_KIND_TEXT, c"Moved", c"text");
+    assert_eq!(append(column, &[text, other]), MIMI_SUCCESS);
+    app.mount(move || Adopt(column));
+    app.settle().await;
+    assert!(app.get_by_text("Moved").exists());
+
+    // Out of the tree, and alive: put back somewhere else.
+    assert_eq!(mimiDetachNode(text), MIMI_SUCCESS);
+    app.settle().await;
+    assert!(!app.get_by_text("Moved").exists());
+    let mut parent = MimiNode(1);
+    assert_eq!(unsafe { mimiGetParent(text, &mut parent) }, MIMI_SUCCESS);
+    assert_eq!(parent, MimiNode::NULL);
+    assert_eq!(mimiIsNodeValid(text), MIMI_TRUE);
+    // Taking out a node in no tree does nothing.
+    assert_eq!(mimiDetachNode(text), MIMI_SUCCESS);
+    assert_eq!(append(other, &[text]), MIMI_SUCCESS);
+    app.settle().await;
+    assert!(app.get_by_text("Moved").exists());
+
+    // A window isn't in a parent to leave.
+    let window = window(&instance, c"Detached");
+    assert_eq!(mimiDetachNode(window), MIMI_ERROR_VALIDATION_FAILURE);
+    assert_eq!(mimiDetachNode(MimiNode(u64::MAX)), MIMI_ERROR_HANDLE_INVALID);
+}
+
+#[mitsuami_test::test]
 async fn a_nodes_user_data_can_be_given_after_it_is_made(app: TestApp) {
     let instance = Instance::attach(app.ui());
     let column = make(&instance, MIMI_NODE_KIND_CONTAINER, c"", c"column");

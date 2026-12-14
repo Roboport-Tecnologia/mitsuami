@@ -4220,6 +4220,12 @@ pub struct Api {
     pub mimiDestroyNode: unsafe extern "C" fn(node: MimiNode) -> MimiResult,
     /// Stops a timer and lets go of it. `MIMI_NULL_HANDLE` does nothing.
     pub mimiDestroyTimer: unsafe extern "C" fn(timer: MimiTimer) -> MimiResult,
+    /// Takes a node out of its parent and keeps it, in no tree, as it was
+    /// made: until it's put somewhere again (`mimiAppendChildren`,
+    /// `mimiInsertChild`) or destroyed. A node in no tree already is left as
+    /// it is. A list's, table's or tree's rows are the library's, which
+    /// takes them out as it lets them go: `VALIDATION_FAILURE`.
+    pub mimiDetachNode: unsafe extern "C" fn(node: MimiNode) -> MimiResult,
     /// Sends an extension's own event to the app's callback, now: `event` is
     /// a struct of the extension's, its `type` in the extension's range, and
     /// it's the app's until the callback returns. One about a node (101 to
@@ -5376,6 +5382,11 @@ impl Api {
             mimiDestroyTimer: unsafe {
                 core::mem::transmute::<unsafe extern "C" fn(), unsafe extern "C" fn(timer: MimiTimer) -> MimiResult>(
                     find(c"mimiDestroyTimer")?,
+                )
+            },
+            mimiDetachNode: unsafe {
+                core::mem::transmute::<unsafe extern "C" fn(), unsafe extern "C" fn(node: MimiNode) -> MimiResult>(
+                    find(c"mimiDetachNode")?,
                 )
             },
             mimiEmitEvent: unsafe {

@@ -4578,6 +4578,7 @@ typedef MimiResult (*PFN_mimiAppendChildren)(MimiNode parent,
                                              const MimiNode* children);
 typedef MimiResult (*PFN_mimiInsertChild)(MimiNode parent, MimiNode child,
                                           uint32_t index);
+typedef MimiResult (*PFN_mimiDetachNode)(MimiNode node);
 typedef MimiResult (*PFN_mimiGetParent)(MimiNode node, MimiNode* parent);
 typedef MimiResult (*PFN_mimiEnumerateChildren)(MimiNode node,
                                                 uint32_t childCapacityInput,
@@ -5431,6 +5432,15 @@ MIMI_API MimiResult mimiAppendChildren(MimiNode parent, uint32_t childCount,
  */
 MIMI_API MimiResult mimiInsertChild(MimiNode parent, MimiNode child,
                                     uint32_t index);
+
+/**
+ * Takes a node out of its parent and keeps it, in no tree, as it was
+ * made: until it's put somewhere again (`mimiAppendChildren`,
+ * `mimiInsertChild`) or destroyed. A node in no tree already is left as
+ * it is. A list's, table's or tree's rows are the library's, which
+ * takes them out as it lets them go: `VALIDATION_FAILURE`.
+ */
+MIMI_API MimiResult mimiDetachNode(MimiNode node);
 
 /**
  * A node's parent: `MIMI_NULL_HANDLE` for a window, or a node in no tree.

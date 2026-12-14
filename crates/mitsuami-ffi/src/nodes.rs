@@ -666,6 +666,32 @@ pub extern "C" fn mimiInsertChild(parent: MimiNode, child: MimiNode, index: u32)
     })
 }
 
+/// Takes a node out of its parent and keeps it, in no tree, as it was
+/// made: until it's put somewhere again (`mimiAppendChildren`,
+/// `mimiInsertChild`) or destroyed. A node in no tree already is left as
+/// it is. A list's, table's or tree's rows are the library's, which
+/// takes them out as it lets them go: `VALIDATION_FAILURE`.
+///
+/// @errors node
+#[unsafe(no_mangle)]
+pub extern "C" fn mimiDetachNode(node: MimiNode) -> MimiResult {
+    api("mimiDetachNode", &[("node", node.0)], || {
+        kinds::node("mimiDetachNode", "node", node)?;
+        let (ui, id) = crate::node(node)?;
+        let Some(parent) = ui.parent(id) else { return Ok(()) };
+        if let Some(kind @ (WidgetKind::List | WidgetKind::Table | WidgetKind::Tree)) = ui.kind(parent) {
+            return Err(Error::of(
+                "node",
+                "row",
+                format!("node is a row of a {kind:?}, which the library takes out as it lets it go"),
+            ));
+        }
+        let rest = ui.children(parent).into_iter().filter(|c| *c != id).collect();
+        ui.set_children(parent, rest);
+        Ok(())
+    })
+}
+
 /// A node's parent: `MIMI_NULL_HANDLE` for a window, or a node in no tree.
 ///
 /// # Safety

@@ -86,11 +86,11 @@ struct Observer {
 /// the cell nodes built so far, by column.
 type BuildingCells = (NodeId, RowKey, HashMap<usize, NodeId>);
 
-/// A node's handler, as its listener holds it.
+/// A node's one C listener: it decodes each event once and hands it to
+/// every handler the node has on this side (`Calls::handlers`).
 struct Listener {
     calls: Weak<Calls>,
     id: NodeId,
-    handler: Handler,
 }
 
 impl Calls {
@@ -233,11 +233,7 @@ impl Calls {
                     }
                 }
             });
-            let listener = Box::into_raw(Box::new(Listener { calls: self.me.clone(), id: window, handler: forward }))
-                as *mut c_void;
-            if unsafe { (self.api.mimiAddNodeListener)(node(window), Some(listen), listener) } != sys::MIMI_SUCCESS {
-                drop(unsafe { Box::from_raw(listener as *mut Listener) });
-            }
+            self.add_handler(window, forward);
         }
     }
 
@@ -287,8 +283,32 @@ impl Calls {
         }
     }
 
+    /// Hands `event` to node `id`'s handlers, in its scope, then runs what
+    /// they woke.
+    fn dispatch(&self, id: NodeId, event: &UiEvent) {
+        let handlers = self.handlers.borrow().get(&id).cloned().unwrap_or_default();
+        let ui = self.ui();
+        mitsuami_model::task::with_current(&ui, || {
+            mitsuami_reactive::batch(|| handlers.iter().for_each(|h| h(event)));
+        });
+        self.run_tasks();
+    }
+
+    /// Hears node `id`, once: its `NODE_DESTROYED` clears what's kept
+    /// about it, however it goes (with its parent, a row the library let
+    /// go of).
+    fn track(&self, id: NodeId) {
+        if !self.handlers.borrow().contains_key(&id) {
+            self.add_handler(id, Rc::new(|_: &UiEvent| {}));
+        }
+    }
+
     /// A node is gone: what's kept about it goes.
     fn forget(&self, id: NodeId) {
+        self.styles.borrow_mut().remove(&id);
+        self.a11y.borrow_mut().remove(&id);
+        self.props.borrow_mut().remove(&id);
+        self.test_ids.borrow_mut().remove(&id);
         self.menus_on_open.borrow_mut().retain(|(node, _), _| *node != id);
         // A row the library let go of: its list hears it, in the next turn.
         if let Some((list, key)) = self.row_nodes.borrow_mut().remove(&id) {
@@ -331,8 +351,15 @@ impl Calls {
         if unsafe { (self.api.mimiCreateTimer)(self.instance, &info, &mut timer) } != sys::MIMI_SUCCESS {
             return;
         }
-        let me = Weak::into_raw(self.me.clone()) as *mut c_void;
-        unsafe { (self.api.mimiSetTimerListener)(timer, Some(timer_fired), me) };
+        // One fire: its listener destroys it, then frees this, so it never
+        // fires with this gone, even with the Calls gone first.
+        let data = Box::into_raw(Box::new(Fire { calls: self.me.clone(), destroy: self.api.mimiDestroyTimer }));
+        if unsafe { (self.api.mimiSetTimerListener)(timer, Some(timer_fired), data as *mut c_void) }
+            != sys::MIMI_SUCCESS
+        {
+            unsafe { (self.api.mimiDestroyTimer)(timer) };
+            drop(unsafe { Box::from_raw(data) });
+        }
     }
 }
 
@@ -389,15 +416,21 @@ unsafe extern "C" fn poll_once(user_data: *mut c_void) {
     }
 }
 
+/// What a one-shot timer's listener holds.
+struct Fire {
+    calls: Weak<Calls>,
+    destroy: unsafe extern "C" fn(sys::MimiTimer) -> sys::MimiResult,
+}
+
 unsafe extern "C" fn timer_fired(event: *const sys::MimiEventDataBaseHeader, user_data: *mut c_void) {
     let Some(event) = (unsafe { event.as_ref() }) else { return };
     if event.r#type != sys::MIMI_TYPE_EVENT_DATA_TIMER_FIRED {
         return;
     }
     let fired = unsafe { &*(event as *const _ as *const sys::MimiEventDataTimerFired) };
-    let weak = unsafe { Weak::from_raw(user_data as *const Calls) };
-    if let Some(calls) = weak.upgrade() {
-        unsafe { (calls.api.mimiDestroyTimer)(fired.timer) };
+    let fire = unsafe { Box::from_raw(user_data as *mut Fire) };
+    unsafe { (fire.destroy)(fired.timer) };
+    if let Some(calls) = fire.calls.upgrade() {
         calls.run_tasks();
     }
 }
@@ -602,12 +635,7 @@ unsafe extern "C" fn listen(event: *const sys::MimiEventDataBaseHeader, user_dat
         };
         let s = ready.size;
         surface.set_size(SurfaceSize { width: s.width, height: s.height, scale: s.scale });
-        let ui = calls.ui();
-        let event = UiEvent::SurfaceReady(surface);
-        mitsuami_model::task::with_current(&ui, || {
-            mitsuami_model::reactive::batch(|| (listener.handler)(&event));
-        });
-        calls.run_tasks();
+        calls.dispatch(listener.id, &UiEvent::SurfaceReady(surface));
         return;
     }
     if event.r#type == sys::MIMI_TYPE_EVENT_DATA_NODE_RESIZED {
@@ -628,12 +656,9 @@ unsafe extern "C" fn listen(event: *const sys::MimiEventDataBaseHeader, user_dat
         }
         Some(Some(event)) => {
             let listener = unsafe { &*listener };
-            let Some(calls) = listener.calls.upgrade() else { return };
-            let ui = calls.ui();
-            mitsuami_model::task::with_current(&ui, || {
-                mitsuami_model::reactive::batch(|| (listener.handler)(&event));
-            });
-            calls.run_tasks();
+            if let Some(calls) = listener.calls.upgrade() {
+                calls.dispatch(listener.id, &event);
+            }
         }
         // An extension's own events (numbered from 1000000000, §10) are
         // its to hear: only the core's are the calls' to decode.
@@ -760,6 +785,7 @@ impl Calls {
             Carried::Elsewhere(why) => self.gap(format!("{}: {why}", prop_name(&prop))),
             Carried::Gap(what) => self.gap(what),
         }
+        self.track(id);
         let mut props = self.props.borrow_mut();
         let held = props.entry(id).or_default();
         held.retain(|p| p.key() != prop.key());
@@ -1188,6 +1214,7 @@ impl Operations for Calls {
                 (self.api.mimiSetEnumProperty)(node(id), sys::MIMI_ENUM_PROPERTY_TEXT_DIRECTION, direction)
             });
         }
+        self.track(id);
         self.styles.borrow_mut().insert(id, style);
     }
 
@@ -1204,12 +1231,14 @@ impl Operations for Calls {
         if a11y.role.is_some() || a11y.labelled_by.is_some() {
             self.gap("an accessibility role or label node from Rust's A11yProps");
         }
+        self.track(id);
         self.a11y.borrow_mut().insert(id, a11y);
     }
 
     fn set_test_id(&self, id: NodeId, test_id: String) {
         let value = c(&test_id);
         self.ok(unsafe { (self.api.mimiSetTextProperty)(node(id), sys::MIMI_TEXT_PROPERTY_TEST_ID, value.as_ptr()) });
+        self.track(id);
         self.test_ids.borrow_mut().insert(id, test_id);
     }
 
@@ -1218,11 +1247,20 @@ impl Operations for Calls {
             self.surfaces.borrow_mut().push(id);
             self.post();
         }
-        self.handlers.borrow_mut().entry(id).or_default().push(handler.clone());
-        let listener = Box::into_raw(Box::new(Listener { calls: self.me.clone(), id, handler })) as *mut c_void;
+        let first = {
+            let mut handlers = self.handlers.borrow_mut();
+            let held = handlers.entry(id).or_default();
+            held.push(handler);
+            held.len() == 1
+        };
+        if !first {
+            return;
+        }
+        let listener = Box::into_raw(Box::new(Listener { calls: self.me.clone(), id })) as *mut c_void;
         let result = unsafe { (self.api.mimiAddNodeListener)(node(id), Some(listen), listener) };
         if result != sys::MIMI_SUCCESS {
             drop(unsafe { Box::from_raw(listener as *mut Listener) });
+            self.handlers.borrow_mut().remove(&id);
         }
     }
 
@@ -1254,13 +1292,14 @@ impl Operations for Calls {
             return;
         }
         // C has no call for a whole list: each in its place, then the rest
-        // destroyed, as the core drops those left out.
+        // taken out and kept, as the core keeps them for the caller to
+        // destroy or put elsewhere (`For` destroys its own).
         let old = self.children(parent);
         for (i, child) in children.iter().enumerate() {
             self.insert_child(parent, *child, Some(i));
         }
         for gone in old.into_iter().filter(|c| !children.contains(c)) {
-            self.destroy(gone);
+            self.ok(unsafe { (self.api.mimiDetachNode)(node(gone)) });
         }
     }
 
