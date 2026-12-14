@@ -690,9 +690,10 @@ pub(crate) fn text_prop(property: MimiTextProperty, bytes: &[u8], what: &str) ->
         _ => {}
     }
     let value = utf8(bytes, what)?;
-    if let Some(prop) = mitsuami_calls::table::text_prop(property, value.clone()) {
-        return Ok(Some(prop));
-    }
+    let value = match mitsuami_calls::table::text_prop(property, value) {
+        Ok(prop) => return Ok(Some(prop)),
+        Err(value) => value,
+    };
     Ok(Some(match property {
         MIMI_TEXT_PROPERTY_ERROR => Prop::Error((!value.is_empty()).then_some(value)),
         MIMI_TEXT_PROPERTY_TEST_ID => return Ok(None),
@@ -749,7 +750,7 @@ pub unsafe extern "C" fn mimiSetTextProperty(
 /// The prop a bool property sets: `None` for those that aren't props
 /// (accessibility, size reports, menus built as they open).
 pub(crate) fn bool_prop(property: MimiBoolProperty, value: bool) -> Result<Option<Prop>> {
-    if let Some(prop) = mitsuami_calls::table::bool_prop(property, value) {
+    if let Ok(prop) = mitsuami_calls::table::bool_prop(property, value) {
         return Ok(Some(prop));
     }
     match property {
@@ -802,7 +803,7 @@ pub(crate) fn number_prop(property: MimiNumberProperty, value: f64) -> Result<Pr
         _ if !value.is_finite() => {
             return Err(Error::of("value", "finite", format!("value is {value}: this property takes a finite number")));
         }
-        _ if let Some(prop) = mitsuami_calls::table::number_prop(property, value) => prop,
+        _ if let Ok(prop) = mitsuami_calls::table::number_prop(property, value) => prop,
         // Checked as the f32 it becomes: past f32's range, it's infinite.
         MIMI_NUMBER_PROPERTY_ICON_SIZE if value > 0.0 && (value as f32).is_finite() => Prop::IconSize(value as f32),
         MIMI_NUMBER_PROPERTY_MAX_LINES if value >= 0.0 => Prop::MaxLines((value >= 1.0).then_some(value as u32)),
@@ -963,7 +964,7 @@ pub(crate) fn color(c: MimiColor, what: &str) -> Result<Color> {
 
 /// The prop a colour property sets.
 pub(crate) fn color_prop(property: MimiColorProperty, value: Color) -> Result<Prop> {
-    if let Some(prop) = mitsuami_calls::table::color_prop(property, value) {
+    if let Ok(prop) = mitsuami_calls::table::color_prop(property, value) {
         return Ok(prop);
     }
     Ok(match property {
@@ -1005,7 +1006,7 @@ unsafe fn strings(values: *const *const c_char, count: u32, what: &str) -> Resul
 /// The prop a strings property sets: `None` for tab titles, which the
 /// library keeps (`Prop::TabTitles`' kinds take them).
 pub(crate) fn strings_prop(property: MimiStringsProperty, values: Vec<String>) -> Result<Option<Prop>> {
-    if let Some(prop) = mitsuami_calls::table::strings_prop(property, values.clone()) {
+    if let Ok(prop) = mitsuami_calls::table::strings_prop(property, values) {
         return Ok(Some(prop));
     }
     match property {

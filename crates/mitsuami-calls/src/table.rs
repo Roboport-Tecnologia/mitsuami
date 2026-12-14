@@ -364,11 +364,11 @@ macro_rules! plain {
     ($($from:ident: $ty:ty { $($c:ident => $v:ident),* $(,)? })*) => {
         $(
             /// The prop a C property and its value set, if it's one of the
-            /// plain ones.
-            pub fn $from(property: i32, value: $ty) -> Option<Prop> {
+            /// plain ones; else the value, given back, with nothing copied.
+            pub fn $from(property: i32, value: $ty) -> Result<Prop, $ty> {
                 match property {
-                    $(sys::$c => Some(Prop::$v(value)),)*
-                    _ => None,
+                    $(sys::$c => Ok(Prop::$v(value)),)*
+                    _ => Err(value),
                 }
             }
         )*

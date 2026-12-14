@@ -480,11 +480,19 @@ pub unsafe extern "C" fn mimiLoadExtensionLibrary(path: *const c_char) -> MimiRe
 /// Loads the plug-in at `path`, once.
 fn load(path: &Path) -> Result<()> {
     let known = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    let mut loaded = LOADED.lock().unwrap_or_else(|e| e.into_inner());
-    if loaded.contains(&known) {
-        return Ok(());
+    // Marked as loaded before its main runs, and the lock let go: a main
+    // that loads a plug-in of its own (or lists the extensions) would
+    // otherwise wait on this thread's own lock for good.
+    {
+        let mut loaded = LOADED.lock().unwrap_or_else(|e| e.into_inner());
+        if loaded.contains(&known) {
+            return Ok(());
+        }
+        loaded.push(known.clone());
     }
+    let unmark = || LOADED.lock().unwrap_or_else(|e| e.into_inner()).retain(|p| *p != known);
     let main = platform::main_of(path).map_err(|why| {
+        unmark();
         Error::new(MIMI_ERROR_FILE_ACCESS_ERROR, "path-load", format!("{} isn't a plug-in: {why}", path.display()))
     })?;
     // Its own calls (mimiRegisterExtension) report what they refuse.
@@ -496,13 +504,13 @@ fn load(path: &Path) -> Result<()> {
     };
     let result = unsafe { main(&info) };
     if result != MIMI_SUCCESS {
+        unmark();
         return Err(Error::new(
             MIMI_ERROR_INITIALIZATION_FAILED,
             "path-main",
             format!("{}'s mimiExtensionMain returned {}", path.display(), result::name_of(result)),
         ));
     }
-    loaded.push(known);
     Ok(())
 }
 
@@ -517,9 +525,24 @@ fn load(path: &Path) -> Result<()> {
 /// as is one whose extension an earlier one registered.
 pub(crate) fn discover() {
     static ONCE: std::sync::Once = std::sync::Once::new();
+    thread_local! {
+        /// This thread is discovering: a plug-in's main that lists the
+        /// extensions would call this again, inside `call_once`.
+        static DISCOVERING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+    if DISCOVERING.with(|d| d.get()) {
+        return;
+    }
     ONCE.call_once(|| {
-        let mut folders: Vec<PathBuf> =
-            std::env::var_os("MIMI_EXTENSION_PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
+        DISCOVERING.with(|d| d.set(true));
+        // A process running with more rights than who started it (setuid,
+        // setgid) takes no folders from its environment, as the dynamic
+        // linker takes no LD_LIBRARY_PATH there.
+        let mut folders: Vec<PathBuf> = if platform::privileged() {
+            Vec::new()
+        } else {
+            std::env::var_os("MIMI_EXTENSION_PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default()
+        };
         if let Some(beside) = platform::library().as_deref().and_then(Path::parent) {
             folders.push(beside.join("mitsuami").join("extensions"));
         }
@@ -556,6 +579,7 @@ pub(crate) fn discover() {
                 }
             }
         }
+        DISCOVERING.with(|d| d.set(false));
     });
 }
 
@@ -584,6 +608,11 @@ mod platform {
         // started. A library named so can't be placed, and has no folder.
         let program = std::env::current_exe().ok()?;
         (program.is_absolute() && program.file_name() == path.file_name()).then_some(program)
+    }
+
+    /// Whether the process runs with more rights than who started it.
+    pub fn privileged() -> bool {
+        unsafe { libc::getuid() != libc::geteuid() || libc::getgid() != libc::getegid() }
     }
 
     /// An error unless `path` (a folder of plug-ins, or one) is the
@@ -651,6 +680,28 @@ mod platform {
         fn GetProcAddress(module: *mut c_void, name: *const c_char) -> *mut c_void;
         fn GetModuleHandleExW(flags: u32, address: *const u16, module: *mut *mut c_void) -> i32;
         fn GetModuleFileNameW(module: *mut c_void, name: *mut u16, size: u32) -> u32;
+        fn GetCurrentProcess() -> *mut c_void;
+        fn OpenProcessToken(process: *mut c_void, access: u32, token: *mut *mut c_void) -> i32;
+        fn GetTokenInformation(token: *mut c_void, class: u32, info: *mut c_void, size: u32, len: *mut u32) -> i32;
+        fn CloseHandle(handle: *mut c_void) -> i32;
+    }
+
+    /// Whether the process is elevated: it takes no folders from its
+    /// environment, which a user's own (unelevated) settings can write
+    /// (`HKCU\Environment`), so a DLL there would run with an
+    /// administrator's rights.
+    pub fn privileged() -> bool {
+        const TOKEN_QUERY: u32 = 0x8;
+        const TOKEN_ELEVATION: u32 = 20;
+        let mut token = std::ptr::null_mut();
+        if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) } == 0 {
+            // Unknown: as if elevated, the safe side.
+            return true;
+        }
+        let (mut elevated, mut len) = (0u32, 0u32);
+        let asked = unsafe { GetTokenInformation(token, TOKEN_ELEVATION, (&raw mut elevated).cast(), 4, &mut len) };
+        unsafe { CloseHandle(token) };
+        asked == 0 || elevated != 0
     }
 
     /// Windows' folders are guarded by their access lists, which aren't

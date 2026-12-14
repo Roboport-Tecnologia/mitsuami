@@ -72,6 +72,16 @@ pub struct Calls {
     cell_hosts: RefCell<HashMap<(NodeId, RowKey, usize), NodeId>>,
     live_cells: RefCell<HashMap<(NodeId, RowKey), usize>>,
     building_cells: RefCell<Option<BuildingCells>>,
+    /// A turn is posted and not yet run: posts in between are one turn.
+    posted: std::cell::Cell<bool>,
+    /// The same for wakes from other threads, which share it.
+    wake_posted: Arc<std::sync::atomic::AtomicBool>,
+    /// The kinds of prop a gap was said for, so each is formatted once.
+    gapped: RefCell<std::collections::HashSet<std::mem::Discriminant<Prop>>>,
+    /// Each list's row node by key, and each table's cell node by key and
+    /// column: what `build` and `build_cell` look up as rows are built.
+    row_of_key: RefCell<HashMap<(NodeId, RowKey), NodeId>>,
+    cell_of_key: RefCell<HashMap<(NodeId, RowKey, usize), NodeId>>,
     /// The deadline the one armed C timer fires for, if one is.
     armed: std::cell::Cell<Option<Duration>>,
     /// Menus built as they open, by node and C menu target.
@@ -80,7 +90,7 @@ pub struct Calls {
 
 /// A size a view watches: the node its target gives now, and the signal.
 struct Observer {
-    target: Box<dyn Fn() -> Option<NodeId>>,
+    target: Rc<dyn Fn() -> Option<NodeId>>,
     size: mitsuami_reactive::Signal<Size>,
     node: Option<NodeId>,
 }
@@ -142,6 +152,11 @@ impl Calls {
             row_nodes: RefCell::default(),
             menus_on_open: RefCell::default(),
             armed: std::cell::Cell::new(None),
+            posted: std::cell::Cell::new(false),
+            wake_posted: Arc::default(),
+            gapped: RefCell::default(),
+            row_of_key: RefCell::default(),
+            cell_of_key: RefCell::default(),
             cell_nodes: RefCell::default(),
             cell_hosts: RefCell::default(),
             live_cells: RefCell::default(),
@@ -151,8 +166,12 @@ impl Calls {
         // callback, on the instance's thread.
         let post = api.mimiPostCallback;
         let raw = Weak::into_raw(Rc::downgrade(&calls)) as usize;
-        calls.executor.set_wake_ui(Arc::new(move || unsafe {
-            post(instance, Some(poll), raw as *mut c_void);
+        let posted = calls.wake_posted.clone();
+        calls.executor.set_wake_ui(Arc::new(move || {
+            // One turn for any number of wakes before it runs.
+            if !posted.swap(true, std::sync::atomic::Ordering::AcqRel) {
+                unsafe { post(instance, Some(poll), raw as *mut c_void) };
+            }
         }));
         Ui::from_operations(calls)
     }
@@ -249,18 +268,28 @@ impl Calls {
 
     /// Asks the C API for posted work: tasks, emitted events.
     fn post(&self) {
+        if self.posted.replace(true) {
+            return;
+        }
         let raw = Weak::into_raw(self.me.clone()) as *mut c_void;
-        unsafe { (self.api.mimiPostCallback)(self.instance, Some(poll_once), raw) };
+        if unsafe { (self.api.mimiPostCallback)(self.instance, Some(poll_once), raw) } != sys::MIMI_SUCCESS {
+            // Refused (the run ended): the handle is the calls' again.
+            drop(unsafe { Weak::from_raw(raw as *const Calls) });
+            self.posted.set(false);
+        }
     }
 
     /// Points each watched size at the node its target gives now, which
     /// reports its size from then on.
     fn watch_sizes(&self) {
+        // The targets are views' code: run with no borrow held, as they may
+        // watch or stop watching a size themselves.
+        let watched: Vec<_> = self.observers.borrow().iter().map(|(key, o)| (*key, o.target.clone(), o.node)).collect();
         let mut moved = Vec::new();
-        for (key, observer) in self.observers.borrow().iter() {
-            let now = mitsuami_reactive::untrack(|| (observer.target)());
-            if now != observer.node {
-                moved.push((*key, now));
+        for (key, target, node) in watched {
+            let now = mitsuami_reactive::untrack(|| target());
+            if now != node {
+                moved.push((key, now));
             }
         }
         for (key, node) in moved {
@@ -332,14 +361,22 @@ impl Calls {
         self.a11y.borrow_mut().remove(&id);
         self.props.borrow_mut().remove(&id);
         self.test_ids.borrow_mut().remove(&id);
-        self.menus_on_open.borrow_mut().retain(|(node, _), _| *node != id);
+        {
+            let mut menus = self.menus_on_open.borrow_mut();
+            menus.remove(&(id, sys::MIMI_MENU_TARGET_CONTEXT_MENU));
+            menus.remove(&(id, sys::MIMI_MENU_TARGET_BUTTON_MENU));
+        }
         // A row the library let go of: its list hears it, in the next turn.
-        if let Some((list, key)) = self.row_nodes.borrow_mut().remove(&id) {
+        let row = self.row_nodes.borrow_mut().remove(&id);
+        if let Some((list, key)) = row {
+            self.row_of_key.borrow_mut().remove(&(list, key));
             self.emitted.borrow_mut().push((list, UiEvent::RowHidden(key)));
             self.post();
         }
         // A table's cell the library let go of: its row goes with its last.
-        if let Some((table, key, column)) = self.cell_nodes.borrow_mut().remove(&id) {
+        let cell = self.cell_nodes.borrow_mut().remove(&id);
+        if let Some((table, key, column)) = cell {
+            self.cell_of_key.borrow_mut().remove(&(table, key, column));
             self.cell_hosts.borrow_mut().remove(&(table, key, column));
             let gone = {
                 let mut live = self.live_cells.borrow_mut();
@@ -396,7 +433,11 @@ impl Calls {
 }
 
 fn c(text: &str) -> CString {
-    CString::new(text.replace('\0', "")).unwrap_or_default()
+    match CString::new(text) {
+        Ok(text) => text,
+        // A NUL can't reach C: it's dropped.
+        Err(_) => CString::new(text.replace('\0', "")).unwrap_or_default(),
+    }
 }
 
 fn node(id: NodeId) -> sys::MimiNode {
@@ -429,21 +470,45 @@ fn color_value(color: Color) -> sys::MimiColor {
     }
 }
 
+/// Runs a C callback's body: a panic in a view's code (a handler, a row
+/// builder) is said and stops there, as unwinding out of a C callback
+/// would abort the host app, whose code it isn't.
+fn guard(what: &str, f: impl FnOnce()) {
+    if let Err(panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+        let message = panic
+            .downcast_ref::<&str>()
+            .map(|s| s.to_string())
+            .or_else(|| panic.downcast_ref::<String>().cloned())
+            .unwrap_or_default();
+        eprintln!("mitsuami-calls: a plug-in's view panicked in {what}: {message}");
+    }
+}
+
 /// Polls the tasks, for the wake every task shares: `user_data` is one
 /// weak handle to the `Calls`, posted again for each wake, so it's kept.
 unsafe extern "C" fn poll(user_data: *mut c_void) {
+    guard("poll", || unsafe { poll_unguarded(user_data) });
+}
+
+unsafe fn poll_unguarded(user_data: *mut c_void) {
     let weak = unsafe { Weak::from_raw(user_data as *const Calls) };
     // The handle's count for the next post, which reuses the pointer.
     std::mem::forget(weak.clone());
     if let Some(calls) = weak.upgrade() {
+        calls.wake_posted.store(false, std::sync::atomic::Ordering::Release);
         calls.run_tasks();
     }
 }
 
 /// Polls the tasks, for a post that handed over a weak handle of its own.
 unsafe extern "C" fn poll_once(user_data: *mut c_void) {
+    guard("poll_once", || unsafe { poll_once_unguarded(user_data) });
+}
+
+unsafe fn poll_once_unguarded(user_data: *mut c_void) {
     let weak = unsafe { Weak::from_raw(user_data as *const Calls) };
     if let Some(calls) = weak.upgrade() {
+        calls.posted.set(false);
         calls.run_tasks();
     }
 }
@@ -456,6 +521,10 @@ struct Fire {
 }
 
 unsafe extern "C" fn timer_fired(event: *const sys::MimiEventDataBaseHeader, user_data: *mut c_void) {
+    guard("timer_fired", || unsafe { timer_fired_unguarded(event, user_data) });
+}
+
+unsafe fn timer_fired_unguarded(event: *const sys::MimiEventDataBaseHeader, user_data: *mut c_void) {
     let Some(event) = (unsafe { event.as_ref() }) else { return };
     if event.r#type != sys::MIMI_TYPE_EVENT_DATA_TIMER_FIRED {
         return;
@@ -644,6 +713,10 @@ fn modifiers(flags: sys::MimiKeyModifierFlags) -> Modifiers {
 }
 
 unsafe extern "C" fn listen(event: *const sys::MimiEventDataBaseHeader, user_data: *mut c_void) {
+    guard("listen", || unsafe { listen_unguarded(event, user_data) });
+}
+
+unsafe fn listen_unguarded(event: *const sys::MimiEventDataBaseHeader, user_data: *mut c_void) {
     let Some(event) = (unsafe { event.as_ref() }) else { return };
     let listener = user_data as *mut Listener;
     // A menu built as it opens: built now, as the core builds it.
@@ -820,10 +893,12 @@ impl Calls {
                 let at = rect.as_ref().map_or(std::ptr::null(), |r| r as *const _);
                 self.ok(unsafe { (api.mimiSetTextCursor)(n, at) });
             }
-            Carried::Call(call) => self.gap(format!("{} by {call}", prop_name(&prop))),
-            Carried::Made(how) => self.gap(format!("{} as {how} sets it", prop_name(&prop))),
-            Carried::Elsewhere(why) => self.gap(format!("{}: {why}", prop_name(&prop))),
-            Carried::Gap(what) => self.gap(what),
+            Carried::Call(call) if self.first_gap(&prop) => self.gap(format!("{} by {call}", prop_name(&prop))),
+            Carried::Made(how) if self.first_gap(&prop) => self.gap(format!("{} as {how} sets it", prop_name(&prop))),
+            Carried::Elsewhere(why) if self.first_gap(&prop) => self.gap(format!("{}: {why}", prop_name(&prop))),
+            Carried::Gap(what) if self.first_gap(&prop) => self.gap(what),
+            // Said once already, for this kind of prop.
+            Carried::Call(_) | Carried::Made(_) | Carried::Elsewhere(_) | Carried::Gap(_) => {}
         }
         self.track(id);
         let mut props = self.props.borrow_mut();
@@ -863,17 +938,9 @@ impl Calls {
         // The library built this key's row again, before its old row's end
         // is heard: the list lets the old one go first, or it'd keep the
         // key mounted and leave the new row empty.
-        let stale: Vec<NodeId> = self
-            .row_nodes
-            .borrow()
-            .iter()
-            .filter(|(node, (l, k))| **node != row && *l == list && *k == key)
-            .map(|(node, _)| *node)
-            .collect();
-        if !stale.is_empty() {
-            for node in &stale {
-                self.row_nodes.borrow_mut().remove(node);
-            }
+        let stale = self.row_of_key.borrow_mut().insert((list, key), row).filter(|old| *old != row);
+        if let Some(old) = stale {
+            self.row_nodes.borrow_mut().remove(&old);
             self.dispatch(list, &UiEvent::RowHidden(key));
         }
         self.row_nodes.borrow_mut().insert(row, (list, key));
@@ -955,13 +1022,11 @@ impl Calls {
     fn build_cell(&self, table: NodeId, cell: NodeId, key: RowKey, column: usize) {
         // The library built a cell again for a row the list has mounted:
         // the row's mounted again, from its first cell built.
-        let rebuilt = self
-            .cell_nodes
-            .borrow()
-            .iter()
-            .any(|(node, (t, k, c))| *node != cell && *t == table && *k == key && *c == column);
+        let rebuilt = self.cell_of_key.borrow_mut().insert((table, key, column), cell).is_some_and(|old| old != cell);
         if rebuilt {
             self.cell_nodes.borrow_mut().retain(|_, (t, k, _)| !(*t == table && *k == key));
+            self.cell_of_key.borrow_mut().retain(|(t, k, _), _| !(*t == table && *k == key));
+            self.cell_of_key.borrow_mut().insert((table, key, column), cell);
             self.live_cells.borrow_mut().remove(&(table, key));
             self.dispatch(table, &UiEvent::RowHidden(key));
         }
@@ -969,7 +1034,8 @@ impl Calls {
         *self.live_cells.borrow_mut().entry((table, key)).or_default() += 1;
         self.add_handler(cell, Rc::new(|_: &UiEvent| {}));
         // A host the model already made for this cell goes into it.
-        if let Some(host) = self.cell_hosts.borrow_mut().remove(&(table, key, column)) {
+        let host = self.cell_hosts.borrow_mut().remove(&(table, key, column));
+        if let Some(host) = host {
             self.append_child(cell, host);
             return;
         }
@@ -994,6 +1060,16 @@ unsafe extern "C" fn build_cell(
     cell: sys::MimiNode,
     key: sys::MimiRowKey,
     column: u32,
+    unused: *mut c_void,
+) {
+    guard("build_cell", || unsafe { build_cell_unguarded(table, cell, key, column, unused) });
+}
+
+unsafe fn build_cell_unguarded(
+    table: sys::MimiNode,
+    cell: sys::MimiNode,
+    key: sys::MimiRowKey,
+    column: u32,
     _: *mut c_void,
 ) {
     if let Some(calls) = LISTS.with(|l| l.borrow().get(&table.0).and_then(Weak::upgrade)) {
@@ -1007,7 +1083,11 @@ thread_local! {
     static LISTS: RefCell<HashMap<u64, Weak<Calls>>> = RefCell::default();
 }
 
-unsafe extern "C" fn build_row(list: sys::MimiNode, row: sys::MimiNode, key: sys::MimiRowKey, _: *mut c_void) {
+unsafe extern "C" fn build_row(list: sys::MimiNode, row: sys::MimiNode, key: sys::MimiRowKey, unused: *mut c_void) {
+    guard("build_row", || unsafe { build_row_unguarded(list, row, key, unused) });
+}
+
+unsafe fn build_row_unguarded(list: sys::MimiNode, row: sys::MimiNode, key: sys::MimiRowKey, _: *mut c_void) {
     if let Some(calls) = LISTS.with(|l| l.borrow().get(&list.0).and_then(Weak::upgrade)) {
         calls.build(id(list), id(row), RowKey(key));
     }
@@ -1053,6 +1133,10 @@ impl Calls {
 
 /// A request's answer: once, after which its listener's data goes.
 unsafe extern "C" fn answer(event: *const sys::MimiEventDataBaseHeader, data: *mut c_void) {
+    guard("answer", || unsafe { answer_unguarded(event, data) });
+}
+
+unsafe fn answer_unguarded(event: *const sys::MimiEventDataBaseHeader, data: *mut c_void) {
     let Some(event) = (unsafe { event.as_ref() }) else { return };
     let answered = unsafe { Box::from_raw(data as *mut Answered) };
     let text = |p: *const std::ffi::c_char| {
@@ -1079,7 +1163,13 @@ unsafe extern "C" fn answer(event: *const sys::MimiEventDataBaseHeader, data: *m
         }
         (sys::MIMI_TYPE_EVENT_DATA_ALERT_ANSWERED, Answered::Alert(reply)) => {
             let e = unsafe { &*(event as *const _ as *const sys::MimiEventDataAlertAnswered) };
-            reply(e.buttonIndex as usize);
+            // Only the user's choice answers: an alert cancelled (its window
+            // gone, the app ending) chose nothing, and its first button
+            // (maybe the destructive one) mustn't run. Its future waits, as
+            // the core's does for an alert that never answers.
+            if e.outcome == sys::MIMI_REQUEST_OUTCOME_COMPLETED {
+                reply(e.buttonIndex as usize);
+            }
         }
         (sys::MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED, Answered::Done(reply)) => {
             let e = unsafe { &*(event as *const _ as *const sys::MimiEventDataRequestFinished) };
@@ -1159,6 +1249,14 @@ impl Filters {
 
     fn as_ptr(&self) -> *const sys::MimiFileFilter {
         if self.filters.is_empty() { std::ptr::null() } else { self.filters.as_ptr() }
+    }
+}
+
+impl Calls {
+    /// Whether this kind of prop's gap is still to be said: checked before
+    /// any of it is formatted, which for a list's rows is megabytes.
+    fn first_gap(&self, prop: &Prop) -> bool {
+        self.gapped.borrow_mut().insert(std::mem::discriminant(prop))
     }
 }
 
@@ -1255,6 +1353,10 @@ impl Operations for Calls {
     }
 
     fn set_style(&self, id: NodeId, style: Style) {
+        // A new node's style is the default one already, as C makes it.
+        if !self.styles.borrow().contains_key(&id) && style == Style::default() {
+            return;
+        }
         let laid = crate::layout::laid(&style);
         for gap in &laid.gaps {
             self.gap(*gap);
@@ -1363,14 +1465,24 @@ impl Operations for Calls {
         if self.rows.borrow().contains_key(&parent) {
             return;
         }
-        // C has no call for a whole list: each in its place, then the rest
-        // taken out and kept, as the core keeps them for the caller to
-        // destroy or put elsewhere (`For` destroys its own).
-        let old = self.children(parent);
-        for (i, child) in children.iter().enumerate() {
-            self.insert_child(parent, *child, Some(i));
+        // C has no call for a whole list: each child not already in its
+        // place moves there, then the rest are taken out and kept, as the
+        // core keeps them for the caller to destroy or put elsewhere (`For`
+        // destroys its own). Appending one moves only it.
+        let mut now = self.children(parent);
+        if now == children {
+            return;
         }
-        for gone in old.into_iter().filter(|c| !children.contains(c)) {
+        let staying: std::collections::HashSet<NodeId> = children.iter().copied().collect();
+        for (i, child) in children.iter().enumerate() {
+            if now.get(i) == Some(child) {
+                continue;
+            }
+            self.insert_child(parent, *child, Some(i));
+            now.retain(|c| c != child);
+            now.insert(i.min(now.len()), *child);
+        }
+        for gone in now.into_iter().filter(|c| !staying.contains(c)) {
             self.ok(unsafe { (self.api.mimiDetachNode)(node(gone)) });
         }
     }
@@ -1565,7 +1677,7 @@ impl Operations for Calls {
     fn observe_size(&self, target: Box<dyn Fn() -> Option<NodeId>>, size: mitsuami_reactive::Signal<Size>) -> u64 {
         let key = self.next_observer.get();
         self.next_observer.set(key + 1);
-        self.observers.borrow_mut().insert(key, Observer { target, size, node: None });
+        self.observers.borrow_mut().insert(key, Observer { target: Rc::from(target), size, node: None });
         // Its target may be built after this: looked at again each turn.
         self.post();
         key

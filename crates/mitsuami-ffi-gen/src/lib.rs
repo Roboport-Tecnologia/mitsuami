@@ -1501,7 +1501,12 @@ impl Api {
                                 .iter()
                                 .find(|m| m.name == member)
                                 .unwrap_or_else(|| panic!("{at}: {} has no {member}", s.name));
-                            assert!(m.ty.base == "MimiNode", "{at}: {}.{member} isn't a node", s.name);
+                            // A node handle itself: not a pointer to one, nor an array.
+                            assert!(
+                                m.ty.base == "MimiNode" && m.ty.consts.is_empty() && m.ty.array.is_none(),
+                                "{at}: {}.{member} isn't a node",
+                                s.name
+                            );
                         }
                         Some(_) => panic!("{at}: not output.PROPERTY or createInfo.member.PROPERTY"),
                         None => self.check_made(base, &at, &format!("{maker}.{node}")),

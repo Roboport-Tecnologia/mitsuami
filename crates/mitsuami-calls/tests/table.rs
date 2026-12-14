@@ -11,14 +11,14 @@ use mitsuami_model::{Color, Placement};
 /// The prop a carried value sets, read back as mitsuami-ffi's setters do.
 fn back(carried: &Carried) -> Option<Prop> {
     match carried.clone() {
-        Carried::Text(property, value) => table::text_prop(property, value),
-        Carried::Bool(property, value) => table::bool_prop(property, value),
-        Carried::Number(property, value) => table::number_prop(property, value),
+        Carried::Text(property, value) => table::text_prop(property, value).ok(),
+        Carried::Bool(property, value) => table::bool_prop(property, value).ok(),
+        Carried::Number(property, value) => table::number_prop(property, value).ok(),
         Carried::Enum(property, value) => {
             table::enum_prop(property, value).map(|got| got.expect("a value of the enum"))
         }
-        Carried::Color(property, value) => table::color_prop(property, value),
-        Carried::Strings(property, value) => table::strings_prop(property, value),
+        Carried::Color(property, value) => table::color_prop(property, value).ok(),
+        Carried::Strings(property, value) => table::strings_prop(property, value).ok(),
         _ => None,
     }
 }
