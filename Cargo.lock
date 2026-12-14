@@ -812,6 +812,7 @@ dependencies = [
 name = "mitsuami-ffi"
 version = "3.0.0-alpha.1"
 dependencies = [
+ "inventory",
  "libc",
  "mitsuami",
  "mitsuami-calls",
@@ -932,11 +933,14 @@ version = "3.0.0-alpha.1"
 dependencies = [
  "inventory",
  "mitsuami-appkit",
+ "mitsuami-calls",
  "mitsuami-core",
+ "mitsuami-ffi",
  "mitsuami-gtk",
  "mitsuami-headless",
  "mitsuami-kirigami",
  "mitsuami-reactive",
+ "mitsuami-sys",
  "mitsuami-test-macros",
  "mitsuami-winui",
  "objc2",

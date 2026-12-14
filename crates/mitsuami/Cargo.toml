@@ -35,7 +35,7 @@ mitsuami-kirigami = { workspace = true, optional = true }
 mitsuami-winui.workspace = true
 
 [dev-dependencies]
-mitsuami-test.workspace = true
+mitsuami-test = { workspace = true, features = ["calls"] }
 
 [[test]]
 name = "counter"

@@ -14,6 +14,9 @@ readme = "../../README.md"
 # Runs native tests on Qt Quick and Kirigami instead of GTK 4, on Linux.
 # Turn it on together with `mitsuami`'s `kde` feature.
 kde = ["dep:mitsuami-kirigami", "mitsuami-kirigami/qt"]
+# Builds views on the C calls when `MITSUAMI_CALLS=1`: the widgets' suites
+# through the C API (mitsuami-ffi's DESIGN.md §14, "Proving it").
+calls = ["dep:mitsuami-ffi", "dep:mitsuami-calls", "dep:mitsuami-sys"]
 
 [dependencies]
 mitsuami-core.workspace = true
@@ -23,6 +26,9 @@ mitsuami-test-macros.workspace = true
 inventory.workspace = true
 similar.workspace = true
 png.workspace = true
+mitsuami-ffi = { workspace = true, optional = true }
+mitsuami-calls = { workspace = true, optional = true }
+mitsuami-sys = { workspace = true, optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 mitsuami-appkit.workspace = true

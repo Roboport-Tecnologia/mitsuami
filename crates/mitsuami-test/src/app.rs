@@ -64,6 +64,10 @@ pub struct TestApp {
     /// first.
     hovered: RefCell<Vec<NodeId>>,
     pub(crate) context: TestContext,
+    /// Views built on the C calls (`MITSUAMI_CALLS=1`): mounted views are
+    /// built there, over this core.
+    #[cfg(feature = "calls")]
+    calls: Option<crate::calls::OnCalls>,
 }
 
 /// How long assertions and `wait_for_tasks` wait for background work.
@@ -90,6 +94,8 @@ impl TestApp {
             mitsuami_reactive::provide(ui.clone());
             mitsuami_core::provide_stores();
         });
+        #[cfg(feature = "calls")]
+        let calls = crate::calls::wanted().then(|| crate::calls::OnCalls::attach(&ui));
         TestApp {
             ui,
             clock,
@@ -100,6 +106,8 @@ impl TestApp {
             window: Cell::new(None),
             window_size,
             hovered: RefCell::new(Vec::new()),
+            #[cfg(feature = "calls")]
+            calls,
             context,
         }
     }
@@ -232,6 +240,12 @@ impl TestApp {
         self.mounted.set(Some(mounted));
         let root = mounted.with(|| {
             provide(CurrentWindow(window));
+            #[cfg(feature = "calls")]
+            if let Some(calls) = &self.calls {
+                // As a plug-in builds it: the view's `Ui` is the calls'.
+                provide(calls.ui.clone());
+                return mitsuami_core::task::with_current(&calls.ui, || view().build(&calls.ui));
+            }
             view().build(&self.ui)
         });
         self.ui.append_child(window, root);
@@ -551,6 +565,15 @@ impl Drop for TestApp {
     fn drop(&mut self) {
         if self.owner.is_alive() {
             self.owner.dispose();
+        }
+        // The views' scopes went first; then the instance, as a plug-in's.
+        #[cfg(feature = "calls")]
+        if let Some(calls) = self.calls.take() {
+            let gaps = calls.gaps();
+            drop(calls);
+            if !gaps.is_empty() && !std::thread::panicking() {
+                panic!("not on the C API yet: {gaps:?}");
+            }
         }
         // Then the windows, as closing one does: nodes no scope built (a C
         // caller's) go with it. Every window, not only the mounted one: a

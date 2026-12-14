@@ -33,6 +33,8 @@
 //! input, the way users and assistive technology reach them.
 
 mod app;
+#[cfg(feature = "calls")]
+mod calls;
 mod driver;
 mod exec;
 mod format;
