@@ -681,9 +681,14 @@ mod platform {
         fn GetModuleHandleExW(flags: u32, address: *const u16, module: *mut *mut c_void) -> i32;
         fn GetModuleFileNameW(module: *mut c_void, name: *mut u16, size: u32) -> u32;
         fn GetCurrentProcess() -> *mut c_void;
+        fn CloseHandle(handle: *mut c_void) -> i32;
+    }
+
+    // A process's token is advapi32's, which nothing else links.
+    #[link(name = "advapi32")]
+    unsafe extern "system" {
         fn OpenProcessToken(process: *mut c_void, access: u32, token: *mut *mut c_void) -> i32;
         fn GetTokenInformation(token: *mut c_void, class: u32, info: *mut c_void, size: u32, len: *mut u32) -> i32;
-        fn CloseHandle(handle: *mut c_void) -> i32;
     }
 
     /// Whether the process is elevated: it takes no folders from its
