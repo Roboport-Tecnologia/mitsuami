@@ -139,6 +139,10 @@ impl Calls {
         }
         let ui = Calls::make(api, instance);
         let calls = ui.host::<Calls>().expect("just made").me.clone();
+        // Its tasks wait on the host's clock, as its timers fire by it.
+        if let Some(made) = calls.upgrade() {
+            made.executor.set_clock(Rc::new(HostClock { api, instance }));
+        }
         STARTED.with(|s| {
             let mut started = s.borrow_mut();
             started.retain(|_, c| c.strong_count() > 0);
@@ -508,6 +512,20 @@ fn id(node: sys::MimiNode) -> NodeId {
 type NotificationHandler = Rc<dyn Fn(&str)>;
 /// What hears the app launched again.
 type ReopenHandler = Rc<dyn Fn(&Reopen)>;
+
+/// The host's clock (`mimiGetInstanceTime`): what its timers fire by.
+struct HostClock {
+    api: &'static sys::Api,
+    instance: sys::MimiInstance,
+}
+
+impl mitsuami_model::task::Clock for HostClock {
+    fn now(&self) -> Duration {
+        let mut micros = 0u64;
+        unsafe { (self.api.mimiGetInstanceTime)(self.instance, &mut micros) };
+        Duration::from_micros(micros)
+    }
+}
 
 /// A menu bar's items' handlers, by item id.
 type MenuHandlers = HashMap<u32, Rc<dyn Fn()>>;

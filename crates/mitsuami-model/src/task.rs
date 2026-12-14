@@ -172,6 +172,10 @@ pub struct Executor {
     /// called): then it isn't put back.
     polling: Cell<Option<u64>>,
     cancelled_while_polled: Cell<bool>,
+    /// Tasks that serve the `Ui` itself for its life (a C library's event
+    /// delivery), which [`task_count`](Self::task_count) leaves out: they
+    /// aren't work an app or a test waits for.
+    background: RefCell<std::collections::BTreeSet<u64>>,
 }
 
 impl Default for Executor {
@@ -190,6 +194,7 @@ impl Default for Executor {
             next_timer: Cell::new(0),
             polling: Cell::new(None),
             cancelled_while_polled: Cell::new(false),
+            background: RefCell::default(),
         }
     }
 }
@@ -309,7 +314,15 @@ impl Executor {
 
     #[doc(hidden)]
     pub fn task_count(&self) -> usize {
-        self.tasks.borrow().len()
+        let background = self.background.borrow();
+        self.tasks.borrow().keys().filter(|id| !background.contains(id)).count()
+    }
+
+    /// Marks task `id` as the `Ui`'s own, which [`task_count`](Self::task_count)
+    /// leaves out.
+    #[doc(hidden)]
+    pub fn set_background(&self, id: u64) {
+        self.background.borrow_mut().insert(id);
     }
 }
 

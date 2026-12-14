@@ -744,8 +744,9 @@ pub fn attach(instance: MimiInstance, ui: &Ui) -> MimiResult {
         // windows down (mitsuami-core's `on_ending`), so they hear it while
         // every node is whole; `events::end` would be after.
         mitsuami::core::UiCore::core(ui).on_ending(move || plugins::instance_ending(instance));
-        ui.spawn_local(events::destroyed_task());
-        ui.spawn_local(timers::posted_task(instance.0));
+        // The instance's own, for its life: no app waits for them.
+        mitsuami::core::UiCore::core(ui).spawn_background(events::destroyed_task());
+        mitsuami::core::UiCore::core(ui).spawn_background(timers::posted_task(instance.0));
         events::listen(ui);
         events::emit(&MimiEventDataInstanceReady {
             r#type: MIMI_TYPE_EVENT_DATA_INSTANCE_READY,

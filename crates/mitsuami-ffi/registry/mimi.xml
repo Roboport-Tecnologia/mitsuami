@@ -3135,6 +3135,14 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <param optional="true"><type>void</type>* <name>userData</name></param>
             <comment>Sends a timer's `MIMI_TYPE_EVENT_DATA_TIMER_FIRED` to `pfnListener` from now on, and no longer to the app's callback: for a timer that isn't the app's (an extension's), whose `userData` the app wouldn't know. `userData` is the listener's; the event has the timer's. It goes with the timer.</comment>
         </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiGetInstanceTime</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param><type>uint64_t</type>* <name>microseconds</name></param>
+            <comment>How far the instance's clock has run, in microseconds: the time its timers run by, and a plug-in's own, so they fire together. Real time in an app; in a test, the test's own clock.
+
+`microseconds` is valid for a write.</comment>
+        </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiCreateTree</name></proto>
             <param><type>MimiInstance</type> <name>instance</name></param>
@@ -3687,6 +3695,7 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <command name="mimiPostEvent"/>
             <command name="mimiPostCallback"/>
             <command name="mimiSetTimerListener"/>
+            <command name="mimiGetInstanceTime"/>
             <command name="mimiCreateTree"/>
             <command name="mimiSetTreeRoots"/>
             <command name="mimiSetTreeChildren"/>

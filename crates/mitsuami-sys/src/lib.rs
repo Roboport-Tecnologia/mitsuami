@@ -4525,6 +4525,12 @@ pub struct Api {
         name: *const c_char,
         function: *mut PFN_mimiVoidFunction,
     ) -> MimiResult,
+    /// How far the instance's clock has run, in microseconds: the time its
+    /// timers run by, and a plug-in's own, so they fire together. Real time
+    /// in an app; in a test, the test's own clock.
+    ///
+    /// `microseconds` is valid for a write.
+    pub mimiGetInstanceTime: unsafe extern "C" fn(instance: MimiInstance, microseconds: *mut u64) -> MimiResult,
     /// The keys a node takes, as `mimiSetKeys` set them, by the two-call
     /// idiom.
     ///
@@ -5713,6 +5719,12 @@ impl Api {
                         function: *mut PFN_mimiVoidFunction,
                     ) -> MimiResult,
                 >(find(c"mimiGetInstanceProcAddr")?)
+            },
+            mimiGetInstanceTime: unsafe {
+                core::mem::transmute::<
+                    unsafe extern "C" fn(),
+                    unsafe extern "C" fn(instance: MimiInstance, microseconds: *mut u64) -> MimiResult,
+                >(find(c"mimiGetInstanceTime")?)
             },
             mimiGetKeys: unsafe {
                 core::mem::transmute::<

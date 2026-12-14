@@ -315,3 +315,21 @@ pub extern "C" fn mimiSetTimerListener(
         })
     })
 }
+
+/// How far the instance's clock has run, in microseconds: the time its
+/// timers run by, and a plug-in's own, so they fire together. Real time
+/// in an app; in a test, the test's own clock.
+///
+/// # Safety
+/// `microseconds` is valid for a write.
+///
+/// @errors HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID RUNTIME_FAILURE
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiGetInstanceTime(instance: MimiInstance, microseconds: *mut u64) -> MimiResult {
+    api("mimiGetInstanceTime", &[("instance", instance.0)], || {
+        let out = unsafe { out_ref(microseconds, "microseconds")? };
+        let ui = nodes::instance_ui(instance)?;
+        *out = u64::try_from(mitsuami::core::UiCore::core(&ui).now().as_micros()).unwrap_or(u64::MAX);
+        Ok(())
+    })
+}

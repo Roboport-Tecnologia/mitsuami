@@ -373,6 +373,17 @@ impl Core {
         self.spawn_in(future, None)
     }
 
+    /// Spawns a task that serves the `Ui` itself for as long as it runs (a C
+    /// library's event delivery): it runs as any task, but
+    /// [`pending_tasks`](Self::pending_tasks) leaves it out, as no app or
+    /// test waits for it.
+    pub fn spawn_background(&self, future: impl std::future::Future<Output = ()> + 'static) -> TaskHandle {
+        let id = self.executor.spawn(Box::pin(future), None);
+        self.executor.set_background(id);
+        self.changed();
+        TaskHandle::new(id, self.downgrade())
+    }
+
     pub(crate) fn spawn_in(
         &self,
         future: impl std::future::Future<Output = ()> + 'static,

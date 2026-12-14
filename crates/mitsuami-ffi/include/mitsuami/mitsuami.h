@@ -4934,6 +4934,8 @@ typedef MimiResult (*PFN_mimiPostCallback)(MimiInstance instance,
 typedef MimiResult (*PFN_mimiSetTimerListener)(MimiTimer timer,
                                                PFN_mimiNodeListener pfnListener,
                                                void* userData);
+typedef MimiResult (*PFN_mimiGetInstanceTime)(MimiInstance instance,
+                                              uint64_t* microseconds);
 typedef MimiResult (*PFN_mimiCreateTree)(MimiInstance instance,
                                          const MimiTreeCreateInfo* createInfo,
                                          MimiNode* tree);
@@ -6406,6 +6408,16 @@ MIMI_API MimiResult mimiPostCallback(MimiInstance instance,
 MIMI_API MimiResult mimiSetTimerListener(MimiTimer timer,
                                          PFN_mimiNodeListener pfnListener,
                                          void* userData);
+
+/**
+ * How far the instance's clock has run, in microseconds: the time its
+ * timers run by, and a plug-in's own, so they fire together. Real time
+ * in an app; in a test, the test's own clock.
+ *
+ * `microseconds` is valid for a write.
+ */
+MIMI_API MimiResult mimiGetInstanceTime(MimiInstance instance,
+                                        uint64_t* microseconds);
 
 /**
  * Makes a tree: the platform's own tree control, which draws disclosures,

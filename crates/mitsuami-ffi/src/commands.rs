@@ -48,6 +48,7 @@ pub(crate) static COMMANDS: &[(bool, Function)] = &[
     (false, crate::function!(mimiGetGridTracks)),
     (false, crate::function!(mimiGetIndexProperty)),
     (true, crate::function!(mimiGetInstanceProcAddr)),
+    (false, crate::function!(mimiGetInstanceTime)),
     (false, crate::function!(mimiGetKeys)),
     (false, crate::function!(mimiGetLanguage)),
     (false, crate::function!(mimiGetLayout)),
