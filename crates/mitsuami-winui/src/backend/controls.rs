@@ -92,7 +92,7 @@ pub(super) fn set_button_content(node: &Node) -> R<()> {
     // The app's colour is the icon's alone: the caption and the button's
     // states (a toggle's checked fill) stay Fluent's.
     if let Some(color) = node.text_color
-        && matches!(node.widget, Widget::Button(_) | Widget::Toggle(_))
+        && matches!(node.widget, Widget::Button(_) | Widget::Toggle(_) | Widget::MenuButton(_) | Widget::SplitButton(_))
     {
         icon.cast::<w::IFrameworkElement>()?.SetStyle(&foreground_style(target, color)?)?;
     }

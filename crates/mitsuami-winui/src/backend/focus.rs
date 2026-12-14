@@ -5,7 +5,7 @@ use std::cell::Cell;
 use mitsuami_core::{NodeId, UiEvent};
 use windows_core::{IInspectable, Interface};
 
-use super::{ElementMap, Events, State, Widget, WinUiBackend, key};
+use super::{ElementMap, Events, R, State, Widget, WinUiBackend, key};
 use crate::bindings as w;
 
 /// Reports a focus move, once: moves we make are reported right away (XAML
@@ -72,6 +72,43 @@ impl State {
             *parts.wanted_focus.borrow_mut() = None;
         }
     }
+}
+
+/// Moves the focus out of an element that's going, if it's in it, to the
+/// next of its siblings that takes it, else the one before: left to XAML,
+/// it went to the window's first focusable control, a sidebar's list
+/// (`focus.rs`' `focus_in_a_row_that_goes_stays_near`). WinUI's guidance
+/// has apps move it before they remove the element, as GTK's backend does.
+/// With none to take it, it's XAML's choice.
+pub(super) fn keep_focus_near(siblings: &w::UIElementCollection, index: u32, going: &w::UIElement) -> R<()> {
+    let Ok(root) = going.cast::<w::IUIElement>()?.XamlRoot() else { return Ok(()) };
+    let Ok(focused) = w::FocusManager::GetFocusedElementWithRoot(&root) else { return Ok(()) };
+    if focused.as_raw().is_null() {
+        return Ok(());
+    }
+    let going_key = key(going);
+    let mut current: Option<w::DependencyObject> = focused.cast().ok();
+    while let Some(object) = &current {
+        if key(object) == going_key {
+            break;
+        }
+        current = w::VisualTreeHelper::GetParent(object).ok();
+    }
+    if current.is_none() {
+        return Ok(());
+    }
+    let count = siblings.Size()?;
+    for i in (index + 1..count).chain((0..index).rev()) {
+        let sibling = siblings.GetAt(i)?;
+        let target = match w::FocusManager::FindFirstFocusableElement(&sibling) {
+            Ok(found) if !found.as_raw().is_null() => found.cast::<w::IUIElement>()?,
+            _ => sibling.cast::<w::IUIElement>()?,
+        };
+        if target.Focus(w::FocusState::Programmatic).unwrap_or(false) {
+            break;
+        }
+    }
+    Ok(())
 }
 
 pub(super) fn is_control(widget: &Widget) -> bool {

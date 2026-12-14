@@ -173,7 +173,7 @@ async fn focus_in_a_row_that_goes_stays_near(app: TestApp) {
     first.click().await;
     app.settle().await;
     app.expect(by_label("Places")).not_to_be_focused().await;
-    if app.backend_name() == "gtk" {
+    if matches!(app.backend_name(), "gtk" | "winui") {
         app.expect(by_role(Role::Button, "Remove 2")).to_be_focused().await;
     }
 }

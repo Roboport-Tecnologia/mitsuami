@@ -245,6 +245,7 @@ impl State {
                         let children = self.children(*parent, command)?;
                         let mut index = 0;
                         if children.IndexOf(&child_element, &mut index)? {
+                            super::focus::keep_focus_near(&children, index, &child_element)?;
                             children.RemoveAt(index)?;
                         }
                         // A split's pane goes without its cut (see SetFrame).

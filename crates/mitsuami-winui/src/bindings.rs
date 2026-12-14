@@ -3857,6 +3857,20 @@ impl windows_core::RuntimeType for FlyoutPlacementMode {
 pub struct FocusManager(windows_core::IUnknown);
 windows_core::imp::interface_hierarchy!(FocusManager, windows_core::IUnknown, windows_core::IInspectable);
 impl FocusManager {
+    pub fn FindFirstFocusableElement<P0>(searchscope: P0) -> windows_core::Result<DependencyObject>
+    where
+        P0: windows_core::Param<DependencyObject>,
+    {
+        Self::IFocusManagerStatics(|this| unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).FindFirstFocusableElement)(
+                windows_core::Interface::as_raw(this),
+                searchscope.param().abi(),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::Type::from_abi(result__))
+        })
+    }
     pub fn GetFocusedElementWithRoot<P0>(xamlroot: P0) -> windows_core::Result<windows_core::IInspectable>
     where
         P0: windows_core::Param<XamlRoot>,
@@ -10006,7 +10020,11 @@ pub struct IFocusManagerStatics_Vtbl {
     TryMoveFocusWithOptionsAsync: usize,
     TryMoveFocusWithOptions: usize,
     FindNextElement: usize,
-    FindFirstFocusableElement: usize,
+    pub FindFirstFocusableElement: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
     FindLastFocusableElement: usize,
     FindNextElementWithOptions: usize,
     FindNextFocusableElement: usize,
