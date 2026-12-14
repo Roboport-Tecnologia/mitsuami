@@ -332,6 +332,64 @@ async fn a_scroll_view_on_the_calls(app: TestApp) {
     assert_eq!(plugin.gaps(), Vec::<String>::new());
 }
 
+/// A tree built on the calls is the platform's: its folders open and
+/// close, one level at a time, as on the core.
+#[mitsuami_test::test]
+async fn a_tree_built_on_the_calls(app: TestApp) {
+    #[derive(Clone, PartialEq, Debug)]
+    struct Item {
+        name: &'static str,
+        kids: Option<Vec<Item>>,
+    }
+    let file = |name| Item { name, kids: None };
+    let folder = |name, kids| Item { name, kids: Some(kids) };
+    let plugin = Plugin::attach(&app);
+    let roots = signal(vec![
+        folder("src", vec![file("main.rs"), folder("ui", vec![file("button.rs")])]),
+        folder("docs", vec![]),
+        file("README"),
+    ]);
+    let open = signal(Vec::<&'static str>::new());
+    let owner = Owner::new_root();
+    let tree = owner.with(|| {
+        mitsuami::core::task::with_current(&plugin.ui, || {
+            plugin.build(
+                Tree::new(
+                    roots,
+                    |i: &Item| i.name,
+                    |i| i.kids.clone(),
+                    |i| Container::new().height(20).child(Text::new(i.name)),
+                )
+                .expanded(open)
+                .height(200)
+                .width(300),
+            )
+        })
+    });
+    app.mount(move || Adopt(tree));
+    app.settle().await;
+    let names = |app: &TestApp| -> Vec<String> {
+        app.a11y_tree().walk().into_iter().filter(|n| n.role == Role::TreeItem).filter_map(|n| n.name.clone()).collect()
+    };
+    assert_eq!(names(&app), ["src", "docs", "README"]);
+    assert_eq!(app.get_by_role(Role::TreeItem, "README").node().expanded, None);
+
+    app.get_by_role(Role::TreeItem, "src").expand().await;
+    assert_eq!(names(&app), ["src", "main.rs", "ui", "docs", "README"]);
+    assert_eq!(open.get_untracked(), ["src"], "the user's opening is in the view's set");
+    app.get_by_role(Role::TreeItem, "ui").expand().await;
+    assert_eq!(names(&app), ["src", "main.rs", "ui", "button.rs", "docs", "README"]);
+    app.expect(by_role(Role::TreeItem, "button.rs")).to_have_level(3).await;
+
+    // The view opens and closes rows too.
+    open.set(vec!["docs"]);
+    app.settle().await;
+    assert_eq!(names(&app), ["src", "docs", "README"]);
+    app.expect(by_role(Role::TreeItem, "docs")).to_be_expanded().await;
+    assert_eq!(plugin.gaps(), Vec::<String>::new());
+    owner.dispose();
+}
+
 #[mitsuami_test::test]
 async fn sizes_and_a_widgets_own_events_on_the_calls(app: TestApp) {
     use mitsuami::core::{AnyValue, Length, UiEvent};

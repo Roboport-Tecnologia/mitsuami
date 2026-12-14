@@ -663,6 +663,30 @@ impl Calls {
                 let count = u32::try_from(keys.len()).unwrap_or(u32::MAX);
                 self.ok(unsafe { (api.mimiSetRows)(n, count, keys.as_ptr()) });
             }
+            Carried::Call(_) if matches!(prop, Prop::TreeRows(_)) => {
+                let Prop::TreeRows(rows) = &prop else { unreachable!() };
+                self.set_tree_rows(id, rows);
+            }
+            Carried::Call(_) if matches!(prop, Prop::TreeLoading(_)) => {
+                let Prop::TreeLoading(now) = &prop else { unreachable!() };
+                let was = self
+                    .props
+                    .borrow()
+                    .get(&id)
+                    .and_then(|held| {
+                        held.iter().find_map(|p| match p {
+                            Prop::TreeLoading(rows) => Some(rows.clone()),
+                            _ => None,
+                        })
+                    })
+                    .unwrap_or_default();
+                for row in was.iter().filter(|r| !now.contains(r)) {
+                    self.ok(unsafe { (api.mimiSetTreeRowLoading)(n, row.0, sys::MIMI_FALSE) });
+                }
+                for row in now.iter().filter(|r| !was.contains(r)) {
+                    self.ok(unsafe { (api.mimiSetTreeRowLoading)(n, row.0, sys::MIMI_TRUE) });
+                }
+            }
             Carried::Call(_) if matches!(prop, Prop::Keys(_)) => {
                 let Prop::Keys(keys) = &prop else { unreachable!() };
                 let keys: Vec<sys::MimiShortcut> = keys.iter().map(crate::menus::shortcut).collect();
@@ -918,6 +942,56 @@ impl Calls {
             }
         }
         id
+    }
+
+    /// A tree, by `mimiCreateTree`: the library builds each row as it shows
+    /// it, through `build_row`, as a list's.
+    fn create_tree(&self, props: Vec<Prop>) -> NodeId {
+        let estimate = props.iter().find_map(|p| match p {
+            Prop::EstimatedRowHeight(h) => Some(*h),
+            _ => None,
+        });
+        let info = sys::MimiTreeCreateInfo {
+            r#type: sys::MIMI_TYPE_TREE_CREATE_INFO,
+            estimatedRowHeight: estimate.unwrap_or(0.0),
+            pfnBuildRow: Some(build_row),
+            ..Default::default()
+        };
+        let mut tree = sys::MimiNode::NULL;
+        self.ok(unsafe { (self.api.mimiCreateTree)(self.instance, &info, &mut tree) });
+        let id = id(tree);
+        LISTS.with(|l| l.borrow_mut().insert(tree.0, self.me.clone()));
+        self.rows.borrow_mut().insert(id, Vec::new());
+        for prop in props {
+            self.set(id, prop);
+        }
+        id
+    }
+
+    /// A tree's rows as they show, given to the library as it has them: its
+    /// top rows, each open row's children, and which are open.
+    fn set_tree_rows(&self, tree: NodeId, rows: &[mitsuami_model::widget::TreeRow]) {
+        let n = node(tree);
+        let item = |row: &mitsuami_model::widget::TreeRow| sys::MimiTreeItem {
+            r#type: sys::MIMI_TYPE_TREE_ITEM,
+            key: row.row.0,
+            flags: if row.expandable { sys::MIMI_TREE_ITEM_OPENS_BIT } else { 0 },
+            ..Default::default()
+        };
+        let under = |parent: Option<RowKey>| -> Vec<sys::MimiTreeItem> {
+            rows.iter().filter(|r| r.parent == parent).map(item).collect()
+        };
+        let roots = under(None);
+        self.ok(unsafe { (self.api.mimiSetTreeRoots)(n, roots.len() as u32, roots.as_ptr()) });
+        // Parents come before their children: each open row's, empty ones
+        // too (a folder with nothing in it).
+        for open in rows.iter().filter(|r| r.expandable && r.expanded) {
+            let children = under(Some(open.row));
+            self.ok(unsafe { (self.api.mimiSetTreeChildren)(n, open.row.0, children.len() as u32, children.as_ptr()) });
+        }
+        let open: Vec<sys::MimiRowKey> = rows.iter().filter(|r| r.expanded).map(|r| r.row.0).collect();
+        self.ok(unsafe { (self.api.mimiSetTreeExpanded)(n, open.len() as u32, open.as_ptr()) });
+        self.rows.borrow_mut().insert(tree, rows.iter().map(|r| r.row).collect());
     }
 
     /// A list, by `mimiCreateList`: the library builds each row as it
@@ -1300,6 +1374,9 @@ impl Operations for Calls {
         }
         if kind == WidgetKind::ScrollView {
             return self.create_scroll_view(props);
+        }
+        if kind == WidgetKind::Tree {
+            return self.create_tree(props);
         }
         // A table's cell host, as the model makes a row's cells: the
         // library's cell node where it built it, else a container that
