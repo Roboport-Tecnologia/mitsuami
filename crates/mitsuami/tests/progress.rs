@@ -107,7 +107,7 @@ fn log_indeterminate(log: Rc<RefCell<Vec<bool>>>) -> Tweak<Progress> {
 
 /// Given before the value, the tweak still runs after it, and again when
 /// it changes.
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn a_tweak_runs_on_the_native_bar_after_its_props(app: TestApp) {
     let log = Rc::new(RefCell::new(Vec::new()));
     let connecting = signal(true);

@@ -172,7 +172,7 @@ fn count_runs(log: Rc<RefCell<u32>>) -> Tweak<Image> {
     }
 }
 
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn a_tweak_runs_on_the_native_image_view_after_its_props(app: TestApp) {
     let log = Rc::new(RefCell::new(0));
     let source = signal(ImageSource::Pixels(solid(8, 8, RED)));

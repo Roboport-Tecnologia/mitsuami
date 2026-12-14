@@ -227,7 +227,7 @@ fn log_options(log: Rc<RefCell<Vec<usize>>>) -> Tweak<Select> {
 
 /// Given before the options, the tweak still runs after them, and again
 /// when they change.
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn a_tweak_runs_on_the_native_select_after_its_props(app: TestApp) {
     let log = Rc::new(RefCell::new(Vec::new()));
     let options = signal(vec!["Red".to_string(), "Green".to_string()]);

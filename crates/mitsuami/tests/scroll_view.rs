@@ -144,7 +144,7 @@ fn log_bars(log: Rc<RefCell<Vec<bool>>>) -> Tweak<ScrollView> {
 
 /// Given before the scroll bars, the tweak still runs after them, and again
 /// when they change.
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn a_tweak_runs_on_the_native_scroll_view_after_its_props(app: TestApp) {
     let log = Rc::new(RefCell::new(Vec::new()));
     let bars = signal(false);

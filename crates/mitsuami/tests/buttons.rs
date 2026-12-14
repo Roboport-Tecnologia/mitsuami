@@ -119,7 +119,7 @@ fn log_enabled(log: Rc<RefCell<Vec<bool>>>) -> Tweak<Button> {
 
 /// Given before `enabled`, the tweak still runs after it: it sees the
 /// button disabled, then enabled.
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn a_tweak_runs_on_the_native_button_after_its_props(app: TestApp) {
     let log = Rc::new(RefCell::new(Vec::new()));
     let enabled = signal(false);
@@ -140,7 +140,7 @@ async fn a_tweak_runs_on_the_native_button_after_its_props(app: TestApp) {
     assert_eq!(log.borrow().last(), Some(&true));
 }
 
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn a_tweak_with_a_value_runs_again_when_it_changes(app: TestApp) {
     let seen = Rc::new(RefCell::new(Vec::new()));
     let log = seen.clone();

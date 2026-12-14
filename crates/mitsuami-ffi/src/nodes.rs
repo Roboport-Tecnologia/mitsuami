@@ -552,7 +552,7 @@ fn check_kinds(
     beside: Beside,
 ) -> std::result::Result<(), (&'static str, String)> {
     let parent_kind = ui.kind(parent).expect("checked to exist");
-    if !parent_kind.is_container() {
+    if !kinds::holds_nodes(parent_kind) {
         return Err(("parent-kind", format!("a {parent_kind:?} holds no nodes")));
     }
     let fault = match (parent_kind, child_kind) {

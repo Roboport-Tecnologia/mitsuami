@@ -39,6 +39,19 @@ const WINDOW: Takes = Takes::Of(&[WidgetKind::Window]);
 const ROWS: Takes = Takes::Of(&[WidgetKind::List, WidgetKind::Table, WidgetKind::Tree]);
 const TABLE: Takes = Takes::Of(&[WidgetKind::Table]);
 const TREE: Takes = Takes::Of(&[WidgetKind::Tree]);
+/// What holds nodes: a container's kinds, and a fragment, whose nodes are
+/// laid out as its parent's own.
+const PARENTS: Takes = Takes::Of(&[
+    WidgetKind::Container,
+    WidgetKind::Group,
+    WidgetKind::Split,
+    WidgetKind::Tabs,
+    WidgetKind::Popover,
+    WidgetKind::ToolbarItem,
+    WidgetKind::Window,
+    WidgetKind::ScrollView,
+    WidgetKind::Fragment,
+]);
 
 /// Each command's node parameters, and what they take.
 pub(crate) const COMMANDS: &[(&str, &str, Takes)] = &[
@@ -59,8 +72,8 @@ pub(crate) const COMMANDS: &[(&str, &str, Takes)] = &[
     ("mimiSetNodeDebugName", "node", Takes::Any),
     ("mimiSetNodeUserData", "node", Takes::Any),
     ("mimiDestroyNode", "node", Takes::Any),
-    ("mimiAppendChildren", "parent", Takes::If(WidgetKind::is_container)),
-    ("mimiInsertChild", "parent", Takes::If(WidgetKind::is_container)),
+    ("mimiAppendChildren", "parent", PARENTS),
+    ("mimiInsertChild", "parent", PARENTS),
     ("mimiInsertChild", "child", Takes::If(|kind| kind != WidgetKind::Window)),
     ("mimiDetachNode", "node", Takes::If(|kind| kind != WidgetKind::Window)),
     ("mimiGetParent", "node", Takes::Any),
@@ -163,7 +176,7 @@ pub(crate) fn check(command: &'static str, param: &'static str, ui: &Ui, id: Nod
         facts::kinds().into_iter().filter(|(_, k)| takes.takes(*k)).map(|(_, k)| format!("{k:?}")).collect();
     let fault = match names.as_slice() {
         [one] => format!("{param} is a {kind:?}, not a {one}"),
-        [some @ .., last] if names.len() <= 8 => {
+        [some @ .., last] if names.len() <= 9 => {
             format!("{param} is a {kind:?}: {command} takes a {} or {last}", some.join(", "))
         }
         _ => format!("{param} is a {kind:?}, which {command} doesn't take"),
@@ -175,4 +188,9 @@ pub(crate) fn check(command: &'static str, param: &'static str, ui: &Ui, id: Nod
 /// says.
 pub(crate) fn made(command: &str, param: &str, ui: &Ui, id: NodeId, kind: MimiNodeKind) {
     debug_assert_eq!(ui.kind(id).map(nodes::kind_of), Some(kind), "{command}'s {param} isn't the kind its @param says");
+}
+
+/// Whether `kind` holds nodes (`PARENTS`).
+pub(crate) fn holds_nodes(kind: WidgetKind) -> bool {
+    PARENTS.takes(kind)
 }

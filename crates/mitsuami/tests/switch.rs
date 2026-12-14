@@ -50,7 +50,7 @@ fn log_on(log: Rc<RefCell<Vec<bool>>>) -> Tweak<Switch> {
 
 /// Given before `checked`, the tweak still runs after it, and again when
 /// it changes.
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn a_tweak_runs_on_the_native_switch_after_its_props(app: TestApp) {
     let log = Rc::new(RefCell::new(Vec::new()));
     let on = signal(true);

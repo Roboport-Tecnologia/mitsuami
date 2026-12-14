@@ -83,6 +83,15 @@ impl MenuItem {
         self
     }
 
+    /// A radio item, chosen while true: one of a group whose choice the app
+    /// keeps itself, its handler setting it (a C app's menus). Choosing the
+    /// item only calls its handler: [`radio`](Self::radio) sets a signal
+    /// instead.
+    pub fn radio_checked(mut self, checked: impl IntoValue<bool>) -> MenuItem {
+        self.check = Mark::Radio(checked.into_value());
+        self
+    }
+
     /// A check mark showing the signal; choosing the item toggles it.
     pub fn bind(mut self, signal: Signal<bool>) -> MenuItem {
         self.check = Mark::Check(signal.into_value());
@@ -364,6 +373,9 @@ tuple_menus!(A, B, C, D, E, F, G, H, I, J, K, L);
 #[derive(Default)]
 pub struct MenuBar {
     pub(super) menus: Vec<Menu>,
+    /// Menus that come from a closure, after `menus`, read again when what
+    /// it reads changes ([`menus_with`](Self::menus_with)).
+    pub(super) menus_with: Option<Rc<dyn Fn() -> Vec<Menu>>>,
 }
 
 impl MenuBar {
@@ -378,6 +390,15 @@ impl MenuBar {
 
     pub fn children(self, menus: impl Menus) -> MenuBar {
         menus.add_to(self)
+    }
+
+    /// Menus from a closure, after any others, which are built again when
+    /// what it reads changes: for a bar whose menus come and go (a C app's,
+    /// set whole each time). An item keeps its id while its place in the
+    /// bar does, so an open menu is changed in place.
+    pub fn menus_with(mut self, menus: impl Fn() -> Vec<Menu> + 'static) -> MenuBar {
+        self.menus_with = Some(Rc::new(menus));
+        self
     }
 
     #[doc(hidden)]

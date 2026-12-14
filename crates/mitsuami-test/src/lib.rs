@@ -89,6 +89,9 @@ pub mod __private {
         /// Depends on the headless backend (fake metrics, simulated
         /// system changes): skipped with `--native`.
         pub headless_only: bool,
+        /// Its views run code in the backends (a tweak, a custom widget, a
+        /// native view): skipped when views are built on the C calls.
+        pub core_only: bool,
         pub run: fn(crate::TestApp) -> TestFuture,
     }
 
@@ -101,6 +104,8 @@ pub mod __private {
         /// or `None` to fit the content's.
         pub sizes: &'static [(f32, Option<f32>)],
         pub variants: &'static [crate::Variant],
+        /// Its views run code in the backends: skipped on the C calls.
+        pub core_only: bool,
         /// How its captures are compared with their baselines.
         pub visual: fn() -> crate::VisualOptions,
         /// Mounts the story and plays its script, if any.

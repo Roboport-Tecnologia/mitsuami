@@ -43,6 +43,9 @@ pub struct Calls {
     /// Each menu bar's items' handlers, a window's, the app's or the
     /// tray's, by item id.
     menus: Rc<RefCell<HashMap<MenuKey, MenuHandlers>>>,
+    /// Which install of each key's menus is the current one: an older
+    /// one's effect and end leave a newer one alone, as on the core.
+    menu_installs: Rc<RefCell<HashMap<MenuKey, u64>>>,
     /// Whether the tray icon shows, as the library last said.
     tray_shown: mitsuami_reactive::Signal<bool>,
     /// What hears a notification clicked, and the app launched again, by
@@ -60,6 +63,8 @@ pub struct Calls {
     props: RefCell<HashMap<NodeId, Vec<Prop>>>,
     test_ids: RefCell<HashMap<NodeId, String>>,
     gaps: RefCell<Vec<String>>,
+    /// What it warned of once, not being gaps.
+    warned: RefCell<Vec<String>>,
     /// Each node's handlers, for the events a composed widget sends its
     /// own (`emit`), which never cross the C API.
     handlers: RefCell<HashMap<NodeId, Vec<Handler>>>,
@@ -150,6 +155,7 @@ impl Calls {
             executor: Executor::default(),
             styles: RefCell::default(),
             menus: Rc::default(),
+            menu_installs: Rc::default(),
             tray_shown: mitsuami_reactive::signal(false),
             notified: RefCell::default(),
             reopened: RefCell::default(),
@@ -160,6 +166,7 @@ impl Calls {
             props: RefCell::default(),
             test_ids: RefCell::default(),
             gaps: RefCell::default(),
+            warned: RefCell::default(),
             handlers: RefCell::default(),
             emitted: RefCell::default(),
             observers: RefCell::default(),
@@ -208,6 +215,11 @@ impl Calls {
     }
 
     /// What the calls couldn't carry, in the order it came up.
+    /// How many of its views' tasks are still running.
+    pub fn pending_tasks(&self) -> usize {
+        self.executor.task_count()
+    }
+
     pub fn gaps(&self) -> Vec<String> {
         self.gaps.borrow().clone()
     }
@@ -235,6 +247,27 @@ impl Calls {
             (self.api.mimiSubmitDebugMessage)(self.instance, sys::MIMI_DEBUG_MESSAGE_SEVERITY_WARNING_BIT, &data)
         };
         self.gaps.borrow_mut().push(what);
+    }
+
+    /// Says `text` to the debug messenger as a warning, once, without it
+    /// being a gap in the C API.
+    fn warn(&self, id: &'static str, text: &str) {
+        if self.gaps.borrow().iter().any(|g| g == text) || self.warned.borrow().iter().any(|w| w == text) {
+            return;
+        }
+        self.warned.borrow_mut().push(text.to_string());
+        let (id, message) = (c(id), c(text));
+        let data = sys::MimiDebugMessengerCallbackData {
+            r#type: sys::MIMI_TYPE_DEBUG_MESSENGER_CALLBACK_DATA,
+            messageId: id.as_ptr(),
+            functionName: c"mitsuami-calls".as_ptr(),
+            message: message.as_ptr(),
+            result: sys::MIMI_SUCCESS,
+            ..Default::default()
+        };
+        unsafe {
+            (self.api.mimiSubmitDebugMessage)(self.instance, sys::MIMI_DEBUG_MESSAGE_SEVERITY_WARNING_BIT, &data)
+        };
     }
 
     /// A call's result: a failure is the library's to say, to the debug
@@ -601,6 +634,20 @@ unsafe extern "C" fn app_menu_chosen(event: *const sys::MimiEventDataBaseHeader,
     });
 }
 
+/// The row moves a list or tree is made with, as `moveFlags`.
+fn move_flags(props: &[Prop]) -> sys::MimiRowMoveFlags {
+    props
+        .iter()
+        .find_map(|p| match p {
+            Prop::RowMoves(moves) => Some(
+                if moves.onto_rows { sys::MIMI_ROW_MOVE_ONTO_ROWS_BIT } else { 0 }
+                    | if moves.between_rows { sys::MIMI_ROW_MOVE_BETWEEN_ROWS_BIT } else { 0 },
+            ),
+            _ => None,
+        })
+        .unwrap_or(0)
+}
+
 /// A rectangle as the C API has it.
 fn rect(r: Rect) -> sys::MimiRect2Df {
     sys::MimiRect2Df {
@@ -711,10 +758,18 @@ unsafe fn listen_unguarded(event: *const sys::MimiEventDataBaseHeader, user_data
         let ready = unsafe { &*(event as *const _ as *const sys::MimiEventDataSurfaceReady) };
         let listener = unsafe { &*listener };
         let Some(calls) = listener.calls.upgrade() else { return };
-        let Some(surface) = crate::surface::acquire(calls.api, calls.instance, node(listener.id)) else {
-            calls.gap("a GPU surface's handles, which the instance's surface extension gives");
+        let Some((surface, has_handles)) = crate::surface::acquire(calls.api, calls.instance, node(listener.id)) else {
             return;
         };
+        // The host's choice, not a gap in the C API: the surface still
+        // reports its size, with nothing to present to, as on a platform
+        // without one.
+        if !has_handles {
+            calls.warn(
+                "MIMI-calls-surface-handles",
+                "a GPU surface has no handles: the instance enabled none of the surface extensions",
+            );
+        }
         let s = ready.size;
         surface.set_size(SurfaceSize { width: s.width, height: s.height, scale: s.scale });
         calls.dispatch(listener.id, &UiEvent::SurfaceReady(surface));
@@ -848,7 +903,7 @@ impl Calls {
                 self.ok(unsafe { (api.mimiSetRowSelection)(n, count, keys.as_ptr()) });
             }
             // Given with the list as it's made.
-            Carried::Made(_) if matches!(prop, Prop::EstimatedRowHeight(_)) => {}
+            Carried::Made(_) if matches!(prop, Prop::EstimatedRowHeight(_) | Prop::RowMoves(_)) => {}
             Carried::Call(_) if matches!(prop, Prop::ContextMenu(_) | Prop::Menu(_)) => {
                 let (target, entries) = match &prop {
                     Prop::ContextMenu(entries) => (sys::MIMI_MENU_TARGET_CONTEXT_MENU, entries),
@@ -965,6 +1020,22 @@ impl Calls {
                 };
                 self.ok(unsafe { (api.mimiSetImagePixels)(n, &info) });
             }
+            Carried::Call(_) if matches!(prop, Prop::Cursor(_)) => {
+                let Prop::Cursor(mitsuami_model::widget::Cursor::Image { pixels, hotspot }) = &prop else {
+                    unreachable!("the others are an enum property")
+                };
+                let info = sys::MimiImagePixels {
+                    r#type: sys::MIMI_TYPE_IMAGE_PIXELS,
+                    width: pixels.width(),
+                    height: pixels.height(),
+                    rowPitch: 0,
+                    scale: pixels.scale_factor(),
+                    data: pixels.rgba().as_ptr(),
+                    ..Default::default()
+                };
+                let at = sys::MimiOffset2Df { x: hotspot.x, y: hotspot.y };
+                self.ok(unsafe { (api.mimiSetCursorImage)(n, &info, at) });
+            }
             Carried::Call(_) if matches!(prop, Prop::Frame(_)) => {
                 let Prop::Frame(frame) = &prop else { unreachable!() };
                 let at = frame.position.unwrap_or(Point::new(0.0, 0.0));
@@ -1061,6 +1132,17 @@ impl Calls {
     /// reactive parts change, for as long as the current scope lives; a
     /// choice runs its item's handler, in that scope. It goes with the scope.
     fn install_menu_bar(&self, key: MenuKey, menu: MenuBar) {
+        let install = {
+            let mut installs = self.menu_installs.borrow_mut();
+            let next = installs.get(&key).copied().unwrap_or(0) + 1;
+            installs.insert(key, next);
+            next
+        };
+        let current = {
+            let installs = self.menu_installs.clone();
+            move || installs.borrow().get(&key).copied() == Some(install)
+        };
+        let still = current.clone();
         let scope = mitsuami_reactive::Owner::current();
         let window = match key {
             MenuKey::Window(window) => node(window),
@@ -1070,6 +1152,10 @@ impl Calls {
         let mut ids = Vec::new();
         mitsuami_reactive::effect(move || {
             let Some(calls) = me.upgrade() else { return };
+            // Replaced: what it reads changing sends nothing.
+            if !still() {
+                return;
+            }
             let next = calls.next_menu_id.clone();
             let mut new_id = || {
                 let id = next.get();
@@ -1084,6 +1170,10 @@ impl Calls {
         });
         let (menus, me) = (self.menus.clone(), self.me.clone());
         mitsuami_reactive::on_cleanup(move || {
+            // A newer install of these menus stays.
+            if !current() {
+                return;
+            }
             menus.borrow_mut().remove(&key);
             if let Some(calls) = me.upgrade() {
                 calls.ok(unsafe { (calls.api.mimiSetMenuBar)(calls.instance, window, 0, std::ptr::null()) });
@@ -1167,6 +1257,7 @@ impl Calls {
         let info = sys::MimiTreeCreateInfo {
             r#type: sys::MIMI_TYPE_TREE_CREATE_INFO,
             estimatedRowHeight: estimate.unwrap_or(0.0),
+            moveFlags: move_flags(&props),
             pfnBuildRow: Some(build_row),
             ..Default::default()
         };
@@ -1217,6 +1308,7 @@ impl Calls {
         let info = sys::MimiListCreateInfo {
             r#type: sys::MIMI_TYPE_LIST_CREATE_INFO,
             estimatedRowHeight: estimate.unwrap_or(0.0),
+            moveFlags: move_flags(&props),
             pfnBuildRow: Some(build_row),
             ..Default::default()
         };

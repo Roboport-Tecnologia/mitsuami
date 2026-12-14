@@ -150,7 +150,7 @@ fn log_enabled(log: Rc<RefCell<Vec<bool>>>) -> Tweak<Checkbox> {
     }
 }
 
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn a_tweak_runs_on_the_native_checkbox_after_its_props(app: TestApp) {
     let log = Rc::new(RefCell::new(Vec::new()));
     let enabled = signal(false);

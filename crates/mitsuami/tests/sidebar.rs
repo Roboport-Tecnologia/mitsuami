@@ -303,7 +303,7 @@ fn log_runs(log: Rc<RefCell<Vec<bool>>>) -> Tweak<Sidebar<Page>> {
     }
 }
 
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn a_tweak_reaches_the_native_sidebar_in_its_window(app: TestApp) {
     let log = Rc::new(RefCell::new(Vec::new()));
     let tweak = log_runs(log.clone());

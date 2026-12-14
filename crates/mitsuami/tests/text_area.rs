@@ -210,7 +210,7 @@ fn select_then_log(log: Rc<RefCell<Vec<usize>>>) -> Tweak<TextArea> {
 
 /// Disabled, it shows no selection: disabling it drops the one it had, as
 /// disabling a field ends its editing. Its text stays.
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn disabling_clears_the_selection(app: TestApp) {
     let log = Rc::new(RefCell::new(Vec::new()));
     let enabled = signal(true);
@@ -323,7 +323,7 @@ fn log_text(log: Rc<RefCell<Vec<String>>>) -> Tweak<TextArea> {
 
 /// Given before the text, the tweak still runs after it, and again when it
 /// changes.
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn a_tweak_runs_on_the_native_text_view_after_its_props(app: TestApp) {
     let log = Rc::new(RefCell::new(Vec::new()));
     let value = signal("first".to_string());

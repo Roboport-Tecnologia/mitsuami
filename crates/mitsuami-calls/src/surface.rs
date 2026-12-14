@@ -19,8 +19,9 @@ use mitsuami_sys::extensions::{appkit_surface, wayland_surface, win32_surface, x
 struct Acquired {
     release: unsafe extern "C" fn(sys::MimiSurface) -> sys::MimiResult,
     surface: sys::MimiSurface,
-    window: RawWindowHandle,
-    display: RawDisplayHandle,
+    /// The window's and the display's; none where the instance enabled no
+    /// surface extension, as a surface with nothing to present to has.
+    handles: Option<(RawWindowHandle, RawDisplayHandle)>,
 }
 
 // The handles are the platform's, which a render thread presents to: what
@@ -30,11 +31,11 @@ unsafe impl Sync for Acquired {}
 
 unsafe impl NativeSurface for Acquired {
     fn window_handle(&self) -> Result<RawWindowHandle, HandleError> {
-        Ok(self.window)
+        self.handles.map(|(window, _)| window).ok_or(HandleError::NotSupported)
     }
 
     fn display_handle(&self) -> Result<RawDisplayHandle, HandleError> {
-        Ok(self.display)
+        self.handles.map(|(_, display)| display).ok_or(HandleError::NotSupported)
     }
 }
 
@@ -51,19 +52,21 @@ fn find(api: &sys::Api, instance: sys::MimiInstance, name: &CStr) -> Option<unsa
     function
 }
 
-/// The ready surface of `node`, with its handles; `None` where the
-/// instance has none of the surface extensions, or the node's isn't
-/// ready.
-pub(crate) fn acquire(api: &sys::Api, instance: sys::MimiInstance, node: sys::MimiNode) -> Option<SurfaceHandle> {
+/// The ready surface of `node`, with its handles if the instance enabled a
+/// surface extension (`.1` is whether it did); `None` where the node's
+/// isn't ready.
+pub(crate) fn acquire(
+    api: &sys::Api,
+    instance: sys::MimiInstance,
+    node: sys::MimiNode,
+) -> Option<(SurfaceHandle, bool)> {
     let mut surface = sys::MimiSurface::NULL;
     if unsafe { (api.mimiAcquireSurface)(node, &mut surface) } != sys::MIMI_SUCCESS {
         return None;
     }
-    let Some((window, display)) = (unsafe { handles(api, instance, surface) }) else {
-        unsafe { (api.mimiReleaseSurface)(surface) };
-        return None;
-    };
-    Some(SurfaceHandle::new(Acquired { release: api.mimiReleaseSurface, surface, window, display }))
+    let handles = unsafe { handles(api, instance, surface) };
+    let has = handles.is_some();
+    Some((SurfaceHandle::new(Acquired { release: api.mimiReleaseSurface, surface, handles }), has))
 }
 
 /// The surface's handles, from the first extension the instance has.

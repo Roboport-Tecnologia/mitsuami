@@ -57,6 +57,7 @@ struct Job {
     file_prefix: String,
     manifest_dir: &'static str,
     headless_only: bool,
+    core_only: bool,
     kind: JobKind,
 }
 
@@ -83,6 +84,7 @@ fn jobs() -> Vec<Job> {
             file_prefix: case.name.replace("::", "__"),
             manifest_dir: case.manifest_dir,
             headless_only: case.headless_only,
+            core_only: case.core_only,
             kind: JobKind::Test(case.run),
         })
         .collect();
@@ -99,6 +101,7 @@ fn jobs() -> Vec<Job> {
                     file_prefix: story.name.replace("::", "__"),
                     manifest_dir: story.manifest_dir,
                     headless_only: false,
+                    core_only: story.core_only,
                     kind: JobKind::Story { run: story.run, visual: story.visual, size, variant, label },
                 });
             }
@@ -166,6 +169,11 @@ pub fn run_main() {
         let _ = std::io::stdout().flush();
         if mode == Mode::Native && job.headless_only {
             println!("ignored, headless only");
+            ignored += 1;
+            continue;
+        }
+        if job.core_only && std::env::var("MITSUAMI_CALLS").is_ok_and(|v| v == "1") {
+            println!("ignored, the core's only");
             ignored += 1;
             continue;
         }

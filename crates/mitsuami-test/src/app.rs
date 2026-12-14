@@ -157,11 +157,11 @@ impl TestApp {
         let deadline = Instant::now() + wait_timeout();
         loop {
             self.settle_now();
-            if self.ui.core().pending_tasks() == 0 {
+            if self.pending_tasks() == 0 {
                 return;
             }
             if Instant::now() > deadline {
-                panic!("{} task(s) still running after {:?}", self.ui.core().pending_tasks(), wait_timeout());
+                panic!("{} task(s) still running after {:?}", self.pending_tasks(), wait_timeout());
             }
             std::thread::sleep(Duration::from_millis(2));
         }
@@ -169,6 +169,15 @@ impl TestApp {
 
     pub fn ui(&self) -> &Ui {
         &self.ui
+    }
+
+    /// The tasks still running that a test waits for.
+    pub(crate) fn pending_tasks(&self) -> usize {
+        #[cfg(feature = "calls")]
+        if let Some(calls) = &self.calls {
+            return calls.pending_tasks(&self.ui);
+        }
+        self.ui.core().pending_tasks()
     }
 
     /// The backend this test runs on: `"headless"`, `"appkit"`, …

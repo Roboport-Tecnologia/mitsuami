@@ -630,7 +630,7 @@ impl<'a> Expectation<'a> {
         loop {
             app.settle().await;
             let Err(message) = ok(&self.locator) else { return };
-            if app.ui().core().pending_tasks() == 0 || std::time::Instant::now() > deadline {
+            if app.pending_tasks() == 0 || std::time::Instant::now() > deadline {
                 self.locator.fail(&format!("expected {}: {message}", self.locator.query));
             }
             std::thread::sleep(std::time::Duration::from_millis(2));

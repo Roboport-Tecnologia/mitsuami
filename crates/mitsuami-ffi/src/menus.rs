@@ -247,8 +247,11 @@ fn menu_of(data: MenuData, target: MimiMenuTarget, node: Option<NodeId>) -> Menu
                             })
                         },
                     );
-                if let MenuCheck::Check(on) | MenuCheck::Radio(on) = item.check {
-                    built = built.checked(on);
+                match item.check {
+                    MenuCheck::Check(on) => built = built.checked(on),
+                    // A radio item stays one, its group the platform's.
+                    MenuCheck::Radio(on) => built = built.radio_checked(on),
+                    MenuCheck::None => {}
                 }
                 menu.item(built)
             }
@@ -385,7 +388,7 @@ pub unsafe extern "C" fn mimiSetMenuBar(
         }
         let ui = nodes::instance_ui(instance)?;
         let owner = if window.0 == 0 { None } else { Some(windows::window(window, "window")?.1) };
-        let mut bar = MenuBar::new();
+        let mut menus = Vec::new();
         for entry in unsafe { entries(items, itemCount)? } {
             let MenuEntry::Submenu(menu) = entry else {
                 return Err(Error::of(
@@ -394,22 +397,50 @@ pub unsafe extern "C" fn mimiSetMenuBar(
                     "a menu bar holds menus: each top-level item is a submenu",
                 ));
             };
-            bar = bar.menu(menu_of(menu, MIMI_MENU_TARGET_MENU_BAR, owner));
+            menus.push(menu);
         }
-        // A scope of its own, not the current one: set during an event
-        // (a list's ROW_ACTIVATED, in the scope of the row the list then
-        // let go), the bar went with that row, and the window's menu
-        // button with it (the C showcase on GTK, 2026-12-13). The bar it
-        // replaces goes after, its scope's end leaving this one, so a
-        // change of items' states is made in place, as an open menu needs.
+        // Set again, the bar the platform has changes in place: its items
+        // keep their ids where their places stay, as an open menu needs.
+        let set = STATE.with(|s| s.borrow().as_ref().and_then(|s| s.menu_bars.get(&window.0).map(|(_, m)| *m)));
+        if let Some(set) = set {
+            set.set(menus);
+            return Ok(());
+        }
+        // Installed once, in a scope of its own, not the current one: set
+        // during an event (a list's ROW_ACTIVATED, in the scope of the row
+        // the list then let go), the bar went with that row, and the
+        // window's menu button with it (the C showcase on GTK, 2026-12-13).
         let scope = Owner::new_root();
-        scope.with(|| match owner {
-            Some(window) => ui.set_window_menu(window, bar),
-            None => ui.set_menu(bar),
+        let set = scope.with(|| {
+            let set = mitsuami::reactive::signal(menus);
+            let bar = MenuBar::new().menus_with(move || {
+                set.get().into_iter().map(|menu| menu_of(menu, MIMI_MENU_TARGET_MENU_BAR, owner)).collect()
+            });
+            match owner {
+                Some(window) => ui.set_window_menu(window, bar),
+                None => ui.set_menu(bar),
+            }
+            // Gone with it: set again after, it's installed anew.
+            let key = window.0;
+            mitsuami::reactive::on_cleanup(move || {
+                STATE.with(|s| {
+                    if let Ok(mut s) = s.try_borrow_mut()
+                        && let Some(s) = s.as_mut()
+                    {
+                        s.menu_bars.remove(&key);
+                    }
+                });
+            });
+            set
         });
-        let old = STATE.with(|s| s.borrow_mut().as_mut().and_then(|s| s.menu_bars.insert(window.0, scope)));
-        if let Some(old) = old {
-            old.dispose();
+        STATE.with(|s| {
+            if let Some(s) = s.borrow_mut().as_mut() {
+                s.menu_bars.insert(window.0, (scope, set));
+            }
+        });
+        // A window's menus go with the window.
+        if let Some(window) = owner {
+            events::dispose_with(window, scope);
         }
         Ok(())
     })

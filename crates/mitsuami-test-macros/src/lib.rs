@@ -11,21 +11,30 @@ use syn::{ItemFn, parse_macro_input};
 ///
 /// `#[mitsuami_test::test(headless)]` marks tests that depend on the
 /// headless backend (its fixed metrics, simulated system changes); they are
-/// skipped with `--native`.
+/// skipped with `--native`. `core` marks tests whose views run code in the
+/// backends (a tweak, a custom widget, a native view), which no plug-in
+/// can: they are skipped when views are built on the C calls
+/// (`MITSUAMI_CALLS=1`). Both: `test(headless, core)`.
 #[proc_macro_attribute]
 pub fn test(attr: TokenStream, item: TokenStream) -> TokenStream {
-    let headless_only = match attr.to_string().as_str() {
-        "" => false,
-        "headless" => true,
-        other => {
-            return syn::Error::new(
-                proc_macro2::Span::call_site(),
-                format!("unknown option `{other}`; the only option is `headless` (skip with --native)"),
-            )
-            .to_compile_error()
-            .into();
+    let (mut headless_only, mut core_only) = (false, false);
+    for option in attr.to_string().split(',').map(str::trim).filter(|o| !o.is_empty()) {
+        match option {
+            "headless" => headless_only = true,
+            "core" => core_only = true,
+            other => {
+                return syn::Error::new(
+                    proc_macro2::Span::call_site(),
+                    format!(
+                        "unknown option `{other}`; the options are `headless` (skipped with --native) and `core` \
+                         (skipped on the C calls)"
+                    ),
+                )
+                .to_compile_error()
+                .into();
+            }
         }
-    };
+    }
     let func = parse_macro_input!(item as ItemFn);
     let ident = &func.sig.ident;
     if func.sig.inputs.len() > 1 {
@@ -51,6 +60,7 @@ pub fn test(attr: TokenStream, item: TokenStream) -> TokenStream {
                 name: ::core::concat!(::core::module_path!(), "::", ::core::stringify!(#ident)),
                 manifest_dir: ::core::env!("CARGO_MANIFEST_DIR"),
                 headless_only: #headless_only,
+                core_only: #core_only,
                 run: {
                     fn __mitsuami_run(app: ::mitsuami_test::TestApp) -> ::mitsuami_test::__private::TestFuture {
                         #future
@@ -104,6 +114,7 @@ pub fn test(attr: TokenStream, item: TokenStream) -> TokenStream {
 pub fn story(attr: TokenStream, item: TokenStream) -> TokenStream {
     let mut sizes: Option<Vec<(syn::Expr, syn::Expr)>> = None;
     let mut variants: Option<Vec<syn::Ident>> = None;
+    let mut core_only = false;
     let mut play: Option<syn::Path> = None;
     let mut threshold: Option<syn::Expr> = None;
     let mut max_changed: Option<syn::Expr> = None;
@@ -155,6 +166,8 @@ pub fn story(attr: TokenStream, item: TokenStream) -> TokenStream {
             threshold = Some(meta.value()?.parse()?);
         } else if meta.path.is_ident("max_changed") {
             max_changed = Some(meta.value()?.parse()?);
+        } else if meta.path.is_ident("core") {
+            core_only = true;
         } else if meta.path.is_ident("ignore") {
             let syn::Expr::Array(array) = meta.value()?.parse()? else {
                 return Err(meta.error("expected a list of queries: `ignore = [by_test_id(\"clock\")]`"));
@@ -162,7 +175,8 @@ pub fn story(attr: TokenStream, item: TokenStream) -> TokenStream {
             ignore = array.elems.into_iter().collect();
         } else {
             return Err(meta.error(
-                "unknown option; the options are `sizes`, `variants`, `play`, `threshold`, `max_changed` and `ignore`",
+                "unknown option; the options are `sizes`, `variants`, `play`, `threshold`, `max_changed`, `ignore` \
+                 and `core` (its views run code in the backends: skipped on the C calls)",
             ));
         }
         Ok(())
@@ -210,6 +224,7 @@ pub fn story(attr: TokenStream, item: TokenStream) -> TokenStream {
                 manifest_dir: ::core::env!("CARGO_MANIFEST_DIR"),
                 sizes: #sizes,
                 variants: &[#(::mitsuami_test::Variant::#variants),*],
+                core_only: #core_only,
                 visual: {
                     fn __mitsuami_visual() -> ::mitsuami_test::VisualOptions {
                         ::mitsuami_test::VisualOptions::new() #threshold #max_changed #notes #(.ignore(#ignore))*

@@ -521,7 +521,7 @@ async fn a_framed_lists_rows_fit_inside_it(app: TestApp) {
 /// made it: GTK's scroll bar is at least 58 px high, and its scrolled window
 /// had been as high, over what's under the list (SourceGit's sidebar, with
 /// one branch). It scrolls without a scroll bar there.
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn a_list_shorter_than_a_scroll_bar_keeps_its_height(app: TestApp) {
     let data = signal(items(1));
     #[cfg(all(target_os = "linux", not(feature = "kde")))]
@@ -575,7 +575,7 @@ fn log_rows(log: Rc<RefCell<Vec<usize>>>) -> Tweak<List> {
 
 /// The tweak runs on the list view (not the scroll view around it), after
 /// the rows, and again when they change.
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn a_tweak_runs_on_the_native_list_view_after_its_rows(app: TestApp) {
     let log = Rc::new(RefCell::new(Vec::new()));
     let data = signal(items(3));

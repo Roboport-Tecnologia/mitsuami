@@ -94,7 +94,7 @@ fn log_running(log: Rc<RefCell<Vec<bool>>>) -> Tweak<Spinner> {
     }
 }
 
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn a_tweak_runs_on_the_native_spinner_after_its_props(app: TestApp) {
     let log = Rc::new(RefCell::new(Vec::new()));
     let loading = signal(true);
@@ -117,7 +117,7 @@ async fn a_tweak_runs_on_the_native_spinner_after_its_props(app: TestApp) {
 /// is built, draws. GTK 4.24's own spinner often drew nothing there (the
 /// showcase's spinner page, 2026-12-13), so GTK's backend shows
 /// libadwaita's.
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn draws_when_shown_in_a_window_already_up(app: TestApp) {
     let shown = signal(false);
     // GTK's spinner, as its tweak gets it; nothing elsewhere.

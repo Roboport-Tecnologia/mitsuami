@@ -40,6 +40,9 @@ unsafe extern "C" fn ignore(_: *const MimiEventDataBaseHeader, _: *mut std::ffi:
 pub(crate) struct OnCalls {
     instance: MimiInstance,
     pub(crate) ui: Ui,
+    /// The core's tasks the attached instance keeps running for its life,
+    /// which aren't a test's to wait for.
+    core_tasks: usize,
 }
 
 impl OnCalls {
@@ -64,7 +67,14 @@ impl OnCalls {
         assert_eq!(unsafe { mimiCreateInstance(&info, &mut instance) }, MIMI_SUCCESS, "an instance for the calls");
         assert_eq!(host::attach(instance, core), MIMI_SUCCESS, "the instance on the test's core");
         let ui = mitsuami_calls::Calls::start(api(), mitsuami_sys::MimiInstance(instance.0));
-        OnCalls { instance, ui }
+        OnCalls { instance, ui, core_tasks: mitsuami_core::UiCore::core(core).pending_tasks() }
+    }
+
+    /// The tasks a test waits for: its views', on the calls, and the core's
+    /// but the instance's own.
+    pub(crate) fn pending_tasks(&self, core: &Ui) -> usize {
+        let calls = self.ui.host::<mitsuami_calls::Calls>().map_or(0, |calls| calls.pending_tasks());
+        mitsuami_core::UiCore::core(core).pending_tasks().saturating_sub(self.core_tasks) + calls
     }
 
     /// What the calls couldn't carry, as they said it.

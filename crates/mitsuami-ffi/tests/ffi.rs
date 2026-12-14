@@ -1726,7 +1726,7 @@ async fn messages_name_what_was_found_and_which_node(app: TestApp) {
         last_message(),
         format!(
             "mimiAppendChildren: parent is a Text: mimiAppendChildren takes a Container, Group, Split, Tabs, Popover, \
-             ToolbarItem, Window or ScrollView [MIMI-AppendChildren-parent-kind] (node {} \"save label\")",
+             ToolbarItem, Window, ScrollView or Fragment [MIMI-AppendChildren-parent-kind] (node {} \"save label\")",
             save.0
         )
     );

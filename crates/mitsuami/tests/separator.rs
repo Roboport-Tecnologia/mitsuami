@@ -121,7 +121,7 @@ fn log_runs(log: Rc<RefCell<usize>>) -> Tweak<Separator> {
     }
 }
 
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn a_tweak_runs_on_the_native_separator_after_its_props(app: TestApp) {
     let log = Rc::new(RefCell::new(0));
     let orientation = signal(Orientation::Horizontal);

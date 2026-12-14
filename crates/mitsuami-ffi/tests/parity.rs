@@ -224,10 +224,7 @@ async fn every_event_crosses_the_calls_as_it_left(app: TestApp) {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
-    // The surface has no handles here: the instance enabled no surface
-    // extension, as headless has none.
-    let gaps: Vec<String> = plugin.gaps().into_iter().filter(|g| !g.contains("surface's handles")).collect();
-    assert_eq!(gaps, Vec::<String>::new());
+    assert_eq!(plugin.gaps(), Vec::<String>::new());
 }
 
 /// Props set by a call of their own reach the core from the calls as
@@ -663,9 +660,9 @@ async fn a_surface_and_services_on_the_calls(app: TestApp) {
     });
     app.settle().await;
     assert_eq!(*pasted.borrow(), Some(Some("pasted".to_owned())));
-    // This test's library has no platform extension to give a surface's
-    // handles: the one gap, which a host's library hasn't.
-    assert_eq!(plugin.gaps(), ["a GPU surface's handles, which the instance's surface extension gives"]);
+    // This test's instance enabled no surface extension: the surface has no
+    // handles, which is the host's choice, said as a warning, not a gap.
+    assert_eq!(plugin.gaps(), Vec::<String>::new());
 }
 
 #[mitsuami_test::test]

@@ -721,6 +721,7 @@ pub fn carried(prop: &Prop) -> Carried {
         Prop::ListStyle(v) => Carried::Enum(MIMI_ENUM_PROPERTY_LIST_STYLE, list_style_value(v)),
         Prop::FileLookup(v) => Carried::Enum(MIMI_ENUM_PROPERTY_FILE_LOOKUP, file_lookup_value(v)),
         Prop::ImageFit(v) => Carried::Enum(MIMI_ENUM_PROPERTY_IMAGE_FIT, image_fit_value(v)),
+        Prop::Cursor(Cursor::Image { .. }) => Carried::Call("mimiSetCursorImage"),
         Prop::Cursor(v) => Carried::Enum(MIMI_ENUM_PROPERTY_CURSOR, cursor_value(v)),
         Prop::Placement(v) => Carried::Enum(MIMI_ENUM_PROPERTY_PLACEMENT, placement_value(v)),
         Prop::ScrollAxes(v) => Carried::Enum(MIMI_ENUM_PROPERTY_SCROLL_AXES, scroll_axes_value(v)),

@@ -22,7 +22,8 @@ impl MenuBar {
     #[doc(hidden)]
     pub fn collect(&self, ids: &mut Vec<u32>, new_id: &mut dyn FnMut() -> u32) -> (MenuBarData, Vec<(u32, Handler)>) {
         let mut walk = Walk { ids, position: 0, new_id, handlers: Vec::new() };
-        let menus = self.menus.iter().filter_map(|menu| walk.menu(menu)).collect();
+        let more = self.menus_with.as_ref().map(|menus| menus()).unwrap_or_default();
+        let menus = self.menus.iter().chain(&more).filter_map(|menu| walk.menu(menu)).collect();
         (MenuBarData { menus }, walk.handlers)
     }
 }

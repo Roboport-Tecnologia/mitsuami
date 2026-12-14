@@ -35,7 +35,7 @@ fn buttons() -> impl View {
 
 /// A raw platform setting through `.native()`: a large control on AppKit,
 /// round ends on GTK and WinUI, more padding on Qt.
-#[mitsuami_test::story(sizes = [(240, fit)])]
+#[mitsuami_test::story(sizes = [(240, fit)], core)]
 fn button_tweaked() -> impl View {
     let tweak: Tweak<Button> = platform! {
         macos => mitsuami::appkit::tweak(|b: &mitsuami::appkit::objc2_app_kit::NSButton| {
@@ -104,7 +104,7 @@ fn text_options() -> impl View {
 /// label: underlined on GTK, Markdown on Qt, spread
 /// letters on WinUI. AppKit's tweak shows the whole text in a tooltip,
 /// which a still capture doesn't show.
-#[mitsuami_test::story(sizes = [(240, fit)])]
+#[mitsuami_test::story(sizes = [(240, fit)], core)]
 fn text_tweaked() -> impl View {
     let paragraph = "Widgets behave, size, animate and respond as the platform's own controls do, \
                      and text wraps as the platform wraps it.";
@@ -197,7 +197,7 @@ fn checkboxes() -> impl View {
 /// A raw platform setting through `.native()`: the box after its label on
 /// AppKit, a round check on GTK and WinUI, more room before the label on
 /// Qt.
-#[mitsuami_test::story(sizes = [(240, fit)])]
+#[mitsuami_test::story(sizes = [(240, fit)], core)]
 fn checkbox_tweaked() -> impl View {
     Column::new().padding(16).gap(8).align(Align::Start).children((
         Checkbox::new("Plain").checked(true),
@@ -227,7 +227,7 @@ fn checkbox_tweak() -> Tweak<Checkbox> {
 /// A raw platform setting through `.native()`: a small switch on AppKit,
 /// its own text on Qt, on and off text on WinUI. GTK's tweak delays the
 /// switch's state, which a still capture doesn't show.
-#[mitsuami_test::story(sizes = [(240, fit)])]
+#[mitsuami_test::story(sizes = [(240, fit)], core)]
 fn switch_tweaked() -> impl View {
     Column::new()
         .padding(16)
@@ -267,7 +267,7 @@ fn switch_tweak() -> Tweak<Switch> {
 /// A raw platform setting through `.native()`: a borderless pop-up on
 /// AppKit, a flat combo box on Qt, a header on WinUI. GTK's tweak turns on
 /// search, which shows only in the open pop-up.
-#[mitsuami_test::story(sizes = [(240, fit)])]
+#[mitsuami_test::story(sizes = [(240, fit)], core)]
 fn select_tweaked() -> impl View {
     let sizes = ["Small", "Medium", "Large"];
     Column::new().padding(16).gap(8).align(Align::Start).children((
@@ -324,7 +324,7 @@ fn vertical_sliders() -> impl View {
 /// A raw platform setting through `.native()`: a circular slider on AppKit,
 /// the value drawn beside the scale on GTK, tick marks on WinUI. Qt's tweak
 /// snaps while dragging, which a still capture doesn't show.
-#[mitsuami_test::story(sizes = [(240, fit)])]
+#[mitsuami_test::story(sizes = [(240, fit)], core)]
 fn slider_tweaked() -> impl View {
     Column::new().padding(16).gap(12).children((
         Slider::new("Plain").value(40.0),
@@ -355,7 +355,7 @@ fn slider_tweak() -> Tweak<Slider> {
 /// A raw platform setting through `.native()`: a small bar on AppKit, the
 /// percentage on GTK, the palette's highlight on Qt, the paused state on
 /// WinUI.
-#[mitsuami_test::story(sizes = [(240, fit)])]
+#[mitsuami_test::story(sizes = [(240, fit)], core)]
 fn progress_tweaked() -> impl View {
     Column::new()
         .padding(16)
@@ -384,7 +384,7 @@ fn progress_tweak() -> Tweak<Progress> {
 /// Spinners running beside text, and one stopped: it shows nothing but
 /// keeps its place. The tweaked one: small on AppKit, larger on GTK and
 /// Qt, a determinate ring on WinUI.
-#[mitsuami_test::story(sizes = [(240, fit)])]
+#[mitsuami_test::story(sizes = [(240, fit)], core)]
 fn spinners() -> impl View {
     let row = |spinner: Spinner, text: &str| {
         Row::new().gap(8).align(Align::Center).children((spinner, Text::new(text.to_string())))
@@ -450,7 +450,7 @@ fn text_inputs() -> impl View {
 /// A raw platform setting through `.native()`: no border on AppKit, a
 /// search icon on GTK, a header on WinUI. Qt's tweak limits the length,
 /// which a still capture doesn't show.
-#[mitsuami_test::story(sizes = [(240, fit)])]
+#[mitsuami_test::story(sizes = [(240, fit)], core)]
 fn text_input_tweaked() -> impl View {
     Column::new().padding(16).gap(8).children((
         TextInput::new().a11y_label("Plain").value("Ada"),
@@ -477,7 +477,7 @@ fn text_input_tweak() -> Tweak<TextInput> {
 /// Password fields: empty with a placeholder, filled (hidden as each
 /// platform hides it), disabled, and tweaked: no bullets on AppKit, the
 /// peek icon on GTK, the password shown on Qt, asterisks on WinUI.
-#[mitsuami_test::story(sizes = [(240, fit)])]
+#[mitsuami_test::story(sizes = [(240, fit)], core)]
 fn password_inputs() -> impl View {
     Column::new().padding(16).gap(8).children((
         PasswordInput::new().a11y_label("Empty").placeholder("Password"),
@@ -508,7 +508,7 @@ fn password_input_tweak() -> Tweak<PasswordInput> {
 /// filled (with the clear button), disabled, and tweaked: searching on
 /// every keystroke on AppKit, a longer search delay on GTK and Qt (neither
 /// shows), a header on WinUI.
-#[mitsuami_test::story(sizes = [(240, fit)])]
+#[mitsuami_test::story(sizes = [(240, fit)], core)]
 fn search_inputs() -> impl View {
     Column::new().padding(16).gap(8).children((
         SearchInput::new().a11y_label("Empty"),
@@ -541,7 +541,7 @@ fn search_input_tweak() -> Tweak<SearchInput> {
 ///
 /// The log shows its end on every platform: its last two lines, "Running
 /// showcase" and "Window opened", not its first.
-#[mitsuami_test::story(sizes = [(240, fit)])]
+#[mitsuami_test::story(sizes = [(240, fit)], core)]
 fn text_areas() -> impl View {
     const NOTE: &str = "A note that runs past the edge of the area, and wraps.\nAnd a second paragraph.";
     // Its end looks unlike its start, so a capture shows which is in view.
@@ -592,7 +592,7 @@ fn text_area_tweak() -> Tweak<TextArea> {
 /// scroll bars on GTK. Qt's and WinUI's tweaks change how it scrolls, which
 /// a still capture doesn't show. Overlay scroll bars (macOS, GTK, WinUI)
 /// show only while scrolling.
-#[mitsuami_test::story(sizes = [(360, fit)])]
+#[mitsuami_test::story(sizes = [(360, fit)], core)]
 fn scroll_views() -> impl View {
     let rows = || Column::new().gap(4).children((1..=12).map(|i| Text::new(format!("Row {i}"))).collect::<Vec<_>>());
     Row::new().padding(16).gap(12).children((
@@ -1197,7 +1197,7 @@ async fn select_button(app: &TestApp) {
 /// A raw platform setting through `.native()`, on the list view: striped
 /// rows on AppKit, separators on GTK. Qt's and WinUI's tweaks change key
 /// navigation, which a still capture doesn't show.
-#[mitsuami_test::story(sizes = [(280, fit)], play = select_grace)]
+#[mitsuami_test::story(sizes = [(280, fit)], play = select_grace, core)]
 fn list_tweaked() -> impl View {
     let selected = signal(Vec::<u32>::new());
     Column::new().child(

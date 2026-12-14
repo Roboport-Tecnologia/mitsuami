@@ -135,7 +135,7 @@ fn count_runs(log: Rc<RefCell<u32>>) -> Tweak<Group> {
 /// It runs after the group's props, and again when they change: a new
 /// heading puts AppKit's title back at the top, and the tweak moves it
 /// again.
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn a_tweak_gets_the_box_after_its_props(app: TestApp) {
     let runs = Rc::new(RefCell::new(0));
     let title = signal("Drive".to_owned());

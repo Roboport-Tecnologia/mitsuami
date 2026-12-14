@@ -261,7 +261,7 @@ impl Render for Dot {
     }
 }
 
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn custom_widgets_are_tags(app: TestApp) {
     let on = signal(false);
     app.mount(move || {

@@ -89,7 +89,7 @@ fn platform_tells_the_linux_toolkits_apart() {
 
 // ----------------------------------------------------------- custom widgets
 
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn custom_widgets_bring_their_semantics(app: TestApp) {
     let stars = signal(3);
     app.mount(move || rating(stars, "Your rating"));
@@ -101,7 +101,7 @@ async fn custom_widgets_bring_their_semantics(app: TestApp) {
     app.expect(by_role(Role::Slider, "Your rating")).to_have_value("1 of 5").await;
 }
 
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn accessibility_actions_become_widget_events(app: TestApp) {
     let stars = signal(3);
     app.mount(move || rating(stars, "Your rating"));
@@ -118,7 +118,7 @@ async fn accessibility_actions_become_widget_events(app: TestApp) {
     app.expect(by_role(Role::Slider, "Your rating")).to_have_value("5 of 5").await;
 }
 
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn read_only_ratings_ignore_actions(app: TestApp) {
     app.mount(|| Rating::view(|| RatingProps { value: 2, max: 5, editable: false }).a11y_label("Average"));
     let ui = app.ui().clone();
@@ -126,7 +126,7 @@ async fn read_only_ratings_ignore_actions(app: TestApp) {
     assert_eq!(ui.core().perform(id, &A11yAction::Increment), Err(mitsuami::core::ActionError::Unsupported));
 }
 
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn ratings_are_measured(app: TestApp) {
     let stars = signal(2);
     app.mount(move || Row::new().child(rating(stars, "Your rating")));
@@ -148,7 +148,7 @@ fn filled_stars(app: &TestApp, query: Query) -> usize {
     drawing.ops().iter().filter(|op| matches!(op, DrawOp::Fill { color: Color::Accent, .. })).count()
 }
 
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn drawn_widgets_draw_and_handle_clicks(app: TestApp) {
     let stars = signal(2);
     app.mount(move || Row::new().child(rating(stars, "Drawn").drawn()));
@@ -166,7 +166,7 @@ async fn drawn_widgets_draw_and_handle_clicks(app: TestApp) {
     assert_eq!(filled_stars(&app, by_role(Role::Slider, "Drawn")), 3);
 }
 
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn drawings_follow_the_size(app: TestApp) {
     let height = signal(20.0);
     app.mount(move || {
@@ -192,7 +192,7 @@ async fn drawings_follow_the_size(app: TestApp) {
     assert_ne!(bounds(&app), before, "a new size redraws");
 }
 
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn custom_widgets_are_destroyed_with_their_subtree(app: TestApp) {
     let shown = signal(true);
     app.mount(move || {
@@ -228,7 +228,7 @@ async fn expect_locked(app: &TestApp, locked: bool) {
     }
 }
 
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn locks_ask_and_the_app_decides(app: TestApp) {
     let locked = signal(true);
     let requests = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
@@ -281,7 +281,7 @@ fn pager(page: Signal<u8>) -> mitsuami::core::Custom<PipsPager> {
         .on_event(move |PipsPagerEvent::Selected(p)| page.set(*p))
 }
 
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn pips_pagers_select_pages(app: TestApp) {
     let page = signal(0);
     app.mount(move || Row::new().child(pager(page)));
@@ -305,7 +305,7 @@ async fn pips_pagers_select_pages(app: TestApp) {
 
 // ---------------------------------------------------------------- screen
 
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn each_platform_has_its_own_widget_native(app: TestApp) {
     mount_with_review(&app, screen::Screen::new);
     let native: Vec<String> = ["Lock (native)", "Rating (native)", "Page (native)"]
@@ -325,7 +325,7 @@ async fn each_platform_has_its_own_widget_native(app: TestApp) {
     assert!(app.get_by_text("Rating").exists() || cfg!(any(target_os = "macos", windows)));
 }
 
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn the_screen_drives_the_store(app: TestApp) {
     let review = mount_with_review(&app, screen::Screen::new);
     app.expect(by_text("Click the lock to make changes")).to_be_visible().await;
@@ -358,7 +358,7 @@ mod native_views {
     use mitsuami::prelude::*;
     use mitsuami_test::prelude::*;
 
-    #[mitsuami_test::test]
+    #[mitsuami_test::test(core)]
     async fn native_views_are_created_measured_and_updated(app: TestApp) {
         let title = signal("First".to_string());
         let button: Rc<RefCell<Option<Retained<NSButton>>>> = Rc::default();
@@ -391,7 +391,7 @@ mod native_views {
         assert_eq!(button.title().to_string(), "Second");
     }
 
-    #[mitsuami_test::test]
+    #[mitsuami_test::test(core)]
     async fn native_views_report_their_events(app: TestApp) {
         let stars = signal(0u8);
         app.mount(move || {
@@ -433,7 +433,7 @@ mod native_views {
     use mitsuami::prelude::*;
     use mitsuami_test::prelude::*;
 
-    #[mitsuami_test::test]
+    #[mitsuami_test::test(core)]
     async fn native_views_are_created_measured_and_updated(app: TestApp) {
         let title = signal("First".to_string());
         let button: Rc<RefCell<Option<gtk::Button>>> = Rc::default();
@@ -466,7 +466,7 @@ mod native_views {
         assert_eq!(button.label().as_deref(), Some("Second"));
     }
 
-    #[mitsuami_test::test]
+    #[mitsuami_test::test(core)]
     async fn native_views_report_their_events(app: TestApp) {
         let stars = signal(0u8);
         app.mount(move || {
@@ -504,7 +504,7 @@ mod native_views {
     use mitsuami::prelude::*;
     use mitsuami_test::prelude::*;
 
-    #[mitsuami_test::test]
+    #[mitsuami_test::test(core)]
     async fn native_views_are_created_measured_and_updated(app: TestApp) {
         let title = signal("First".to_string());
         let button: Rc<Cell<Option<QmlObject>>> = Rc::default();
@@ -537,7 +537,7 @@ mod native_views {
         assert_eq!(button.str("text"), "Second");
     }
 
-    #[mitsuami_test::test]
+    #[mitsuami_test::test(core)]
     async fn native_views_report_their_events(app: TestApp) {
         let stars = signal(0u8);
         app.mount(move || {
@@ -583,7 +583,7 @@ mod native_views {
         content.cast::<IPropertyValue>().ok()?.GetString().ok()
     }
 
-    #[mitsuami_test::test]
+    #[mitsuami_test::test(core)]
     async fn native_views_are_created_measured_and_updated(app: TestApp) {
         let title = signal("First".to_string());
         let button: Rc<RefCell<Option<Button>>> = Rc::default();
@@ -618,7 +618,7 @@ mod native_views {
         assert_eq!(label(&button).as_deref(), Some("Second"));
     }
 
-    #[mitsuami_test::test]
+    #[mitsuami_test::test(core)]
     async fn native_views_report_their_events(app: TestApp) {
         let stars = signal(0u8);
         app.mount(move || {

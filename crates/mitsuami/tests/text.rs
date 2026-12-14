@@ -156,7 +156,7 @@ fn log_text(log: Rc<RefCell<Vec<String>>>) -> Tweak<Text> {
 
 /// Given before the text, the tweak still runs after it, and again when it
 /// changes.
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn a_tweak_runs_on_the_native_label_after_its_props(app: TestApp) {
     let log = Rc::new(RefCell::new(Vec::new()));
     let text = signal("first".to_string());
