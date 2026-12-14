@@ -775,6 +775,12 @@ pub extern "C" fn mimiRequestExit(instance: MimiInstance) -> MimiResult {
 /// of its app ends first, every node sending `NODE_DESTROYED`, and its
 /// windows close. `MIMI_NULL_HANDLE` does nothing.
 ///
+/// Plug-ins stay loaded for the process (§10), so the functions
+/// `mimiGetInstanceProcAddr` gave stay callable, but hold no instance:
+/// called after this, they're `CALL_ORDER_INVALID` until another instance
+/// is made, and then this one's nodes are `HANDLE_INVALID` to them. Ask
+/// the next instance for its own.
+///
 /// @errors HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID RUNTIME_FAILURE
 /// @param instance optional
 #[unsafe(no_mangle)]

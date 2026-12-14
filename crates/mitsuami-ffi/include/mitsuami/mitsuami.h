@@ -5162,6 +5162,12 @@ MIMI_API MimiResult mimiRequestExit(MimiInstance instance);
  * callback only for `MIMI_TYPE_EVENT_DATA_INSTANCE_ENDED`: what's left
  * of its app ends first, every node sending `NODE_DESTROYED`, and its
  * windows close. `MIMI_NULL_HANDLE` does nothing.
+ *
+ * Plug-ins stay loaded for the process (§10), so the functions
+ * `mimiGetInstanceProcAddr` gave stay callable, but hold no instance:
+ * called after this, they're `CALL_ORDER_INVALID` until another instance
+ * is made, and then this one's nodes are `HANDLE_INVALID` to them. Ask
+ * the next instance for its own.
  */
 MIMI_API MimiResult mimiDestroyInstance(MimiInstance instance);
 
