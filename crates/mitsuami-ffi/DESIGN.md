@@ -1342,11 +1342,13 @@ nodes would have to end first, and nothing asks for it.
 
 ### The seam: one Rust API, the core or the calls under it
 
-Steps 1 and 2 of the order below are built: the operations are a trait,
+Steps 1 to 5 of the order below are built: the operations are a trait,
 `Operations` (`mitsuami-model/src/ui.rs`), and the `Ui` a view is
-handed is a handle over one, with the `Core` its one implementation. The
-model is a crate of its own, `mitsuami-model`, apart from the core. The
-rest is the design.
+handed is a handle over one, carried out by the `Core` or, in a plug-in,
+by `mitsuami-calls`' `Calls` over the C API. The model is a crate of its
+own, `mitsuami-model`, apart from the core; extras' widgets and bemtvi's
+editor are each one source, built on either. What follows is the design,
+and each step below says what it became and what's left of it.
 
 **The observation.** mitsuami's Rust API has three layers, and only the
 bottom one knows a platform:
@@ -1572,14 +1574,14 @@ replaces the audit.
    `platform!` picks at compile time. A crate of views depends on
    `mitsuami-widgets` (its `prelude`), not on `mitsuami`, which brings
    the core and a backend.
-5. (Extras built; bemtvi's editor under way.) Extras as one crate.
-   bemtvi's editor on its view. Extras' widgets are one source, in the
-   published crate on `mitsuami-widgets` alone; its plug-in (the
-   unpublished `mitsuami-extras-ffi`) builds them on `Calls`, tags them
-   with the app's `userData`, and links no core. bemtvi's view builds on
-   the model and the widgets, and its plug-in builds it on `Calls`; its
-   second host goes once the editor draws and types on a real display
-   through the calls.
+5. (Built.) Extras as one crate. bemtvi's editor on its view. Extras'
+   widgets are one source, in the published crate on `mitsuami-widgets`
+   alone; its plug-in (the unpublished `mitsuami-extras-ffi`) builds them
+   on `Calls`, tags them with the app's `userData`, and links no core.
+   bemtvi's editor view builds on the model and the widgets, and its
+   plug-in builds it on `Calls`: its second host is gone, and it draws on
+   a GPU surface acquired through the calls, on GTK on Wayland (a headless
+   sway with `WLR_RENDERER=gles2` and floating windows).
 
 ## 15. Compatibility
 
