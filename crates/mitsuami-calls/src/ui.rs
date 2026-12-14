@@ -58,6 +58,7 @@ pub struct Calls {
     /// GPU surfaces, which hear their window go active and inactive, as on
     /// the core, and the windows listened to for them.
     surfaces: RefCell<Vec<NodeId>>,
+    surfaces_waiting: RefCell<Vec<NodeId>>,
     windows_heard: RefCell<std::collections::HashSet<NodeId>>,
     /// Lists: each one's rows, the row the library is building, and each
     /// row node's list and key, so the model's `List` mounts into the
@@ -132,6 +133,7 @@ impl Calls {
             reporting: RefCell::default(),
             sizes: RefCell::default(),
             surfaces: RefCell::default(),
+            surfaces_waiting: RefCell::default(),
             windows_heard: RefCell::default(),
             rows: RefCell::default(),
             building: RefCell::default(),
@@ -213,9 +215,14 @@ impl Calls {
     /// Listens to each GPU surface's window, once the surface is in one:
     /// its going active or inactive goes to the surface's handlers too.
     fn watch_windows(&self) {
-        let surfaces = self.surfaces.borrow().clone();
-        for surface in surfaces {
-            let Some(window) = self.window_of(surface) else { continue };
+        // Only the surfaces not yet in a window: each turn would otherwise
+        // walk every surface's parents through the calls.
+        let waiting = std::mem::take(&mut *self.surfaces_waiting.borrow_mut());
+        for surface in waiting {
+            let Some(window) = self.window_of(surface) else {
+                self.surfaces_waiting.borrow_mut().push(surface);
+                continue;
+            };
             if !self.windows_heard.borrow_mut().insert(window) {
                 continue;
             }
@@ -332,6 +339,7 @@ impl Calls {
         }
         self.rows.borrow_mut().remove(&id);
         self.surfaces.borrow_mut().retain(|s| *s != id);
+        self.surfaces_waiting.borrow_mut().retain(|s| *s != id);
         self.windows_heard.borrow_mut().remove(&id);
         self.handlers.borrow_mut().remove(&id);
         self.reporting.borrow_mut().remove(&id);
@@ -1243,10 +1251,6 @@ impl Operations for Calls {
     }
 
     fn add_handler(&self, id: NodeId, handler: Handler) {
-        if self.kind(id) == Some(WidgetKind::GpuSurface) && !self.surfaces.borrow().contains(&id) {
-            self.surfaces.borrow_mut().push(id);
-            self.post();
-        }
         let first = {
             let mut handlers = self.handlers.borrow_mut();
             let held = handlers.entry(id).or_default();
@@ -1255,6 +1259,12 @@ impl Operations for Calls {
         };
         if !first {
             return;
+        }
+        // A GPU surface hears its window too, once it's in one.
+        if self.kind(id) == Some(WidgetKind::GpuSurface) {
+            self.surfaces.borrow_mut().push(id);
+            self.surfaces_waiting.borrow_mut().push(id);
+            self.post();
         }
         let listener = Box::into_raw(Box::new(Listener { calls: self.me.clone(), id })) as *mut c_void;
         let result = unsafe { (self.api.mimiAddNodeListener)(node(id), Some(listen), listener) };
