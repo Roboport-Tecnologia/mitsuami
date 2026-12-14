@@ -1,0 +1,154 @@
+//! The seam's parity test: views built on a `Ui` over the C calls
+//! (mitsuami-calls), in the same process as the core they run on, checked
+//! as the core's own views are. A view that behaves on the core and not
+//! here has found a gap in the C API (DESIGN.md §14, "Proving it").
+
+use std::cell::Cell;
+use std::ffi::c_char;
+use std::rc::Rc;
+
+use mitsuami::core::{NodeId, Ui, View};
+use mitsuami::prelude::*;
+use mitsuami_calls::Calls;
+use mitsuami_ffi::*;
+use mitsuami_test::prelude::*;
+
+mitsuami_ffi::extensions![];
+
+/// The C API's functions, as a plug-in has them: from the lookup the
+/// library hands it.
+fn api() -> &'static mitsuami_sys::Api {
+    thread_local! {
+        static API: &'static mitsuami_sys::Api = {
+            type Lookup = unsafe extern "C" fn(MimiInstance, *const c_char, *mut PFN_mimiVoidFunction) -> MimiResult;
+            type SysLookup = unsafe extern "C" fn(
+                mitsuami_sys::MimiInstance,
+                *const c_char,
+                *mut mitsuami_sys::PFN_mimiVoidFunction,
+            ) -> mitsuami_sys::MimiResult;
+            // The same function: the two crates declare one ABI.
+            let lookup = unsafe { std::mem::transmute::<Lookup, SysLookup>(host::proc_addr) };
+            Box::leak(Box::new(unsafe { mitsuami_sys::Api::load(Some(lookup)) }.expect("every function")))
+        };
+    }
+    API.with(|api| *api)
+}
+
+/// The app's callback: this app is the test, which hears its views.
+unsafe extern "C" fn ignore(_: *const MimiEventDataBaseHeader, _: *mut std::ffi::c_void) {}
+
+/// An instance attached to the test's core, and a `Ui` over its calls.
+struct Plugin {
+    instance: MimiInstance,
+    ui: Ui,
+}
+
+impl Plugin {
+    fn attach(app: &TestApp) -> Plugin {
+        let info = MimiInstanceCreateInfo {
+            r#type: MIMI_TYPE_INSTANCE_CREATE_INFO,
+            next: std::ptr::null(),
+            flags: 0,
+            applicationInfo: MimiApplicationInfo {
+                id: c"com.example.Parity".as_ptr(),
+                name: c"Parity".as_ptr(),
+                apiVersion: mimiGetApiVersion(),
+            },
+            iconName: std::ptr::null(),
+            iconFile: std::ptr::null(),
+            enabledExtensionCount: 0,
+            enabledExtensionNames: std::ptr::null(),
+            pfnEventCallback: Some(ignore),
+            userData: std::ptr::null_mut(),
+        };
+        let mut instance = MimiInstance(0);
+        assert_eq!(unsafe { mimiCreateInstance(&info, &mut instance) }, MIMI_SUCCESS);
+        assert_eq!(host::attach(instance, app.ui()), MIMI_SUCCESS);
+        let ui = Calls::start(api(), mitsuami_sys::MimiInstance(instance.0));
+        Plugin { instance, ui }
+    }
+
+    /// Builds `view` through the calls.
+    fn build(&self, view: impl View) -> NodeId {
+        view.build(&self.ui)
+    }
+
+    fn gaps(&self) -> Vec<String> {
+        self.ui.host::<Calls>().expect("the calls' side").gaps()
+    }
+}
+
+impl Drop for Plugin {
+    fn drop(&mut self) {
+        assert_eq!(mimiDestroyInstance(self.instance), MIMI_SUCCESS);
+    }
+}
+
+/// A node the calls made, mounted in the test's window.
+struct Adopt(NodeId);
+
+impl View for Adopt {
+    fn build(self, _: &Ui) -> NodeId {
+        self.0
+    }
+}
+
+#[mitsuami_test::test]
+async fn controls_built_on_the_calls_show_and_answer(app: TestApp) {
+    let plugin = Plugin::attach(&app);
+    let clicks = Rc::new(Cell::new(0));
+    let (on, name) = (signal(false), signal(String::new()));
+    let counted = clicks.clone();
+    let column = plugin.build(
+        Column::new()
+            .child(Text::new("Hello from the calls"))
+            .child(Button::new("Press").on_click(move || counted.set(counted.get() + 1)))
+            .child(Checkbox::new("Agree").bind(on))
+            .child(TextInput::new().placeholder("Name").bind(name)),
+    );
+    app.mount(move || Adopt(column));
+    app.settle().await;
+
+    assert!(app.get_by_text("Hello from the calls").exists());
+    app.get_by_role(Role::Button, "Press").click().await;
+    assert_eq!(clicks.get(), 1);
+    app.get_by_role(Role::Checkbox, "Agree").click().await;
+    assert!(on.get_untracked());
+    app.get_by_role(Role::TextField, "Name").fill("Ana").await;
+    assert_eq!(name.get_untracked(), "Ana");
+
+    // What the C API set is what the signals say, both ways.
+    on.set(false);
+    app.settle().await;
+    assert!(!app.get_by_role(Role::Checkbox, "Agree").is_checked());
+    assert_eq!(plugin.gaps(), Vec::<String>::new());
+}
+
+#[mitsuami_test::test]
+async fn choices_ranges_and_progress_built_on_the_calls(app: TestApp) {
+    let plugin = Plugin::attach(&app);
+    let (level, choice, on) = (signal(10.0), signal(1usize), signal(true));
+    let row = plugin.build(
+        Row::new()
+            .gap(Spacing::Md)
+            .padding(Spacing::Sm)
+            .child(Slider::new("Level").range(0.0, 50.0).bind(level))
+            .child(Select::new("Fruit").options(vec!["Apple".to_owned(), "Pear".to_owned()]).bind(choice))
+            .child(Switch::new("Wi-Fi").bind(on))
+            .child(Progress::new("Upload").value(0.5))
+            .child(Separator::new()),
+    );
+    app.mount(move || Adopt(row));
+    app.settle().await;
+
+    app.get_by_role(Role::Slider, "Level").set_number(30.0).await;
+    assert_eq!(level.get_untracked(), 30.0);
+    app.get_by_role(Role::ComboBox, "Fruit").select_option("Apple").await;
+    assert_eq!(choice.get_untracked(), 0);
+    app.get_by_role(Role::Switch, "Wi-Fi").click().await;
+    assert!(!on.get_untracked());
+    assert!(app.get_by_role(Role::ProgressBar, "Upload").exists());
+    assert_eq!(plugin.gaps(), Vec::<String>::new());
+}
+
+mitsuami_test::main!();

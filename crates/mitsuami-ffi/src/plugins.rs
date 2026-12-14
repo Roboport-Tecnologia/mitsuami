@@ -420,7 +420,8 @@ pub struct MimiExtensionLoadInfo {
 }
 
 /// `MimiExtensionLoadInfo.pfnGetProcAddr`.
-unsafe extern "C" fn plugin_proc_addr(
+#[doc(hidden)]
+pub unsafe extern "C" fn plugin_proc_addr(
     instance: MimiInstance,
     name: *const c_char,
     function: *mut PFN_mimiVoidFunction,

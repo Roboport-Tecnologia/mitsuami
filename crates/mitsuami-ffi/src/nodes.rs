@@ -73,45 +73,7 @@ pub const MIMI_NODE_KIND_DRAWN: MimiNodeKind = 37;
 pub const MIMI_NODE_KIND_NATIVE_VIEW: MimiNodeKind = 38;
 
 /// Every kind but drawn widgets', whose kind carries their name.
-pub(crate) const KINDS: [(MimiNodeKind, WidgetKind); 37] = [
-    (MIMI_NODE_KIND_CONTAINER, WidgetKind::Container),
-    (MIMI_NODE_KIND_TEXT, WidgetKind::Text),
-    (MIMI_NODE_KIND_BUTTON, WidgetKind::Button),
-    (MIMI_NODE_KIND_TOGGLE_BUTTON, WidgetKind::ToggleButton),
-    (MIMI_NODE_KIND_MENU_BUTTON, WidgetKind::MenuButton),
-    (MIMI_NODE_KIND_SPLIT_BUTTON, WidgetKind::SplitButton),
-    (MIMI_NODE_KIND_TEXT_INPUT, WidgetKind::TextInput),
-    (MIMI_NODE_KIND_PASSWORD_INPUT, WidgetKind::PasswordInput),
-    (MIMI_NODE_KIND_SEARCH_INPUT, WidgetKind::SearchInput),
-    (MIMI_NODE_KIND_TEXT_AREA, WidgetKind::TextArea),
-    (MIMI_NODE_KIND_CHECKBOX, WidgetKind::Checkbox),
-    (MIMI_NODE_KIND_SWITCH, WidgetKind::Switch),
-    (MIMI_NODE_KIND_SELECT, WidgetKind::Select),
-    (MIMI_NODE_KIND_RADIO_GROUP, WidgetKind::RadioGroup),
-    (MIMI_NODE_KIND_SLIDER, WidgetKind::Slider),
-    (MIMI_NODE_KIND_NUMBER_INPUT, WidgetKind::NumberInput),
-    (MIMI_NODE_KIND_COLOR_WELL, WidgetKind::ColorWell),
-    (MIMI_NODE_KIND_PROGRESS, WidgetKind::Progress),
-    (MIMI_NODE_KIND_SPINNER, WidgetKind::Spinner),
-    (MIMI_NODE_KIND_SEPARATOR, WidgetKind::Separator),
-    (MIMI_NODE_KIND_IMAGE, WidgetKind::Image),
-    (MIMI_NODE_KIND_ICON, WidgetKind::Icon),
-    (MIMI_NODE_KIND_FILE_ICON, WidgetKind::FileIcon),
-    (MIMI_NODE_KIND_GROUP, WidgetKind::Group),
-    (MIMI_NODE_KIND_SPLIT, WidgetKind::Split),
-    (MIMI_NODE_KIND_TABS, WidgetKind::Tabs),
-    (MIMI_NODE_KIND_DOCUMENT_TABS, WidgetKind::DocumentTabs),
-    (MIMI_NODE_KIND_POPOVER, WidgetKind::Popover),
-    (MIMI_NODE_KIND_TOOLBAR_ITEM, WidgetKind::ToolbarItem),
-    (MIMI_NODE_KIND_SIDEBAR, WidgetKind::Sidebar),
-    (MIMI_NODE_KIND_GPU_SURFACE, WidgetKind::GpuSurface),
-    (MIMI_NODE_KIND_WINDOW, WidgetKind::Window),
-    (MIMI_NODE_KIND_SCROLL_VIEW, WidgetKind::ScrollView),
-    (MIMI_NODE_KIND_LIST, WidgetKind::List),
-    (MIMI_NODE_KIND_TABLE, WidgetKind::Table),
-    (MIMI_NODE_KIND_TREE, WidgetKind::Tree),
-    (MIMI_NODE_KIND_NATIVE_VIEW, WidgetKind::Native),
-];
+pub(crate) use mitsuami_calls::table::KINDS;
 
 pub(crate) fn kind_of(kind: WidgetKind) -> MimiNodeKind {
     match kind {

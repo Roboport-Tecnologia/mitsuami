@@ -794,6 +794,7 @@ name = "mitsuami-calls"
 version = "3.0.0-alpha.1"
 dependencies = [
  "mitsuami-model",
+ "mitsuami-reactive",
  "mitsuami-sys",
 ]
 
@@ -815,6 +816,7 @@ dependencies = [
  "mitsuami",
  "mitsuami-calls",
  "mitsuami-ffi-gen",
+ "mitsuami-sys",
  "mitsuami-test",
  "png",
 ]

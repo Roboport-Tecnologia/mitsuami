@@ -13,9 +13,62 @@ use std::path::PathBuf;
 use mitsuami_model::widget::{
     ButtonRole, ButtonStyle, Cursor, DocumentTabsStyle, FileLookup, FontWeight, HeaderEdge, ImageFit, ImageSource,
     InputPurpose, ListStyle, Orientation, Prop, SelectionMode, SystemCursor, TabsStyle, TextStyle, Truncation,
+    WidgetKind,
 };
 use mitsuami_model::{Color, Placement};
 use mitsuami_sys as sys;
+
+/// The C node kinds and the model's, one to one; a custom widget's kind
+/// is its own (a drawn node, an extension's control).
+pub const KINDS: [(sys::MimiNodeKind, WidgetKind); 37] = [
+    (sys::MIMI_NODE_KIND_CONTAINER, WidgetKind::Container),
+    (sys::MIMI_NODE_KIND_TEXT, WidgetKind::Text),
+    (sys::MIMI_NODE_KIND_BUTTON, WidgetKind::Button),
+    (sys::MIMI_NODE_KIND_TOGGLE_BUTTON, WidgetKind::ToggleButton),
+    (sys::MIMI_NODE_KIND_MENU_BUTTON, WidgetKind::MenuButton),
+    (sys::MIMI_NODE_KIND_SPLIT_BUTTON, WidgetKind::SplitButton),
+    (sys::MIMI_NODE_KIND_TEXT_INPUT, WidgetKind::TextInput),
+    (sys::MIMI_NODE_KIND_PASSWORD_INPUT, WidgetKind::PasswordInput),
+    (sys::MIMI_NODE_KIND_SEARCH_INPUT, WidgetKind::SearchInput),
+    (sys::MIMI_NODE_KIND_TEXT_AREA, WidgetKind::TextArea),
+    (sys::MIMI_NODE_KIND_CHECKBOX, WidgetKind::Checkbox),
+    (sys::MIMI_NODE_KIND_SWITCH, WidgetKind::Switch),
+    (sys::MIMI_NODE_KIND_SELECT, WidgetKind::Select),
+    (sys::MIMI_NODE_KIND_RADIO_GROUP, WidgetKind::RadioGroup),
+    (sys::MIMI_NODE_KIND_SLIDER, WidgetKind::Slider),
+    (sys::MIMI_NODE_KIND_NUMBER_INPUT, WidgetKind::NumberInput),
+    (sys::MIMI_NODE_KIND_COLOR_WELL, WidgetKind::ColorWell),
+    (sys::MIMI_NODE_KIND_PROGRESS, WidgetKind::Progress),
+    (sys::MIMI_NODE_KIND_SPINNER, WidgetKind::Spinner),
+    (sys::MIMI_NODE_KIND_SEPARATOR, WidgetKind::Separator),
+    (sys::MIMI_NODE_KIND_IMAGE, WidgetKind::Image),
+    (sys::MIMI_NODE_KIND_ICON, WidgetKind::Icon),
+    (sys::MIMI_NODE_KIND_FILE_ICON, WidgetKind::FileIcon),
+    (sys::MIMI_NODE_KIND_GROUP, WidgetKind::Group),
+    (sys::MIMI_NODE_KIND_SPLIT, WidgetKind::Split),
+    (sys::MIMI_NODE_KIND_TABS, WidgetKind::Tabs),
+    (sys::MIMI_NODE_KIND_DOCUMENT_TABS, WidgetKind::DocumentTabs),
+    (sys::MIMI_NODE_KIND_POPOVER, WidgetKind::Popover),
+    (sys::MIMI_NODE_KIND_TOOLBAR_ITEM, WidgetKind::ToolbarItem),
+    (sys::MIMI_NODE_KIND_SIDEBAR, WidgetKind::Sidebar),
+    (sys::MIMI_NODE_KIND_GPU_SURFACE, WidgetKind::GpuSurface),
+    (sys::MIMI_NODE_KIND_WINDOW, WidgetKind::Window),
+    (sys::MIMI_NODE_KIND_SCROLL_VIEW, WidgetKind::ScrollView),
+    (sys::MIMI_NODE_KIND_LIST, WidgetKind::List),
+    (sys::MIMI_NODE_KIND_TABLE, WidgetKind::Table),
+    (sys::MIMI_NODE_KIND_TREE, WidgetKind::Tree),
+    (sys::MIMI_NODE_KIND_NATIVE_VIEW, WidgetKind::Native),
+];
+
+/// The model's kind of a C node kind, for the plain ones.
+pub fn widget_kind(kind: sys::MimiNodeKind) -> Option<WidgetKind> {
+    KINDS.iter().find(|(c, _)| *c == kind).map(|(_, k)| *k)
+}
+
+/// The C node kind of the model's, for the plain ones.
+pub fn node_kind(kind: WidgetKind) -> Option<sys::MimiNodeKind> {
+    KINDS.iter().find(|(_, k)| *k == kind).map(|(c, _)| *c)
+}
 
 /// How a prop reaches the C API.
 #[derive(Clone, Debug, PartialEq)]

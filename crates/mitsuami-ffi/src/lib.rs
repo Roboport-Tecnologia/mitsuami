@@ -718,6 +718,8 @@ pub(crate) fn is_live(instance: u64) -> bool {
 #[doc(hidden)]
 pub mod host {
     pub use crate::instance::{attach, detach};
+    /// The lookup a plug-in is handed: every core function, by name.
+    pub use crate::plugins::plugin_proc_addr as proc_addr;
 }
 
 // The unit tests' binary is a library of its own, with no extensions.

@@ -1528,8 +1528,26 @@ replaces the audit.
    horizontal alignment and a node's layout direction as props, a split's
    panes' minimums and which panes show. Events and the layout follow
    with step 4, which reads them the other way.
-4. The calls' side, and the widgets' tests run on it. The gaps it finds,
-   closed.
+4. (Started.) The calls' side, and the widgets' tests run on it. The
+   gaps it finds, closed. `mitsuami-calls`' `Calls` is an `Operations`
+   over mitsuami-sys's `Api`: `Calls::start(api, instance)` gives a
+   plug-in its `Ui`. It makes nodes and windows, sets props through the
+   table (a range and its step through `mimiSetNumberRange`), the layout
+   through `mitsuami-calls`' `layout`, accessibility and test ids, builds
+   the tree, asks about nodes, focuses and scrolls, hears a node's
+   clicks, changes, submits, searches, focus and hover through a listener
+   (freed at `NODE_DESTROYED`), and runs tasks and timers from
+   `mimiPostCallback` and C timers. What it can't carry yet it says to the
+   debug messenger and lists in `Calls::gaps`: lists, tables and trees
+   (made by calls of their own, with row builders), menus and the tray
+   from Rust's `MenuBar`, services as futures, sizes watched, a composed
+   widget's own events, the metrics' spacing and insets, and the props
+   the table names as gaps. `mitsuami-ffi/tests/parity.rs` builds views
+   on it over the headless core in the test's process, through the
+   lookup a plug-in is handed (`host::proc_addr`): texts, buttons,
+   checkboxes, switches, text fields, sliders, selects, progress bars,
+   separators and flex layout pass with no gap. The widgets' own suites
+   don't run on it yet.
 5. Extras as one crate. bemtvi's editor on its view.
 
 ## 15. Compatibility

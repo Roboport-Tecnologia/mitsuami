@@ -38,6 +38,8 @@ libc.workspace = true
 mitsuami-test.workspace = true
 # Generates the header, the registry and the command table (tests/header.rs).
 mitsuami-ffi-gen.workspace = true
+# Views built on the calls, in the parity test.
+mitsuami-sys.workspace = true
 
 [[test]]
 name = "ffi"
@@ -65,4 +67,8 @@ harness = false
 
 [[test]]
 name = "header"
+harness = false
+
+[[test]]
+name = "parity"
 harness = false
