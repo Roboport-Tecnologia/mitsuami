@@ -1088,6 +1088,17 @@ pub extern "C" fn mimiSetIndexProperty(node: MimiNode, property: MimiIndexProper
             MIMI_INDEX_PROPERTY_SELECTED => crate::set_prop(&ui, id, Prop::SelectedIndex(index))?,
             other => return Err(unknown("property", other, "MimiIndexProperty")),
         }
+        // Kept for pages to come, as the core keeps it.
+        if matches!(ui.kind(id), Some(WidgetKind::Tabs | WidgetKind::DocumentTabs)) {
+            STATE.with(|s| {
+                if let Some(s) = s.borrow_mut().as_mut() {
+                    match index {
+                        Some(i) => s.tab_wanted.insert(id.raw(), i),
+                        None => s.tab_wanted.remove(&id.raw()),
+                    };
+                }
+            });
+        }
         sync_tabs(&ui, id);
         Ok(())
     })
@@ -1301,7 +1312,22 @@ pub(crate) fn sync_tabs(ui: &Ui, id: NodeId) {
         Prop::SelectedIndex(i) => Some(*i),
         _ => None,
     });
-    let shown = chosen.flatten().filter(|i| *i < count).or((count > 0).then_some(0));
+    // The page the app chose before there were that many, once there are;
+    // then the choice is the tab view's, the user's included.
+    let wanted = STATE.with(|s| s.borrow().as_ref().and_then(|s| s.tab_wanted.get(&id.raw()).copied()));
+    if wanted.is_some_and(|i| i < count) {
+        STATE.with(|s| {
+            if let Some(s) = s.borrow_mut().as_mut() {
+                s.tab_wanted.remove(&id.raw());
+            }
+        });
+    }
+    // Until then it stays the choice, past the pages there are, as the
+    // core keeps it: a page shown meanwhile would come back as the user's.
+    let shown = match wanted {
+        Some(i) => Some(i),
+        None => chosen.flatten().filter(|i| *i < count).or((count > 0).then_some(0)),
+    };
     ui.set_prop(id, Prop::TabTitles(titles));
     if chosen != Some(shown) {
         ui.set_prop(id, Prop::SelectedIndex(shown));

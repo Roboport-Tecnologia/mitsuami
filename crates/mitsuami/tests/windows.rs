@@ -658,7 +658,7 @@ async fn the_app_resizes_it(app: TestApp) {
 
 /// Resized while its content is built, before it's first shown: it opens
 /// at that size, and the content is laid out at it.
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn the_app_resizes_it_before_it_shows(app: TestApp) {
     app.mount(|| {
         let ui = inject::<Ui>().expect("a window's content");
@@ -893,7 +893,7 @@ async fn opens_at_a_fraction_of_the_screen(app: TestApp) {
 }
 
 /// Centred as it's made (in the same turn, before it's shown): centred as it shows.
-#[mitsuami_test::test(headless)]
+#[mitsuami_test::test(headless, core)]
 async fn centred_as_it_is_made(app: TestApp) {
     let frame = signal(None::<WindowFrame>);
     app.mount(move || {

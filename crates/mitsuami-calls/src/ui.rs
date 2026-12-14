@@ -289,40 +289,7 @@ impl Calls {
         }
         self.executor.run_ready(&ui, true);
         self.watch_sizes();
-        self.watch_windows();
         self.arm_timer();
-    }
-
-    /// Listens to each GPU surface's window, once the surface is in one:
-    /// its going active or inactive goes to the surface's handlers too.
-    fn watch_windows(&self) {
-        // Only the surfaces not yet in a window: each turn would otherwise
-        // walk every surface's parents through the calls.
-        let waiting = std::mem::take(&mut *self.surfaces_waiting.borrow_mut());
-        for surface in waiting {
-            let Some(window) = self.window_of(surface) else {
-                self.surfaces_waiting.borrow_mut().push(surface);
-                continue;
-            };
-            if !self.windows_heard.borrow_mut().insert(window) {
-                continue;
-            }
-            let me = self.me.clone();
-            let forward: Handler = Rc::new(move |event: &UiEvent| {
-                let Some(calls) = me.upgrade() else { return };
-                if !matches!(event, UiEvent::WindowActiveChanged(_)) {
-                    return;
-                }
-                let surfaces = calls.surfaces.borrow().clone();
-                for surface in surfaces {
-                    if calls.window_of(surface) == Some(window) {
-                        let handlers = calls.handlers.borrow().get(&surface).cloned().unwrap_or_default();
-                        handlers.iter().for_each(|h| h(event));
-                    }
-                }
-            });
-            self.add_handler(window, forward);
-        }
     }
 
     /// Asks the C API for posted work: tasks, emitted events.
@@ -360,14 +327,24 @@ impl Calls {
                     (self.api.mimiSetBoolProperty)(self::node(id), sys::MIMI_BOOL_PROPERTY_REPORTS_SIZE, sys::MIMI_TRUE)
                 });
             }
-            let size = node.map(|id| self.measured_size(Some(id)));
+            // Nothing built: no size, as on the core.
+            let size = self.measured_size(node);
             let signal = self.observers.borrow_mut().get_mut(&key).map(|observer| {
                 observer.node = node;
                 observer.size
             });
-            if let (Some(signal), Some(size)) = (signal, size) {
+            if let Some(signal) = signal {
                 self.set_sizes(vec![(signal, size)]);
             }
+        }
+    }
+
+    /// A node was made or destroyed: a watched size's target (a ref's node)
+    /// may move with it, which the next turn looks at, as the core's
+    /// layout looks at every watch.
+    fn sizes_may_move(&self) {
+        if !self.observers.borrow().is_empty() {
+            self.post();
         }
     }
 
@@ -1351,6 +1328,18 @@ impl Calls {
             self.row_nodes.borrow_mut().remove(&old);
             self.dispatch(list, &UiEvent::RowHidden(key));
         }
+        // Or its old row went first, its end waiting for the next turn: the
+        // list hears it now, before the new one, or it'd keep the key
+        // mounted in the row that went and leave this one empty.
+        let waiting = {
+            let mut emitted = self.emitted.borrow_mut();
+            let before = emitted.len();
+            emitted.retain(|(of, event)| !(*of == list && *event == UiEvent::RowHidden(key)));
+            emitted.len() != before
+        };
+        if waiting {
+            self.dispatch(list, &UiEvent::RowHidden(key));
+        }
         self.row_nodes.borrow_mut().insert(row, (list, key));
         // Heard so its end tells the list the row went.
         self.add_handler(row, Rc::new(|_: &UiEvent| {}));
@@ -1506,7 +1495,9 @@ enum Answered {
     Clipboard(Reply<Option<String>>),
     Open(Reply<Option<Vec<std::path::PathBuf>>>),
     Save(Reply<Option<std::path::PathBuf>>),
-    Alert(Reply<usize>),
+    /// Its reply, and its cancel button's index: what an alert closed
+    /// unanswered gives, as the platforms' do.
+    Alert(Reply<usize>, usize),
     Done(Reply<Result<(), ServiceError>>),
 }
 
@@ -1519,7 +1510,7 @@ impl Answered {
             Answered::Save(reply) => reply(None),
             // An alert not shown has no button: the app's future waits, as
             // the core's does for an alert that never answers.
-            Answered::Alert(_) => {}
+            Answered::Alert(..) => {}
             Answered::Done(reply) => reply(Err(ServiceError::Unavailable)),
         }
     }
@@ -1569,15 +1560,13 @@ unsafe fn answer_unguarded(event: *const sys::MimiEventDataBaseHeader, data: *mu
                 other => other.none(),
             }
         }
-        (sys::MIMI_TYPE_EVENT_DATA_ALERT_ANSWERED, Answered::Alert(reply)) => {
+        (sys::MIMI_TYPE_EVENT_DATA_ALERT_ANSWERED, Answered::Alert(reply, cancel)) => {
             let e = unsafe { &*(event as *const _ as *const sys::MimiEventDataAlertAnswered) };
-            // Only the user's choice answers: an alert cancelled (its window
-            // gone, the app ending) chose nothing, and its first button
-            // (maybe the destructive one) mustn't run. Its future waits, as
-            // the core's does for an alert that never answers.
-            if e.outcome == sys::MIMI_REQUEST_OUTCOME_COMPLETED {
-                reply(e.buttonIndex as usize);
-            }
+            // An alert cancelled (its window gone, the app ending) answers its
+            // cancel button, the last, as a platform's closed with its
+            // window does and the core's: never its first, which may be the
+            // destructive one.
+            reply(if e.outcome == sys::MIMI_REQUEST_OUTCOME_COMPLETED { e.buttonIndex as usize } else { cancel });
         }
         (sys::MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED, Answered::Done(reply)) => {
             let e = unsafe { &*(event as *const _ as *const sys::MimiEventDataRequestFinished) };
@@ -1680,6 +1669,7 @@ impl Operations for Calls {
     }
 
     fn create(&self, kind: WidgetKind, props: Vec<Prop>) -> NodeId {
+        self.sizes_may_move();
         // A list's row host, as the model makes it while the library builds
         // that row: the library's row node is it.
         if kind == WidgetKind::Container
@@ -1902,6 +1892,7 @@ impl Operations for Calls {
     }
 
     fn destroy(&self, id: NodeId) {
+        self.sizes_may_move();
         // A row is the library's, and goes as it lets it go.
         if self.row_nodes.borrow().contains_key(&id) || self.cell_nodes.borrow().contains_key(&id) || !self.exists(id) {
             return;
@@ -2045,7 +2036,10 @@ impl Operations for Calls {
     }
 
     fn present(&self, id: NodeId) {
-        self.ok(unsafe { (self.api.mimiPresentWindow)(node(id)) });
+        // A node brings its window forward, as on the core; one in no
+        // window yet waits for it there.
+        let Some(window) = self.window_of(id) else { return };
+        self.ok(unsafe { (self.api.mimiPresentWindow)(node(window)) });
     }
 
     fn scroll_to(&self, id: NodeId, offset: Point) {
@@ -2078,6 +2072,10 @@ impl Operations for Calls {
             let keys: Vec<u64> = insert.iter().map(|k| k.0).collect();
             self.ok(unsafe { (self.api.mimiInsertRows)(node(id), count(at), count(keys.len()), keys.as_ptr()) });
         }
+    }
+
+    fn delays_spinners(&self) -> bool {
+        true
     }
 
     fn measured_size(&self, id: Option<NodeId>) -> Size {
@@ -2257,7 +2255,8 @@ impl Operations for Calls {
         };
         let mut request = sys::MimiRequest::NULL;
         let made = unsafe { (self.api.mimiShowAlert)(self.instance, &info, &mut request) };
-        self.answered_by(made, request, Answered::Alert(reply));
+        let cancel = alert.effective_buttons().len().saturating_sub(1);
+        self.answered_by(made, request, Answered::Alert(reply, cancel));
         Box::pin(answer)
     }
 

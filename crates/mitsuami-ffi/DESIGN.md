@@ -1305,12 +1305,7 @@ extension's fragment the same. It's the generator's, as it has both
 models; it starts as soon as there's a release to compare with, and
 before that against a snapshot, so the rules are exercised.
 
-**2. The widgets' suites on the calls.** `tests/parity.rs` builds views
-on the calls and checks them, 16 tests, and sends every event C carries
-through them. The design's full proof (below, "Proving it") runs the
-widgets' own suites a second time on the calls; that isn't started.
-
-**3. Publishing.** mitsuami-ffi, mitsuami-sys and mitsuami-ffi-gen go to
+**2. Publishing.** mitsuami-ffi, mitsuami-sys and mitsuami-ffi-gen go to
 crates.io with mitsuami 3.0, the generator installable (`cargo install
 mitsuami-ffi-gen`), and mitsuami-model, mitsuami-widgets and
 mitsuami-calls with them. It holds the core's registry and header by
@@ -1319,7 +1314,7 @@ hasn't: the header test writes copies into the generator's own crate,
 checked stale as the rest is. Until then they come from git, and a
 plug-in's manifest names the branch.
 
-**4. Unloading.** Not designed, and not planned: a registered extension
+**3. Unloading.** Not designed, and not planned: a registered extension
 lives as long as the process. Its listeners and the app's handles to its
 nodes would have to end first, and nothing asks for it.
 
@@ -1514,6 +1509,22 @@ linked in, so no library is loaded, and the calls' side takes them from
 `mimiGetInstanceProcAddr`. A widget whose test passes on the core and
 fails on the calls has found a gap. That run is the parity test, and it
 replaces the audit.
+
+It runs: `MITSUAMI_CALLS=1 cargo test -p mitsuami` builds each test's
+views on the calls (mitsuami-test's `calls` feature), and the whole
+suite passes there. The tests that reach the `Core` itself (`ui.core()`,
+the backend's own state) are marked `core` and left out of that run,
+and a gap the calls report fails the test that met it. `tests/parity.rs`
+in mitsuami-ffi keeps its own checks: every event C carries, sent
+through the calls.
+
+What the run found and fixed: a page chosen before a tab view has its
+pages; a row's view rebuilt before its old one's end was heard; a node
+ref's size following it to the node built after; an alert closed with
+its window answering its cancel button; a tree's spinner held back
+twice, once in the plug-in and again in the library, which now says it
+holds it back (`delays_spinners`); a row's context menu found through
+the containers a cell's view sits in.
 
 **In order.**
 

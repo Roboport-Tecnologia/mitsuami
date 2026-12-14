@@ -515,12 +515,25 @@ impl<'a> Locator<'a> {
         }
         let mut id = Some(self.id());
         // A list row's host (a table cell's) holds the row's view, which is
-        // what a right-click on the row hits.
+        // what a right-click on the row hits: through any container that
+        // only holds it (a cell's host moved into the cell, as views on the
+        // C calls have).
         if let Some(host) = id
             && (find_prop!(ui.props(host), Row).is_some() || find_prop!(ui.props(host), Cell).is_some())
-            && let [view] = ui.children(host)[..]
         {
-            id = Some(view);
+            let has_menu = |node| {
+                let props = ui.props(node);
+                find_prop!(props, ContextMenu).is_some_and(|m| !m.is_empty())
+                    || find_prop!(props, ContextMenuOnOpen).flatten().is_some()
+            };
+            let mut at = host;
+            while let [view] = ui.children(at)[..] {
+                at = view;
+                if has_menu(at) || ui.kind(at) != Some(WidgetKind::Container) {
+                    break;
+                }
+            }
+            id = Some(at);
         }
         while let Some(node) = id {
             // Separators alone show nothing.

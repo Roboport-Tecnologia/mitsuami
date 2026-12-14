@@ -204,6 +204,9 @@ pub(crate) struct State {
     pub waker: Option<Waker>,
     /// Tab views' titles as the app gave them: the core's follow the pages.
     pub tab_titles: HashMap<u64, Vec<String>>,
+    /// A tab view's page the app chose before it had that many pages:
+    /// shown once it has, as the core keeps a choice for pages to come.
+    pub tab_wanted: HashMap<u64, usize>,
     pub ran: bool,
     /// Requests not answered yet, by id.
     pub requests: HashMap<u64, requests::Pending>,

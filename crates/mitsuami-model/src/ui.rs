@@ -103,6 +103,12 @@ pub trait Operations: Any {
     fn spawn(&self, future: LocalFuture, owner: Option<mitsuami_reactive::Owner>) -> TaskHandle;
     fn cancel_task(&self, task: u64);
     fn now(&self) -> Duration;
+    /// Whether the host holds a tree row's spinner back itself, as the C
+    /// API's `mimiSetTreeRowLoading` does: a tree then sends its rows'
+    /// loading as the app says it, or the spinner would wait twice.
+    fn delays_spinners(&self) -> bool {
+        false
+    }
     fn sleep_until(&self, deadline: Duration) -> Sleep;
     /// Wakes `waker` once the clock reaches `deadline`; the id takes it back.
     fn add_timer(&self, deadline: Duration, waker: std::task::Waker) -> u64;
@@ -432,6 +438,11 @@ impl Ui {
     /// [`sleep_until`](Self::sleep_until) takes.
     pub fn now(&self) -> Duration {
         self.0.now()
+    }
+
+    #[doc(hidden)]
+    pub fn delays_spinners(&self) -> bool {
+        self.0.delays_spinners()
     }
 
     /// A future that completes once this `Ui`'s clock reaches `deadline`

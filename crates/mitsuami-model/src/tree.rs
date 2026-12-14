@@ -360,6 +360,11 @@ impl<T: Clone + 'static, K: Eq + Hash + Clone + 'static> View for Tree<T, K> {
         } = self;
         let expanded = expanded.unwrap_or_else(|| signal(Vec::new()));
         let loads = loading.is_some();
+        // Over the C calls, the library holds the spinner back.
+        let (loading, at_once) = match loading {
+            Some(loading) if ui.delays_spinners() => (None, Some(loading)),
+            loading => (loading, None),
+        };
         let delayed = loading.map(|loading| Delayed {
             ui: ui.clone(),
             key: key.clone(),
@@ -377,7 +382,7 @@ impl<T: Clone + 'static, K: Eq + Hash + Clone + 'static> View for Tree<T, K> {
                         let shows = |item: &T| delayed.shows(item);
                         delayed.walk(|| flatten(roots.get(), &*key, &*children, Some(&shows), &open))
                     }
-                    None => flatten(roots.get(), &*key, &*children, None, &open),
+                    None => flatten(roots.get(), &*key, &*children, at_once.as_deref(), &open),
                 }
             }))
         };

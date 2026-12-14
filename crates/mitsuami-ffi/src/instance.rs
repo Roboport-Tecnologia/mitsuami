@@ -427,6 +427,7 @@ pub unsafe extern "C" fn mimiCreateInstance(
                 destroyed: VecDeque::new(),
                 waker: None,
                 tab_titles: HashMap::new(),
+                tab_wanted: HashMap::new(),
                 ran: false,
                 requests: HashMap::new(),
                 timers: HashMap::new(),
