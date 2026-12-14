@@ -993,6 +993,18 @@ impl Operations for Calls {
             };
             self.ok(unsafe { (self.api.mimiSetEnumProperty)(node(id), sys::MIMI_ENUM_PROPERTY_TEXT_ALIGN, value) });
         }
+        let direction = match style.direction {
+            mitsuami_model::style::TextDirection::Inherit => sys::MIMI_TEXT_DIRECTION_INHERIT,
+            mitsuami_model::style::TextDirection::Ltr => sys::MIMI_TEXT_DIRECTION_LTR,
+            mitsuami_model::style::TextDirection::Rtl => sys::MIMI_TEXT_DIRECTION_RTL,
+        };
+        let was = self.styles.borrow().get(&id).map(|s| s.direction);
+        if was.is_some_and(|w| w != style.direction) || (was.is_none() && direction != sys::MIMI_TEXT_DIRECTION_INHERIT)
+        {
+            self.ok(unsafe {
+                (self.api.mimiSetEnumProperty)(node(id), sys::MIMI_ENUM_PROPERTY_TEXT_DIRECTION, direction)
+            });
+        }
         self.styles.borrow_mut().insert(id, style);
     }
 

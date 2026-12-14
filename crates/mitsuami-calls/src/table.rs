@@ -603,10 +603,11 @@ pub fn carried(prop: &Prop) -> Carried {
         Prop::Tweak(_) => Carried::Elsewhere("a platform's tweak, through its extension"),
         Prop::Custom(_) => Carried::Elsewhere("a custom widget is code in the backends"),
 
-        // Gaps.
-        Prop::TextAlign(_) => Carried::Gap("a text's horizontal alignment as a prop (C sets the style's)"),
-        Prop::LayoutDirection(_) => Carried::Gap("a node's layout direction as a prop"),
-        Prop::PaneMinimums(_) => Carried::Gap("a split's panes' minimum sizes"),
-        Prop::PanesShown(_) => Carried::Gap("which of a split's panes show"),
+        // The core's own, from the node's style: a view never sets them, and
+        // the C API carries the style (`mimiSetLayout`, the text alignment
+        // and direction enum properties).
+        Prop::TextAlign(_) | Prop::LayoutDirection(_) | Prop::PaneMinimums(_) | Prop::PanesShown(_) => {
+            Carried::Made("the core, from the node's style")
+        }
     }
 }

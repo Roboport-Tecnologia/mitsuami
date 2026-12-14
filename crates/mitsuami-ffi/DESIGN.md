@@ -1524,9 +1524,9 @@ replaces the audit.
    enum), which mitsuami-ffi's setters read and its getters through them,
    and `carried`, which says for every `Prop`, with no `_` arm, the
    property or call that sets it, or why none does: made with its node,
-   a platform's extension's, or a gap. The gaps it names today: a text's
-   horizontal alignment and a node's layout direction as props, a split's
-   panes' minimums and which panes show. Events and the layout follow
+   a platform's extension's, the core's own from the style (a text's
+   alignment, a node's direction, a split's panes), or a gap. It names
+   no gap today. Events and the layout follow
    with step 4, which reads them the other way.
 4. (Started.) The calls' side, and the widgets' tests run on it. The
    gaps it finds, closed. `mitsuami-calls`' `Calls` is an `Operations`
@@ -1541,8 +1541,7 @@ replaces the audit.
    debug messenger and lists in `Calls::gaps`: tables and trees (made by
    calls of their own, with row builders), the app's and windows' menus
    and the tray from Rust's `MenuBar`, hearing a notification clicked or the app
-   launched again (which only the app's callback hears), and the props
-   the table names as gaps. Every service is a future over its request
+   launched again (which only the app's callback hears),. Every service is a future over its request
    (alerts, dialogs, the clipboard, the trash, launching, notifications),
    answered by the request's listener. A node's menus (a context menu,
    a menu button's) go through `mimiSetMenu`; one built as it opens is
