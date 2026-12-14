@@ -1,6 +1,7 @@
 //! Stores, resources and actions: app-wide state, and async work as
 //! signals, on the test clock.
 
+use mitsuami::core::UiCore;
 use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
@@ -311,7 +312,7 @@ async fn disposing_the_view_cancels_its_fetch(app: TestApp) {
     open.set(false);
     app.advance(2 * SECOND).await;
     assert!(!completed.get());
-    assert_eq!(app.ui().pending_tasks(), 0);
+    assert_eq!(app.ui().core().pending_tasks(), 0);
 }
 
 // ---------------------------------------------------------------- actions

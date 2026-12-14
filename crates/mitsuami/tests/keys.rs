@@ -8,6 +8,7 @@
 //! takes focus on every platform (AppKit's buttons only with Full Keyboard
 //! Access), and uses only its own keys.
 
+use mitsuami::core::UiCore;
 use mitsuami::core::{ActionError, Prop};
 use mitsuami::prelude::*;
 use mitsuami_test::prelude::*;
@@ -148,7 +149,7 @@ async fn keys_nothing_takes_go_nowhere(app: TestApp) {
     app.mount(move || Column::new().test_id("box").on_key(Key::F(2), hear(log, "rename")).child(file_list(selected)));
 
     let list = app.get_by_role(Role::List, "Files").node().id;
-    let result = app.ui().synthesize(list, &mitsuami::core::backend::SyntheticInput::Key(Key::F(3)));
+    let result = app.ui().core().synthesize(list, &mitsuami::core::backend::SyntheticInput::Key(Key::F(3)));
     assert_eq!(result, Err(ActionError::Unsupported));
     assert!(log.get_untracked().is_empty());
     let props = app.get(by_test_id("box")).native_state().props;

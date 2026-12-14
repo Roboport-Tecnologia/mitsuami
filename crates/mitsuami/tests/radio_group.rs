@@ -3,6 +3,7 @@
 //! user chooses, follows reactive options and choices, and reads as a
 //! radio group named by its label, holding a radio button for each option.
 
+use mitsuami::core::UiCore;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -167,8 +168,8 @@ async fn refuses_options_it_does_not_have_and_disabled_choices(app: TestApp) {
     let size = app.get_by_role(Role::RadioGroup, "Size").id();
     let off = app.get_by_role(Role::RadioGroup, "Off").id();
 
-    assert_eq!(app.ui().perform(size, &A11yAction::SetValue("Huge".into())), Err(ActionError::Unsupported));
-    assert_eq!(app.ui().perform(off, &A11yAction::SetValue("Large".into())), Err(ActionError::Disabled));
+    assert_eq!(app.ui().core().perform(size, &A11yAction::SetValue("Huge".into())), Err(ActionError::Unsupported));
+    assert_eq!(app.ui().core().perform(off, &A11yAction::SetValue("Large".into())), Err(ActionError::Disabled));
     app.settle().await;
     assert!(has(&app, by_role(Role::RadioGroup, "Off"), Prop::Enabled(false)));
     assert!(has(&app, by_role(Role::RadioGroup, "Off"), Prop::SelectedIndex(Some(0))));

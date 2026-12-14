@@ -5,6 +5,7 @@
 //! `userData`: always exactly one, `MIMI_REQUEST_OUTCOME_CANCELLED` if the
 //! app cancels it or the instance ends first.
 
+use mitsuami::core::UiCore;
 use std::cell::RefCell;
 use std::future::Future;
 use std::rc::Rc;
@@ -941,7 +942,7 @@ pub unsafe extern "C" fn mimiCaptureWindow(
         if path.as_os_str().is_empty() {
             return Err(Error::of("path", "empty", "path is empty"));
         }
-        let image = ui.capture(id);
+        let image = ui.core().capture(id);
         let done = async move {
             let image = image.await.map_err(|e| ServiceError::Failed(format!("the capture failed: {e:?}")))?;
             write_png(&path, image.width, image.height, &image.rgba)

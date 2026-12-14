@@ -2,6 +2,7 @@
 //! window shows. The platform draws, places and sizes it; the window's
 //! content is what's beside it.
 
+use mitsuami::core::UiCore;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -33,7 +34,7 @@ fn settings(page: Signal<Page>) -> impl View {
 /// The window's sidebar, as the core has it.
 fn sidebar(app: &TestApp) -> Option<NodeId> {
     let ui = app.ui();
-    ui.native_children(app.window()).into_iter().find(|c| ui.kind(*c) == Some(WidgetKind::Sidebar))
+    ui.core().native_children(app.window()).into_iter().find(|c| ui.kind(*c) == Some(WidgetKind::Sidebar))
 }
 
 /// The a11y tree's items and headings, as `Role name` lines.
@@ -82,7 +83,7 @@ async fn it_is_beside_the_content(app: TestApp) {
     app.mount(move || settings(page));
 
     let frame = app.ui().frame(sidebar(&app).expect("a sidebar")).unwrap();
-    let size = app.ui().window_size(app.window()).unwrap();
+    let size = app.ui().core().window_size(app.window()).unwrap();
     assert!(frame.width() > 0.0 && frame.max_x() <= 0.0, "{frame:?}");
     assert!(frame.y() <= 0.0 && frame.max_y() >= size.height - 16.0, "{frame:?} beside {size:?}");
 }
@@ -95,15 +96,15 @@ async fn it_is_beside_the_content(app: TestApp) {
 #[mitsuami_test::test]
 async fn the_content_keeps_the_window_size(app: TestApp) {
     let page = signal(Page::General);
-    let before = app.ui().window_size(app.window()).unwrap();
+    let before = app.ui().core().window_size(app.window()).unwrap();
     app.mount(move || settings(page));
 
-    let size = app.ui().window_size(app.window()).unwrap();
+    let size = app.ui().core().window_size(app.window()).unwrap();
     assert!((size.width - before.width).abs() < 1.0 && (size.height - before.height).abs() < 1.0, "{size:?}");
     app.expect(by_test_id("content")).to_have_frame(Rect::new(0.0, 0.0, size.width, size.height)).await;
 
     app.resize(640.0, 480.0).await;
-    let size = app.ui().window_size(app.window()).unwrap();
+    let size = app.ui().core().window_size(app.window()).unwrap();
     assert!((size.width - 640.0).abs() < 1.0 && (size.height - 480.0).abs() < 1.0, "{size:?}");
 }
 
@@ -126,10 +127,10 @@ async fn the_app_resizing_it_reports_the_content_it_gets(app: TestApp) {
     });
     for width in [650.0, 900.0] {
         reported.borrow_mut().clear();
-        app.ui().set_window_size(window, Size::new(width, 400.0));
+        app.ui().core().set_window_size(window, Size::new(width, 400.0));
         app.settle().await;
         assert_eq!(reported.borrow().first(), Some(&width), "reported: {:?}", reported.borrow());
-        assert_eq!(app.ui().window_size(window).map(|s| s.width), Some(width));
+        assert_eq!(app.ui().core().window_size(window).map(|s| s.width), Some(width));
     }
 }
 
@@ -201,7 +202,7 @@ async fn the_minimum_size_is_the_contents(app: TestApp) {
     app.settle().await;
 
     app.resize(300.0, 200.0).await;
-    let size = app.ui().window_size(app.window()).unwrap();
+    let size = app.ui().core().window_size(app.window()).unwrap();
     assert!(size.width >= 499.0 && size.height >= 399.0, "{size:?}");
 }
 
@@ -254,14 +255,14 @@ async fn it_goes_with_the_scope_that_declared_it(app: TestApp) {
         ))
     });
     assert!(sidebar(&app).is_some());
-    let size = app.ui().window_size(app.window()).unwrap();
+    let size = app.ui().core().window_size(app.window()).unwrap();
 
     shown.set(false);
     app.settle().await;
     assert!(sidebar(&app).is_none());
     app.expect(by_role(Role::ListItem, "General")).not_to_exist().await;
     app.expect(by_text("Body")).to_be_visible().await;
-    let now = app.ui().window_size(app.window()).unwrap();
+    let now = app.ui().core().window_size(app.window()).unwrap();
     assert!((now.width - size.width).abs() < 1.0 && (now.height - size.height).abs() < 1.0, "{size:?} {now:?}");
 
     shown.set(true);
@@ -279,7 +280,7 @@ async fn it_is_first_in_the_tab_order(app: TestApp) {
             .children((Button::new("Apply"), Sidebar::new(page).item(SidebarItem::new("General", Page::General))))
     });
 
-    let order = app.ui().focus_order(app.window());
+    let order = app.ui().core().focus_order(app.window());
     assert_eq!(order, vec![sidebar(&app).unwrap(), app.get_by_role(Role::Button, "Apply").id()]);
 }
 
@@ -313,7 +314,7 @@ async fn a_tweak_reaches_the_native_sidebar_in_its_window(app: TestApp) {
             Text::new("General settings"),
         ))
     });
-    let props = app.ui().native_state(sidebar(&app).unwrap()).unwrap().props;
+    let props = app.ui().core().native_state(sidebar(&app).unwrap()).unwrap().props;
     assert!(props.iter().any(|p| matches!(p, Prop::Tweak(_))));
     if app.is_headless() {
         assert!(log.borrow().is_empty());
@@ -379,14 +380,14 @@ async fn the_app_shows_and_hides_it(app: TestApp) {
 
     shown.set(false);
     app.settle().await;
-    assert!(app.ui().native_state(id).unwrap().props.contains(&Prop::SidebarShown(false)));
+    assert!(app.ui().core().native_state(id).unwrap().props.contains(&Prop::SidebarShown(false)));
     if hides_when_wide(&app) {
         assert!(app.ui().frame(id).unwrap().size.is_empty(), "{:?}", app.ui().frame(id));
     }
 
     shown.set(true);
     app.settle().await;
-    assert!(app.ui().native_state(id).unwrap().props.contains(&Prop::SidebarShown(true)));
+    assert!(app.ui().core().native_state(id).unwrap().props.contains(&Prop::SidebarShown(true)));
     assert!(app.ui().frame(id).unwrap().width() > 0.0);
     assert!(shown.get_untracked());
 }
@@ -398,7 +399,7 @@ async fn it_can_start_hidden(app: TestApp) {
     app.mount(move || hideable(page, shown));
     let id = sidebar(&app).expect("a sidebar");
 
-    assert!(app.ui().native_state(id).unwrap().props.contains(&Prop::SidebarShown(false)));
+    assert!(app.ui().core().native_state(id).unwrap().props.contains(&Prop::SidebarShown(false)));
     if hides_when_wide(&app) {
         assert!(app.ui().frame(id).unwrap().size.is_empty());
     }
@@ -504,11 +505,11 @@ async fn a_scroll_view_at_the_contents_top_scrolls_from_its_top_to_its_end(app: 
 
     let (scroll, id) = (app.get_by_test_id("scroll").frame(), app.get_by_test_id("scroll").id());
     assert_eq!(scroll.y(), 0.0);
-    assert_eq!(app.ui().scroll_offset(id), Some(Point::new(0.0, 0.0)));
+    assert_eq!(app.ui().core().scroll_offset(id), Some(Point::new(0.0, 0.0)));
     app.get_by_test_id("scroll").scroll_by(0.0, 100.0).await;
-    assert_eq!(app.ui().scroll_offset(id), Some(Point::new(0.0, 100.0)));
+    assert_eq!(app.ui().core().scroll_offset(id), Some(Point::new(0.0, 100.0)));
     app.get_by_test_id("scroll").scroll_by(0.0, 1e6).await;
-    assert_eq!(app.ui().scroll_offset(id), Some(Point::new(0.0, 1000.0 - scroll.height())));
+    assert_eq!(app.ui().core().scroll_offset(id), Some(Point::new(0.0, 1000.0 - scroll.height())));
 }
 
 /// A sidebar of things rather than pages, as a VM manager's machines: a

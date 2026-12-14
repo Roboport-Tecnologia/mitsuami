@@ -1,3 +1,4 @@
+use mitsuami_core::UiCore;
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -80,10 +81,10 @@ impl TestApp {
         let (ui, driver) = Driver::create(mode, appearance);
         // Tests own time: timers only fire when the test advances the clock.
         let clock = Rc::new(ManualClock::default());
-        ui.set_clock(clock.clone());
+        ui.core().set_clock(clock.clone());
         // Never real dialogs or the real clipboard, even on native backends.
         let (fake, services) = FakeServices::new();
-        ui.set_services(Box::new(fake));
+        ui.core().set_services(Box::new(fake));
         let owner = Owner::new_root();
         owner.with(|| {
             mitsuami_reactive::provide(ui.clone());
@@ -114,7 +115,7 @@ impl TestApp {
     /// handlers run. Bringing a window forward, which the backend does
     /// first, isn't simulated.
     pub async fn reopen(&self, reopen: mitsuami_core::services::Reopen) {
-        self.ui.reopen(reopen);
+        self.ui.core().reopen(reopen);
         self.settle().await;
     }
 
@@ -148,11 +149,11 @@ impl TestApp {
         let deadline = Instant::now() + wait_timeout();
         loop {
             self.settle_now();
-            if self.ui.pending_tasks() == 0 {
+            if self.ui.core().pending_tasks() == 0 {
                 return;
             }
             if Instant::now() > deadline {
-                panic!("{} task(s) still running after {:?}", self.ui.pending_tasks(), wait_timeout());
+                panic!("{} task(s) still running after {:?}", self.ui.core().pending_tasks(), wait_timeout());
             }
             std::thread::sleep(Duration::from_millis(2));
         }
@@ -260,20 +261,20 @@ impl TestApp {
         // Platforms that deliver some of them asynchronously get to catch
         // up, until nothing new arrives.
         for _ in 0..16 {
-            self.ui.tick();
+            self.ui.core().tick();
             self.driver.settle();
-            if self.ui.events().is_empty() {
+            if self.ui.core().events().is_empty() {
                 break;
             }
         }
-        self.context.l10n_errors.borrow_mut().extend(self.ui.take_l10n_errors());
+        self.context.l10n_errors.borrow_mut().extend(self.ui.core().take_l10n_errors());
         self.check_mirror();
     }
 
     /// The app's translations, as `App::locales` gives them. Set them
     /// before mounting.
     pub fn set_locales(&self, locales: mitsuami_core::l10n::Locales) {
-        self.ui.set_locales(locales);
+        self.ui.core().set_locales(locales);
     }
 
     /// The user's languages, most preferred first, for the rest of the
@@ -281,7 +282,7 @@ impl TestApp {
     /// US English, whatever the machine's, and numbers and dates written
     /// as US English writes them.
     pub async fn set_languages(&self, languages: &[&str]) {
-        self.ui.set_languages(Some(languages.iter().map(|l| l.to_string()).collect()));
+        self.ui.core().set_languages(Some(languages.iter().map(|l| l.to_string()).collect()));
         self.settle().await;
     }
 
@@ -289,7 +290,7 @@ impl TestApp {
     /// format, so far. The test fails on those it doesn't take.
     pub fn take_l10n_errors(&self) -> Vec<String> {
         let mut errors = std::mem::take(&mut *self.context.l10n_errors.borrow_mut());
-        errors.extend(self.ui.take_l10n_errors());
+        errors.extend(self.ui.core().take_l10n_errors());
         errors
     }
 
@@ -342,7 +343,7 @@ impl TestApp {
             .map(|id| (*id, SyntheticInput::PointerLeave))
             .chain(entered.map(|id| (*id, SyntheticInput::PointerEnter)));
         for (id, input) in moves.collect::<Vec<_>>() {
-            if let Err(e) = self.ui.synthesize(id, &input) {
+            if let Err(e) = self.ui.core().synthesize(id, &input) {
                 panic!("cannot move the pointer ({input:?}) on node {id}: {e}");
             }
         }
@@ -351,7 +352,11 @@ impl TestApp {
 
     /// The open window with this title, other than the test window.
     pub fn window_titled(&self, title: &str) -> Option<NodeId> {
-        self.ui.windows().into_iter().find(|w| self.ui.a11y_tree(*w).and_then(|n| n.name).as_deref() == Some(title))
+        self.ui
+            .core()
+            .windows()
+            .into_iter()
+            .find(|w| self.ui.core().a11y_tree(*w).and_then(|n| n.name).as_deref() == Some(title))
     }
 
     pub fn get(&self, query: Query) -> Locator<'_> {
@@ -380,11 +385,11 @@ impl TestApp {
     }
 
     pub fn a11y_tree(&self) -> A11yNode {
-        self.ui.a11y_tree(self.window()).expect("the test window exists")
+        self.ui.core().a11y_tree(self.window()).expect("the test window exists")
     }
 
     pub fn inspect(&self) -> NodeInfo {
-        self.ui.inspect(self.window()).expect("the test window exists")
+        self.ui.core().inspect(self.window()).expect("the test window exists")
     }
 
     /// Where the native backends' snapshots and baselines go, under
@@ -442,7 +447,7 @@ impl TestApp {
             assert!(!frames.is_empty(), "a visual snapshot ignores {query}, which finds nothing");
             ignored.extend(frames);
         }
-        let capture = || self.drive(self.ui.capture(self.window()));
+        let capture = || self.drive(self.ui.core().capture(self.window()));
         match capture() {
             Ok(mut image) => {
                 // Controls animate into a new state (a WinUI progress bar
@@ -484,11 +489,12 @@ impl TestApp {
     /// The native mirror must match the core tree after every settle.
     fn check_mirror(&self) {
         let Some(window) = self.window.get() else { return };
-        let Some(root) = self.ui.inspect(window) else { return };
+        let Some(root) = self.ui.core().inspect(window) else { return };
         let mut stack = vec![root];
         while let Some(node) = stack.pop() {
             let native = self
                 .ui
+                .core()
                 .native_state(node.id)
                 .unwrap_or_else(|| panic!("backend desync: {} {} has no native widget", node.kind.name(), node.id));
             let children: Vec<NodeId> = node.children.iter().map(|c| c.id).collect();
@@ -501,7 +507,7 @@ impl TestApp {
             // never scrolls one.
             let core_offset = match node.kind {
                 mitsuami_core::WidgetKind::TextArea => native.scroll_offset,
-                _ => self.ui.scroll_offset(node.id),
+                _ => self.ui.core().scroll_offset(node.id),
             };
             assert_eq!(
                 native.scroll_offset,
@@ -512,7 +518,7 @@ impl TestApp {
             );
             assert_eq!(
                 native.viewport_insets,
-                self.ui.viewport_insets(node.id),
+                self.ui.core().viewport_insets(node.id),
                 "backend desync: viewport of {} {} (missing ViewportInsets event?)",
                 node.kind.name(),
                 node.id
@@ -554,14 +560,14 @@ impl Drop for TestApp {
         if let Some(window) = self.window.get() {
             self.ui.destroy(window);
         }
-        for window in self.ui.windows() {
+        for window in self.ui.core().windows() {
             self.ui.destroy(window);
         }
         // Destroying only queues it, and a `Ui` that outlives the test never
         // drops its backend, so the windows close in a tick of their own.
         // Not while a failed test unwinds: a panic in the tick would abort.
         if !std::thread::panicking() {
-            self.ui.tick();
+            self.ui.core().tick();
             self.driver.settle();
         }
     }

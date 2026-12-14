@@ -1,6 +1,7 @@
 //! Text input, checkboxes, switches, two-way binding, and enabled and
 //! read-only state.
 
+use mitsuami::core::UiCore;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -86,7 +87,7 @@ async fn button_is_enabled_by_a_bound_checkbox(app: TestApp) {
 
     let sign_up = app.get_by_role(Role::Button, "Sign up").id();
     assert_eq!(
-        app.ui().perform(sign_up, &mitsuami::core::A11yAction::Activate),
+        app.ui().core().perform(sign_up, &mitsuami::core::A11yAction::Activate),
         Err(mitsuami::core::ActionError::Disabled)
     );
 
@@ -145,9 +146,9 @@ async fn a_read_only_field_takes_no_edits(app: TestApp) {
     let field = app.get_by_label("Key");
     app.expect(by_label("Key")).to_be_read_only().await;
     for key in [Key::Char('x'), Key::Backspace] {
-        assert_eq!(app.ui().synthesize(field.id(), &SyntheticInput::Key(key)), Err(ActionError::ReadOnly));
+        assert_eq!(app.ui().core().synthesize(field.id(), &SyntheticInput::Key(key)), Err(ActionError::ReadOnly));
     }
-    assert_eq!(app.ui().perform(field.id(), &A11yAction::SetValue("y".into())), Err(ActionError::ReadOnly));
+    assert_eq!(app.ui().core().perform(field.id(), &A11yAction::SetValue("y".into())), Err(ActionError::ReadOnly));
     app.settle().await;
     assert_eq!(field.value().as_deref(), Some("ABCD-1234"));
     assert!(field.native_state().props.contains(&Prop::Value("ABCD-1234".into())));

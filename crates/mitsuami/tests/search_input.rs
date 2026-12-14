@@ -3,6 +3,7 @@
 //! once or after a pause; on Return; when cleared), and reads as a search
 //! field named by its label or placeholder, its text as its value.
 
+use mitsuami::core::UiCore;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
@@ -151,7 +152,7 @@ async fn clearing_searches_for_nothing(app: TestApp) {
 async fn a_set_value_searches(app: TestApp) {
     let searches = mount(&app);
     let field = app.get_by_label("Search");
-    app.ui().perform(field.id(), &A11yAction::SetValue("ban".into())).unwrap();
+    app.ui().core().perform(field.id(), &A11yAction::SetValue("ban".into())).unwrap();
     app.expect(by_text("Found banana for \"ban\"")).to_exist().await;
     assert_eq!(searches.borrow().last().map(String::as_str), Some("ban"));
 }
@@ -231,7 +232,7 @@ async fn a_disabled_field_takes_no_input(app: TestApp) {
     app.mount(|| SearchInput::new().a11y_label("Search").enabled(false));
     let field = app.get_by_label("Search");
     app.expect(by_label("Search")).to_be_disabled().await;
-    assert_eq!(app.ui().perform(field.id(), &A11yAction::SetValue("a".into())), Err(ActionError::Disabled));
+    assert_eq!(app.ui().core().perform(field.id(), &A11yAction::SetValue("a".into())), Err(ActionError::Disabled));
 }
 
 /// About a text field's height, with room for its icon and clear button.
@@ -340,7 +341,7 @@ async fn suggests_and_reports_the_pick(app: TestApp) {
     assert_eq!(shown(), Some(vec!["apricot".to_string()]));
 
     assert_eq!(
-        app.ui().perform(field().id(), &A11yAction::ChooseSuggestion(5)),
+        app.ui().core().perform(field().id(), &A11yAction::ChooseSuggestion(5)),
         Err(ActionError::Unsupported),
         "only the ones it suggests"
     );

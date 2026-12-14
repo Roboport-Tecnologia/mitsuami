@@ -1,6 +1,7 @@
 //! Escape hatches: `platform!`, custom widgets (native, drawn, composed) and
 //! native views. The views under test are the `escape_hatches` example's.
 
+use mitsuami::core::UiCore;
 #[path = "../examples/escape_hatches/lock/mod.rs"]
 mod lock;
 #[path = "../examples/escape_hatches/pips_pager/mod.rs"]
@@ -122,7 +123,7 @@ async fn read_only_ratings_ignore_actions(app: TestApp) {
     app.mount(|| Rating::view(|| RatingProps { value: 2, max: 5, editable: false }).a11y_label("Average"));
     let ui = app.ui().clone();
     let id = app.get_by_role(Role::Slider, "Average").id();
-    assert_eq!(ui.perform(id, &A11yAction::Increment), Err(mitsuami::core::ActionError::Unsupported));
+    assert_eq!(ui.core().perform(id, &A11yAction::Increment), Err(mitsuami::core::ActionError::Unsupported));
 }
 
 #[mitsuami_test::test]
@@ -297,7 +298,7 @@ async fn pips_pagers_select_pages(app: TestApp) {
     assert_eq!(page.get_untracked(), 3);
     // Nothing past the last page.
     let id = pips.id();
-    assert_eq!(app.ui().perform(id, &A11yAction::Increment), Err(mitsuami::core::ActionError::Unsupported));
+    assert_eq!(app.ui().core().perform(id, &A11yAction::Increment), Err(mitsuami::core::ActionError::Unsupported));
     pips.fill("1").await;
     assert_eq!(page.get_untracked(), 0);
 }
@@ -328,7 +329,7 @@ async fn each_platform_has_its_own_widget_native(app: TestApp) {
 async fn the_screen_drives_the_store(app: TestApp) {
     let review = mount_with_review(&app, screen::Screen::new);
     app.expect(by_text("Click the lock to make changes")).to_be_visible().await;
-    let rating = app.ui().perform(app.get_by_role(Role::Slider, "Rating").id(), &A11yAction::Increment);
+    let rating = app.ui().core().perform(app.get_by_role(Role::Slider, "Rating").id(), &A11yAction::Increment);
     assert!(rating.is_err(), "locked: the rating can't change");
 
     app.get_by_role(Role::Button, "Lock").click().await;

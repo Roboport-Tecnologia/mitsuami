@@ -9,6 +9,7 @@
 //! side in column order, a row's cells in one line, an expanding column
 //! taking the room left), not numbers.
 
+use mitsuami::core::UiCore;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -291,7 +292,7 @@ async fn a_column_without_a_sort_key_doesnt_sort(app: TestApp) {
     app.mount(move || table(data, sort));
     app.settle().await;
     let table = app.get_by_test_id("table").id();
-    assert_eq!(app.ui().perform(table, &A11yAction::PressHeader(2)), Err(ActionError::Unsupported));
+    assert_eq!(app.ui().core().perform(table, &A11yAction::PressHeader(2)), Err(ActionError::Unsupported));
     assert_eq!(sort.get(), Sort::ascending(By::Name));
 }
 

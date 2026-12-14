@@ -3,6 +3,7 @@
 //! closes, closes with the scope that declared it, and leaves the close
 //! button to the app.
 
+use mitsuami::core::UiCore;
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -105,7 +106,7 @@ async fn its_title_follows_the_app(app: TestApp) {
     title.set("Windows 98".into());
     app.settle().await;
     assert_eq!(app.window_titled("Windows 98"), Some(window));
-    let native = app.ui().native_state(window).expect("a native window");
+    let native = app.ui().core().native_state(window).expect("a native window");
     assert!(native.props.contains(&Prop::Title("Windows 98".into())));
 }
 
@@ -139,7 +140,7 @@ async fn fits_its_height_to_its_content(app: TestApp) {
             .size(WindowSize::FitHeight(360.0))
             .content(|| Column::new().padding(20).child(Row::new().height(100)))
     });
-    let size = app.ui().window_size(machine(&app).expect("open")).expect("sized");
+    let size = app.ui().core().window_size(machine(&app).expect("open")).expect("sized");
 
     assert_eq!(size.width, 360.0);
     // Up to a pixel of slack: platforms size windows in physical pixels.
@@ -157,22 +158,22 @@ async fn its_size_applies_at_the_next_opening(app: TestApp) {
             .open(open)
             .content(|| Text::new("Screen"))
     });
-    assert_eq!(app.ui().window_size(machine(&app).expect("open")).expect("sized").width, 300.0);
+    assert_eq!(app.ui().core().window_size(machine(&app).expect("open")).expect("sized").width, 300.0);
 
     wide.set(true);
     app.settle().await;
-    assert_eq!(app.ui().window_size(machine(&app).expect("still open")).expect("sized").width, 300.0);
+    assert_eq!(app.ui().core().window_size(machine(&app).expect("still open")).expect("sized").width, 300.0);
 
     open.set(false);
     app.settle().await;
     open.set(true);
     app.settle().await;
-    assert_eq!(app.ui().window_size(machine(&app).expect("open again")).expect("sized").width, 400.0);
+    assert_eq!(app.ui().core().window_size(machine(&app).expect("open again")).expect("sized").width, 400.0);
 }
 
 /// Up to a pixel of slack: platforms size windows in physical pixels.
 fn height_of(app: &TestApp, window: NodeId) -> f32 {
-    app.ui().window_size(window).expect("sized").height
+    app.ui().core().window_size(window).expect("sized").height
 }
 
 fn about(height: f32, expected: f32) -> bool {
@@ -192,20 +193,20 @@ async fn follows_its_content_height(app: TestApp) {
     app.mount(move || Window::new("Machine").size(WindowSize::FollowHeight(360.0)).content(move || growing(more)));
     let window = machine(&app).expect("open");
     assert!(native_props(&app, window).contains(&Prop::HeightFollowsContent(true)));
-    assert!(about(height_of(&app, window), 140.0), "{:?}", app.ui().window_size(window));
+    assert!(about(height_of(&app, window), 140.0), "{:?}", app.ui().core().window_size(window));
 
     more.set(true);
     app.settle().await;
-    assert!(about(height_of(&app, window), 240.0), "grew: {:?}", app.ui().window_size(window));
+    assert!(about(height_of(&app, window), 240.0), "grew: {:?}", app.ui().core().window_size(window));
 
     more.set(false);
     app.settle().await;
-    assert!(about(height_of(&app, window), 140.0), "shrank: {:?}", app.ui().window_size(window));
+    assert!(about(height_of(&app, window), 140.0), "shrank: {:?}", app.ui().core().window_size(window));
 
     // GTK can't hold only the height, so there the window isn't
     // resizable at all.
     app.resize_window(window, Size::new(480.0, 400.0)).await;
-    let size = app.ui().window_size(window).expect("sized");
+    let size = app.ui().core().window_size(window).expect("sized");
     assert!(about(size.height, 140.0), "the user keeps its height: {size:?}");
     if app.backend_name() != "gtk" {
         assert_eq!(size.width, 480.0);
@@ -219,15 +220,15 @@ async fn the_app_sets_the_width_of_a_window_that_follows(app: TestApp) {
     app.mount(move || Window::new("Machine").size(WindowSize::FollowHeight(360.0)).content(move || growing(more)));
     let window = machine(&app).expect("open");
 
-    app.ui().set_window_size(window, Size::new(500.0, 600.0));
+    app.ui().core().set_window_size(window, Size::new(500.0, 600.0));
     app.settle().await;
-    let size = app.ui().window_size(window).expect("sized");
+    let size = app.ui().core().window_size(window).expect("sized");
     assert_eq!(size.width, 500.0);
     assert!(about(size.height, 140.0), "{size:?}");
 
     more.set(true);
     app.settle().await;
-    assert!(about(height_of(&app, window), 240.0), "still follows: {:?}", app.ui().window_size(window));
+    assert!(about(height_of(&app, window), 240.0), "still follows: {:?}", app.ui().core().window_size(window));
 }
 
 /// No shorter than its minimum: the content is laid out at the height the
@@ -243,15 +244,15 @@ async fn a_window_that_follows_keeps_its_minimum(app: TestApp) {
     });
     let window = machine(&app).expect("open");
     app.settle().await;
-    assert!(about(height_of(&app, window), 200.0), "{:?}", app.ui().window_size(window));
+    assert!(about(height_of(&app, window), 200.0), "{:?}", app.ui().core().window_size(window));
 
     more.set(true);
     app.settle().await;
-    assert!(about(height_of(&app, window), 240.0), "{:?}", app.ui().window_size(window));
+    assert!(about(height_of(&app, window), 240.0), "{:?}", app.ui().core().window_size(window));
 
     more.set(false);
     app.settle().await;
-    assert!(about(height_of(&app, window), 200.0), "{:?}", app.ui().window_size(window));
+    assert!(about(height_of(&app, window), 200.0), "{:?}", app.ui().core().window_size(window));
 }
 
 /// `FollowHeightUntilResized` follows until the user changes its height,
@@ -265,17 +266,17 @@ async fn follows_its_content_height_until_the_user_resizes_it(app: TestApp) {
     let window = machine(&app).expect("open");
     assert!(!native_props(&app, window).contains(&Prop::HeightFollowsContent(true)));
     let height = height_of(&app, window);
-    assert!(about(height, 140.0), "{:?}", app.ui().window_size(window));
+    assert!(about(height, 140.0), "{:?}", app.ui().core().window_size(window));
 
     app.resize_window(window, Size::new(480.0, height)).await;
     more.set(true);
     app.settle().await;
-    assert!(about(height_of(&app, window), 240.0), "still follows: {:?}", app.ui().window_size(window));
+    assert!(about(height_of(&app, window), 240.0), "still follows: {:?}", app.ui().core().window_size(window));
 
     app.resize_window(window, Size::new(480.0, 400.0)).await;
     more.set(false);
     app.settle().await;
-    assert_eq!(app.ui().window_size(window), Some(Size::new(480.0, 400.0)), "the user's size stays");
+    assert_eq!(app.ui().core().window_size(window), Some(Size::new(480.0, 400.0)), "the user's size stays");
 }
 
 /// Its controls work, and share the app's state with the other windows.
@@ -296,7 +297,7 @@ async fn shares_state_with_the_other_windows(app: TestApp) {
 
 /// The modal prop, as the native window carries it.
 fn modal(app: &TestApp, window: NodeId) -> Option<Prop> {
-    let native = app.ui().native_state(window).expect("a native window");
+    let native = app.ui().core().native_state(window).expect("a native window");
     native.props.into_iter().find(|p| matches!(p, Prop::Modal { .. }))
 }
 
@@ -525,7 +526,7 @@ async fn a_nested_dialog_applies_or_drops_its_changes(app: TestApp) {
 }
 
 fn native_props(app: &TestApp, window: NodeId) -> Vec<Prop> {
-    app.ui().native_state(window).expect("a native window").props
+    app.ui().core().native_state(window).expect("a native window").props
 }
 
 /// Full screen follows the app, and the window comes back to its size.
@@ -539,20 +540,20 @@ async fn full_screen_follows_the_app(app: TestApp) {
         Window::new("Machine").size(Size::new(400.0, 300.0)).full_screen(full).content(|| Text::new("Screen"))
     });
     let window = machine(&app).expect("open");
-    let windowed = app.ui().window_size(window).expect("sized");
+    let windowed = app.ui().core().window_size(window).expect("sized");
 
     full.set(true);
     app.settle().await;
     assert!(native_props(&app, window).contains(&Prop::FullScreen(true)));
     if app.is_headless() {
-        assert_eq!(app.ui().window_size(window), Some(app.headless().screen()));
+        assert_eq!(app.ui().core().window_size(window), Some(app.headless().screen()));
     }
     assert!(full.get_untracked());
 
     full.set(false);
     app.settle().await;
     assert!(native_props(&app, window).contains(&Prop::FullScreen(false)));
-    assert_eq!(app.ui().window_size(window), Some(windowed));
+    assert_eq!(app.ui().core().window_size(window), Some(windowed));
 }
 
 /// The user puts it in full screen, or takes it out, the platform's way
@@ -567,7 +568,7 @@ async fn the_user_changes_full_screen_too(app: TestApp) {
     app.headless().set_full_screen(window, true);
     app.settle().await;
     assert!(full.get_untracked());
-    assert_eq!(app.ui().window_size(window), Some(app.headless().screen()));
+    assert_eq!(app.ui().core().window_size(window), Some(app.headless().screen()));
 
     app.headless().set_full_screen(window, false);
     app.settle().await;
@@ -612,16 +613,16 @@ async fn grows_to_its_minimum_size(app: TestApp) {
     });
     let window = machine(&app).expect("open");
     app.settle().await;
-    assert_eq!(app.ui().window_size(window), Some(Size::new(400.0, 250.0)));
+    assert_eq!(app.ui().core().window_size(window), Some(Size::new(400.0, 250.0)));
     assert!(native_props(&app, window).contains(&Prop::MinSize(Size::new(400.0, 250.0))));
 
     min.set(Size::new(500.0, 200.0));
     app.settle().await;
-    assert_eq!(app.ui().window_size(window), Some(Size::new(500.0, 250.0)));
+    assert_eq!(app.ui().core().window_size(window), Some(Size::new(500.0, 250.0)));
 
-    app.ui().set_window_size(window, Size::new(200.0, 400.0));
+    app.ui().core().set_window_size(window, Size::new(200.0, 400.0));
     app.settle().await;
-    assert_eq!(app.ui().window_size(window), Some(Size::new(500.0, 400.0)));
+    assert_eq!(app.ui().core().window_size(window), Some(Size::new(500.0, 400.0)));
 }
 
 /// The user can't make it smaller than its minimum either.
@@ -636,7 +637,7 @@ async fn the_user_goes_no_smaller_than_its_minimum(app: TestApp) {
     let window = machine(&app).expect("open");
 
     app.resize_window(window, Size::new(100.0, 100.0)).await;
-    assert_eq!(app.ui().window_size(window), Some(Size::new(320.0, 240.0)));
+    assert_eq!(app.ui().core().window_size(window), Some(Size::new(320.0, 240.0)));
 }
 
 /// The app resizes it as it likes, and the content follows.
@@ -649,9 +650,9 @@ async fn the_app_resizes_it(app: TestApp) {
     });
     let window = machine(&app).expect("open");
 
-    app.ui().set_window_size(window, Size::new(640.0, 480.0));
+    app.ui().core().set_window_size(window, Size::new(640.0, 480.0));
     app.settle().await;
-    assert_eq!(app.ui().window_size(window), Some(Size::new(640.0, 480.0)));
+    assert_eq!(app.ui().core().window_size(window), Some(Size::new(640.0, 480.0)));
     app.expect(by_test_id("fill")).to_have_frame(Rect::new(0.0, 0.0, 640.0, 480.0)).await;
 }
 
@@ -662,7 +663,7 @@ async fn the_app_resizes_it_before_it_shows(app: TestApp) {
     app.mount(|| {
         let ui = inject::<Ui>().expect("a window's content");
         let CurrentWindow(window) = inject::<CurrentWindow>().expect("a window's content");
-        ui.set_window_size(window, Size::new(640.0, 300.0));
+        ui.core().set_window_size(window, Size::new(640.0, 300.0));
         Column::new().child(Row::new().test_id("fill").size(100.vw(), 100.vh()))
     });
 
@@ -698,7 +699,7 @@ async fn its_minimum_goes_no_larger_than_the_screen(app: TestApp) {
     let window = machine(&app).expect("open");
     app.settle().await;
 
-    let size = app.ui().window_size(window).expect("sized");
+    let size = app.ui().core().window_size(window).expect("sized");
     assert!(size.width > 400.0 && size.height > 300.0, "it grew: {size:?}");
     assert!(size.width < 10_000.0 && size.height < 10_000.0, "to the screen at most: {size:?}");
     if app.is_headless() {
@@ -718,12 +719,12 @@ async fn maximized_follows_the_app(app: TestApp) {
         Window::new("Machine").size(Size::new(400.0, 300.0)).maximized(zoomed).content(|| Text::new("Screen"))
     });
     let window = machine(&app).expect("open");
-    let restored = app.ui().window_size(window).expect("sized");
+    let restored = app.ui().core().window_size(window).expect("sized");
 
     zoomed.set(true);
     app.settle().await;
     assert!(native_props(&app, window).contains(&Prop::Maximized(true)));
-    let size = app.ui().window_size(window).expect("sized");
+    let size = app.ui().core().window_size(window).expect("sized");
     if app.backend_name() == "winui" {
         assert_eq!(size, restored);
     } else {
@@ -737,7 +738,7 @@ async fn maximized_follows_the_app(app: TestApp) {
     zoomed.set(false);
     app.settle().await;
     assert!(native_props(&app, window).contains(&Prop::Maximized(false)));
-    assert_eq!(app.ui().window_size(window), Some(restored));
+    assert_eq!(app.ui().core().window_size(window), Some(restored));
 }
 
 /// A window asked to open maximized stays asked: the sizing it goes
@@ -772,7 +773,7 @@ async fn opens_at_its_frame(app: TestApp) {
     });
     let window = machine(&app).expect("open");
     app.settle().await;
-    assert_eq!(app.ui().window_size(window), Some(Size::new(500.0, 400.0)));
+    assert_eq!(app.ui().core().window_size(window), Some(Size::new(500.0, 400.0)));
     app.expect(by_test_id("fill")).to_have_frame(Rect::new(0.0, 0.0, 500.0, 400.0)).await;
     assert_eq!(frame.get_untracked().map(|f| f.size), Some(Size::new(500.0, 400.0)));
     if app.is_headless() {
@@ -828,7 +829,7 @@ async fn the_user_moves_and_resizes_its_frame(app: TestApp) {
     assert_eq!(frame.get_untracked(), Some(left), "maximizing keeps the frame to go back to");
     app.headless().set_maximized(window, false);
     app.settle().await;
-    assert_eq!(app.ui().window_size(window), Some(Size::new(500.0, 350.0)));
+    assert_eq!(app.ui().core().window_size(window), Some(Size::new(500.0, 350.0)));
 }
 
 /// A frame on a screen that isn't there any more (a display unplugged since
@@ -840,7 +841,7 @@ async fn a_frame_off_the_screen_comes_back(app: TestApp) {
     app.mount(move || Window::new("Machine").frame(frame).content(|| Text::new("Screen")));
     let window = machine(&app).expect("open");
     app.settle().await;
-    let area = app.ui().work_area(Some(window)).expect("a work area");
+    let area = app.ui().core().work_area(Some(window)).expect("a work area");
     let now = frame.get_untracked().expect("a frame");
     assert_eq!(now.size, Size::new(area.width, 300.0));
     let at = now.position.expect("placed");
@@ -873,7 +874,7 @@ async fn opens_centred(app: TestApp) {
     app.headless().move_window(window, Point::new(10.0, 40.0));
     app.settle().await;
     assert_eq!(frame.get_untracked().and_then(|f| f.position), Some(Point::new(10.0, 40.0)));
-    app.ui().centre_window(window);
+    app.ui().core().centre_window(window);
     app.settle().await;
     assert_eq!(frame.get_untracked().and_then(|f| f.position), Some(centred));
 }
@@ -886,8 +887,8 @@ async fn opens_at_a_fraction_of_the_screen(app: TestApp) {
     });
     let window = machine(&app).expect("open");
     app.settle().await;
-    let area = app.ui().work_area(None).expect("a work area");
-    let size = app.ui().window_size(window).expect("sized");
+    let area = app.ui().core().work_area(None).expect("a work area");
+    let size = app.ui().core().window_size(window).expect("sized");
     assert_eq!(size, Size::new((area.width * 0.5).round(), (area.height * 0.25).round()));
 }
 
@@ -902,7 +903,7 @@ async fn centred_as_it_is_made(app: TestApp) {
             .on_open(|| {
                 let ui = inject::<Ui>().expect("in the app");
                 let CurrentWindow(window) = inject::<CurrentWindow>().expect("its window");
-                ui.centre_window(window);
+                ui.core().centre_window(window);
             })
             .content(|| Text::new("Screen"))
     });
@@ -930,19 +931,19 @@ async fn a_following_window_opened_at_its_frame_still_follows(app: TestApp) {
     });
     let window = machine(&app).expect("open");
     app.settle().await;
-    assert_eq!(app.ui().window_size(window).map(|s| s.width), Some(500.0));
+    assert_eq!(app.ui().core().window_size(window).map(|s| s.width), Some(500.0));
     assert!(native_props(&app, window).contains(&Prop::HeightFollowsContent(true)));
-    let before = app.ui().window_size(window).unwrap().height;
+    let before = app.ui().core().window_size(window).unwrap().height;
     assert!(before < 100.0, "as tall as its one row, not the frame's 333: {before}");
     rows.set(5);
     app.settle().await;
-    let grown = app.ui().window_size(window).unwrap().height;
+    let grown = app.ui().core().window_size(window).unwrap().height;
     assert!(grown > before, "it grew with its content");
     // A frame set while it's open moves it and gives its width; its height stays its
     // content's.
     frame.set(Some(WindowFrame { position: Some(Point::new(100.0, 100.0)), size: Size::new(450.0, 600.0) }));
     app.settle().await;
-    assert_eq!(app.ui().window_size(window), Some(Size::new(450.0, grown)));
+    assert_eq!(app.ui().core().window_size(window), Some(Size::new(450.0, grown)));
 }
 
 /// A frame set while it's in full screen is the frame it comes back to: kept, not
@@ -968,7 +969,7 @@ async fn a_frame_set_in_full_screen_is_where_it_comes_back(app: TestApp) {
     assert_eq!(frame.get_untracked(), Some(asked), "kept while in full screen");
     full.set(false);
     app.settle().await;
-    assert_eq!(app.ui().window_size(window), Some(Size::new(500.0, 350.0)));
+    assert_eq!(app.ui().core().window_size(window), Some(Size::new(500.0, 350.0)));
     assert_eq!(frame.get_untracked(), Some(asked));
 }
 
@@ -983,7 +984,7 @@ async fn the_user_maximizes_it_too(app: TestApp) {
     app.headless().set_maximized(window, true);
     app.settle().await;
     assert!(zoomed.get_untracked());
-    assert_eq!(app.ui().window_size(window), Some(app.headless().work_area()));
+    assert_eq!(app.ui().core().window_size(window), Some(app.headless().work_area()));
 
     app.headless().set_maximized(window, false);
     app.settle().await;
@@ -1002,17 +1003,17 @@ async fn a_fixed_window_keeps_its_size(app: TestApp) {
     assert!(native_props(&app, window).contains(&Prop::Resizable(false)));
 
     app.resize_window(window, Size::new(500.0, 400.0)).await;
-    assert_eq!(app.ui().window_size(window), Some(Size::new(400.0, 300.0)));
+    assert_eq!(app.ui().core().window_size(window), Some(Size::new(400.0, 300.0)));
 
-    app.ui().set_window_size(window, Size::new(480.0, 360.0));
+    app.ui().core().set_window_size(window, Size::new(480.0, 360.0));
     app.settle().await;
-    assert_eq!(app.ui().window_size(window), Some(Size::new(480.0, 360.0)));
+    assert_eq!(app.ui().core().window_size(window), Some(Size::new(480.0, 360.0)));
 
     resizable.set(true);
     app.settle().await;
     assert!(native_props(&app, window).contains(&Prop::Resizable(true)));
     app.resize_window(window, Size::new(500.0, 400.0)).await;
-    assert_eq!(app.ui().window_size(window), Some(Size::new(500.0, 400.0)));
+    assert_eq!(app.ui().core().window_size(window), Some(Size::new(500.0, 400.0)));
 }
 
 /// What the backend was asked to bring forward since the last call.

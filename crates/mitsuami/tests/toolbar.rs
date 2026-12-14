@@ -2,6 +2,7 @@
 //! shows its title. The platform places them at the bar's trailing end;
 //! the core sizes each to its content.
 
+use mitsuami::core::UiCore;
 use mitsuami::core::WidgetKind;
 use mitsuami::prelude::*;
 use mitsuami_test::prelude::*;
@@ -9,7 +10,11 @@ use mitsuami_test::prelude::*;
 /// The window's toolbar items, as the core has them.
 fn items(app: &TestApp) -> Vec<NodeId> {
     let ui = app.ui();
-    ui.native_children(app.window()).into_iter().filter(|c| ui.kind(*c) == Some(WidgetKind::ToolbarItem)).collect()
+    ui.core()
+        .native_children(app.window())
+        .into_iter()
+        .filter(|c| ui.kind(*c) == Some(WidgetKind::ToolbarItem))
+        .collect()
 }
 
 #[mitsuami_test::test]
@@ -22,7 +27,7 @@ async fn its_items_are_above_the_content(app: TestApp) {
     // at 0.
     let item = app.get_by_text("3 machines").frame();
     assert!(item.max_y() <= 0.0, "{item:?}");
-    assert!(item.x() >= 0.0 && item.max_x() <= app.ui().window_size(app.window()).unwrap().width, "{item:?}");
+    assert!(item.x() >= 0.0 && item.max_x() <= app.ui().core().window_size(app.window()).unwrap().width, "{item:?}");
 }
 
 /// The window's content keeps the whole size the core asked for: the bar
@@ -36,7 +41,7 @@ async fn the_content_keeps_the_window_size(app: TestApp) {
             .children((Toolbar::new().child(Text::new("Ready")), Text::new("Body")))
     });
 
-    let size = app.ui().window_size(app.window()).expect("sized");
+    let size = app.ui().core().window_size(app.window()).expect("sized");
     app.expect(by_test_id("content")).to_have_frame(Rect::new(0.0, 0.0, size.width, size.height)).await;
 }
 
@@ -47,7 +52,7 @@ async fn its_items_are_at_the_trailing_end_in_order(app: TestApp) {
     let (first, second) = (app.get_by_text("First").frame(), app.get_by_text("Second").frame());
     assert!(first.max_x() <= second.x(), "{first:?} {second:?}");
     // Trailing: the last item is in the bar's second half.
-    let width = app.ui().window_size(app.window()).unwrap().width;
+    let width = app.ui().core().window_size(app.window()).unwrap().width;
     assert!(second.x() > width / 2.0, "{second:?} in {width}");
 }
 
@@ -175,7 +180,7 @@ async fn an_item_without_controls_keeps_its_size(app: TestApp) {
 async fn its_controls_are_outside_the_contents_tab_order(app: TestApp) {
     app.mount(|| Column::new().children((Toolbar::new().child(Button::new("Add")), Button::new("Start"))));
 
-    let order = app.ui().focus_order(app.window());
+    let order = app.ui().core().focus_order(app.window());
     assert_eq!(order, vec![app.get_by_role(Role::Button, "Start").id()]);
 }
 

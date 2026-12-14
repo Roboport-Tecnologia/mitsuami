@@ -3,6 +3,7 @@
 //! events come back to the instance's callback carrying the app's data,
 //! and every argument it can't take is an error, never a crash.
 
+use mitsuami::core::UiCore;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ffi::{CStr, CString, c_char, c_void};
@@ -726,7 +727,7 @@ async fn new_nodes_show_the_registrys_bool_defaults(app: TestApp) {
         // Some turn on what isn't a prop (a menu built as it opens).
         let Some(want) = mitsuami_ffi::facts::bool_property(values[property], *on) else { continue };
         let Some(node) = made.get(kind) else { continue };
-        let Some(state) = app.ui().native_state(node.id()) else { continue };
+        let Some(state) = app.ui().core().native_state(node.id()) else { continue };
         let shown = state.props.iter().find(|p| std::mem::discriminant(*p) == std::mem::discriminant(&want));
         if let Some(shown) = shown
             && *shown != want
@@ -1362,7 +1363,7 @@ async fn a_window_left_zero_is_rusts_default(app: TestApp) {
     let text = make(&instance, MIMI_NODE_KIND_TEXT, c"Hello", c"hello");
     assert_eq!(append(window, &[text]), MIMI_SUCCESS);
     app.settle().await;
-    let size = app.ui().window_size(window.id()).expect("its size");
+    let size = app.ui().core().window_size(window.id()).expect("its size");
     assert_eq!(size.width, mitsuami::core::WindowSize::DEFAULT_WIDTH);
     // As tall as its one line of text, give or take the platform's padding.
     assert!(size.height > 0.0 && size.height < 200.0, "{size:?}");
@@ -1864,7 +1865,7 @@ async fn a_sidebar_shows_its_sections_and_reports_choices(app: TestApp) {
     assert!(!heard_now.contains(&own_menu), "{heard_now:?}");
     // Kirigami's sidebar, a page, shows no context menu of its own; the
     // others' come as the sidebar's context menu.
-    match app.ui().perform(sidebar.id(), &mitsuami::core::A11yAction::ContextMenuItem(9)) {
+    match app.ui().core().perform(sidebar.id(), &mitsuami::core::A11yAction::ContextMenuItem(9)) {
         Err(mitsuami::core::ActionError::Unsupported) if cfg!(feature = "kde") && !app.is_headless() => {}
         result => {
             assert_eq!(result, Ok(()));

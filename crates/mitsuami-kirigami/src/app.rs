@@ -1,5 +1,6 @@
 //! Running an app: Qt initialization and the event loop hook.
 
+use mitsuami_core::UiCore;
 use std::cell::Cell;
 use std::fs;
 use std::io::{self, Write};
@@ -94,20 +95,20 @@ pub fn run_with(info: AppInfo, options: RunOptions, setup: impl FnOnce(&Ui)) {
             if ticking.replace(true) {
                 return true;
             }
-            ui.request_quit();
-            ui.tick();
+            ui.core().request_quit();
+            ui.core().tick();
             handle.show_pending_windows();
             ticking.set(false);
-            !ui.windows().is_empty()
+            !ui.core().windows().is_empty()
         });
     }
     setup(&ui);
-    ui.tick();
+    ui.core().tick();
     handle.show_pending_windows();
-    if !ui.should_end() {
+    if !ui.core().should_end() {
         ffi::exec();
     }
-    ui.close_windows();
+    ui.core().close_windows();
     running.set(false);
 }
 
@@ -154,7 +155,7 @@ fn start_ui(info: AppInfo, ended: Rc<dyn Fn()>) -> Started {
     let backend = KirigamiBackend::new(BackendOptions::default());
     let handle = backend.handle();
     let ui = Ui::new(backend);
-    ui.set_app_info(info);
+    ui.core().set_app_info(info);
     // The standard menu (Quit), until the app installs its own.
     ui.set_menu(MenuBar::new());
 
@@ -171,13 +172,13 @@ fn start_ui(info: AppInfo, ended: Rc<dyn Fn()>) -> Started {
                 return;
             }
             if let Some(ui) = weak.upgrade() {
-                ui.tick();
+                ui.core().tick();
                 handle.show_pending_windows();
                 timer.stop();
-                if let Some(delay) = ui.time_to_next_timer() {
+                if let Some(delay) = ui.core().time_to_next_timer() {
                     timer.start(delay.as_millis().min(i32::MAX as u128) as i32);
                 }
-                if ui.should_end() {
+                if ui.core().should_end() {
                     running.set(false);
                     ticking.set(false);
                     return ended();
@@ -190,16 +191,16 @@ fn start_ui(info: AppInfo, ended: Rc<dyn Fn()>) -> Started {
         let tick = tick.clone();
         ffi::watch_loop(move || tick());
     }
-    ui.set_commit_scheduler(ffi::wake);
+    ui.core().set_commit_scheduler(ffi::wake);
     handle.set_wake(ffi::wake);
     // Tasks woken from other threads (background work finishing).
-    ui.set_waker(Arc::new(ffi::wake));
+    ui.core().set_waker(Arc::new(ffi::wake));
 
     {
         let weak = ui.downgrade();
         ffi::on_reopen(move |reopen| {
             if let Some(ui) = weak.upgrade() {
-                ui.reopen(reopen);
+                ui.core().reopen(reopen);
             }
         });
     }

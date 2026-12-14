@@ -3,6 +3,7 @@
 //! icons are each platform's (and each machine's): tests check that one is
 //! drawn, square, at the size given, never what it looks like.
 
+use mitsuami::core::UiCore;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -72,10 +73,10 @@ async fn reads_as_an_image_named_by_its_label(app: TestApp) {
 
     app.expect(icon("Notes")).to_exist().await;
     assert!(has(&app, icon("Notes"), Prop::Label("Notes".into())));
-    let tree = app.ui().a11y_tree(app.window()).expect("a window");
+    let tree = app.ui().core().a11y_tree(app.window()).expect("a window");
     let names: Vec<_> = tree.walk().into_iter().filter(|n| n.role == Role::Image).map(|n| n.name.clone()).collect();
     assert_eq!(names, [Some("Notes".to_owned()), None]);
-    assert_eq!(app.ui().focus_order(app.window()).len(), 1);
+    assert_eq!(app.ui().core().focus_order(app.window()).len(), 1);
 }
 
 /// The platform's small icons by default (16 points everywhere so far),
@@ -131,7 +132,7 @@ fn pixels_in(image: &Capture, frame: Rect) -> Vec<[u8; 4]> {
 }
 
 async fn capture(app: &TestApp) -> Option<Capture> {
-    match app.ui().capture(app.window()).await {
+    match app.ui().core().capture(app.window()).await {
         Err(CaptureError::Unsupported) => {
             assert!(app.is_headless(), "only headless may lack capture");
             None

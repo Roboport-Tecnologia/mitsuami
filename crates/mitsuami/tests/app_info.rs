@@ -1,6 +1,7 @@
 //! The app's id, name and icon: each platform takes what it has a place
 //! for, and a window shows it.
 
+use mitsuami::core::UiCore;
 use mitsuami::core::{NativeAppInfo, NativeIcon};
 use mitsuami::prelude::*;
 use mitsuami_test::prelude::*;
@@ -31,7 +32,7 @@ fn expected(app: &TestApp) -> NativeAppInfo {
 
 #[mitsuami_test::test]
 async fn windows_show_the_apps_id_name_and_icon(app: TestApp) {
-    app.ui().set_app_info(
+    app.ui().core().set_app_info(
         AppInfo::new().id(ID).name(NAME).icon(AppIcon::bytes(include_bytes!("assets/blue-red-20x10.png").as_slice())),
     );
     app.mount(|| Text::new("Hello"));
@@ -42,7 +43,7 @@ async fn windows_show_the_apps_id_name_and_icon(app: TestApp) {
 #[mitsuami_test::test]
 async fn open_windows_take_it_too(app: TestApp) {
     app.mount(|| Text::new("Hello"));
-    app.ui().set_app_info(AppInfo::new().id(ID).name(NAME).icon(AppIcon::file(icon_file())));
+    app.ui().core().set_app_info(AppInfo::new().id(ID).name(NAME).icon(AppIcon::file(icon_file())));
     app.settle().await;
     assert_eq!(app.native_app_info(app.window()), expected(&app));
 }

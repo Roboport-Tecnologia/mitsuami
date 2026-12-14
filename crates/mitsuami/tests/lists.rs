@@ -8,6 +8,7 @@
 //! rows in view are mounted, and rows far away aren't. It runs natively as well, so it only
 //! relies on sizes the rows set themselves.
 
+use mitsuami::core::UiCore;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -340,7 +341,7 @@ async fn lists_without_a_selection_cant_select(app: TestApp) {
     app.mount(move || simple_list(data));
     app.settle().await;
     let row = app.get_by_role(Role::ListItem, "Item 1").id();
-    assert_eq!(app.ui().perform(row, &A11yAction::Select), Err(mitsuami::core::ActionError::Unsupported));
+    assert_eq!(app.ui().core().perform(row, &A11yAction::Select), Err(mitsuami::core::ActionError::Unsupported));
 }
 
 #[mitsuami_test::test]
@@ -378,7 +379,7 @@ async fn changing_the_selection_mode_keeps_what_it_can_hold(app: TestApp) {
     assert_eq!(selected.get(), Vec::<u32>::new());
     assert!(!is_selected(2));
     let row = app.get_by_role(Role::ListItem, "Item 2").id();
-    assert_eq!(app.ui().perform(row, &A11yAction::Select), Err(mitsuami::core::ActionError::Unsupported));
+    assert_eq!(app.ui().core().perform(row, &A11yAction::Select), Err(mitsuami::core::ActionError::Unsupported));
 }
 
 #[mitsuami_test::test]

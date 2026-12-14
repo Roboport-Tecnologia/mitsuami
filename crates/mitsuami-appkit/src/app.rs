@@ -1,6 +1,7 @@
 //! Running an app: NSApplication, the menu bar and the run-loop hook.
 
 use block2::RcBlock;
+use mitsuami_core::UiCore;
 use mitsuami_core::services::{MenuBar, Reopen};
 use std::cell::Cell;
 use std::rc::Rc;
@@ -171,36 +172,36 @@ pub fn run_with(info: AppInfo, options: RunOptions, setup: impl FnOnce(&Ui)) {
     let handle = backend.handle();
     let ui = Ui::new(backend);
     // Before the menus, which show the name.
-    ui.set_app_info(info);
+    ui.core().set_app_info(info);
     // The standard app and Edit menus, until the app installs its own.
     ui.set_menu(MenuBar::new());
-    ui.set_commit_scheduler(wake_main_run_loop);
+    ui.core().set_commit_scheduler(wake_main_run_loop);
     // Tasks woken from other threads (background work finishing) make the
     // main run loop turn, which ticks the UI.
-    ui.set_waker(Arc::new(wake_main_run_loop));
+    ui.core().set_waker(Arc::new(wake_main_run_loop));
 
     crate::instance::connect({
         let weak = ui.downgrade();
         std::rc::Rc::new(move |reopen| {
             if let Some(ui) = weak.upgrade() {
-                ui.reopen(reopen);
+                ui.core().reopen(reopen);
             }
         })
     });
     setup(&ui);
-    ui.tick();
+    ui.core().tick();
     handle.show_pending_windows();
-    let ui_was_empty = ui.windows().is_empty();
+    let ui_was_empty = ui.core().windows().is_empty();
 
     // The app's own handlers run now, in this turn: the answer is due
     // before `applicationShouldTerminate:` returns.
     let delegate = {
         let (ui, handle) = (ui.clone(), handle.clone());
         AppDelegate::new(mtm, move || {
-            ui.request_quit();
-            ui.tick();
+            ui.core().request_quit();
+            ui.core().tick();
             handle.show_pending_windows();
-            ui.windows().is_empty()
+            ui.core().windows().is_empty()
         })
     };
     app.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
@@ -214,7 +215,7 @@ pub fn run_with(info: AppInfo, options: RunOptions, setup: impl FnOnce(&Ui)) {
         app.activate();
     }
     app.run();
-    ui.close_windows();
+    ui.core().close_windows();
 }
 
 /// Starts the app on the main run loop as the host turns it: `NSApp.run`
@@ -228,9 +229,9 @@ pub fn start(info: AppInfo, setup: impl FnOnce(&Ui), ended: impl Fn() + 'static)
     let backend = AppKitBackend::new(mtm, BackendOptions::default());
     let handle = backend.handle();
     let ui = Ui::new(backend);
-    ui.set_app_info(info);
-    ui.set_commit_scheduler(wake_main_run_loop);
-    ui.set_waker(Arc::new(wake_main_run_loop));
+    ui.core().set_app_info(info);
+    ui.core().set_commit_scheduler(wake_main_run_loop);
+    ui.core().set_waker(Arc::new(wake_main_run_loop));
     setup(&ui);
     let once = Cell::new(false);
     let hook = Hook::new(
@@ -348,17 +349,18 @@ impl Hook {
                     return;
                 }
                 let Some(ui) = weak.upgrade() else { return };
-                let busy = ui.has_work();
-                ui.tick();
+                let busy = ui.core().has_work();
+                ui.core().tick();
                 handle.show_pending_windows();
-                let next = ui.time_to_next_timer().map_or(NEVER, |d| CFAbsoluteTimeGetCurrent() + d.as_secs_f64());
+                let next =
+                    ui.core().time_to_next_timer().map_or(NEVER, |d| CFAbsoluteTimeGetCurrent() + d.as_secs_f64());
                 timer.set_next_fire_date(next);
                 // Something came: the pump's wait ends with it. An idle tick
                 // (the loop about to sleep) leaves it waiting.
                 if busy && PUMPING.with(Cell::get) {
                     end_pump_wait(main_thread());
                 }
-                if ui.should_end() {
+                if ui.core().should_end() {
                     running.set(false);
                     ended();
                 }

@@ -5,6 +5,7 @@
 //! happens past an end is the platform's: AppKit's stepper wraps round, the
 //! others stop.
 
+use mitsuami::core::UiCore;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -164,8 +165,8 @@ async fn refuses_changes_while_disabled(app: TestApp) {
     app.mount(|| NumberInput::new("Memory").value(10).enabled(false));
     let id = app.get(memory()).id();
 
-    assert_eq!(app.ui().perform(id, &A11yAction::Increment), Err(ActionError::Disabled));
-    assert_eq!(app.ui().perform(id, &A11yAction::SetValue("20".into())), Err(ActionError::Disabled));
+    assert_eq!(app.ui().core().perform(id, &A11yAction::Increment), Err(ActionError::Disabled));
+    assert_eq!(app.ui().core().perform(id, &A11yAction::SetValue("20".into())), Err(ActionError::Disabled));
     app.settle().await;
     assert!(has(&app, memory(), Prop::Enabled(false)));
     assert!(has(&app, memory(), Prop::Number(10.0)));

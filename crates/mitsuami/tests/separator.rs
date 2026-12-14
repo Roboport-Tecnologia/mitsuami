@@ -2,6 +2,7 @@
 //! across a column, or down a row when vertical, as thick as the platform
 //! draws it; it reads as a separator, and takes no focus.
 
+use mitsuami::core::UiCore;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -85,7 +86,7 @@ async fn takes_no_focus_or_actions(app: TestApp) {
     });
     let line = separator(&app).node();
     assert_eq!(line.name, None);
-    assert_eq!(app.ui().perform(line.id, &A11yAction::Activate), Err(ActionError::Unsupported));
+    assert_eq!(app.ui().core().perform(line.id, &A11yAction::Activate), Err(ActionError::Unsupported));
 
     app.get_by_label("First").focus().await;
     app.get_by_label("First").press(Key::Tab).await;

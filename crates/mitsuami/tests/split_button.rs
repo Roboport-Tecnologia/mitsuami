@@ -4,6 +4,7 @@
 //! items as assistive technology does, without opening it: nothing here
 //! may open modal UI.
 
+use mitsuami::core::UiCore;
 use mitsuami::core::services::{MenuEntry, find_menu_item};
 use mitsuami::core::{A11yAction, ActionError, Prop, WidgetKind};
 use mitsuami::prelude::*;
@@ -125,12 +126,12 @@ async fn a_disabled_button_or_item_does_nothing(app: TestApp) {
     let id = app.get(button("Continue")).id();
     let menu = native_menu(&app, "Continue");
     let item = |title: &str| find_menu_item(&menu, &[title]).expect("an item").id;
-    assert_eq!(app.ui().perform(id, &A11yAction::MenuItem(item("Skip"))), Err(ActionError::Disabled));
+    assert_eq!(app.ui().core().perform(id, &A11yAction::MenuItem(item("Skip"))), Err(ActionError::Disabled));
 
     enabled.set(false);
     app.settle().await;
-    assert_eq!(app.ui().perform(id, &A11yAction::MenuItem(item("Commit to Edit"))), Err(ActionError::Disabled));
-    assert_eq!(app.ui().perform(id, &A11yAction::Activate), Err(ActionError::Disabled));
+    assert_eq!(app.ui().core().perform(id, &A11yAction::MenuItem(item("Commit to Edit"))), Err(ActionError::Disabled));
+    assert_eq!(app.ui().core().perform(id, &A11yAction::Activate), Err(ActionError::Disabled));
     app.settle().await;
     assert_eq!(clicks.get_untracked(), 0);
 }
@@ -162,7 +163,7 @@ async fn shows_its_arrow_and_an_icon_before_its_caption_or_alone(app: TestApp) {
     assert!(alone < caption, "{alone} < {caption}");
     assert!(app.get(by_test_id("icon and caption")).native_state().props.contains(&Prop::Icon(plus())));
     assert!(app.get(button("New")).native_state().props.contains(&Prop::IconOnly(true)));
-    assert_eq!(app.ui().focus_order(app.window()).len(), 4);
+    assert_eq!(app.ui().core().focus_order(app.window()).len(), 4);
 }
 
 /// A new caption shows; one shown with its icon alone stays its name.

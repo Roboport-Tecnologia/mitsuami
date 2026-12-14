@@ -3,6 +3,7 @@
 //! platform, so the tests pick them with `platform!`. Sizes are each
 //! platform's own: tests only compare them.
 
+use mitsuami::core::UiCore;
 use mitsuami::core::backend::{CaptureError, Image};
 use mitsuami::core::{Prop, WidgetKind};
 use mitsuami::prelude::*;
@@ -60,10 +61,10 @@ async fn reads_as_an_image_named_by_its_label(app: TestApp) {
 
     app.expect(icon("Delete")).to_exist().await;
     assert!(has(&app, icon("Delete"), Prop::Label("Delete".into())));
-    let tree = app.ui().a11y_tree(app.window()).expect("a window");
+    let tree = app.ui().core().a11y_tree(app.window()).expect("a window");
     let names: Vec<_> = tree.walk().into_iter().filter(|n| n.role == Role::Image).map(|n| n.name.clone()).collect();
     assert_eq!(names, [Some("Delete".to_owned()), None]);
-    assert_eq!(app.ui().focus_order(app.window()).len(), 1);
+    assert_eq!(app.ui().core().focus_order(app.window()).len(), 1);
 }
 
 #[mitsuami_test::test]
@@ -144,7 +145,7 @@ async fn draws_in_its_colour(app: TestApp) {
     });
     app.expect(icon("Plain")).to_be_visible().await;
 
-    let image = match app.ui().capture(app.window()).await {
+    let image = match app.ui().core().capture(app.window()).await {
         Err(CaptureError::Unsupported) => return assert!(app.is_headless(), "only headless may lack capture"),
         Err(e) => panic!("capture failed: {e:?}"),
         Ok(image) => image,
@@ -192,7 +193,7 @@ async fn button_icons_take_the_colour_they_are_given(app: TestApp) {
     for pressed in [false, true] {
         on.set(pressed);
         app.settle().await;
-        let image = match app.ui().capture(app.window()).await {
+        let image = match app.ui().core().capture(app.window()).await {
             Err(CaptureError::Unsupported) => return assert!(app.is_headless(), "only headless may lack capture"),
             Err(e) => panic!("capture failed: {e:?}"),
             Ok(image) => image,
@@ -227,7 +228,7 @@ async fn menu_and_split_button_icons_take_the_colour_they_are_given(app: TestApp
     app.expect(menu.clone()).to_be_visible().await;
     assert!(has(&app, menu.clone(), Prop::TextColor(Color::rgb(255, 0, 0))));
     assert!(has(&app, split.clone(), Prop::TextColor(Color::rgb(255, 0, 0))));
-    let image = match app.ui().capture(app.window()).await {
+    let image = match app.ui().core().capture(app.window()).await {
         Err(CaptureError::Unsupported) => return assert!(app.is_headless(), "only headless may lack capture"),
         Err(e) => panic!("capture failed: {e:?}"),
         Ok(image) => image,
@@ -377,7 +378,7 @@ async fn the_apps_own_icon_draws_in_its_colour(app: TestApp) {
     });
     app.expect(icon("Plain")).to_be_visible().await;
 
-    let image = match app.ui().capture(app.window()).await {
+    let image = match app.ui().core().capture(app.window()).await {
         Err(CaptureError::Unsupported) => return assert!(app.is_headless(), "only headless may lack capture"),
         Err(e) => panic!("capture failed: {e:?}"),
         Ok(image) => image,

@@ -5,6 +5,7 @@
 //! Whether it snaps to the step is the platform's too, except on GTK, which
 //! has no stepped scale.
 
+use mitsuami::core::UiCore;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -138,8 +139,8 @@ async fn refuses_moves_while_disabled(app: TestApp) {
     app.mount(|| Slider::new("Off").value(10.0).enabled(false));
     let id = app.get_by_role(Role::Slider, "Off").id();
 
-    assert_eq!(app.ui().perform(id, &A11yAction::Increment), Err(ActionError::Disabled));
-    assert_eq!(app.ui().perform(id, &A11yAction::SetValue("20".into())), Err(ActionError::Disabled));
+    assert_eq!(app.ui().core().perform(id, &A11yAction::Increment), Err(ActionError::Disabled));
+    assert_eq!(app.ui().core().perform(id, &A11yAction::SetValue("20".into())), Err(ActionError::Disabled));
     app.settle().await;
     assert!(has(&app, by_role(Role::Slider, "Off"), Prop::Enabled(false)));
     assert!(has(&app, by_role(Role::Slider, "Off"), Prop::Number(10.0)));

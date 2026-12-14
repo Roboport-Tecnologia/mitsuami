@@ -2,6 +2,7 @@
 //! platform draws the tab strip and places the pages; every page stays
 //! mounted while it's hidden.
 
+use mitsuami::core::UiCore;
 use mitsuami::core::backend::CaptureError;
 use mitsuami::core::{Prop, WidgetKind};
 use mitsuami::prelude::*;
@@ -37,7 +38,7 @@ fn tabs(app: &TestApp) -> NodeId {
 
 /// Its pages' hosts, in order.
 fn pages(app: &TestApp) -> Vec<NodeId> {
-    app.ui().native_children(tabs(app))
+    app.ui().core().native_children(tabs(app))
 }
 
 /// The tabs, as `title` lines, the selected one starred.
@@ -128,14 +129,14 @@ async fn a_value_no_tab_has_shows_the_first(app: TestApp) {
 async fn every_page_is_as_big_as_the_biggest(app: TestApp) {
     let page = signal(Page::General);
     app.mount(move || Row::new().align(Align::Start).child(settings(page)));
-    let view = app.ui().window_frame(tabs(&app)).unwrap();
+    let view = app.ui().core().window_frame(tabs(&app)).unwrap();
 
     let mut shown = Vec::new();
     for title in ["General", "Network", "Advanced"] {
         app.get_by_role(Role::Tab, title).select().await;
         let page = pages(&app).into_iter().find(|p| app.ui().visible_rect(*p).is_some()).expect("a page shown");
-        shown.push(app.ui().window_frame(page).unwrap());
-        assert_eq!(app.ui().window_frame(tabs(&app)).unwrap(), view, "the view keeps its size");
+        shown.push(app.ui().core().window_frame(page).unwrap());
+        assert_eq!(app.ui().core().window_frame(tabs(&app)).unwrap(), view, "the view keeps its size");
     }
     assert!(shown.iter().all(|f| *f == shown[0]), "{shown:?}");
     let page = shown[0];
@@ -165,11 +166,11 @@ async fn its_pages_fill_it(app: TestApp) {
     let page = signal(Page::Network);
     app.mount(move || Column::new().grow(1.0).child(settings(page).grow(1.0)));
 
-    let view = app.ui().window_frame(tabs(&app)).unwrap();
-    let size = app.ui().window_size(app.window()).unwrap();
+    let view = app.ui().core().window_frame(tabs(&app)).unwrap();
+    let size = app.ui().core().window_size(app.window()).unwrap();
     assert!((view.height() - size.height).abs() < 1.0, "{view:?} in {size:?}");
     let shown = pages(&app)[1];
-    let frame = app.ui().window_frame(shown).unwrap();
+    let frame = app.ui().core().window_frame(shown).unwrap();
     let text = app.get_by_text("Network settings").frame();
     assert!(frame.height() > text.height() * 4.0, "{frame:?} for {text:?}");
     assert!(frame.width() > view.width() * 0.8, "{frame:?} in {view:?}");
@@ -188,8 +189,8 @@ async fn a_page_taller_than_it_scrolls(app: TestApp) {
         )
     });
 
-    let view = app.ui().window_frame(tabs(&app)).unwrap();
-    let shown = app.ui().window_frame(pages(&app)[0]).unwrap();
+    let view = app.ui().core().window_frame(tabs(&app)).unwrap();
+    let shown = app.ui().core().window_frame(pages(&app)[0]).unwrap();
     assert!(shown.max_y() <= view.max_y(), "{shown:?} in {view:?}");
     let scroller = app.get_by_test_id("scroller").frame();
     assert!(scroller.height() < 200.0, "{scroller:?}");
@@ -214,7 +215,7 @@ async fn it_is_as_wide_as_its_tabs(app: TestApp) {
     });
 
     let frame = |id: &str| {
-        let node = app.ui().inspect(app.window()).unwrap();
+        let node = app.ui().core().inspect(app.window()).unwrap();
         fn find(node: &mitsuami::core::NodeInfo, id: &str) -> Option<Rect> {
             if node.test_id.as_deref() == Some(id) {
                 return Some(node.frame);
@@ -236,11 +237,11 @@ async fn tab_reaches_only_the_page_shown(app: TestApp) {
 
     let apply = app.get_by_role(Role::Button, "Apply").id();
     let name = app.get_by_label("Name").id();
-    assert_eq!(app.ui().focus_order(app.window()), [tabs(&app), name, apply]);
+    assert_eq!(app.ui().core().focus_order(app.window()), [tabs(&app), name, apply]);
 
     app.get_by_role(Role::Tab, "Advanced").select().await;
     let verbose = app.get_by_role(Role::Checkbox, "Verbose logging").id();
-    assert_eq!(app.ui().focus_order(app.window()), [tabs(&app), verbose]);
+    assert_eq!(app.ui().core().focus_order(app.window()), [tabs(&app), verbose]);
 }
 
 #[mitsuami_test::test]
@@ -288,7 +289,7 @@ async fn picks_and_shows_pages_with(app: TestApp, style: TabsStyle) {
     let page = signal(Page::General);
     app.mount(move || settings(page).tabs_style(style));
 
-    let props = app.ui().native_state(tabs(&app)).unwrap().props;
+    let props = app.ui().core().native_state(tabs(&app)).unwrap().props;
     assert!(props.contains(&Prop::TabsStyle(style)), "{props:?}");
     assert_eq!(strip(&app), ["General *", "Network", "Advanced"]);
     app.get_by_role(Role::Tab, "Advanced").select().await;
@@ -321,9 +322,9 @@ async fn its_style_can_change(app: TestApp) {
     app.settle().await;
     assert_eq!(strip(&app), ["General", "Network *", "Advanced"]);
     app.expect(by_text("Network settings")).to_be_visible().await;
-    let view = app.ui().window_frame(tabs(&app)).unwrap();
+    let view = app.ui().core().window_frame(tabs(&app)).unwrap();
     let shown = pages(&app).into_iter().find(|p| app.ui().visible_rect(*p).is_some()).expect("a page shown");
-    let page_frame = app.ui().window_frame(shown).unwrap();
+    let page_frame = app.ui().core().window_frame(shown).unwrap();
     assert!(page_frame.y() > view.y() && page_frame.max_y() <= view.max_y(), "{page_frame:?} in {view:?}");
 }
 
@@ -342,7 +343,7 @@ async fn a_new_style_keeps_the_focus(app: TestApp) {
     style.set(TabsStyle::TabBar);
     app.settle().await;
     app.expect(by_label("Name")).to_be_focused().await;
-    match app.ui().capture(app.window()).await {
+    match app.ui().core().capture(app.window()).await {
         Err(CaptureError::Unsupported) => assert!(app.is_headless(), "only headless may lack capture"),
         Err(e) => panic!("capture failed: {e:?}"),
         Ok(_) => {}
@@ -369,7 +370,7 @@ async fn tabs_can_have_icons(app: TestApp) {
         ))
     });
 
-    let props = app.ui().native_state(tabs(&app)).expect("a tab view").props;
+    let props = app.ui().core().native_state(tabs(&app)).expect("a tab view").props;
     assert!(props.contains(&Prop::TabIcons(vec![gear.to_owned(), String::new()])), "{props:?}");
     assert_eq!(strip(&app), ["General *", "Network"]);
     app.get_by_role(Role::Tab, "Network").select().await;
@@ -469,7 +470,7 @@ async fn tabs_shown_again_are_laid_out_as_they_were(app: TestApp) {
     let strip_layout = Vec::<f64>::new;
 
     // Read once it's drawn, as the screen draws it.
-    let _ = app.ui().capture(app.window()).await;
+    let _ = app.ui().core().capture(app.window()).await;
     let before = strip_layout();
     shown.set(false);
     app.settle().await;
@@ -478,10 +479,10 @@ async fn tabs_shown_again_are_laid_out_as_they_were(app: TestApp) {
         std::thread::sleep(std::time::Duration::from_millis(50));
         app.settle().await;
     }
-    let _ = app.ui().capture(app.window()).await;
+    let _ = app.ui().core().capture(app.window()).await;
     shown.set(true);
     app.settle().await;
-    let _ = app.ui().capture(app.window()).await;
+    let _ = app.ui().core().capture(app.window()).await;
     assert_eq!(strip(&app), ["General *", "Network", "Advanced"]);
     // Its parts are back, none narrower than they were (SwiftUI may give
     // the tabs more of the strip's room after a hide, but never less).

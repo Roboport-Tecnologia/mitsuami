@@ -3,6 +3,7 @@
 //! chooses, follows reactive options and choices, and reads as a combo box
 //! named by its label whose value is the chosen option.
 
+use mitsuami::core::UiCore;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -137,8 +138,8 @@ async fn refuses_options_it_does_not_have_and_disabled_choices(app: TestApp) {
     let color = app.get_by_role(Role::ComboBox, "Color").id();
     let off = app.get_by_role(Role::ComboBox, "Off").id();
 
-    assert_eq!(app.ui().perform(color, &A11yAction::SetValue("Purple".into())), Err(ActionError::Unsupported));
-    assert_eq!(app.ui().perform(off, &A11yAction::SetValue("Red".into())), Err(ActionError::Disabled));
+    assert_eq!(app.ui().core().perform(color, &A11yAction::SetValue("Purple".into())), Err(ActionError::Unsupported));
+    assert_eq!(app.ui().core().perform(off, &A11yAction::SetValue("Red".into())), Err(ActionError::Disabled));
     app.settle().await;
     assert!(has(&app, by_role(Role::ComboBox, "Off"), Prop::Enabled(false)));
     app.expect(by_role(Role::ComboBox, "Color")).to_have_value("Red").await;

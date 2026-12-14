@@ -4,6 +4,7 @@
 //! platform's divider, whose thickness differs per platform: tests read it
 //! from the metrics, and compare the rest.
 
+use mitsuami::core::UiCore;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -183,12 +184,12 @@ async fn the_divider_is_drawn_where_the_app_moves_it(app: TestApp) {
     // Shown as resized, as the screen would (a split view's first capture
     // works out its divider; the next draws it).
     for _ in 0..2 {
-        let _ = app.ui().capture(app.window()).await;
+        let _ = app.ui().core().capture(app.window()).await;
     }
     position.set(320.0);
     app.settle().await;
 
-    let image = match app.ui().capture(app.window()).await {
+    let image = match app.ui().core().capture(app.window()).await {
         Err(CaptureError::Unsupported) => return assert!(app.is_headless(), "only headless may lack capture"),
         Err(e) => panic!("capture failed: {e:?}"),
         Ok(image) => image,
@@ -280,12 +281,12 @@ async fn a_hidden_pane_draws_no_divider(app: TestApp) {
     });
     app.resize(600.0, 300.0).await;
     for _ in 0..2 {
-        let _ = app.ui().capture(app.window()).await;
+        let _ = app.ui().core().capture(app.window()).await;
     }
     hide_first.set(true);
     app.settle().await;
 
-    let image = match app.ui().capture(app.window()).await {
+    let image = match app.ui().core().capture(app.window()).await {
         Err(CaptureError::Unsupported) => return assert!(app.is_headless(), "only headless may lack capture"),
         Err(e) => panic!("capture failed: {e:?}"),
         Ok(image) => image,

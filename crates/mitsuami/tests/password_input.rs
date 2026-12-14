@@ -2,6 +2,7 @@
 //! field does, hides it as the platform does, and reads as a text field
 //! named by its label or placeholder whose value is never exposed.
 
+use mitsuami::core::UiCore;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -119,7 +120,7 @@ async fn a_disabled_field_takes_no_input(app: TestApp) {
     app.mount(|| PasswordInput::new().a11y_label("Password").enabled(false));
     let field = app.get_by_label("Password");
     app.expect(by_label("Password")).to_be_disabled().await;
-    assert_eq!(app.ui().perform(field.id(), &A11yAction::SetValue("pw".into())), Err(ActionError::Disabled));
+    assert_eq!(app.ui().core().perform(field.id(), &A11yAction::SetValue("pw".into())), Err(ActionError::Disabled));
 }
 
 #[mitsuami_test::test]

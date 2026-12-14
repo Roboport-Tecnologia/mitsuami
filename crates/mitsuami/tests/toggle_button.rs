@@ -3,6 +3,7 @@
 //! it's pressed, reports the user's clicks, and follows the app's value
 //! without reporting it.
 
+use mitsuami::core::UiCore;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -77,7 +78,7 @@ async fn refuses_clicks_while_disabled(app: TestApp) {
 
     app.expect(bold()).to_be_disabled().await;
     let id = app.get(bold()).id();
-    assert_eq!(app.ui().perform(id, &A11yAction::Activate), Err(ActionError::Disabled));
+    assert_eq!(app.ui().core().perform(id, &A11yAction::Activate), Err(ActionError::Disabled));
     assert!(!on.get_untracked());
 }
 
@@ -126,7 +127,7 @@ async fn is_drawn_as_tall_as_its_frame(app: TestApp) {
     let frame = app.get(bold()).frame();
     assert_eq!(frame.height(), 42.0);
 
-    let image = match app.ui().capture(app.window()).await {
+    let image = match app.ui().core().capture(app.window()).await {
         Err(CaptureError::Unsupported) => return assert!(app.is_headless(), "only headless may lack capture"),
         Err(e) => panic!("capture failed: {e:?}"),
         Ok(image) => image,

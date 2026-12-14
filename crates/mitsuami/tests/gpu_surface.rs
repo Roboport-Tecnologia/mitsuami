@@ -6,6 +6,7 @@
 //! `text_input` what the keys type; its pointer lock and keyboard grab end
 //! as the platform ends them.
 
+use mitsuami::core::UiCore;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -393,7 +394,7 @@ async fn is_in_the_tab_order(app: TestApp) {
     let (_log, on_input) = input_log();
     app.mount(move || Column::new().children((TextInput::new().a11y_label("Before"), taking_input(on_input))));
     app.settle().await;
-    let order = app.ui().focus_order(app.window());
+    let order = app.ui().core().focus_order(app.window());
     assert_eq!(order, [app.get_by_label("Before").id(), app.get(screen()).id()]);
 
     app.get_by_label("Before").press(Key::Tab).await;
@@ -405,7 +406,7 @@ async fn is_in_the_tab_order(app: TestApp) {
 async fn takes_no_focus_without_input(app: TestApp) {
     app.mount(|| Column::new().children((TextInput::new().a11y_label("Before"), surface_only())));
     app.settle().await;
-    assert_eq!(app.ui().focus_order(app.window()), [app.get_by_label("Before").id()]);
+    assert_eq!(app.ui().core().focus_order(app.window()), [app.get_by_label("Before").id()]);
 }
 
 fn surface_only() -> GpuSurface {

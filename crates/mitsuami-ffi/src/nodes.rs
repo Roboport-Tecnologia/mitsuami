@@ -1,5 +1,6 @@
 //! Nodes: made by kind, put in the tree, destroyed.
 
+use mitsuami::core::UiCore;
 use std::collections::HashSet;
 
 use mitsuami::core::style::Display;
@@ -483,7 +484,7 @@ impl Beside {
     /// The children of `parent` but `except`.
     fn children(ui: &Ui, parent: NodeId, except: Option<NodeId>) -> Beside {
         let is_sidebar = |c: &NodeId| ui.kind(*c) == Some(WidgetKind::Sidebar);
-        ui.with_children(parent, |children| {
+        ui.core().with_children(parent, |children| {
             // A sidebar goes last (see `rank`).
             let last = children.iter().rev().find(|c| Some(**c) != except);
             Beside { any: last.is_some(), sidebar: last.is_some_and(is_sidebar) }
@@ -598,7 +599,7 @@ pub(crate) fn place(ui: &Ui, parent: NodeId, child: NodeId, index: Option<usize>
     // Children are in rank order, and the higher ranks are few and last:
     // counting from the ends costs little for the common case, content
     // appended to a container of content.
-    let (first, last) = ui.with_children(parent, |children| {
+    let (first, last) = ui.core().with_children(parent, |children| {
         let rank_of = |c: &NodeId| ui.kind(*c).map_or(0, rank);
         let siblings = || children.iter().filter(|c| **c != child);
         let count = siblings().count();

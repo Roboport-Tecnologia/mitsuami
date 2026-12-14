@@ -1,5 +1,6 @@
 //! Starting an app on the native backend of the target platform.
 
+use mitsuami_core::UiCore;
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -244,10 +245,10 @@ impl App {
         let (info, locales, windows, setups) = (self.info, self.locales, self.windows, self.setups);
         let runs_without_windows = self.runs_without_windows;
         let setup = move |ui: &Ui| {
-            ui.set_runs_without_windows(runs_without_windows);
+            ui.core().set_runs_without_windows(runs_without_windows);
             // Before any window, so the first is in the app's language.
             if let Some(locales) = locales {
-                ui.set_locales(locales);
+                ui.core().set_locales(locales);
             }
             // The app scope makes the Ui available to every component
             // (`inject::<Ui>()`, `spawn_local`, `sleep`) and holds the

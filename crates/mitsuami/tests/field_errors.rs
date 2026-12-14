@@ -5,6 +5,7 @@
 //! The app shows the message by the field.
 
 use mitsuami::core::Prop;
+use mitsuami::core::UiCore;
 use mitsuami::prelude::*;
 use mitsuami_test::prelude::*;
 
@@ -18,7 +19,7 @@ fn error(app: &TestApp, query: Query) -> Option<Option<String>> {
 /// Whether it's read as invalid, and its description.
 fn read(app: &TestApp, query: Query) -> (bool, Option<String>) {
     let id = app.get(query).id();
-    let tree = app.ui().a11y_tree(app.window()).expect("a window");
+    let tree = app.ui().core().a11y_tree(app.window()).expect("a window");
     let node = tree.walk().into_iter().find(|n| n.id == id).expect("in the tree").clone();
     (node.invalid, node.description)
 }

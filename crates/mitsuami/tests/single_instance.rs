@@ -4,6 +4,7 @@
 //! `TestApp::reopen` does here; bringing the window forward is the
 //! backend's, before the handlers run, so it isn't checked headless.
 
+use mitsuami::core::UiCore;
 #[allow(dead_code)]
 #[path = "../examples/single_instance.rs"]
 mod example;
@@ -55,7 +56,7 @@ async fn without_a_handler_nothing_runs(app: TestApp) {
 
 #[mitsuami_test::test]
 async fn a_windowless_app_opens_its_window_from_the_handler(app: TestApp) {
-    app.ui().set_runs_without_windows(true);
+    app.ui().core().set_runs_without_windows(true);
     let owner = Owner::new_root();
     owner.with(|| {
         // `on_reopen` finds the Ui in its scope, as in the app scope.
@@ -63,16 +64,16 @@ async fn a_windowless_app_opens_its_window_from_the_handler(app: TestApp) {
         _ = example::window(true).build(app.ui());
     });
     app.settle().await;
-    assert!(app.ui().windows().is_empty(), "started hidden");
+    assert!(app.ui().core().windows().is_empty(), "started hidden");
 
     app.reopen(launch(&["again"])).await;
-    assert_eq!(app.ui().windows().len(), 1);
+    assert_eq!(app.ui().core().windows().len(), 1);
     app.expect(by_test_id("launches")).to_have_text("again, in /home/me").await;
 }
 
 #[mitsuami_test::test]
 async fn a_launch_can_quit_it(app: TestApp) {
-    app.ui().set_runs_without_windows(true);
+    app.ui().core().set_runs_without_windows(true);
     let owner = Owner::new_root();
     owner.with(|| {
         // `on_reopen` finds the Ui in its scope, as in the app scope.
@@ -80,10 +81,10 @@ async fn a_launch_can_quit_it(app: TestApp) {
         _ = example::window(true).build(app.ui());
     });
     app.settle().await;
-    assert!(!app.ui().should_end());
+    assert!(!app.ui().core().should_end());
     app.reopen(launch(&["stop"])).await;
-    assert!(app.ui().should_end());
-    assert!(app.ui().windows().is_empty(), "stop doesn't open the window");
+    assert!(app.ui().core().should_end());
+    assert!(app.ui().core().windows().is_empty(), "stop doesn't open the window");
 }
 
 mitsuami_test::main!();

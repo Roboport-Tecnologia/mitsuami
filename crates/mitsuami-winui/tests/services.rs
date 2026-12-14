@@ -12,7 +12,7 @@ mod checks {
     use std::time::{Duration, Instant};
 
     use mitsuami_core::services::{Alert, Menu, MenuBar, MenuItem, OpenFile, Shortcut};
-    use mitsuami_core::{Modality, NodeId, Prop, Size, Ui};
+    use mitsuami_core::{Modality, NodeId, Prop, Size, Ui, UiCore};
     use mitsuami_reactive::signal;
     use mitsuami_winui::bindings as w;
     use mitsuami_winui::{BackendOptions, WinUiBackend, WinUiHandle};
@@ -37,7 +37,7 @@ mod checks {
         while !done() {
             assert!(Instant::now() < deadline, "timed out waiting for {what}");
             mitsuami_winui::pump();
-            ui.tick();
+            ui.core().tick();
             std::thread::sleep(Duration::from_millis(10));
         }
     }
@@ -69,7 +69,7 @@ mod checks {
 
     fn window(f: &Fixture, title: &str) -> NodeId {
         let window = f.ui.create_window(title, Size::new(400.0, 300.0));
-        f.ui.tick();
+        f.ui.core().tick();
         window
     }
 
@@ -95,7 +95,7 @@ mod checks {
             *w.borrow_mut() = Some(write.await);
             *r.borrow_mut() = ui.clipboard_text().await;
         });
-        f.ui.tick();
+        f.ui.core().tick();
         assert_eq!(*written.borrow(), Some(Ok(())));
         assert_eq!(read.borrow().as_deref(), Some("mitsuami ✓"));
     }
@@ -115,7 +115,7 @@ mod checks {
                 )
                 .menu(Menu::new("View").item(MenuItem::new("Zoom"))),
         );
-        f.ui.tick();
+        f.ui.core().tick();
 
         let bar = find_menu_bar(f, window).expect("a MenuBar in the window");
         let menus = bar.cast::<w::IMenuBar>().unwrap().Items().unwrap();
@@ -135,11 +135,11 @@ mod checks {
         assert!(!file.GetAt(1).unwrap().cast::<w::IControl>().unwrap().IsEnabled().unwrap());
 
         invoke(&new);
-        f.ui.tick();
+        f.ui.core().tick();
         assert_eq!(chosen.get(), 1, "the handler ran");
         f.ui.set_menu(MenuBar::new());
         f.ui.destroy(window);
-        f.ui.tick();
+        f.ui.core().tick();
     }
 
     fn menu_bar(f: &Fixture, window: NodeId) -> Option<windows_collections::IVector<w::MenuBarItem>> {
@@ -178,7 +178,7 @@ mod checks {
                     .submenu(Menu::new("Tools").item(MenuItem::new("Options"))),
             ),
         );
-        f.ui.tick();
+        f.ui.core().tick();
 
         let menus = menu_bar(f, host).expect("a MenuBar in the window");
         assert_eq!(titles(&menus), ["File", "View"]);
@@ -199,17 +199,17 @@ mod checks {
 
         sidebar.set(false);
         zoom.set(2);
-        f.ui.tick();
+        f.ui.core().tick();
         assert!(!toggle.cast::<w::IToggleMenuFlyoutItem>().unwrap().IsChecked().unwrap(), "the same item, updated");
         assert!(!radio(2).IsChecked().unwrap() && radio(3).IsChecked().unwrap());
 
         f.ui.set_window_menu(host, MenuBar::new());
         f.ui.set_menu(MenuBar::new());
-        f.ui.tick();
+        f.ui.core().tick();
         assert!(menu_bar(f, host).is_none(), "no menus, no bar");
         f.ui.destroy(host);
         f.ui.destroy(other);
-        f.ui.tick();
+        f.ui.core().tick();
     }
 
     /// Windows dialogs have no menu bar of the app's: only their own.
@@ -220,7 +220,7 @@ mod checks {
         f.ui.set_prop(dialog, Prop::Modal { owner: Some(main), modality: Modality::Window });
         f.ui.set_menu(MenuBar::new().menu(Menu::new("File").item(MenuItem::new("New"))));
         f.ui.set_window_menu(dialog, MenuBar::new().menu(Menu::new("Format").item(MenuItem::new("Bold"))));
-        f.ui.tick();
+        f.ui.core().tick();
         let bar = find_menu_bar(f, dialog).expect("the dialog's own MenuBar");
         let menus = bar.cast::<w::IMenuBar>().unwrap().Items().unwrap();
         let titles: Vec<String> = (0..menus.Size().unwrap())
@@ -230,7 +230,7 @@ mod checks {
         f.ui.destroy(dialog);
         f.ui.destroy(main);
         f.ui.set_menu(MenuBar::new());
-        f.ui.tick();
+        f.ui.core().tick();
     }
 
     pub fn alerts_are_answered_through_their_dialog(f: &Fixture) {
@@ -256,7 +256,7 @@ mod checks {
 
         assert_eq!(*answer.borrow(), Some(2), "the last button is the dialog's close button");
         f.ui.destroy(window);
-        f.ui.tick();
+        f.ui.core().tick();
     }
 
     /// The file dialog's top-level window, owned by our process.
@@ -296,7 +296,7 @@ mod checks {
 
         assert_eq!(*answer.borrow(), Some(None), "cancelled");
         f.ui.destroy(window);
-        f.ui.tick();
+        f.ui.core().tick();
     }
 
     /// Destroying their window cancels both: the alert answers its close
@@ -316,7 +316,7 @@ mod checks {
         pump_until(&f.ui, "the file dialog", || file_dialog().is_some());
 
         f.ui.destroy(window);
-        f.ui.tick();
+        f.ui.core().tick();
         pump_until(&f.ui, "the answers", || *answers.borrow() == (Some(1), Some(None)));
         pump_until(&f.ui, "the file dialog to close", || file_dialog().is_none());
     }
@@ -338,7 +338,7 @@ mod checks {
         drop(open);
         pump_until(&f.ui, "the file dialog to close", || file_dialog().is_none());
         f.ui.destroy(window);
-        f.ui.tick();
+        f.ui.core().tick();
     }
 
     /// Withdrawing ids nothing has shows nothing and answers nothing; it
@@ -348,7 +348,7 @@ mod checks {
     pub fn withdrawing_unknown_notifications_does_nothing(f: &Fixture) {
         f.ui.withdraw_notification("mitsuami-never-shown");
         f.ui.withdraw_notification(&"x".repeat(100));
-        f.ui.tick();
+        f.ui.core().tick();
         mitsuami_winui::pump();
     }
 }

@@ -2,6 +2,7 @@
 //! not at all, and raw platform settings. How scroll views lay out and
 //! scroll is in the conformance suite.
 
+use mitsuami::core::UiCore;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -27,7 +28,7 @@ async fn without_scroll_bars_it_still_scrolls(app: TestApp) {
     app.get_by_test_id("scroller").scroll_by(0.0, 50.0).await;
 
     let scroller = app.get_by_test_id("scroller").id();
-    assert_eq!(app.ui().scroll_offset(scroller), Some(Point::new(0.0, 50.0)));
+    assert_eq!(app.ui().core().scroll_offset(scroller), Some(Point::new(0.0, 50.0)));
 }
 
 #[mitsuami_test::test]
@@ -45,7 +46,7 @@ async fn a_horizontal_scroll_view_without_scroll_bars_scrolls_sideways_only(app:
     app.get_by_test_id("scroller").scroll_by(1000.0, 1000.0).await;
 
     let scroller = app.get_by_test_id("scroller").id();
-    assert_eq!(app.ui().scroll_offset(scroller), Some(Point::new(200.0, 0.0)));
+    assert_eq!(app.ui().core().scroll_offset(scroller), Some(Point::new(200.0, 0.0)));
 }
 
 /// Scroll bars come and go, and the scroll view keeps its offset.
@@ -61,7 +62,7 @@ async fn scroll_bars_follow_their_signal(app: TestApp) {
     assert!(shows(&app, Prop::ScrollBars(false)));
     assert!(shows(&app, Prop::ScrollAxes(ScrollAxes::Vertical)));
     let scroller = app.get_by_test_id("scroller").id();
-    assert_eq!(app.ui().scroll_offset(scroller), Some(Point::new(0.0, 30.0)));
+    assert_eq!(app.ui().core().scroll_offset(scroller), Some(Point::new(0.0, 30.0)));
 
     bars.set(true);
     app.settle().await;
@@ -77,7 +78,7 @@ async fn scroll_bars_follow_their_signal(app: TestApp) {
 async fn content_fills_the_viewport_the_scroll_bars_leave(app: TestApp) {
     app.mount(|| ScrollView::new().width(200).height(100).test_id("scroller").children(rows(20)));
     let scroller = app.get_by_test_id("scroller").id();
-    let viewport = app.ui().viewport(scroller).unwrap();
+    let viewport = app.ui().core().viewport(scroller).unwrap();
     let frame = app.get_by_test_id("scroller").frame();
     assert!(viewport.width() <= frame.width() && viewport.height() <= frame.height());
     let row = app.get_by_test_id("row0").frame();
@@ -85,7 +86,7 @@ async fn content_fills_the_viewport_the_scroll_bars_leave(app: TestApp) {
 
     // Scrolled to the end, the last row's bottom is the viewport's.
     app.get_by_test_id("scroller").scroll_by(0.0, 1000.0).await;
-    assert_eq!(app.ui().scroll_offset(scroller), Some(Point::new(0.0, 400.0 - viewport.height())));
+    assert_eq!(app.ui().core().scroll_offset(scroller), Some(Point::new(0.0, 400.0 - viewport.height())));
     assert_eq!(app.get_by_test_id("row19").frame().max_y(), viewport.max_y());
 }
 
@@ -102,14 +103,14 @@ async fn scroll_bars_that_take_room_narrow_the_content(app: TestApp) {
     let scroller = app.get_by_test_id("scroller").id();
     app.headless().set_viewport_insets(scroller, Insets::new(0.0, 15.0, 0.0, 0.0));
     app.settle().await;
-    assert_eq!(app.ui().viewport(scroller), Some(Rect::new(0.0, 0.0, 185.0, 100.0)));
+    assert_eq!(app.ui().core().viewport(scroller), Some(Rect::new(0.0, 0.0, 185.0, 100.0)));
     assert_eq!(app.get_by_test_id("row0").frame(), Rect::new(0.0, 0.0, 185.0, 20.0));
 
     app.headless().set_viewport_insets(scroller, Insets::new(0.0, 0.0, 15.0, 15.0));
     app.settle().await;
     assert_eq!(app.get_by_test_id("row0").frame(), Rect::new(15.0, 0.0, 185.0, 20.0));
     app.get_by_test_id("scroller").scroll_by(0.0, 1000.0).await;
-    assert_eq!(app.ui().scroll_offset(scroller), Some(Point::new(0.0, 315.0)));
+    assert_eq!(app.ui().core().scroll_offset(scroller), Some(Point::new(0.0, 315.0)));
     assert_eq!(app.get_by_test_id("row19").frame().max_y(), 85.0);
 
     // Overlay scroll bars again: the content takes the whole view.

@@ -1,6 +1,7 @@
 //! Events: what happens, delivered to the instance's callback as a struct
 //! whose `type` says which.
 
+use mitsuami::core::UiCore;
 use std::task::Poll;
 
 use std::collections::HashSet;
@@ -1125,7 +1126,7 @@ pub(crate) fn check_names() {
         .into_iter()
         .filter(|id| {
             let id = NodeId::from_raw(*id);
-            match ui.a11y_role(id) {
+            match ui.core().a11y_role(id) {
                 Some(role) => nameable(role),
                 None => ui.kind(id).is_some_and(|kind| {
                     matches!(
@@ -1160,10 +1161,10 @@ pub(crate) fn check_names() {
     // The accessibility tree is the native tree's: bring it up to date
     // first, as a capture does.
     if !windows.is_empty() {
-        ui.commit();
+        ui.core().commit();
     }
     for window in windows {
-        if let Some(tree) = ui.a11y_tree(window) {
+        if let Some(tree) = ui.core().a11y_tree(window) {
             walk(&tree, &ids, &mut found);
         }
     }

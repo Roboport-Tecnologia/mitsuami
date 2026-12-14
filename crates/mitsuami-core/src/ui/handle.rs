@@ -3,8 +3,8 @@
 //! Views, the builders and the reactive layer only ever call these. Two
 //! things can carry them out: the [`Core`], with its tree, layout and
 //! backends, and (in a plug-in) the C API's calls into a host's core.
-//! Everything else a `Ui` has (running it, testing it) is the core's alone,
-//! reached through `Deref`.
+//! Everything else (running a UI, testing it) is the core's alone, reached
+//! with [`UiCore::core`].
 
 use std::any::Any;
 use std::future::Future;
@@ -132,8 +132,8 @@ pub trait Operations: Any {
 /// Handle to a UI instance: what views are built on. Cheap to clone; all
 /// clones share the same state.
 ///
-/// On the [`Core`], it derefs to it, for what only the core does: running
-/// the UI (`tick`, `commit`), its services and testing it.
+/// What only the core does, running the UI (`tick`, `commit`) and testing
+/// it, is [`Core`]'s, reached with [`UiCore::core`].
 #[derive(Clone)]
 pub struct Ui(Rc<dyn Operations>);
 
@@ -148,14 +148,6 @@ impl WeakUi {
 
     pub fn upgrade(&self) -> Option<Ui> {
         self.0.upgrade().map(Ui)
-    }
-}
-
-impl std::ops::Deref for Ui {
-    type Target = Core;
-
-    fn deref(&self) -> &Core {
-        self.core().expect("mitsuami: this runs on the core only, and this Ui is a plug-in's")
     }
 }
 
@@ -175,9 +167,10 @@ impl Ui {
         Ui(core)
     }
 
-    /// The core behind this handle, if it's one.
-    pub fn core(&self) -> Option<&Core> {
-        self.0.as_any().downcast_ref::<Core>()
+    /// What carries out this handle's operations, if it's a `T`: the
+    /// core, in a host.
+    pub fn host<T: Any>(&self) -> Option<&T> {
+        self.0.as_any().downcast_ref::<T>()
     }
 
     pub fn downgrade(&self) -> WeakUi {
@@ -782,5 +775,17 @@ impl Operations for Core {
 
     fn quit(&self) {
         Core::quit(self);
+    }
+}
+
+/// The core behind a host's [`Ui`]: what runs it and tests it.
+pub trait UiCore {
+    /// The core. Panics on a `Ui` that isn't one (a plug-in's).
+    fn core(&self) -> &Core;
+}
+
+impl UiCore for Ui {
+    fn core(&self) -> &Core {
+        self.host::<Core>().expect("mitsuami: this runs on the core only, and this Ui is a plug-in's")
     }
 }

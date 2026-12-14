@@ -1,3 +1,4 @@
+use mitsuami_core::UiCore;
 use mitsuami_core::services::{MenuEntry, Shortcut, find_menu_item};
 use mitsuami_core::{
     A11yAction, A11yNode, Key, NativeState, NodeId, Point, Rect, Role, RowDrop, RowKey, SyntheticInput, WidgetKind,
@@ -26,13 +27,13 @@ impl<'a> Locator<'a> {
 
     fn all(&self) -> Vec<A11yNode> {
         let mut out = Vec::new();
-        for window in self.app.ui().windows() {
-            let Some(tree) = self.app.ui().a11y_tree(window) else { continue };
+        for window in self.app.ui().core().windows() {
+            let Some(tree) = self.app.ui().core().a11y_tree(window) else { continue };
             let semantic = tree.walk();
             if let Query::TestId(test_id) = &self.query {
                 // Test ids also reach nodes the a11y tree leaves out, such as
                 // plain layout containers.
-                let Some(native) = self.app.ui().inspect(window) else { continue };
+                let Some(native) = self.app.ui().core().inspect(window) else { continue };
                 let mut stack = vec![native];
                 while let Some(node) = stack.pop() {
                     if node.test_id.as_ref() == Some(test_id) {
@@ -154,13 +155,13 @@ impl<'a> Locator<'a> {
     /// What the native widget actually shows.
     pub fn native_state(&self) -> NativeState {
         let id = self.id();
-        self.app.ui().native_state(id).unwrap_or_else(|| self.fail(&format!("{id} has no native widget")))
+        self.app.ui().core().native_state(id).unwrap_or_else(|| self.fail(&format!("{id} has no native widget")))
     }
 
     async fn act(&self, action: A11yAction) {
         self.app.settle().await;
         let node = self.node();
-        if let Err(e) = self.app.ui().perform(node.id, &action) {
+        if let Err(e) = self.app.ui().core().perform(node.id, &action) {
             self.fail(&format!("cannot {action:?} {}: {e}", self.query));
         }
         self.app.settle().await;
@@ -168,7 +169,7 @@ impl<'a> Locator<'a> {
 
     async fn input(&self, input: SyntheticInput) {
         let node = self.node();
-        if let Err(e) = self.app.ui().synthesize(node.id, &input) {
+        if let Err(e) = self.app.ui().core().synthesize(node.id, &input) {
             let pressed = match &input {
                 SyntheticInput::Key(key) => format!("{key:?}"),
                 SyntheticInput::Shortcut(shortcut) => format!("{shortcut:?}"),
@@ -201,7 +202,7 @@ impl<'a> Locator<'a> {
             (Some(WidgetKind::Container | WidgetKind::Group), _, _)
                 if find_prop!(self.app.ui().props(node.id), Click) == Some(true) =>
             {
-                if let Err(e) = self.app.ui().synthesize(node.id, &SyntheticInput::SingleClick) {
+                if let Err(e) = self.app.ui().core().synthesize(node.id, &SyntheticInput::SingleClick) {
                     panic!("cannot click node {}: {e}", node.id);
                 }
                 self.app.settle().await;
@@ -352,7 +353,7 @@ impl<'a> Locator<'a> {
     pub async fn scroll_by(&self, dx: f32, dy: f32) {
         self.app.settle().await;
         let node = self.node();
-        if let Err(e) = self.app.ui().synthesize(node.id, &SyntheticInput::Scroll { dx, dy }) {
+        if let Err(e) = self.app.ui().core().synthesize(node.id, &SyntheticInput::Scroll { dx, dy }) {
             self.fail(&format!("cannot scroll {}: {e}", self.query));
         }
         self.app.settle().await;
@@ -379,7 +380,7 @@ impl<'a> Locator<'a> {
             return self.act(A11yAction::Activate).await;
         }
         let id = node.id;
-        if let Err(e) = self.app.ui().synthesize(id, &SyntheticInput::DoubleClick) {
+        if let Err(e) = self.app.ui().core().synthesize(id, &SyntheticInput::DoubleClick) {
             panic!("cannot double-click node {id}: {e}");
         }
         self.app.settle().await;
@@ -448,7 +449,7 @@ impl<'a> Locator<'a> {
             }
             None => RowDrop::End,
         };
-        if let Err(e) = self.app.ui().synthesize(list, &SyntheticInput::MoveRows { rows, to }) {
+        if let Err(e) = self.app.ui().core().synthesize(list, &SyntheticInput::MoveRows { rows, to }) {
             self.fail(&format!("cannot {what} {}: {e}", self.query));
         }
         self.app.settle().await;
@@ -473,7 +474,7 @@ impl<'a> Locator<'a> {
     async fn drag(&self, input: SyntheticInput, what: &str) {
         self.app.settle().await;
         let node = self.node();
-        if let Err(e) = self.app.ui().synthesize(node.id, &input) {
+        if let Err(e) = self.app.ui().core().synthesize(node.id, &input) {
             self.fail(&format!("cannot {what} {}: {e}", self.query));
         }
         self.app.settle().await;
@@ -547,7 +548,7 @@ impl<'a> Locator<'a> {
         let Some(index) = suggestions.iter().position(|s| s.title == title) else {
             self.fail(&format!("{} suggests no {title:?}", self.query))
         };
-        if let Err(e) = self.app.ui().perform(id, &A11yAction::ChooseSuggestion(index)) {
+        if let Err(e) = self.app.ui().core().perform(id, &A11yAction::ChooseSuggestion(index)) {
             self.fail(&format!("cannot choose the suggestion {title:?} of {}: {e}", self.query));
         }
         self.app.settle().await;
@@ -576,7 +577,7 @@ impl<'a> Locator<'a> {
             let Some(item) = find_menu_item(&menu, path) else {
                 self.fail(&format!("the menu of {} has no item {path:?}", self.query))
             };
-            if let Err(e) = self.app.ui().perform(id, &A11yAction::MenuItem(item.id)) {
+            if let Err(e) = self.app.ui().core().perform(id, &A11yAction::MenuItem(item.id)) {
                 self.fail(&format!("cannot choose {path:?} in the menu of {}: {e}", self.query));
             }
             return self.app.settle().await;
@@ -592,7 +593,7 @@ impl<'a> Locator<'a> {
             (Some(WidgetKind::Sidebar), Role::ListItem) => A11yAction::SidebarItemMenuItem(item.id),
             _ => A11yAction::ContextMenuItem(item.id),
         };
-        if let Err(e) = self.app.ui().perform(node, &action) {
+        if let Err(e) = self.app.ui().core().perform(node, &action) {
             self.fail(&format!("cannot choose {path:?} in the context menu of {}: {e}", self.query));
         }
         self.app.settle().await;
@@ -603,7 +604,7 @@ impl<'a> Locator<'a> {
     pub async fn click_at(&self, x: f32, y: f32) {
         self.app.settle().await;
         let node = self.node();
-        if let Err(e) = self.app.ui().synthesize(node.id, &SyntheticInput::Click(Point::new(x, y))) {
+        if let Err(e) = self.app.ui().core().synthesize(node.id, &SyntheticInput::Click(Point::new(x, y))) {
             self.fail(&format!("cannot click {} at {x},{y}: {e}", self.query));
         }
         self.app.settle().await;
@@ -629,7 +630,7 @@ impl<'a> Expectation<'a> {
         loop {
             app.settle().await;
             let Err(message) = ok(&self.locator) else { return };
-            if app.ui().pending_tasks() == 0 || std::time::Instant::now() > deadline {
+            if app.ui().core().pending_tasks() == 0 || std::time::Instant::now() > deadline {
                 self.locator.fail(&format!("expected {}: {message}", self.locator.query));
             }
             std::thread::sleep(std::time::Duration::from_millis(2));

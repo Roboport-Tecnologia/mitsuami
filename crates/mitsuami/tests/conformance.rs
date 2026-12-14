@@ -5,6 +5,7 @@
 //! Assertions are relative ("wider", "taller", "non-empty") wherever the
 //! platform's metrics decide the numbers.
 
+use mitsuami::core::UiCore;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -289,7 +290,7 @@ async fn disabled_controls_refuse_actions(app: TestApp) {
         let id = app.get(query.clone()).id();
         let action =
             if matches!(query, Query::Label(_)) { A11yAction::SetValue("x".into()) } else { A11yAction::Activate };
-        assert_eq!(app.ui().perform(id, &action), Err(ActionError::Disabled), "{query}");
+        assert_eq!(app.ui().core().perform(id, &action), Err(ActionError::Disabled), "{query}");
     }
 }
 
@@ -360,6 +361,7 @@ async fn native_children_follow_core_order(app: TestApp) {
             .iter()
             .map(|id| {
                 app.ui()
+                    .core()
                     .native_state(*id)
                     .unwrap()
                     .props
@@ -411,7 +413,7 @@ fn rows(count: usize) -> Vec<Container> {
 
 fn scroll_content(app: &TestApp, scroller: &str) -> Rect {
     let id = app.get_by_test_id(scroller).id();
-    let content = app.ui().native_children(id)[0];
+    let content = app.ui().core().native_children(id)[0];
     app.ui().frame(content).unwrap()
 }
 
@@ -437,7 +439,7 @@ async fn scroll_into_view_reveals_content(app: TestApp) {
 
     // Row 15 spans 300..320; the smallest scroll that shows it is 220.
     let scroller = app.get_by_test_id("scroller").id();
-    assert_eq!(app.ui().scroll_offset(scroller), Some(Point::new(0.0, 220.0)));
+    assert_eq!(app.ui().core().scroll_offset(scroller), Some(Point::new(0.0, 220.0)));
     assert_eq!(seen.get_untracked(), Some(Point::new(0.0, 220.0)));
     assert!(app.get_by_test_id("row15").is_visible());
     assert!(!app.get_by_test_id("row0").is_visible());
@@ -480,13 +482,13 @@ async fn horizontal_scroll_views_scroll_sideways_only(app: TestApp) {
     // As high as the viewport: the whole view where the scroll bar
     // overlays the content, less its row where it doesn't (Breeze's).
     let scroller = app.get_by_test_id("scroller").id();
-    let viewport = app.ui().viewport(scroller).unwrap();
+    let viewport = app.ui().core().viewport(scroller).unwrap();
     assert!(viewport.height() <= 40.0);
     assert_eq!(scroll_content(&app, "scroller").size, Size::new(300.0, viewport.height()));
 
     app.get_by_test_id("scroller").scroll_by(1000.0, 1000.0).await;
 
-    assert_eq!(app.ui().scroll_offset(scroller), Some(Point::new(300.0 - viewport.width(), 0.0)));
+    assert_eq!(app.ui().core().scroll_offset(scroller), Some(Point::new(300.0 - viewport.width(), 0.0)));
     assert!(app.get_by_test_id("col9").is_visible());
 }
 
@@ -530,7 +532,7 @@ async fn window_resizes_relayout_the_content(app: TestApp) {
 
     app.resize(500.0, 400.0).await;
 
-    assert_eq!(app.ui().window_size(app.window()), Some(Size::new(500.0, 400.0)));
+    assert_eq!(app.ui().core().window_size(app.window()), Some(Size::new(500.0, 400.0)));
     assert_eq!(app.get_by_test_id("fill").frame().width(), 500.0);
 }
 
@@ -544,13 +546,13 @@ async fn windows_can_fit_their_height_to_the_content(app: TestApp) {
     app.settle().await;
 
     // The text's height is the platform's, so only the fixed parts are known.
-    let size = ui.window_size(window).unwrap();
+    let size = ui.core().window_size(window).unwrap();
     assert_eq!(size.width, 300.0);
     assert!(size.height > 60.0, "the text adds to the fixed 60: {size:?}");
     // Up to a pixel of slack: platforms size windows in physical pixels.
     let slack = size.height - ui.frame(root).unwrap().height();
     assert!((0.0..1.0).contains(&slack), "the content fills the fitted window: {slack} left");
-    match ui.capture(window).await {
+    match ui.core().capture(window).await {
         Err(CaptureError::Unsupported) => assert!(app.is_headless(), "only headless may lack capture"),
         Err(e) => panic!("capture failed: {e:?}"),
         Ok(image) => {
@@ -565,7 +567,7 @@ async fn windows_can_fit_their_height_to_the_content(app: TestApp) {
 #[mitsuami_test::test]
 async fn windows_can_be_captured_at_backing_scale(app: TestApp) {
     app.mount(|| Text::new("pixels"));
-    match app.ui().capture(app.window()).await {
+    match app.ui().core().capture(app.window()).await {
         Err(CaptureError::Unsupported) => assert!(app.is_headless(), "only headless may lack capture"),
         Err(e) => panic!("capture failed: {e:?}"),
         Ok(image) => {

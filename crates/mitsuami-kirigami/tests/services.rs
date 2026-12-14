@@ -12,7 +12,7 @@ mod checks {
     use std::time::{Duration, Instant};
 
     use mitsuami_core::services::{Alert, FileFilter, Menu, MenuBar, MenuItem, MenuRole, OpenFile, Shortcut};
-    use mitsuami_core::{Modality, Prop, Size, Ui};
+    use mitsuami_core::{Modality, Prop, Size, Ui, UiCore};
     use mitsuami_kirigami::{BackendOptions, KirigamiBackend, KirigamiHandle};
     use mitsuami_reactive::signal;
 
@@ -34,7 +34,7 @@ mod checks {
         while !done() {
             assert!(started.elapsed() < Duration::from_secs(5), "timed out waiting for {what}");
             f.handle.pump();
-            f.ui.tick();
+            f.ui.core().tick();
             f.handle.show_pending_windows();
             std::thread::sleep(Duration::from_millis(5));
         }
@@ -71,7 +71,7 @@ mod checks {
                 .menu(Menu::new("View").item(MenuItem::new("Zoom"))),
         );
         let window = f.ui.create_window("menu host", Size::new(400.0, 300.0));
-        f.ui.tick();
+        f.ui.core().tick();
         let qml_window = f.handle.qml_window(window).unwrap();
         let drawer = qml_window.object("globalDrawer").expect("a global drawer");
         assert!(drawer.bool("isMenu"), "shown as a menu, from the toolbar");
@@ -87,10 +87,10 @@ mod checks {
         // Disabled items don't run.
         drawer.find("text", "Unavailable").unwrap().invoke("trigger");
         new.invoke("trigger");
-        f.ui.tick();
+        f.ui.core().tick();
         assert_eq!(chosen.get(), 1, "the handler ran, and only the enabled one");
         f.ui.destroy(window);
-        f.ui.tick();
+        f.ui.core().tick();
     }
 
     pub fn submenus_check_marks_and_radio_groups(f: &Fixture) {
@@ -110,28 +110,28 @@ mod checks {
                 ),
         );
         let window = f.ui.create_window("menu host", Size::new(400.0, 300.0));
-        f.ui.tick();
+        f.ui.core().tick();
         let drawer = f.handle.qml_window(window).unwrap().object("globalDrawer").expect("a global drawer");
         assert!(drawer.find("text", "Open Recent").is_some(), "the submenu");
         drawer.find("text", "notes.txt").expect("its item").invoke("trigger");
-        f.ui.tick();
+        f.ui.core().tick();
         assert_eq!(opened.get(), 1);
 
         let show = drawer.find("text", "Show Sidebar").expect("the check item");
         assert!(show.bool("checkable") && show.bool("checked"));
         show.invoke("trigger");
-        f.ui.tick();
+        f.ui.core().tick();
         assert!(!sidebar.get_untracked(), "choosing it toggles the signal");
         assert!(!show.bool("checked"), "and the drawer follows");
 
         let (small, large) = (drawer.find("text", "Small").unwrap(), drawer.find("text", "Large").unwrap());
         assert!(small.bool("checked") && !large.bool("checked"));
         large.invoke("trigger");
-        f.ui.tick();
+        f.ui.core().tick();
         assert_eq!(zoom.get_untracked(), 2);
         assert!(!small.bool("checked") && large.bool("checked"), "one choice of the group");
         f.ui.destroy(window);
-        f.ui.tick();
+        f.ui.core().tick();
     }
 
     /// Settings, About and the app's Quit end the drawer, with KDE's icons
@@ -146,7 +146,7 @@ mod checks {
                 .menu(Menu::new("File").item(MenuItem::new("Exit").role(MenuRole::Quit).on_select(move || q.set(1)))),
         );
         let window = f.ui.create_window("menu host", Size::new(400.0, 300.0));
-        f.ui.tick();
+        f.ui.core().tick();
         let drawer = f.handle.qml_window(window).unwrap().object("globalDrawer").expect("a global drawer");
         let settings = drawer.find("text", "Preferences…").expect("the settings item");
         assert_eq!(settings.str("shortcut"), "Ctrl+Shift+,");
@@ -156,10 +156,10 @@ mod checks {
         let exit = drawer.find("text", "Quit").expect("the app's Quit, with KDE's title");
         assert_eq!(exit.str("shortcut"), "Ctrl+Q");
         exit.invoke("trigger");
-        f.ui.tick();
+        f.ui.core().tick();
         assert_eq!(quit.get(), 1, "the app's handler ran");
         f.ui.destroy(window);
-        f.ui.tick();
+        f.ui.core().tick();
     }
 
     /// A window's own menus arrive before it's created, as a `MenuBar` in
@@ -169,14 +169,14 @@ mod checks {
         let main = f.ui.create_window("main", Size::new(400.0, 300.0));
         let other = f.ui.create_window("other", Size::new(400.0, 300.0));
         f.ui.set_window_menu(main, MenuBar::new().menu(Menu::new("Machine").item(MenuItem::new("Start"))));
-        f.ui.tick();
+        f.ui.core().tick();
         let drawer = |w| f.handle.qml_window(w).unwrap().object("globalDrawer").expect("a global drawer");
         assert!(drawer(main).find("text", "Start").is_some() && drawer(main).find("text", "New").is_some());
         assert!(drawer(other).find("text", "Start").is_none(), "only in its window");
         assert!(drawer(other).find("text", "New").is_some(), "the app's are in every window");
         f.ui.destroy(main);
         f.ui.destroy(other);
-        f.ui.tick();
+        f.ui.core().tick();
     }
 
     /// Dialogs have no app menus on KDE, nor Quit: only their own.
@@ -187,7 +187,7 @@ mod checks {
         f.ui.set_prop(dialog, Prop::Modal { owner: Some(main), modality: Modality::Window });
         f.ui.set_menu(MenuBar::new().menu(Menu::new("File").item(MenuItem::new("New"))));
         f.ui.set_window_menu(dialog, MenuBar::new().menu(Menu::new("Format").item(MenuItem::new("Bold"))));
-        f.ui.tick();
+        f.ui.core().tick();
         let drawer = f.handle.qml_window(dialog).unwrap().object("globalDrawer").expect("the dialog's own drawer");
         assert!(drawer.find("text", "Format").is_some());
         assert!(drawer.find("text", "File").is_none(), "no app menus");
@@ -195,12 +195,12 @@ mod checks {
         f.ui.destroy(dialog);
         f.ui.destroy(main);
         f.ui.set_menu(MenuBar::new());
-        f.ui.tick();
+        f.ui.core().tick();
     }
 
     pub fn alerts_are_answered_through_their_buttons(f: &Fixture) {
         let window = f.ui.create_window("alert host", Size::new(400.0, 300.0));
-        f.ui.tick();
+        f.ui.core().tick();
         let answer = Rc::new(RefCell::new(None));
         let a = answer.clone();
         let reply = f.ui.alert(Some(window), Alert::new("Proceed?").button("Yes").button("No"));
@@ -218,7 +218,7 @@ mod checks {
         assert_eq!(*answer.borrow(), Some(1));
         assert!(f.handle.open_dialogs().is_empty());
         f.ui.destroy(window);
-        f.ui.tick();
+        f.ui.core().tick();
     }
 
     /// A fatal error needs no window or running app: its message box shows
@@ -234,7 +234,7 @@ mod checks {
 
     pub fn file_dialogs_report_cancellation(f: &Fixture) {
         let window = f.ui.create_window("dialog host", Size::new(600.0, 400.0));
-        f.ui.tick();
+        f.ui.core().tick();
         let answer = Rc::new(RefCell::new(Some(Some(vec![]))));
         let a = answer.clone();
         let reply = f.ui.open_file(Some(window), OpenFile::new().multiple());
@@ -246,14 +246,14 @@ mod checks {
         dialog.invoke("reject");
         pump_until(f, "the answer", || *answer.borrow() == Some(None));
         f.ui.destroy(window);
-        f.ui.tick();
+        f.ui.core().tick();
     }
 
     /// Destroying their window rejects both, as Escape would: the alert
     /// answers its cancel button, the file dialog no paths.
     pub fn dialogs_close_with_their_window(f: &Fixture) {
         let window = f.ui.create_window("dialog host", Size::new(600.0, 400.0));
-        f.ui.tick();
+        f.ui.core().tick();
         let answers = Rc::new(RefCell::new((None, None)));
         let (a, b) = (answers.clone(), answers.clone());
         let alert = f.ui.alert(Some(window), Alert::new("Proceed?").button("Yes").button("No"));
@@ -265,7 +265,7 @@ mod checks {
         pump_until(f, "the alert to open", || alert.bool("opened"));
 
         f.ui.destroy(window);
-        f.ui.tick();
+        f.ui.core().tick();
         pump_until(f, "the answers", || *answers.borrow() == (Some(1), Some(None)));
         assert!(f.handle.open_dialogs().is_empty());
     }
@@ -273,7 +273,7 @@ mod checks {
     /// Dropping what awaits a dialog rejects it, and only it.
     pub fn dialogs_no_one_awaits_close(f: &Fixture) {
         let window = f.ui.create_window("dialog host", Size::new(600.0, 400.0));
-        f.ui.tick();
+        f.ui.core().tick();
         let alert = f.ui.alert(Some(window), Alert::new("Proceed?").button("Yes").button("No"));
         let open = f.ui.open_file(Some(window), OpenFile::new());
         pump_until(f, "both dialogs", || f.handle.open_dialogs().len() == 2);
@@ -285,12 +285,12 @@ mod checks {
         drop(open);
         pump_until(f, "the file dialog to close", || f.handle.open_dialogs().is_empty());
         f.ui.destroy(window);
-        f.ui.tick();
+        f.ui.core().tick();
     }
 
     pub fn file_dialogs_start_in_their_folder_and_offer_every_file(f: &Fixture) {
         let window = f.ui.create_window("dialog host", Size::new(600.0, 400.0));
-        f.ui.tick();
+        f.ui.core().tick();
         let folder = std::env::temp_dir().canonicalize().unwrap();
         let request = OpenFile::new()
             .filter(FileFilter::new("Text", ["txt"]))
@@ -309,7 +309,7 @@ mod checks {
         dialog.invoke("reject");
         pump_until(f, "the answer", || *answer.borrow() == Some(None));
         f.ui.destroy(window);
-        f.ui.tick();
+        f.ui.core().tick();
     }
 
     /// Trashes a file of its own into the home trash (the file is made in
@@ -344,7 +344,7 @@ mod checks {
     pub fn withdrawing_an_unknown_notification_does_nothing(f: &Fixture) {
         f.ui.withdraw_notification("never-shown");
         f.handle.pump();
-        f.ui.tick();
+        f.ui.core().tick();
     }
 }
 

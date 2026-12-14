@@ -14,7 +14,7 @@ mod checks {
     use mitsuami_core::services::{
         Alert, Menu, MenuBar, MenuItem, MenuRole, Notification, OpenFile, ServiceError, Shortcut,
     };
-    use mitsuami_core::{Key, Size, Ui, View};
+    use mitsuami_core::{Key, Size, Ui, UiCore, View};
     use objc2::rc::Retained;
     use objc2::runtime::AnyObject;
     use objc2_app_kit::{
@@ -42,7 +42,7 @@ mod checks {
         for _ in 0..10 {
             let until = NSDate::dateWithTimeIntervalSinceNow(0.02);
             NSRunLoop::currentRunLoop().runUntilDate(&until);
-            ui.tick();
+            ui.core().tick();
         }
     }
 
@@ -85,7 +85,7 @@ mod checks {
             *w.borrow_mut() = Some(write.await);
             *r.borrow_mut() = ui.clipboard_text().await;
         });
-        f.ui.tick();
+        f.ui.core().tick();
         assert_eq!(*written.borrow(), Some(Ok(())));
         assert_eq!(read.borrow().as_deref(), Some("mitsuami ✓"));
     }
@@ -124,7 +124,7 @@ mod checks {
         assert_eq!(file.itemAtIndex(3).unwrap().keyEquivalent().to_string(), "\u{f700}");
 
         file.performActionForItemAtIndex(0);
-        f.ui.tick();
+        f.ui.core().tick();
         assert_eq!(chosen.get(), 1, "the handler ran");
     }
 
@@ -207,14 +207,14 @@ mod checks {
 
         view.performActionForItemAtIndex(0);
         view.performActionForItemAtIndex(2);
-        f.ui.tick();
+        f.ui.core().tick();
         assert!(!sidebar.get_untracked());
         assert_eq!(zoom.get_untracked(), 0);
         assert_eq!(state("Show Sidebar"), NSControlStateValueOff, "the menu follows the signal");
         assert_eq!((state("Small"), state("Large")), (NSControlStateValueOn, NSControlStateValueOff));
 
         app_menu.performActionForItemAtIndex(2);
-        f.ui.tick();
+        f.ui.core().tick();
         assert_eq!(settings.get(), 1, "Settings… runs the app's item");
 
         // A menu titled with the app's name joins the app menu.
@@ -249,7 +249,7 @@ mod checks {
         );
         assert_eq!(titles(&bar)[1..], ["Edit", "View"], "and isn't a menu of its own");
         app_menu.performActionForItemAtIndex(4);
-        f.ui.tick();
+        f.ui.core().tick();
         assert_eq!(checked.get(), 1);
         f.ui.set_menu(MenuBar::new());
     }
@@ -265,7 +265,7 @@ mod checks {
                 .menu(Menu::new("File").item(MenuItem::new("Export…")))
                 .menu(Menu::new("Format").item(MenuItem::new("Bold"))),
         );
-        f.ui.tick();
+        f.ui.core().tick();
         assert_eq!(titles(&main_menu())[1..], ["File", "Edit"], "not main: only the app's menus");
 
         // AppKit posts these while windows close, which the backend does
@@ -289,12 +289,12 @@ mod checks {
         assert_eq!(titles(&main_menu())[1..], ["File", "Edit"]);
         f.ui.destroy(window);
         f.ui.set_menu(MenuBar::new());
-        f.ui.tick();
+        f.ui.core().tick();
     }
 
     pub fn alerts_are_answered_through_their_sheet(f: &Fixture) {
         let window = f.ui.create_window("alert host", Size::new(400.0, 300.0));
-        f.ui.tick();
+        f.ui.core().tick();
         let answer = Rc::new(RefCell::new(None));
         let a = answer.clone();
         let alert = Alert::new("Proceed?").button("Yes").destructive_button("Delete").button("No");
@@ -314,12 +314,12 @@ mod checks {
 
         assert_eq!(*answer.borrow(), Some(2));
         f.ui.destroy(window);
-        f.ui.tick();
+        f.ui.core().tick();
     }
 
     pub fn open_panels_report_cancellation(f: &Fixture) {
         let window = f.ui.create_window("panel host", Size::new(600.0, 400.0));
-        f.ui.tick();
+        f.ui.core().tick();
         let answer = Rc::new(RefCell::new(Some(Some(vec![]))));
         let a = answer.clone();
         let reply = f.ui.open_file(Some(window), OpenFile::new().multiple());
@@ -334,14 +334,14 @@ mod checks {
 
         assert_eq!(*answer.borrow(), Some(None), "cancelled");
         f.ui.destroy(window);
-        f.ui.tick();
+        f.ui.core().tick();
     }
 
     /// A folder panel has New Folder, which AppKit's open panel leaves off;
     /// a file panel keeps AppKit's default.
     pub fn folder_panels_can_make_folders(f: &Fixture) {
         let window = f.ui.create_window("panel host", Size::new(600.0, 400.0));
-        f.ui.tick();
+        f.ui.core().tick();
         for (request, folders) in [(OpenFile::new().directories(), true), (OpenFile::new(), false)] {
             let reply = f.ui.open_file(Some(window), request);
             f.ui.spawn_local(async move {
@@ -360,7 +360,7 @@ mod checks {
             pump(&f.ui);
         }
         f.ui.destroy(window);
-        f.ui.tick();
+        f.ui.core().tick();
     }
 
     /// An alert asked for on a window before it's first shown (as an app
@@ -377,7 +377,7 @@ mod checks {
         // Made, not yet shown: the app's run loop shows it after this tick.
         // With no native window the alert would be app-modal, waiting for a
         // click, so the check stops first.
-        ui.tick();
+        ui.core().tick();
         let ns_window = handle.ns_window(window).expect("the window is made");
         assert!(!ns_window.isVisible(), "not shown yet");
         let answer = Rc::new(Cell::new(None));
@@ -405,7 +405,7 @@ mod checks {
         let after = ns_window.frame();
         assert_eq!((after.origin.x, after.origin.y), (shown.origin.x, shown.origin.y), "the window stays where it was");
         ui.destroy(window);
-        ui.tick();
+        ui.core().tick();
     }
 
     /// Destroying their window ends both sheets with their cancel
@@ -414,7 +414,7 @@ mod checks {
     pub fn sheets_end_with_their_window(f: &Fixture) {
         let first = f.ui.create_window("alert host", Size::new(400.0, 300.0));
         let second = f.ui.create_window("panel host", Size::new(600.0, 400.0));
-        f.ui.tick();
+        f.ui.core().tick();
         let answers = Rc::new(RefCell::new((None, None)));
         let (a, b) = (answers.clone(), answers.clone());
         let alert = f.ui.alert(Some(first), Alert::new("Proceed?").button("Yes").button("No"));
@@ -427,7 +427,7 @@ mod checks {
 
         f.ui.destroy(first);
         f.ui.destroy(second);
-        f.ui.tick();
+        f.ui.core().tick();
         pump_until(&f.ui, || *answers.borrow() == (Some(1), Some(None)));
         assert_eq!(*answers.borrow(), (Some(1), Some(None)));
     }
@@ -436,7 +436,7 @@ mod checks {
     pub fn sheets_no_one_awaits_end(f: &Fixture) {
         let first = f.ui.create_window("alert host", Size::new(400.0, 300.0));
         let second = f.ui.create_window("panel host", Size::new(600.0, 400.0));
-        f.ui.tick();
+        f.ui.core().tick();
         let alert = f.ui.alert(Some(first), Alert::new("Proceed?").button("Yes").button("No"));
         let open = f.ui.open_file(Some(second), OpenFile::new());
         pump(&f.ui);
@@ -451,7 +451,7 @@ mod checks {
         pump_until(&f.ui, || second_ns.attachedSheet().is_none());
         f.ui.destroy(first);
         f.ui.destroy(second);
-        f.ui.tick();
+        f.ui.core().tick();
     }
 
     /// Trashes a file of its own into the user's trash, then deletes it

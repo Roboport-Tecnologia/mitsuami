@@ -4,6 +4,7 @@
 //! its content inside the platform's insets, which differ per platform:
 //! tests read them from the metrics, and compare the rest.
 
+use mitsuami::core::UiCore;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -107,12 +108,12 @@ async fn reads_as_a_group_named_by_its_heading(app: TestApp) {
     });
     app.expect(group("CD drive")).to_exist().await;
 
-    let tree = app.ui().a11y_tree(app.window()).expect("a window");
+    let tree = app.ui().core().a11y_tree(app.window()).expect("a window");
     let drive = tree.walk().into_iter().find(|n| n.role == Role::Group).expect("a group").clone();
     assert_eq!(drive.name.as_deref(), Some("CD drive"));
     let inside: Vec<_> = drive.walk().into_iter().skip(1).map(|n| (n.role, n.name.clone())).collect();
     assert_eq!(inside, [(Role::StaticText, Some("Disc".into())), (Role::Button, Some("Eject".into()))]);
-    assert_eq!(app.ui().focus_order(app.window()).len(), 1);
+    assert_eq!(app.ui().core().focus_order(app.window()).len(), 1);
     app.get_by_role(Role::Button, "Eject").click().await;
 }
 

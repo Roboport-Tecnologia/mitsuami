@@ -4,6 +4,7 @@
 //! with the paths the drag would carry: nothing here can drag from a file
 //! manager.
 
+use mitsuami::core::UiCore;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -146,7 +147,7 @@ async fn a_container_without_one_takes_none(app: TestApp) {
 
     let id = app.get(by_test_id("plain")).id();
     let drop = SyntheticInput::DropFiles(vec![dir.join("game.iso")]);
-    assert_eq!(app.ui().synthesize(id, &drop), Err(ActionError::Unsupported));
+    assert_eq!(app.ui().core().synthesize(id, &drop), Err(ActionError::Unsupported));
 }
 
 mitsuami_test::main!();

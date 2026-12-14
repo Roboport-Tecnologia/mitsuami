@@ -4,6 +4,7 @@
 //! widget carries it, and tests choose its items as assistive technology
 //! does, without opening it: nothing here can right-click a native widget.
 
+use mitsuami::core::UiCore;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -220,7 +221,11 @@ async fn disabled_items_and_widgets_cant_be_chosen(app: TestApp) {
     for (query, title) in [(by_text("Status"), "Copy"), (by_role(Role::Button, "Play"), "Play Twice")] {
         let (node, menu) = app.get(query).context_menu().unwrap();
         let id = find_menu_item(&menu, &[title]).unwrap().id;
-        assert_eq!(app.ui().perform(node, &A11yAction::ContextMenuItem(id)), Err(ActionError::Disabled), "{title}");
+        assert_eq!(
+            app.ui().core().perform(node, &A11yAction::ContextMenuItem(id)),
+            Err(ActionError::Disabled),
+            "{title}"
+        );
     }
     app.settle().await;
     assert!(ran.borrow().is_empty());

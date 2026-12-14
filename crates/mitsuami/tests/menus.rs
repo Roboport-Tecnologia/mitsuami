@@ -3,6 +3,7 @@
 //! the menus through the scripted services, which get what the platform
 //! gets; the platforms' own services tests check what they build from it.
 
+use mitsuami::core::UiCore;
 use mitsuami::core::services::{MenuCheck, MenuEntry, MenuRole};
 use mitsuami::prelude::*;
 use mitsuami_test::prelude::*;
@@ -254,7 +255,7 @@ async fn the_platform_s_quit_is_the_app_s_quit_item(app: TestApp) {
         Window::new("Machine").bind(open).content(|| Text::new("Running"))
     });
 
-    app.ui().request_quit();
+    app.ui().core().request_quit();
     app.settle().await;
     assert_eq!(asked.get_untracked(), 1);
     assert!(open.get_untracked(), "the app decides; the windows aren't asked");
@@ -272,7 +273,7 @@ async fn without_a_quit_item_every_window_is_asked_to_close(app: TestApp) {
         ))
     });
 
-    app.ui().request_quit();
+    app.ui().core().request_quit();
     app.settle().await;
     assert!(!closes.get_untracked());
     assert_eq!(app.window_titled("Closes"), None);

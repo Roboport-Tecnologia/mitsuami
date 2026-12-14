@@ -5,6 +5,7 @@
 //! dragged in, rows dragged), and asking a window to close. For tests
 //! only: enable it in a test's instance, not an app's.
 
+use mitsuami::core::UiCore;
 use std::ffi::{c_char, c_void};
 
 use mitsuami::core::backend::SyntheticInput;
@@ -115,8 +116,8 @@ pub unsafe extern "C" fn mimiFindNodeByA11yLabelROP(
         let (ui, id) = self::window(window)?;
         let label = unsafe { extend::text(label, "label")? };
         // The tree is the native one's: up to date first, as a capture's.
-        ui.commit();
-        let found = ui.a11y_tree(id).and_then(|tree| {
+        ui.core().commit();
+        let found = ui.core().a11y_tree(id).and_then(|tree| {
             let mut stack = vec![&tree];
             while let Some(at) = stack.pop() {
                 if same_text(at.name.as_ref(), &label) {
@@ -192,8 +193,8 @@ pub unsafe extern "C" fn mimiPerformA11yActionROP(
                 ));
             }
         }
-        ui.commit();
-        ui.perform(id, &action).map_err(|e| match e {
+        ui.core().commit();
+        ui.core().perform(id, &action).map_err(|e| match e {
             ActionError::UnknownNode => Error::new(MIMI_ERROR_HANDLE_INVALID, "node", "the platform has no such node"),
             ActionError::Disabled => Error::new(MIMI_ERROR_CALL_ORDER_INVALID, "disabled", "the node is disabled"),
             ActionError::ReadOnly => Error::new(MIMI_ERROR_CALL_ORDER_INVALID, "read-only", "the field is read-only"),
@@ -215,7 +216,7 @@ pub unsafe extern "C" fn mimiPerformA11yActionROP(
 pub extern "C" fn mimiRequestWindowCloseROP(window: MimiNode) -> MimiResult {
     extend::extension_api(&EXTENSION, "mimiRequestWindowCloseROP", &[("window", window.0)], || {
         let (ui, id) = self::window(window)?;
-        ui.request_close(id);
+        ui.core().request_close(id);
         Ok(())
     })
 }
@@ -327,8 +328,8 @@ fn same_text(name: Option<&String>, text: &str) -> bool {
 /// A node's entry in the tree assistive technology reads of its window,
 /// up to date; `None` when it isn't in it.
 fn a11y_node(ui: &mitsuami::core::Ui, id: NodeId) -> Option<A11yNode> {
-    ui.commit();
-    let tree = ui.a11y_tree(ui.window_of(id)?)?;
+    ui.core().commit();
+    let tree = ui.core().a11y_tree(ui.window_of(id)?)?;
     let mut stack = vec![tree];
     while let Some(at) = stack.pop() {
         if at.id == id {
@@ -393,9 +394,9 @@ pub unsafe extern "C" fn mimiQueryNodesROP(
                 ));
             }
         };
-        ui.commit();
+        ui.core().commit();
         let mut found = Vec::new();
-        if let Some(tree) = ui.a11y_tree(id) {
+        if let Some(tree) = ui.core().a11y_tree(id) {
             let mut stack = vec![&tree];
             while let Some(at) = stack.pop() {
                 if matches(at) {
@@ -424,7 +425,7 @@ pub unsafe extern "C" fn mimiGetA11yStateROP(node: MimiNode, state: *mut MimiA11
         let out = unsafe { crate::out_struct(state, "state", MIMI_TYPE_A11Y_STATE_ROP)? };
         let (ui, id) = extend::node(node)?;
         let found = a11y_node(&ui, id);
-        let focused = ui.native_state(id).is_some_and(|s| s.focused);
+        let focused = ui.core().native_state(id).is_some_and(|s| s.focused);
         let mut flags = if focused { MIMI_A11Y_STATE_FOCUSED_BIT_ROP } else { 0 };
         let (role, level, frame) = match &found {
             Some(n) => {
@@ -494,8 +495,8 @@ pub unsafe extern "C" fn mimiGetA11yTextROP(
 /// Sends input to a node through the platform, as the user gives it.
 fn synthesize(node: MimiNode, input: SyntheticInput) -> extend::Result<()> {
     let (ui, id) = extend::node(node)?;
-    ui.commit();
-    ui.synthesize(id, &input).map_err(|e| match e {
+    ui.core().commit();
+    ui.core().synthesize(id, &input).map_err(|e| match e {
         ActionError::UnknownNode => Error::new(MIMI_ERROR_HANDLE_INVALID, "node", "the platform has no such node"),
         ActionError::Disabled => Error::new(MIMI_ERROR_CALL_ORDER_INVALID, "disabled", "the node is disabled"),
         other => Error::new(

@@ -8,6 +8,7 @@
 //! mouse is for trying by hand (`examples/hover.rs`, its rename row).
 
 use mitsuami::core::Prop;
+use mitsuami::core::UiCore;
 use mitsuami::prelude::*;
 use mitsuami_test::prelude::*;
 
@@ -38,7 +39,7 @@ async fn only_where_asked(app: TestApp) {
 
     let row = app.get(by_test_id("row"));
     assert!(!row.native_state().props.iter().any(|p| matches!(p, Prop::DoubleClick(_))));
-    assert!(app.ui().synthesize(row.id(), &mitsuami::core::backend::SyntheticInput::DoubleClick).is_err());
+    assert!(app.ui().core().synthesize(row.id(), &mitsuami::core::backend::SyntheticInput::DoubleClick).is_err());
 }
 
 /// A group reports it too.
@@ -88,7 +89,7 @@ async fn clicks_only_where_asked(app: TestApp) {
 
     let row = app.get(by_test_id("row"));
     assert!(!row.native_state().props.iter().any(|p| matches!(p, Prop::Click(_))));
-    assert!(app.ui().synthesize(row.id(), &mitsuami::core::backend::SyntheticInput::SingleClick).is_err());
+    assert!(app.ui().core().synthesize(row.id(), &mitsuami::core::backend::SyntheticInput::SingleClick).is_err());
 }
 
 mitsuami_test::main!();

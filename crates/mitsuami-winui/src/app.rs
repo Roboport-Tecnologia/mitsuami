@@ -1,6 +1,7 @@
 //! Running an app: XAML's own event loop, ticking the UI from its
 //! dispatcher queue.
 
+use mitsuami_core::UiCore;
 use std::cell::{Cell, RefCell};
 use std::os::windows::ffi::OsStrExt;
 use std::rc::Rc;
@@ -102,20 +103,20 @@ pub fn run_with(info: AppInfo, options: RunOptions, setup: impl FnOnce(&Ui)) {
     let ui = Ui::new(backend);
     // Before any window: the AppUserModelID must be set before the app
     // shows anything.
-    ui.set_app_info(info);
+    ui.core().set_app_info(info);
     ui.set_menu(MenuBar::new());
 
     let queue = w::DispatcherQueue::GetForCurrentThread().expect("a dispatcher queue on the UI thread");
     let turn = turn(&ui, &handle, &queue);
     let schedule = scheduler(&queue, turn.clone());
     SCHEDULE.with(|s| *s.borrow_mut() = Some(schedule.clone()));
-    ui.set_commit_scheduler({
+    ui.core().set_commit_scheduler({
         let schedule = schedule.clone();
         move || schedule()
     });
     handle.set_wake(move || schedule());
     // Background work finishing on another thread: a tick on this one.
-    ui.set_waker(Arc::new({
+    ui.core().set_waker(Arc::new({
         let queue = queue.clone();
         move || {
             let handler = w::DispatcherQueueHandler::new(schedule_tick);
@@ -127,7 +128,7 @@ pub fn run_with(info: AppInfo, options: RunOptions, setup: impl FnOnce(&Ui)) {
         let weak = ui.downgrade();
         Rc::new(move |reopen| {
             if let Some(ui) = weak.upgrade() {
-                ui.reopen(reopen);
+                ui.core().reopen(reopen);
             }
         })
     });
@@ -139,9 +140,9 @@ pub fn run_with(info: AppInfo, options: RunOptions, setup: impl FnOnce(&Ui)) {
         let (weak, turn) = (ui.downgrade(), turn.clone());
         move || {
             let Some(ui) = weak.upgrade() else { return true };
-            ui.request_quit();
+            ui.core().request_quit();
             turn();
-            ui.windows().is_empty()
+            ui.core().windows().is_empty()
         }
     });
     let run = queue.cast::<w::IDispatcherQueue3>().and_then(|q| q.RunEventLoop());
@@ -153,7 +154,7 @@ pub fn run_with(info: AppInfo, options: RunOptions, setup: impl FnOnce(&Ui)) {
     crate::instance::disconnect();
     crate::tray::shutdown();
     // Close everything while XAML is still running.
-    ui.close_windows();
+    ui.core().close_windows();
     drop(ui);
     runtime::pump();
 }
@@ -183,15 +184,15 @@ fn turn(ui: &Ui, handle: &WinUiHandle, queue: &w::DispatcherQueue) -> Rc<dyn Fn(
             runtime::tick_after_nested();
             return;
         }
-        ui.tick();
+        ui.core().tick();
         handle.show_pending_windows();
         _ = timer.Stop();
-        if let Some(delay) = ui.time_to_next_timer() {
+        if let Some(delay) = ui.core().time_to_next_timer() {
             let micros = i64::try_from(delay.as_micros()).unwrap_or(i64::MAX);
             _ = timer.SetInterval(windows_time::TimeSpan::from_micros(micros));
             _ = timer.Start();
         }
-        if ui.should_end() {
+        if ui.core().should_end() {
             _ = queue.cast::<w::IDispatcherQueue3>().and_then(|q| q.EnqueueEventLoopExit());
         }
     })

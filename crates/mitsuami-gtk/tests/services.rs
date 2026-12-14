@@ -17,7 +17,7 @@ mod checks {
     use mitsuami_core::services::{
         Alert, FileFilter, Menu, MenuBar, MenuItem, MenuRole, Notification, OpenFile, ServiceError, Shortcut,
     };
-    use mitsuami_core::{Modality, Prop, Size, Ui};
+    use mitsuami_core::{Modality, Prop, Size, Ui, UiCore};
     use mitsuami_gtk::{BackendOptions, GtkBackend, GtkHandle};
     use mitsuami_reactive::signal;
 
@@ -39,7 +39,7 @@ mod checks {
         while !done() {
             assert!(started.elapsed() < Duration::from_secs(5), "timed out waiting for {what}");
             while glib::MainContext::default().iteration(false) {}
-            f.ui.tick();
+            f.ui.core().tick();
             f.handle.show_pending_windows();
             std::thread::sleep(Duration::from_millis(5));
         }
@@ -76,7 +76,7 @@ mod checks {
 
     impl Windows for Fixture {
         fn handle_windows(&self) -> Vec<gtk::Window> {
-            self.ui.windows().into_iter().filter_map(|id| self.handle.gtk_window(id)).collect()
+            self.ui.core().windows().into_iter().filter_map(|id| self.handle.gtk_window(id)).collect()
         }
     }
 
@@ -97,7 +97,7 @@ mod checks {
 
     pub fn menus_are_installed_and_activate(f: &Fixture) {
         let window = f.ui.create_window("menu host", Size::new(400.0, 300.0));
-        f.ui.tick();
+        f.ui.core().tick();
         let chosen = Rc::new(Cell::new(0));
         let (c, unavailable) = (chosen.clone(), chosen.clone());
         f.ui.set_menu(
@@ -111,7 +111,7 @@ mod checks {
                 )
                 .menu(Menu::new("View").item(MenuItem::new("Zoom"))),
         );
-        f.ui.tick();
+        f.ui.core().tick();
         let gtk_window = f.handle.gtk_window(window).unwrap();
         let header = gtk_window.titlebar().expect("a header bar");
         let button = find::<gtk::MenuButton>(&header, &|_| true).expect("the menu button");
@@ -140,10 +140,10 @@ mod checks {
         // Disabled items don't run.
         let _ = gtk_window.activate_action(&attr(1, "action").unwrap(), None);
         gtk_window.activate_action(&action, None).expect("the action exists");
-        f.ui.tick();
+        f.ui.core().tick();
         assert_eq!(chosen.get(), 1, "the handler ran, and only the enabled one");
         f.ui.destroy(window);
-        f.ui.tick();
+        f.ui.core().tick();
     }
 
     /// The window's primary menu model.
@@ -168,7 +168,7 @@ mod checks {
 
     pub fn items_check_nest_and_take_roles(f: &Fixture) {
         let window = f.ui.create_window("menu host", Size::new(400.0, 300.0));
-        f.ui.tick();
+        f.ui.core().tick();
         let (sidebar, zoom) = (signal(true), signal(1));
         f.ui.set_menu(
             MenuBar::new()
@@ -183,7 +183,7 @@ mod checks {
                 .menu(Menu::new("Help").item(MenuItem::new("About Host").role(MenuRole::About)))
                 .menu(Menu::new("Edit").item(MenuItem::new("Preferences").role(MenuRole::Settings))),
         );
-        f.ui.tick();
+        f.ui.core().tick();
         let model = menu_model(f, window);
         // View's two sections, then the last one: Help and Edit are left
         // empty by their roles' items, and go.
@@ -197,7 +197,7 @@ mod checks {
         let check = action(&first, 0);
         assert_eq!(actions.action_state(&check).and_then(|s| s.get::<bool>()), Some(true));
         actions.activate_action(&check, None);
-        f.ui.tick();
+        f.ui.core().tick();
         assert!(!sidebar.get_untracked(), "choosing toggles the signal");
         assert_eq!(actions.action_state(&check).and_then(|s| s.get::<bool>()), Some(false));
         assert_eq!(menu_model(f, window), model, "states change in place");
@@ -211,7 +211,7 @@ mod checks {
         assert_eq!(state(&small), string(&second, 0, "target").unwrap());
         assert_eq!(state(&large), "");
         actions.activate_action(&large, Some(&large_target.to_variant()));
-        f.ui.tick();
+        f.ui.core().tick();
         assert_eq!(zoom.get_untracked(), 2);
         assert_eq!((state(&small), state(&large)), (String::new(), large_target));
 
@@ -220,7 +220,7 @@ mod checks {
         assert_eq!(labels(&recent.item_link(0, "section").unwrap()), ["a.txt"]);
         f.ui.set_menu(MenuBar::new());
         f.ui.destroy(window);
-        f.ui.tick();
+        f.ui.core().tick();
     }
 
     pub fn windows_show_their_own_menus(f: &Fixture) {
@@ -236,18 +236,18 @@ mod checks {
                 .menu(Menu::new("File").item(MenuItem::new("Run")))
                 .menu(Menu::new("Machine").item(MenuItem::new("Start"))),
         );
-        f.ui.tick();
+        f.ui.core().tick();
         // The window's File joins the app's, after a separator: a section.
         assert_eq!(labels(&menu_model(f, first)), ["File", "", "Machine", ""]);
         assert_eq!(labels(&menu_model(f, second)), ["File", ""]);
 
         f.ui.set_window_menu(first, MenuBar::new());
-        f.ui.tick();
+        f.ui.core().tick();
         assert_eq!(labels(&menu_model(f, first)), ["File", ""]);
         f.ui.set_menu(MenuBar::new());
         f.ui.destroy(first);
         f.ui.destroy(second);
-        f.ui.tick();
+        f.ui.core().tick();
     }
 
     /// Dialogs have no app menus on GNOME, nor Quit: only their own.
@@ -258,18 +258,18 @@ mod checks {
         f.ui.set_prop(dialog, Prop::Modal { owner: Some(main), modality: Modality::Window });
         f.ui.set_menu(MenuBar::new().menu(Menu::new("File").item(MenuItem::new("New"))));
         f.ui.set_window_menu(dialog, MenuBar::new().menu(Menu::new("Format").item(MenuItem::new("Bold"))));
-        f.ui.tick();
+        f.ui.core().tick();
         assert_eq!(labels(&menu_model(f, main)), ["File", ""], "File, then Quit");
         assert_eq!(labels(&menu_model(f, dialog)), ["Format"]);
         f.ui.destroy(dialog);
         f.ui.destroy(main);
         f.ui.set_menu(MenuBar::new());
-        f.ui.tick();
+        f.ui.core().tick();
     }
 
     pub fn alerts_are_answered_through_their_buttons(f: &Fixture) {
         let window = f.ui.create_window("alert host", Size::new(400.0, 300.0));
-        f.ui.tick();
+        f.ui.core().tick();
         let answer = Rc::new(RefCell::new(None));
         let a = answer.clone();
         let reply = f.ui.alert(Some(window), Alert::new("Proceed?").button("Yes").button("No"));
@@ -285,7 +285,7 @@ mod checks {
 
         assert_eq!(*answer.borrow(), Some(1));
         f.ui.destroy(window);
-        f.ui.tick();
+        f.ui.core().tick();
     }
 
     /// A fatal error needs no window or running app: its dialog shows the
@@ -352,7 +352,7 @@ mod checks {
 
     pub fn file_dialogs_report_cancellation(f: &Fixture) {
         let window = f.ui.create_window("dialog host", Size::new(600.0, 400.0));
-        f.ui.tick();
+        f.ui.core().tick();
         let answer = Rc::new(RefCell::new(Some(Some(vec![]))));
         let a = answer.clone();
         let reply = f.ui.open_file(Some(window), OpenFile::new().multiple());
@@ -362,14 +362,14 @@ mod checks {
         dialog_window(f).unwrap().close();
         pump_until(f, "the answer", || *answer.borrow() == Some(None));
         f.ui.destroy(window);
-        f.ui.tick();
+        f.ui.core().tick();
     }
 
     /// Destroying their window cancels both: the alert answers its cancel
     /// button, the file dialog no paths, and both windows go.
     pub fn dialogs_close_with_their_window(f: &Fixture) {
         let window = f.ui.create_window("dialog host", Size::new(600.0, 400.0));
-        f.ui.tick();
+        f.ui.core().tick();
         let answers = Rc::new(RefCell::new((None, None)));
         let (a, b) = (answers.clone(), answers.clone());
         let alert = f.ui.alert(Some(window), Alert::new("Proceed?").button("Yes").button("No"));
@@ -387,7 +387,7 @@ mod checks {
         pump_until(f, "both dialogs", || dialogs() == 2);
 
         f.ui.destroy(window);
-        f.ui.tick();
+        f.ui.core().tick();
         pump_until(f, "the answers", || *answers.borrow() == (Some(1), Some(None)));
         pump_until(f, "the dialogs to close", || dialogs() == 0);
     }
@@ -395,7 +395,7 @@ mod checks {
     /// Dropping what awaits a dialog takes it down, and only it.
     pub fn dialogs_no_one_awaits_close(f: &Fixture) {
         let window = f.ui.create_window("dialog host", Size::new(600.0, 400.0));
-        f.ui.tick();
+        f.ui.core().tick();
         let alert = f.ui.alert(Some(window), Alert::new("Proceed?").button("Yes").button("No"));
         let open = f.ui.open_file(Some(window), OpenFile::new());
         let dialogs = || {
@@ -413,13 +413,13 @@ mod checks {
         drop(open);
         pump_until(f, "the file dialog to close", || dialogs() == 0);
         f.ui.destroy(window);
-        f.ui.tick();
+        f.ui.core().tick();
     }
 
     #[allow(deprecated)] // GtkFileChooser: what GtkFileDialog shows without a portal
     pub fn file_dialogs_start_in_their_folder_and_offer_every_file(f: &Fixture) {
         let window = f.ui.create_window("dialog host", Size::new(600.0, 400.0));
-        f.ui.tick();
+        f.ui.core().tick();
         let folder = std::env::temp_dir().canonicalize().unwrap();
         let request = OpenFile::new()
             .filter(FileFilter::new("Text", ["txt"]))
@@ -443,7 +443,7 @@ mod checks {
         dialog.close();
         pump_until(f, "the answer", || *answer.borrow() == Some(None));
         f.ui.destroy(window);
-        f.ui.tick();
+        f.ui.core().tick();
     }
 
     /// Trashes a file of its own into the home trash (the file is made in

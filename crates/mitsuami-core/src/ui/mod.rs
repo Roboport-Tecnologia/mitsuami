@@ -34,7 +34,7 @@ use crate::style::Style;
 use crate::task::{Clock, Executor, Sleep, TaskHandle};
 use crate::widget::{NodeId, Prop, RowKey, WidgetKind};
 
-pub use handle::{Operations, Ui, WeakUi};
+pub use handle::{Operations, Ui, UiCore, WeakUi};
 
 /// A window's toolbar items and sidebar, and popovers, are the platform's
 /// to place, around its content or by their parent: they aren't in their

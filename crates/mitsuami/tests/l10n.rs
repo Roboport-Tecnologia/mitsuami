@@ -2,6 +2,7 @@
 //! numbers and dates the platform writes, right-to-left languages, and
 //! mitsuami's own strings. The translations are in `tests/locales`.
 
+use mitsuami::core::UiCore;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use mitsuami::core::l10n::{CurrencyDisplay, DateTimeFormat, DateTimeStyle, NumberFormat, NumberStyle};
@@ -30,7 +31,7 @@ async fn messages_are_in_the_users_language(app: TestApp) {
     app.set_languages(&["pt-BR", "en-US"]).await;
     app.expect(by_text("Olá, Ana!")).to_be_visible().await;
     app.expect(by_role(Role::Button, "Salvar")).to_be_visible().await;
-    assert_eq!(app.ui().language().to_string(), "pt-BR");
+    assert_eq!(app.ui().core().language().to_string(), "pt-BR");
 }
 
 /// A language the app lacks falls back to a close one, else to the

@@ -4,6 +4,7 @@
 //! and reads as a text area named by its label or placeholder whose value
 //! is its text.
 
+use mitsuami::core::UiCore;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -121,9 +122,9 @@ async fn a_read_only_area_takes_no_edits(app: TestApp) {
     let area = app.get_by_label("Licence");
     app.expect(by_label("Licence")).to_be_read_only().await;
     for key in [Key::Char('x'), Key::Backspace, Key::Enter] {
-        assert_eq!(app.ui().synthesize(area.id(), &SyntheticInput::Key(key)), Err(ActionError::ReadOnly));
+        assert_eq!(app.ui().core().synthesize(area.id(), &SyntheticInput::Key(key)), Err(ActionError::ReadOnly));
     }
-    assert_eq!(app.ui().perform(area.id(), &A11yAction::SetValue("y".into())), Err(ActionError::ReadOnly));
+    assert_eq!(app.ui().core().perform(area.id(), &A11yAction::SetValue("y".into())), Err(ActionError::ReadOnly));
     app.settle().await;
     assert!(has(&app, "Licence", Prop::Value("Permission is granted\nto anyone".into())));
     assert!(edits.borrow().is_empty());
@@ -160,8 +161,8 @@ async fn a_disabled_area_takes_no_input(app: TestApp) {
     app.mount(|| TextArea::new().a11y_label("Note").enabled(false));
     let area = app.get_by_label("Note");
     app.expect(by_label("Note")).to_be_disabled().await;
-    assert_eq!(app.ui().perform(area.id(), &A11yAction::SetValue("x".into())), Err(ActionError::Disabled));
-    assert_eq!(app.ui().synthesize(area.id(), &SyntheticInput::Key(Key::Char('x'))), Err(ActionError::Disabled));
+    assert_eq!(app.ui().core().perform(area.id(), &A11yAction::SetValue("x".into())), Err(ActionError::Disabled));
+    assert_eq!(app.ui().core().synthesize(area.id(), &SyntheticInput::Key(Key::Char('x'))), Err(ActionError::Disabled));
 }
 
 /// Selects all the text the first time it runs, then logs how many

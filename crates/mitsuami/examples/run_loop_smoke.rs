@@ -3,6 +3,7 @@
 //! `cargo run -p mitsuami --example run_loop_smoke` should exit by itself
 //! within a second; it hangs if timers or wake-ups are broken.
 
+use mitsuami::core::UiCore;
 use std::time::{Duration, Instant};
 
 use mitsuami::prelude::*;
@@ -23,7 +24,7 @@ fn main() {
                 status.set(format!("got {answer}, closing"));
                 sleep(Duration::from_millis(100)).await;
                 let ui = inject::<Ui>().expect("Ui in scope");
-                for window in ui.windows() {
+                for window in ui.core().windows() {
                     ui.destroy(window);
                 }
             });

@@ -1,5 +1,6 @@
 //! Translations: the app's Fluent files, its language, and its text in it.
 
+use mitsuami::core::UiCore;
 use mitsuami::core::l10n::ToArg;
 
 use super::*;
@@ -203,7 +204,7 @@ pub unsafe extern "C" fn mimiTranslate(
 /// before this call).
 fn warn_translation_errors(function: &str, instance: MimiInstance) {
     let Ok(ui) = nodes::instance_ui(instance) else { return };
-    for error in ui.take_l10n_errors() {
+    for error in ui.core().take_l10n_errors() {
         warn(function, "translation", None, &error);
     }
 }

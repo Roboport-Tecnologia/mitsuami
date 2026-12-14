@@ -1,5 +1,6 @@
 //! Focus, the Tab order, scrolling, and what shows.
 
+use mitsuami::core::UiCore;
 use mitsuami::core::{Point, WidgetKind};
 
 use super::*;
@@ -223,7 +224,7 @@ pub unsafe extern "C" fn mimiGetScrollOffset(node: MimiNode, offset: *mut MimiOf
         kinds::node("mimiGetScrollOffset", "node", node)?;
         let out = unsafe { out_ref(offset, "offset")? };
         let (ui, id) = crate::node(node)?;
-        let at = ui.scroll_offset(id).ok_or_else(|| {
+        let at = ui.core().scroll_offset(id).ok_or_else(|| {
             Error::of("node", "kind", format!("node {} isn't a scroll view, list or table", id.raw()))
         })?;
         *out = MimiOffset2Df { x: at.x, y: at.y };

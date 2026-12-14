@@ -2,6 +2,7 @@
 //! along a task is, or animates for work of unknown length, and reads as a
 //! progress bar named by its label whose value is the percentage.
 
+use mitsuami::core::UiCore;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -62,7 +63,7 @@ async fn has_a_size_and_takes_no_actions(app: TestApp) {
     for name in ["Upload", "Loading"] {
         let bar = app.get_by_role(Role::ProgressBar, name);
         assert!(!bar.frame().size.is_empty(), "{name} has no size");
-        assert_eq!(app.ui().perform(bar.id(), &A11yAction::Activate), Err(ActionError::Unsupported));
+        assert_eq!(app.ui().core().perform(bar.id(), &A11yAction::Activate), Err(ActionError::Unsupported));
     }
 }
 

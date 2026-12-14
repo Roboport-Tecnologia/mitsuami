@@ -3,6 +3,7 @@
 //! button carries its menu, and tests choose its items as assistive
 //! technology does, without opening it: nothing here may open modal UI.
 
+use mitsuami::core::UiCore;
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -166,7 +167,7 @@ async fn takes_no_click(app: TestApp) {
     app.expect(add("Add")).to_be_visible().await;
 
     let id = app.get(add("Add")).id();
-    assert_eq!(app.ui().perform(id, &A11yAction::Activate), Err(ActionError::Unsupported));
+    assert_eq!(app.ui().core().perform(id, &A11yAction::Activate), Err(ActionError::Unsupported));
 }
 
 #[mitsuami_test::test]
@@ -186,11 +187,11 @@ async fn a_disabled_item_or_button_cannot_be_chosen(app: TestApp) {
     let item = |title: &str| find_menu_item(&menu, &[title]).expect("an item").id;
     let MenuEntry::Item(image) = &menu[1] else { panic!("an item") };
     assert!(!image.enabled);
-    assert_eq!(app.ui().perform(id, &A11yAction::MenuItem(item("Disc image…"))), Err(ActionError::Disabled));
+    assert_eq!(app.ui().core().perform(id, &A11yAction::MenuItem(item("Disc image…"))), Err(ActionError::Disabled));
 
     enabled.set(false);
     app.settle().await;
-    assert_eq!(app.ui().perform(id, &A11yAction::MenuItem(item("Folder…"))), Err(ActionError::Disabled));
+    assert_eq!(app.ui().core().perform(id, &A11yAction::MenuItem(item("Folder…"))), Err(ActionError::Disabled));
 }
 
 /// Titles, check marks and which items show follow the app's state.
@@ -243,7 +244,7 @@ async fn shows_an_icon_before_its_caption_or_alone(app: TestApp) {
     assert!(alone < caption, "{alone} < {caption}");
     assert!(app.get(by_test_id("icon and caption")).native_state().props.contains(&Prop::Icon(plus())));
     assert!(app.get(add("New")).native_state().props.contains(&Prop::IconOnly(true)));
-    assert_eq!(app.ui().focus_order(app.window()).len(), 3);
+    assert_eq!(app.ui().core().focus_order(app.window()).len(), 3);
 }
 
 #[mitsuami_test::test]

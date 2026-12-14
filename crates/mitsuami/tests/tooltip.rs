@@ -5,6 +5,7 @@
 //! rest a pointer on a native widget.
 
 use mitsuami::core::Prop;
+use mitsuami::core::UiCore;
 use mitsuami::prelude::*;
 use mitsuami_test::prelude::*;
 
@@ -17,7 +18,7 @@ fn tooltip(app: &TestApp, query: Query) -> Option<String> {
 
 fn description(app: &TestApp, query: Query) -> Option<String> {
     let id = app.get(query).id();
-    let tree = app.ui().a11y_tree(app.window()).expect("a window");
+    let tree = app.ui().core().a11y_tree(app.window()).expect("a window");
     tree.walk().into_iter().find(|n| n.id == id).and_then(|n| n.description.clone())
 }
 

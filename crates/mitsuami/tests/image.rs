@@ -3,6 +3,7 @@
 //! layout sizes it, follows a reactive source, draws what it's given, and
 //! reads as an image named by its label.
 
+use mitsuami::core::UiCore;
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -95,7 +96,7 @@ async fn reads_as_an_image_named_by_its_label(app: TestApp) {
 
     app.expect(picture()).to_exist().await;
     assert!(has(&app, picture(), Prop::Label("Picture".into())));
-    let tree = app.ui().a11y_tree(app.window()).expect("a window");
+    let tree = app.ui().core().a11y_tree(app.window()).expect("a window");
     let names: Vec<_> = tree.walk().into_iter().filter(|n| n.role == Role::Image).map(|n| n.name.clone()).collect();
     assert_eq!(names, [Some("Picture".to_owned()), None]);
 }
@@ -130,7 +131,7 @@ async fn draws_what_it_is_given(app: TestApp) {
     });
     app.expect(picture()).to_have_frame(Rect::new(10.0, 10.0, 20.0, 10.0)).await;
 
-    let image = match app.ui().capture(app.window()).await {
+    let image = match app.ui().core().capture(app.window()).await {
         Err(CaptureError::Unsupported) => return assert!(app.is_headless(), "only headless may lack capture"),
         Err(e) => panic!("capture failed: {e:?}"),
         Ok(image) => image,

@@ -1,6 +1,7 @@
 //! Async on the UI thread: tasks, timers on the test clock, background work
 //! and cancellation with the component that started it.
 
+use mitsuami::core::UiCore;
 use std::time::Duration;
 
 use mitsuami::prelude::*;
@@ -46,7 +47,7 @@ async fn timers_follow_the_test_clock(app: TestApp) {
     app.advance(SECOND).await;
     app.advance(SECOND).await;
     app.expect(by_text("Liftoff")).to_exist().await;
-    assert_eq!(app.ui().pending_tasks(), 0);
+    assert_eq!(app.ui().core().pending_tasks(), 0);
 }
 
 #[mitsuami_test::test]
@@ -94,7 +95,7 @@ async fn tasks_stop_with_the_component_that_started_them(app: TestApp) {
     app.advance(SECOND).await;
 
     assert_eq!(ticks.get_untracked(), 1, "the task was cancelled");
-    assert_eq!(app.ui().pending_tasks(), 0);
+    assert_eq!(app.ui().core().pending_tasks(), 0);
 }
 
 #[mitsuami_test::test]
@@ -109,7 +110,7 @@ async fn task_handles_cancel(app: TestApp) {
     handle.cancel();
     app.advance(SECOND).await;
     assert!(!done.get_untracked());
-    assert_eq!(app.ui().pending_tasks(), 0);
+    assert_eq!(app.ui().core().pending_tasks(), 0);
 }
 
 /// A task cancelled while it runs (from inside itself, as a timer's
@@ -133,7 +134,7 @@ async fn a_task_can_cancel_itself(app: TestApp) {
         app.advance(SECOND).await;
     }
     assert_eq!(runs.get_untracked(), 1);
-    assert_eq!(app.ui().pending_tasks(), 0);
+    assert_eq!(app.ui().core().pending_tasks(), 0);
 }
 
 #[mitsuami_test::test]

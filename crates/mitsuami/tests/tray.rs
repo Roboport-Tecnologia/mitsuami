@@ -2,6 +2,7 @@
 //! scripted services stand in for the platform: they keep the icon's data,
 //! and the test chooses its menu's items as a click would.
 
+use mitsuami::core::UiCore;
 #[allow(dead_code)]
 #[path = "../examples/tray.rs"]
 mod example;
@@ -14,7 +15,7 @@ use mitsuami_test::prelude::*;
 /// Starts the example's app as `App::run` would: no window, in a scope that
 /// holds the Ui.
 fn start(app: &TestApp) -> Owner {
-    app.ui().set_runs_without_windows(true);
+    app.ui().core().set_runs_without_windows(true);
     let owner = Owner::new_root();
     owner.with(|| {
         provide(app.ui().clone());
@@ -56,15 +57,15 @@ async fn its_items_run_and_its_parts_follow(app: TestApp) {
     assert_eq!(tray.tooltip, "Paused");
     assert_eq!(app.services().tray_item(&["Paused"]).unwrap().check, mitsuami::core::services::MenuCheck::Check(true));
 
-    assert!(app.ui().windows().is_empty());
+    assert!(app.ui().core().windows().is_empty());
     assert!(app.services().choose_tray_item(&["Open Tray"]));
     app.settle().await;
-    assert_eq!(app.ui().windows().len(), 1, "the menu opens the window");
+    assert_eq!(app.ui().core().windows().len(), 1, "the menu opens the window");
     app.expect(by_test_id("state")).to_have_text("Paused.").await;
 
     assert!(app.services().choose_tray_item(&["Quit"]));
     app.settle().await;
-    assert!(app.ui().should_end());
+    assert!(app.ui().core().should_end());
 }
 
 #[mitsuami_test::test]
@@ -154,7 +155,7 @@ async fn without_a_tray_the_window_opens(app: TestApp) {
     app.settle().await;
     assert!(!app.ui().tray_shown().get(), "nothing to show it in");
     app.advance(Duration::from_secs(1)).await;
-    assert_eq!(app.ui().windows().len(), 1, "nothing else could bring it back");
+    assert_eq!(app.ui().core().windows().len(), 1, "nothing else could bring it back");
 
     app.services().set_tray_host(true);
     app.settle().await;

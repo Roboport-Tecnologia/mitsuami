@@ -1,5 +1,6 @@
 //! Windows: made, sized, framed, brought forward and made modal.
 
+use mitsuami::core::UiCore;
 use std::collections::HashSet;
 
 use mitsuami::core::{Modality, Point, Prop, Size, WidgetKind, WindowFrame, WindowSize};
@@ -184,7 +185,7 @@ pub extern "C" fn mimiSetWindowSize(window: MimiNode, size: MimiExtent2Df) -> Mi
         if !(size.width > 0.0 && size.height > 0.0) {
             return Err(Error::of("size", "range", format!("size is {}×{}", size.width, size.height)));
         }
-        ui.set_window_size(id, Size::new(size.width, size.height));
+        ui.core().set_window_size(id, Size::new(size.width, size.height));
         Ok(())
     })
 }
@@ -201,8 +202,11 @@ pub unsafe extern "C" fn mimiGetWindowSize(window: MimiNode, size: *mut MimiExte
         kinds::node("mimiGetWindowSize", "window", window)?;
         let out = unsafe { out_ref(size, "size")? };
         let (ui, id) = self::window(window, "window")?;
-        *out =
-            ui.window_size(id).ok_or_else(|| Error::new(MIMI_ERROR_RUNTIME_FAILURE, "no-size", "no size yet"))?.into();
+        *out = ui
+            .core()
+            .window_size(id)
+            .ok_or_else(|| Error::new(MIMI_ERROR_RUNTIME_FAILURE, "no-size", "no size yet"))?
+            .into();
         Ok(())
     })
 }
@@ -306,7 +310,7 @@ pub extern "C" fn mimiCenterWindow(window: MimiNode) -> MimiResult {
     api("mimiCenterWindow", &[("window", window.0)], || {
         kinds::node("mimiCenterWindow", "window", window)?;
         let (ui, id) = self::window(window, "window")?;
-        ui.centre_window(id);
+        ui.core().centre_window(id);
         Ok(())
     })
 }
@@ -332,7 +336,7 @@ pub unsafe extern "C" fn mimiGetWorkArea(
         let out = unsafe { out_ref(workArea, "workArea")? };
         let ui = nodes::instance_ui(instance)?;
         let id = if window.0 == 0 { None } else { Some(self::window(window, "window")?.1) };
-        let area = ui.work_area(id).ok_or_else(|| {
+        let area = ui.core().work_area(id).ok_or_else(|| {
             Error::new(MIMI_ERROR_FEATURE_UNSUPPORTED, "work-area", "the platform can't tell the work area")
         })?;
         *out = area.into();

@@ -3,6 +3,7 @@
 //! strip on GNOME and KDE); the user chooses, closes, moves and asks
 //! for tabs where the app lets them, and the app decides.
 
+use mitsuami::core::UiCore;
 use mitsuami::prelude::*;
 use mitsuami_test::prelude::*;
 
@@ -181,12 +182,12 @@ async fn a_strip_takes_room_and_the_windows_tabs_none(app: TestApp) {
     let style = signal(DocumentTabsStyle::Strip);
     app.mount(move || Column::new().children((tabs(docs, current).tabs_style(style), Text::new("Content").grow(1.0))));
     let list = app.a11y_tree().walk().into_iter().find(|n| n.role == Role::TabList).unwrap().id;
-    let strip_frame = app.ui().window_frame(list).unwrap();
+    let strip_frame = app.ui().core().window_frame(list).unwrap();
     assert!(strip_frame.height() > 0.0, "{strip_frame:?}");
 
     style.set(DocumentTabsStyle::Window);
     app.settle().await;
-    let frame = app.ui().window_frame(list).unwrap();
+    let frame = app.ui().core().window_frame(list).unwrap();
     // Linux has no tabs of the window's.
     if matches!(app.backend_name(), "gtk" | "kirigami") {
         assert_eq!(frame.height(), strip_frame.height());
@@ -200,7 +201,7 @@ async fn a_strip_takes_room_and_the_windows_tabs_none(app: TestApp) {
     // on GNOME the header bar's title. KDE has none, so it's a strip.
     style.set(DocumentTabsStyle::TitleRow);
     app.settle().await;
-    let title_row = app.ui().window_frame(list).unwrap();
+    let title_row = app.ui().core().window_frame(list).unwrap();
     if app.backend_name() == "kirigami" {
         assert_eq!(title_row.height(), strip_frame.height());
     } else {
@@ -214,7 +215,7 @@ async fn a_strip_takes_room_and_the_windows_tabs_none(app: TestApp) {
     // Back in the content.
     style.set(DocumentTabsStyle::Strip);
     app.settle().await;
-    assert_eq!(app.ui().window_frame(list).unwrap().height(), strip_frame.height());
+    assert_eq!(app.ui().core().window_frame(list).unwrap().height(), strip_frame.height());
 }
 
 /// Tabs in the title's row leave a window the user can't resize its size:
@@ -231,7 +232,7 @@ async fn the_title_row_keeps_the_windows_size(app: TestApp) {
             .content(move || Column::new().children((tabs(docs, current).tabs_style(style), Text::new("Content"))))
     });
     let window = app.window_titled("Notes").expect("open");
-    let size = app.ui().window_size(window).unwrap();
+    let size = app.ui().core().window_size(window).unwrap();
     assert_eq!(size.width, 400.0);
 
     // Out of the title's row and back.
@@ -239,7 +240,7 @@ async fn the_title_row_keeps_the_windows_size(app: TestApp) {
     app.settle().await;
     style.set(DocumentTabsStyle::TitleRow);
     app.settle().await;
-    assert_eq!(app.ui().window_size(window), Some(size));
+    assert_eq!(app.ui().core().window_size(window), Some(size));
 }
 
 #[mitsuami_test::test]

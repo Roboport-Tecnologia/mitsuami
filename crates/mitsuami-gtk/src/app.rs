@@ -1,5 +1,6 @@
 //! Running an app: GTK initialization and the main loop hook.
 
+use mitsuami_core::UiCore;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -75,7 +76,7 @@ pub fn run_with(info: AppInfo, options: RunOptions, setup: impl FnOnce(&Ui)) {
     };
     let (ui, handle) = start_ui(info, ended.clone());
     setup(&ui);
-    ui.tick();
+    ui.core().tick();
     handle.show_pending_windows();
     // The session ending asks the app as its Quit does; the answer is due
     // now, so its handlers run in this turn.
@@ -83,20 +84,20 @@ pub fn run_with(info: AppInfo, options: RunOptions, setup: impl FnOnce(&Ui)) {
         let (ui, handle) = (ui.clone(), handle.clone());
         crate::session::watch(
             Rc::new(move || {
-                ui.request_quit();
-                ui.tick();
+                ui.core().request_quit();
+                ui.core().tick();
                 handle.show_pending_windows();
-                ui.windows().is_empty()
+                ui.core().windows().is_empty()
             }),
             ended,
             startup_id,
         )
     };
     schedule_tick();
-    if !ui.should_end() {
+    if !ui.core().should_end() {
         main_loop.run();
     }
-    ui.close_windows();
+    ui.core().close_windows();
     SCHEDULE_TICK.with(|s| s.borrow_mut().take());
 }
 
@@ -167,7 +168,7 @@ fn start_ui(info: AppInfo, ended: Rc<dyn Fn()>) -> (Ui, crate::GtkHandle) {
     let backend = GtkBackend::new(BackendOptions::default());
     let handle = backend.handle();
     let ui = Ui::new(backend);
-    ui.set_app_info(info);
+    ui.core().set_app_info(info);
     // The standard menu (Quit), until the app installs its own.
     ui.set_menu(MenuBar::new());
 
@@ -191,19 +192,19 @@ fn start_ui(info: AppInfo, ended: Rc<dyn Fn()>) -> (Ui, crate::GtkHandle) {
                 let (Some(ui), Some(handle)) = (weak.upgrade(), handle.upgrade()) else {
                     return glib::ControlFlow::Break;
                 };
-                ui.tick();
+                ui.core().tick();
                 handle.show_pending_windows();
                 if let Some(old) = timer.take() {
                     old.remove();
                 }
-                if let Some(delay) = ui.time_to_next_timer() {
+                if let Some(delay) = ui.core().time_to_next_timer() {
                     let timer_slot = timer.clone();
                     timer.set(Some(glib::timeout_add_local_once(delay, move || {
                         timer_slot.set(None);
                         schedule_tick();
                     })));
                 }
-                if ui.should_end() {
+                if ui.core().should_end() {
                     ended();
                 }
                 glib::ControlFlow::Break
@@ -212,13 +213,13 @@ fn start_ui(info: AppInfo, ended: Rc<dyn Fn()>) -> (Ui, crate::GtkHandle) {
     };
     SCHEDULE_TICK.with(|s| *s.borrow_mut() = Some(schedule.clone()));
     let on_commit = schedule.clone();
-    ui.set_commit_scheduler(move || on_commit());
+    ui.core().set_commit_scheduler(move || on_commit());
     handle.set_wake(move || schedule());
     // Tasks woken from other threads (background work finishing). A source
     // on the default context, which runs on this thread: `invoke` would
     // run it on the waking thread while this one isn't in the main loop
     // (during `setup`), where `SCHEDULE_TICK` is empty.
-    ui.set_waker(Arc::new(|| {
+    ui.core().set_waker(Arc::new(|| {
         glib::idle_add_full(glib::Priority::DEFAULT, || {
             schedule_tick();
             glib::ControlFlow::Break
@@ -229,7 +230,7 @@ fn start_ui(info: AppInfo, ended: Rc<dyn Fn()>) -> (Ui, crate::GtkHandle) {
         let weak = ui.downgrade();
         Rc::new(move |reopen| {
             if let Some(ui) = weak.upgrade() {
-                ui.reopen(reopen);
+                ui.core().reopen(reopen);
             }
         })
     };
