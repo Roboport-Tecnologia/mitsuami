@@ -40,6 +40,10 @@ pub struct Calls {
     /// What this side set, which the C API reads back only in part: a
     /// style changed in place (`update_style`) starts from it.
     styles: RefCell<HashMap<NodeId, Style>>,
+    /// Each window's menu bar's items' handlers, by item id.
+    window_menus: Rc<RefCell<HashMap<NodeId, MenuHandlers>>>,
+    /// The next menu item's id.
+    next_menu_id: Rc<std::cell::Cell<u32>>,
     /// Scroll views the library made, which scroll by their axes, not
     /// their style.
     scroll_views: RefCell<std::collections::HashSet<NodeId>>,
@@ -136,6 +140,8 @@ impl Calls {
             me: me.clone(),
             executor: Executor::default(),
             styles: RefCell::default(),
+            window_menus: Rc::default(),
+            next_menu_id: Rc::new(std::cell::Cell::new(1)),
             scroll_views: RefCell::default(),
             a11y: RefCell::default(),
             props: RefCell::default(),
@@ -451,6 +457,9 @@ fn node(id: NodeId) -> sys::MimiNode {
 fn id(node: sys::MimiNode) -> NodeId {
     NodeId::from_raw(node.0)
 }
+
+/// A menu bar's items' handlers, by item id.
+type MenuHandlers = HashMap<u32, Rc<dyn Fn()>>;
 
 /// A rectangle as the C API has it.
 fn rect(r: Rect) -> sys::MimiRect2Df {
@@ -1779,15 +1788,68 @@ impl Operations for Calls {
     }
 
     fn set_menu(&self, _menu: MenuBar) {
-        self.gap("the app's menus from Rust's MenuBar");
+        // Its choices go to the app's callback alone, as they're about no
+        // node: a plug-in can't hear them.
+        self.gap("the app's menus from Rust's MenuBar: their choices reach only the app");
     }
 
-    fn set_window_menu(&self, _window: NodeId, _menu: MenuBar) {
-        self.gap("a window's menus from Rust's MenuBar");
+    fn set_window_menu(&self, window: NodeId, menu: MenuBar) {
+        // As the core installs it: sent again when its reactive parts change,
+        // for as long as the current scope lives; a choice runs its item's
+        // handler, in that scope.
+        let scope = mitsuami_reactive::Owner::current();
+        let (api, instance) = (self.api, self.instance);
+        let (menus, next) = (self.window_menus.clone(), self.next_menu_id.clone());
+        let mut ids = Vec::new();
+        let first = !self.window_menus.borrow().contains_key(&window);
+        mitsuami_reactive::effect(move || {
+            let mut new_id = || {
+                let id = next.get();
+                next.set(id + 1);
+                id
+            };
+            let (data, handlers) = menu.collect(&mut ids, &mut new_id);
+            let handlers = handlers
+                .into_iter()
+                .map(|(id, handler)| {
+                    let handler: Rc<dyn Fn()> = Rc::new(move || match scope {
+                        Some(scope) if scope.is_alive() => scope.with(|| handler()),
+                        _ => handler(),
+                    });
+                    (id, handler)
+                })
+                .collect();
+            menus.borrow_mut().insert(window, handlers);
+            let entries: Vec<_> = data.menus.into_iter().map(mitsuami_model::services::MenuEntry::Submenu).collect();
+            let items = crate::menus::Items::new(&entries);
+            unsafe { (api.mimiSetMenuBar)(instance, node(window), items.count(), items.as_ptr()) };
+        });
+        if first {
+            let menus = self.window_menus.clone();
+            self.add_handler(
+                window,
+                Rc::new(move |event: &UiEvent| {
+                    if let UiEvent::MenuItem(id) = event {
+                        let handler = menus.borrow().get(&window).and_then(|h| h.get(id).cloned());
+                        if let Some(handler) = handler {
+                            handler();
+                        }
+                    }
+                }),
+            );
+        }
+        let (menus, me) = (self.window_menus.clone(), self.me.clone());
+        mitsuami_reactive::on_cleanup(move || {
+            menus.borrow_mut().remove(&window);
+            if let Some(calls) = me.upgrade() {
+                calls.ok(unsafe { (calls.api.mimiSetMenuBar)(calls.instance, node(window), 0, std::ptr::null()) });
+            }
+        });
     }
 
     fn set_tray(&self, _tray: TrayIcon) {
-        self.gap("the tray icon from Rust's TrayIcon");
+        // As the app's menus: its choices reach only the app's callback.
+        self.gap("the tray icon from Rust's TrayIcon: its choices reach only the app");
     }
 
     fn spawn(&self, future: LocalFuture, owner: Option<mitsuami_reactive::Owner>) -> TaskHandle {

@@ -390,6 +390,44 @@ async fn a_tree_built_on_the_calls(app: TestApp) {
     owner.dispose();
 }
 
+/// A window's own menus, declared from the calls, show with it and run
+/// their items' handlers; their reactive parts follow; they go with the
+/// scope that set them.
+#[mitsuami_test::test]
+async fn a_windows_menus_on_the_calls(app: TestApp) {
+    let plugin = Plugin::attach(&app);
+    app.mount(|| Text::new("Window"));
+    app.settle().await;
+    let window = app.window();
+    let (ran, title) = (signal(0), signal("Run".to_string()));
+    let owner = Owner::new_root();
+    owner.with(|| {
+        mitsuami::core::task::with_current(&plugin.ui, || {
+            plugin.ui.set_window_menu(
+                window,
+                MenuBar::new().menu(
+                    Menu::new("Tools")
+                        .item(MenuItem::new(move || title.get()).on_select(move || ran.update(|n| *n += 1))),
+                ),
+            )
+        })
+    });
+    app.settle().await;
+    assert!(app.services().choose_menu_item(&["Tools", "Run"]));
+    app.settle().await;
+    assert_eq!(ran.get_untracked(), 1);
+    title.set("Run Again".to_string());
+    app.settle().await;
+    assert!(app.services().menu_item(&["Tools", "Run Again"]).is_some());
+    assert!(app.services().choose_menu_item(&["Tools", "Run Again"]));
+    app.settle().await;
+    assert_eq!(ran.get_untracked(), 2);
+    owner.dispose();
+    app.settle().await;
+    assert!(app.services().menu_item(&["Tools", "Run Again"]).is_none(), "gone with its scope");
+    assert_eq!(plugin.gaps(), Vec::<String>::new());
+}
+
 #[mitsuami_test::test]
 async fn sizes_and_a_widgets_own_events_on_the_calls(app: TestApp) {
     use mitsuami::core::{AnyValue, Length, UiEvent};
