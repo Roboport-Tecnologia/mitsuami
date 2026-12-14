@@ -98,7 +98,9 @@ Touch every layer: `WidgetKind` and its props in the core (`Prop`,
 `mitsuami-test` (`format.rs` props and wireframe colour, locator actions);
 all four backends (create, `set_prop`, measure, perform, `native_state`);
 the C API (its `MimiNodeKind`, properties, events and create info, a
-test in `crates/mitsuami-ffi/tests`, the header regenerated);
+test in `crates/mitsuami-ffi/tests`, the header regenerated; a property is
+read back too, so a text, number or strings one gets its arm in
+`getters.rs`, which `tests/getters.rs` fails without);
 a test suite; a story in `tests/stories.rs`; `docs/BACKENDS.md` (widget,
 props, events, actions) and a note in `docs/ARCHITECTURE.md`.
 

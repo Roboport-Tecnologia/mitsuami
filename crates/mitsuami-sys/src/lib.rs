@@ -4230,9 +4230,55 @@ pub struct Api {
     /// Gives a control keyboard focus, as a click or Tab would: a form's field
     /// left empty, say. Done at the end of the turn.
     pub mimiFocusNode: unsafe extern "C" fn(node: MimiNode) -> MimiResult,
+    /// The node `mimiSetA11yLabelledBy` named as a node's label:
+    /// `MIMI_NULL_HANDLE` for none, or once that node is gone.
+    ///
+    /// `label` is valid for a write.
+    pub mimiGetA11yLabelledBy: unsafe extern "C" fn(node: MimiNode, label: *mut MimiNode) -> MimiResult,
+    /// The role `mimiSetA11yRole` gave a node: `MIMI_A11Y_ROLE_DEFAULT` for
+    /// one that has its kind's own.
+    ///
+    /// `role` is valid for a write.
+    pub mimiGetA11yRole: unsafe extern "C" fn(node: MimiNode, role: *mut MimiA11yRole) -> MimiResult,
     /// The API version this library has: any thread may ask, with or without
     /// an instance.
     pub mimiGetApiVersion: unsafe extern "C" fn() -> MimiVersion,
+    /// One of a node's flags: what `mimiSetBoolProperty` set, or the user
+    /// changed since (a checkbox ticked, a window maximized). `*set`, if
+    /// given, is whether the node has a value of its own; without one,
+    /// `*value` is the property's default, and false where that's the
+    /// platform's own.
+    ///
+    /// `set` is null or valid for a write; `value` is valid for a write.
+    pub mimiGetBoolProperty: unsafe extern "C" fn(
+        node: MimiNode,
+        property: MimiBoolProperty,
+        set: *mut MimiBool32,
+        value: *mut MimiBool32,
+    ) -> MimiResult,
+    /// One of a node's colours: what `mimiSetColorProperty` set, or the user
+    /// picked since (a colour well). `*set`, if given, is whether the node has
+    /// a colour of its own; without one it's the platform's, and `*value` is
+    /// zero.
+    ///
+    /// `set` is null or valid for a write; `value` is valid for a write.
+    pub mimiGetColorProperty: unsafe extern "C" fn(
+        node: MimiNode,
+        property: MimiColorProperty,
+        set: *mut MimiBool32,
+        value: *mut MimiColor,
+    ) -> MimiResult,
+    /// One of a node's choices: what `mimiSetEnumProperty` set, a value of the
+    /// enum the property names. `*set`, if given, is whether the node has a
+    /// value of its own; without one, `*value` is the property's default.
+    ///
+    /// `set` is null or valid for a write; `value` is valid for a write.
+    pub mimiGetEnumProperty: unsafe extern "C" fn(
+        node: MimiNode,
+        property: MimiEnumProperty,
+        set: *mut MimiBool32,
+        value: *mut i32,
+    ) -> MimiResult,
     /// The node an event is about, with its `userData`, as `header`: for any
     /// event, so an app or binding needn't know which events name a node.
     /// `header->node` is `MIMI_NULL_HANDLE` for an event about none (and for
@@ -4259,6 +4305,32 @@ pub struct Api {
     ///
     /// `focused` is valid for a write.
     pub mimiGetFocusedNode: unsafe extern "C" fn(window: MimiNode, focused: *mut MimiNode) -> MimiResult,
+    /// A grid's tracks, by the two-call idiom: its rows' with
+    /// `MIMI_LAYOUT_GRID_ROWS_BIT`, its columns' with
+    /// `MIMI_LAYOUT_GRID_COLUMNS_BIT`, as `mimiSetLayout` takes them. None for
+    /// a node that isn't a grid. A track of one size has it as both its least
+    /// and its most.
+    ///
+    /// `trackCountOutput` is valid for a write; `tracks` holds
+    /// `trackCapacityInput` tracks.
+    pub mimiGetGridTracks: unsafe extern "C" fn(
+        node: MimiNode,
+        axis: MimiLayoutFlags,
+        trackCapacityInput: u32,
+        trackCountOutput: *mut u32,
+        tracks: *mut MimiTrack,
+    ) -> MimiResult,
+    /// One of a node's indices: what `mimiSetIndexProperty` set, or the user
+    /// chose since; -1 for none. `*set`, if given, is whether the node has a
+    /// value of its own; without one, `*index` is the property's default.
+    ///
+    /// `set` is null or valid for a write; `index` is valid for a write.
+    pub mimiGetIndexProperty: unsafe extern "C" fn(
+        node: MimiNode,
+        property: MimiIndexProperty,
+        set: *mut MimiBool32,
+        index: *mut i32,
+    ) -> MimiResult,
     /// A function by name (`"mimiCreateNode"`, `"mimiCreateChartACME"`), for
     /// bindings that load the library at run time, and for extensions'
     /// functions, which a library may not have: cast it to the function's own
@@ -4276,6 +4348,17 @@ pub struct Api {
         name: *const c_char,
         function: *mut PFN_mimiVoidFunction,
     ) -> MimiResult,
+    /// The keys a node takes, as `mimiSetKeys` set them, by the two-call
+    /// idiom.
+    ///
+    /// `keyCountOutput` is valid for a write; `keys` holds `keyCapacityInput`
+    /// shortcuts.
+    pub mimiGetKeys: unsafe extern "C" fn(
+        node: MimiNode,
+        keyCapacityInput: u32,
+        keyCountOutput: *mut u32,
+        keys: *mut MimiShortcut,
+    ) -> MimiResult,
     /// The app's language, a BCP 47 tag, by the two-call idiom.
     ///
     /// `languageCountOutput` is valid for a write; `language` holds
@@ -4286,6 +4369,15 @@ pub struct Api {
         languageCountOutput: *mut u32,
         language: *mut c_char,
     ) -> MimiResult,
+    /// A node's layout, as `mimiSetLayout` set it and as it started: every
+    /// field of `*layoutInfo` is filled, and its `mask` names them all but
+    /// the grid's tracks, so the struct can be given back to `mimiSetLayout`
+    /// as it is, or with a field changed. `gap` is the rows' gap. A grid's
+    /// tracks are counted (`gridRowCount`, `gridColumnCount`) and their
+    /// pointers NULL: `mimiGetGridTracks` gives them.
+    ///
+    /// `layoutInfo` points to a `MimiLayoutInfo`, its `type` set.
+    pub mimiGetLayout: unsafe extern "C" fn(node: MimiNode, layoutInfo: *mut MimiLayoutInfo) -> MimiResult,
     /// Where a node was laid out, in points from its window's content's top
     /// left, as of the last layout (the end of the last turn).
     ///
@@ -4317,6 +4409,31 @@ pub struct Api {
         found: *mut MimiBool32,
         userData: *mut *mut c_void,
     ) -> MimiResult,
+    /// One of a node's numbers: what `mimiSetNumberProperty` set, or the user
+    /// changed since (a slider dragged). `*set`, if given, is whether the node
+    /// has a value of its own; without one, `*value` is the property's
+    /// default, and 0 where that's the platform's own.
+    ///
+    /// `set` is null or valid for a write; `value` is valid for a write.
+    pub mimiGetNumberProperty: unsafe extern "C" fn(
+        node: MimiNode,
+        property: MimiNumberProperty,
+        set: *mut MimiBool32,
+        value: *mut f64,
+    ) -> MimiResult,
+    /// A node's range, as `mimiSetNumberRange` set it: `*step` is 0 for none.
+    /// `*set`, if given, is whether it was set; without, each is 0 and the
+    /// range is the platform's own.
+    ///
+    /// `set` is null or valid for a write; `min`, `max` and `step` are valid
+    /// for writes.
+    pub mimiGetNumberRange: unsafe extern "C" fn(
+        node: MimiNode,
+        set: *mut MimiBool32,
+        min: *mut f64,
+        max: *mut f64,
+        step: *mut f64,
+    ) -> MimiResult,
     /// A node's parent: `MIMI_NULL_HANDLE` for a window, or a node in no tree.
     ///
     /// `parent` is valid for a write.
@@ -4342,6 +4459,41 @@ pub struct Api {
     ///
     /// `offset` is valid for a write.
     pub mimiGetScrollOffset: unsafe extern "C" fn(node: MimiNode, offset: *mut MimiOffset2Df) -> MimiResult,
+    /// One of a node's lists of strings: `*valueCount` is how many it has
+    /// (0 for one never set), and the string at `index`, if there's one, is
+    /// given by the two-call idiom (§8). With `index` past the last, only the
+    /// count is: `*countOutput` is 0.
+    ///
+    /// `valueCount` and `countOutput` are valid for writes; `buffer` holds
+    /// `capacityInput` bytes.
+    pub mimiGetStringsProperty: unsafe extern "C" fn(
+        node: MimiNode,
+        property: MimiStringsProperty,
+        index: u32,
+        valueCount: *mut u32,
+        capacityInput: u32,
+        countOutput: *mut u32,
+        buffer: *mut c_char,
+    ) -> MimiResult,
+    /// A field's suggestions, as `mimiSetSuggestions` set them:
+    /// `*suggestionCount` is how many, and the title and detail of the one at
+    /// `index`, if there's one, are each given by the two-call idiom (§8); a
+    /// suggestion without a detail has an empty one. With `index` past the
+    /// last, only the count is.
+    ///
+    /// The counts are valid for writes; `title` holds `titleCapacityInput`
+    /// bytes and `detail` `detailCapacityInput`.
+    pub mimiGetSuggestions: unsafe extern "C" fn(
+        node: MimiNode,
+        index: u32,
+        suggestionCount: *mut u32,
+        titleCapacityInput: u32,
+        titleCountOutput: *mut u32,
+        title: *mut c_char,
+        detailCapacityInput: u32,
+        detailCountOutput: *mut u32,
+        detail: *mut c_char,
+    ) -> MimiResult,
     /// Which platform an acquired surface's native surface is, so the app
     /// asks that platform's extension for its handles rather than trying
     /// each, every refusal an error to the messenger. Any thread may call it.
@@ -4360,6 +4512,19 @@ pub struct Api {
     ///
     /// `insets` is valid for a write.
     pub mimiGetTextAreaInsets: unsafe extern "C" fn(instance: MimiInstance, insets: *mut MimiInsets) -> MimiResult,
+    /// One of a node's texts, by the two-call idiom (§8): what
+    /// `mimiSetTextProperty` set, or the user typed since. One never set is
+    /// empty. A path is in the platform's encoding, as it's set.
+    ///
+    /// `countOutput` is valid for a write; `buffer` holds `capacityInput`
+    /// bytes.
+    pub mimiGetTextProperty: unsafe extern "C" fn(
+        node: MimiNode,
+        property: MimiTextProperty,
+        capacityInput: u32,
+        countOutput: *mut u32,
+        buffer: *mut c_char,
+    ) -> MimiResult,
     /// The `userData` a timer was made with, so what a repeating timer's
     /// events carry can be freed with only its handle at hand.
     ///
@@ -5202,10 +5367,55 @@ impl Api {
                     find(c"mimiFocusNode")?,
                 )
             },
+            mimiGetA11yLabelledBy: unsafe {
+                core::mem::transmute::<
+                    unsafe extern "C" fn(),
+                    unsafe extern "C" fn(node: MimiNode, label: *mut MimiNode) -> MimiResult,
+                >(find(c"mimiGetA11yLabelledBy")?)
+            },
+            mimiGetA11yRole: unsafe {
+                core::mem::transmute::<
+                    unsafe extern "C" fn(),
+                    unsafe extern "C" fn(node: MimiNode, role: *mut MimiA11yRole) -> MimiResult,
+                >(find(c"mimiGetA11yRole")?)
+            },
             mimiGetApiVersion: unsafe {
                 core::mem::transmute::<unsafe extern "C" fn(), unsafe extern "C" fn() -> MimiVersion>(find(
                     c"mimiGetApiVersion",
                 )?)
+            },
+            mimiGetBoolProperty: unsafe {
+                core::mem::transmute::<
+                    unsafe extern "C" fn(),
+                    unsafe extern "C" fn(
+                        node: MimiNode,
+                        property: MimiBoolProperty,
+                        set: *mut MimiBool32,
+                        value: *mut MimiBool32,
+                    ) -> MimiResult,
+                >(find(c"mimiGetBoolProperty")?)
+            },
+            mimiGetColorProperty: unsafe {
+                core::mem::transmute::<
+                    unsafe extern "C" fn(),
+                    unsafe extern "C" fn(
+                        node: MimiNode,
+                        property: MimiColorProperty,
+                        set: *mut MimiBool32,
+                        value: *mut MimiColor,
+                    ) -> MimiResult,
+                >(find(c"mimiGetColorProperty")?)
+            },
+            mimiGetEnumProperty: unsafe {
+                core::mem::transmute::<
+                    unsafe extern "C" fn(),
+                    unsafe extern "C" fn(
+                        node: MimiNode,
+                        property: MimiEnumProperty,
+                        set: *mut MimiBool32,
+                        value: *mut i32,
+                    ) -> MimiResult,
+                >(find(c"mimiGetEnumProperty")?)
             },
             mimiGetEventNode: unsafe {
                 core::mem::transmute::<
@@ -5231,6 +5441,29 @@ impl Api {
                     unsafe extern "C" fn(window: MimiNode, focused: *mut MimiNode) -> MimiResult,
                 >(find(c"mimiGetFocusedNode")?)
             },
+            mimiGetGridTracks: unsafe {
+                core::mem::transmute::<
+                    unsafe extern "C" fn(),
+                    unsafe extern "C" fn(
+                        node: MimiNode,
+                        axis: MimiLayoutFlags,
+                        trackCapacityInput: u32,
+                        trackCountOutput: *mut u32,
+                        tracks: *mut MimiTrack,
+                    ) -> MimiResult,
+                >(find(c"mimiGetGridTracks")?)
+            },
+            mimiGetIndexProperty: unsafe {
+                core::mem::transmute::<
+                    unsafe extern "C" fn(),
+                    unsafe extern "C" fn(
+                        node: MimiNode,
+                        property: MimiIndexProperty,
+                        set: *mut MimiBool32,
+                        index: *mut i32,
+                    ) -> MimiResult,
+                >(find(c"mimiGetIndexProperty")?)
+            },
             mimiGetInstanceProcAddr: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
@@ -5240,6 +5473,17 @@ impl Api {
                         function: *mut PFN_mimiVoidFunction,
                     ) -> MimiResult,
                 >(find(c"mimiGetInstanceProcAddr")?)
+            },
+            mimiGetKeys: unsafe {
+                core::mem::transmute::<
+                    unsafe extern "C" fn(),
+                    unsafe extern "C" fn(
+                        node: MimiNode,
+                        keyCapacityInput: u32,
+                        keyCountOutput: *mut u32,
+                        keys: *mut MimiShortcut,
+                    ) -> MimiResult,
+                >(find(c"mimiGetKeys")?)
             },
             mimiGetLanguage: unsafe {
                 core::mem::transmute::<
@@ -5251,6 +5495,12 @@ impl Api {
                         language: *mut c_char,
                     ) -> MimiResult,
                 >(find(c"mimiGetLanguage")?)
+            },
+            mimiGetLayout: unsafe {
+                core::mem::transmute::<
+                    unsafe extern "C" fn(),
+                    unsafe extern "C" fn(node: MimiNode, layoutInfo: *mut MimiLayoutInfo) -> MimiResult,
+                >(find(c"mimiGetLayout")?)
             },
             mimiGetNodeFrame: unsafe {
                 core::mem::transmute::<
@@ -5281,6 +5531,29 @@ impl Api {
                     ) -> MimiResult,
                 >(find(c"mimiGetNodeListenerData")?)
             },
+            mimiGetNumberProperty: unsafe {
+                core::mem::transmute::<
+                    unsafe extern "C" fn(),
+                    unsafe extern "C" fn(
+                        node: MimiNode,
+                        property: MimiNumberProperty,
+                        set: *mut MimiBool32,
+                        value: *mut f64,
+                    ) -> MimiResult,
+                >(find(c"mimiGetNumberProperty")?)
+            },
+            mimiGetNumberRange: unsafe {
+                core::mem::transmute::<
+                    unsafe extern "C" fn(),
+                    unsafe extern "C" fn(
+                        node: MimiNode,
+                        set: *mut MimiBool32,
+                        min: *mut f64,
+                        max: *mut f64,
+                        step: *mut f64,
+                    ) -> MimiResult,
+                >(find(c"mimiGetNumberRange")?)
+            },
             mimiGetParent: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
@@ -5310,6 +5583,36 @@ impl Api {
                     unsafe extern "C" fn(node: MimiNode, offset: *mut MimiOffset2Df) -> MimiResult,
                 >(find(c"mimiGetScrollOffset")?)
             },
+            mimiGetStringsProperty: unsafe {
+                core::mem::transmute::<
+                    unsafe extern "C" fn(),
+                    unsafe extern "C" fn(
+                        node: MimiNode,
+                        property: MimiStringsProperty,
+                        index: u32,
+                        valueCount: *mut u32,
+                        capacityInput: u32,
+                        countOutput: *mut u32,
+                        buffer: *mut c_char,
+                    ) -> MimiResult,
+                >(find(c"mimiGetStringsProperty")?)
+            },
+            mimiGetSuggestions: unsafe {
+                core::mem::transmute::<
+                    unsafe extern "C" fn(),
+                    unsafe extern "C" fn(
+                        node: MimiNode,
+                        index: u32,
+                        suggestionCount: *mut u32,
+                        titleCapacityInput: u32,
+                        titleCountOutput: *mut u32,
+                        title: *mut c_char,
+                        detailCapacityInput: u32,
+                        detailCountOutput: *mut u32,
+                        detail: *mut c_char,
+                    ) -> MimiResult,
+                >(find(c"mimiGetSuggestions")?)
+            },
             mimiGetSurfacePlatform: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
@@ -5327,6 +5630,18 @@ impl Api {
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(instance: MimiInstance, insets: *mut MimiInsets) -> MimiResult,
                 >(find(c"mimiGetTextAreaInsets")?)
+            },
+            mimiGetTextProperty: unsafe {
+                core::mem::transmute::<
+                    unsafe extern "C" fn(),
+                    unsafe extern "C" fn(
+                        node: MimiNode,
+                        property: MimiTextProperty,
+                        capacityInput: u32,
+                        countOutput: *mut u32,
+                        buffer: *mut c_char,
+                    ) -> MimiResult,
+                >(find(c"mimiGetTextProperty")?)
             },
             mimiGetTimerUserData: unsafe {
                 core::mem::transmute::<

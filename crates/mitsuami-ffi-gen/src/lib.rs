@@ -425,6 +425,7 @@ pub fn generate(library: &Library) {
                 (dir.join("include/mitsuami/mitsuami.h"), header),
                 (dir.join("registry/mimi.xml"), Text::Final(registry(&api, &reservations))),
                 (dir.join("src/commands.rs"), Text::Final(commands(&api))),
+                (dir.join("src/defaults.rs"), Text::Final(rustfmt(dir, defaults(&api)))),
                 (dir.join("../mitsuami-sys/src/lib.rs"), Text::Final(rustfmt(dir, rust_sys(&api)))),
             ]
         }
@@ -1064,7 +1065,7 @@ impl Api {
             .filter(|p| p.extension().is_some_and(|e| e == "rs"))
             // Rust's alone: the API extensions are written with, and the
             // command table this writes.
-            .filter(|p| !p.ends_with("extend.rs") && !p.ends_with("commands.rs"))
+            .filter(|p| !p.ends_with("extend.rs") && !p.ends_with("commands.rs") && !p.ends_with("defaults.rs"))
             .filter(|p| only.is_none_or(|only| p.ends_with(only)))
             .collect();
         assert!(!files.is_empty(), "no source in {}", src.display());
@@ -2385,6 +2386,44 @@ fn rustfmt(dir: &Path, text: String) -> String {
 }
 
 // The registry.
+
+/// `src/defaults.rs`: each property's value before any set, from its
+/// `@default`, for the getters to give when a node has none of its own.
+/// A row per kind where it differs, then the rest's (kind 0); `None` is
+/// the platform's own. Texts and strings start empty and colours are the
+/// platform's, so they need no table.
+fn defaults(api: &Api) -> String {
+    let mut out = String::from(
+        "//! Each property's value before any set, by its `@default`. Generated from the source by\n\
+         //! tests/header.rs: don't edit.\n\nuse super::*;\n",
+    );
+    for (family, table, value, cast) in [
+        ("MimiBoolProperty", "BOOLS", "MimiBool32", ""),
+        ("MimiNumberProperty", "NUMBERS", "f64", "_f64"),
+        ("MimiEnumProperty", "ENUMS", "i32", ""),
+        ("MimiIndexProperty", "INDEXES", "i32", ""),
+    ] {
+        let values = &api.enums.iter().find(|e| e.0 == family).unwrap_or_else(|| panic!("no {family}")).2;
+        let _ = writeln!(
+            out,
+            "\n/// `{family}`'s: the property, the kind it's for (0: the others), and the value.\n\
+             pub(crate) static {table}: &[({family}, MimiNodeKind, Option<{value}>)] = &["
+        );
+        let some = |w: &str| if w == "platform" { "None".to_string() } else { format!("Some({w}{cast})") };
+        for v in values {
+            let tag = v.doc.tag("default").unwrap_or_else(|| panic!("{} has no @default", v.name));
+            let mut words = tag.split_whitespace();
+            let general = words.next().unwrap_or_else(|| panic!("{}: an empty @default", v.name));
+            for word in words {
+                let (kind, of) = word.split_once('=').unwrap_or_else(|| panic!("@default {tag}: not KIND=value"));
+                let _ = writeln!(out, "    ({}, {kind}, {}),", v.name, some(of));
+            }
+            let _ = writeln!(out, "    ({}, 0, {}),", v.name, some(general));
+        }
+        out.push_str("];\n");
+    }
+    out
+}
 
 /// `src/commands.rs`: every core function by name, for
 /// `mimiGetInstanceProcAddr`, and whether it needs an instance.

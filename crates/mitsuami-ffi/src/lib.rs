@@ -24,11 +24,13 @@ use std::thread::ThreadId;
 use mitsuami::core::{NodeId, Ui, WeakUi};
 
 mod commands;
+mod defaults;
 mod drawn;
 mod events;
 pub mod extend;
 #[doc(hidden)]
 pub mod facts;
+mod getters;
 mod images;
 mod instance;
 mod kinds;
@@ -54,6 +56,7 @@ mod windows;
 
 pub use drawn::*;
 pub use events::*;
+pub use getters::*;
 pub use images::*;
 pub use instance::*;
 pub use l10n::*;

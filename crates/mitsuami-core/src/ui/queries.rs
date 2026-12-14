@@ -24,6 +24,22 @@ impl Ui {
         self.inner.borrow().nodes.get(&id).map(|n| n.props.clone()).unwrap_or_default()
     }
 
+    /// What assistive technology is told of a node beyond its props: its
+    /// label, description, value, and whether it's hidden from it.
+    pub fn a11y(&self, id: NodeId) -> Option<crate::A11yProps> {
+        self.inner.borrow().nodes.get(&id).map(|n| n.a11y.clone())
+    }
+
+    /// The id tests find a node by, if it has one.
+    pub fn test_id(&self, id: NodeId) -> Option<String> {
+        self.inner.borrow().nodes.get(&id).and_then(|n| n.test_id.clone())
+    }
+
+    /// A node's style as it was set, before layout resolves it.
+    pub fn style(&self, id: NodeId) -> Option<crate::style::Style> {
+        self.inner.borrow().nodes.get(&id).map(|n| n.style.clone())
+    }
+
     pub fn parent(&self, id: NodeId) -> Option<NodeId> {
         self.inner.borrow().nodes.get(&id).and_then(|n| n.parent)
     }

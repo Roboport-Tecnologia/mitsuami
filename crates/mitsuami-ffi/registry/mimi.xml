@@ -2073,6 +2073,151 @@
             <param optional="true"><type>void</type>* <name>userData</name></param>
             <comment>Calls `pfnListener` with each event about `node` from now on, before the app's callback gets it, `MIMI_TYPE_EVENT_DATA_NODE_DESTROYED` last: for extensions, whose controls are made of nodes the app hears from too. `userData` is the listener's own; the node's stays the app's. A node has as many listeners as were added, called in that order, and they go with it: there's no removing one. A listener hears an event; it can't keep it from the app.</comment>
         </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_SIZE_INSUFFICIENT">
+            <proto><type>MimiResult</type> <name>mimiGetTextProperty</name></proto>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
+            <param><type>MimiTextProperty</type> <name>property</name></param>
+            <param><type>uint32_t</type> <name>capacityInput</name></param>
+            <param><type>uint32_t</type>* <name>countOutput</name></param>
+            <param optional="true" len="capacityInput"><type>char</type>* <name>buffer</name></param>
+            <comment>One of a node's texts, by the two-call idiom (§8): what `mimiSetTextProperty` set, or the user typed since. One never set is empty. A path is in the platform's encoding, as it's set.
+
+`countOutput` is valid for a write; `buffer` holds `capacityInput` bytes.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiGetBoolProperty</name></proto>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
+            <param><type>MimiBoolProperty</type> <name>property</name></param>
+            <param optional="true"><type>MimiBool32</type>* <name>set</name></param>
+            <param><type>MimiBool32</type>* <name>value</name></param>
+            <comment>One of a node's flags: what `mimiSetBoolProperty` set, or the user changed since (a checkbox ticked, a window maximized). `*set`, if given, is whether the node has a value of its own; without one, `*value` is the property's default, and false where that's the platform's own.
+
+`set` is null or valid for a write; `value` is valid for a write.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiGetNumberProperty</name></proto>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
+            <param><type>MimiNumberProperty</type> <name>property</name></param>
+            <param optional="true"><type>MimiBool32</type>* <name>set</name></param>
+            <param><type>double</type>* <name>value</name></param>
+            <comment>One of a node's numbers: what `mimiSetNumberProperty` set, or the user changed since (a slider dragged). `*set`, if given, is whether the node has a value of its own; without one, `*value` is the property's default, and 0 where that's the platform's own.
+
+`set` is null or valid for a write; `value` is valid for a write.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiGetNumberRange</name></proto>
+            <param kinds="MIMI_NODE_KIND_SLIDER,MIMI_NODE_KIND_NUMBER_INPUT"><type>MimiNode</type> <name>node</name></param>
+            <param optional="true"><type>MimiBool32</type>* <name>set</name></param>
+            <param><type>double</type>* <name>min</name></param>
+            <param><type>double</type>* <name>max</name></param>
+            <param><type>double</type>* <name>step</name></param>
+            <comment>A node's range, as `mimiSetNumberRange` set it: `*step` is 0 for none. `*set`, if given, is whether it was set; without, each is 0 and the range is the platform's own.
+
+`set` is null or valid for a write; `min`, `max` and `step` are valid for writes.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiGetEnumProperty</name></proto>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
+            <param><type>MimiEnumProperty</type> <name>property</name></param>
+            <param optional="true"><type>MimiBool32</type>* <name>set</name></param>
+            <param><type>int32_t</type>* <name>value</name></param>
+            <comment>One of a node's choices: what `mimiSetEnumProperty` set, a value of the enum the property names. `*set`, if given, is whether the node has a value of its own; without one, `*value` is the property's default.
+
+`set` is null or valid for a write; `value` is valid for a write.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiGetColorProperty</name></proto>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
+            <param><type>MimiColorProperty</type> <name>property</name></param>
+            <param optional="true"><type>MimiBool32</type>* <name>set</name></param>
+            <param><type>MimiColor</type>* <name>value</name></param>
+            <comment>One of a node's colours: what `mimiSetColorProperty` set, or the user picked since (a colour well). `*set`, if given, is whether the node has a colour of its own; without one it's the platform's, and `*value` is zero.
+
+`set` is null or valid for a write; `value` is valid for a write.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_SIZE_INSUFFICIENT">
+            <proto><type>MimiResult</type> <name>mimiGetStringsProperty</name></proto>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
+            <param><type>MimiStringsProperty</type> <name>property</name></param>
+            <param><type>uint32_t</type> <name>index</name></param>
+            <param><type>uint32_t</type>* <name>valueCount</name></param>
+            <param><type>uint32_t</type> <name>capacityInput</name></param>
+            <param><type>uint32_t</type>* <name>countOutput</name></param>
+            <param optional="true" len="capacityInput"><type>char</type>* <name>buffer</name></param>
+            <comment>One of a node's lists of strings: `*valueCount` is how many it has (0 for one never set), and the string at `index`, if there's one, is given by the two-call idiom (§8). With `index` past the last, only the count is: `*countOutput` is 0.
+
+`valueCount` and `countOutput` are valid for writes; `buffer` holds `capacityInput` bytes.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiGetIndexProperty</name></proto>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
+            <param><type>MimiIndexProperty</type> <name>property</name></param>
+            <param optional="true"><type>MimiBool32</type>* <name>set</name></param>
+            <param><type>int32_t</type>* <name>index</name></param>
+            <comment>One of a node's indices: what `mimiSetIndexProperty` set, or the user chose since; -1 for none. `*set`, if given, is whether the node has a value of its own; without one, `*index` is the property's default.
+
+`set` is null or valid for a write; `index` is valid for a write.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiGetLayout</name></proto>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
+            <param><type>MimiLayoutInfo</type>* <name>layoutInfo</name></param>
+            <comment>A node's layout, as `mimiSetLayout` set it and as it started: every field of `*layoutInfo` is filled, and its `mask` names them all but the grid's tracks, so the struct can be given back to `mimiSetLayout` as it is, or with a field changed. `gap` is the rows' gap. A grid's tracks are counted (`gridRowCount`, `gridColumnCount`) and their pointers NULL: `mimiGetGridTracks` gives them.
+
+`layoutInfo` points to a `MimiLayoutInfo`, its `type` set.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_SIZE_INSUFFICIENT">
+            <proto><type>MimiResult</type> <name>mimiGetGridTracks</name></proto>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
+            <param><type>MimiLayoutFlags</type> <name>axis</name></param>
+            <param><type>uint32_t</type> <name>trackCapacityInput</name></param>
+            <param><type>uint32_t</type>* <name>trackCountOutput</name></param>
+            <param optional="true" len="trackCapacityInput"><type>MimiTrack</type>* <name>tracks</name></param>
+            <comment>A grid's tracks, by the two-call idiom: its rows' with `MIMI_LAYOUT_GRID_ROWS_BIT`, its columns' with `MIMI_LAYOUT_GRID_COLUMNS_BIT`, as `mimiSetLayout` takes them. None for a node that isn't a grid. A track of one size has it as both its least and its most.
+
+`trackCountOutput` is valid for a write; `tracks` holds `trackCapacityInput` tracks.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_SIZE_INSUFFICIENT">
+            <proto><type>MimiResult</type> <name>mimiGetSuggestions</name></proto>
+            <param kinds="MIMI_NODE_KIND_SEARCH_INPUT"><type>MimiNode</type> <name>node</name></param>
+            <param><type>uint32_t</type> <name>index</name></param>
+            <param><type>uint32_t</type>* <name>suggestionCount</name></param>
+            <param><type>uint32_t</type> <name>titleCapacityInput</name></param>
+            <param><type>uint32_t</type>* <name>titleCountOutput</name></param>
+            <param optional="true" len="titleCapacityInput"><type>char</type>* <name>title</name></param>
+            <param><type>uint32_t</type> <name>detailCapacityInput</name></param>
+            <param><type>uint32_t</type>* <name>detailCountOutput</name></param>
+            <param optional="true" len="detailCapacityInput"><type>char</type>* <name>detail</name></param>
+            <comment>A field's suggestions, as `mimiSetSuggestions` set them: `*suggestionCount` is how many, and the title and detail of the one at `index`, if there's one, are each given by the two-call idiom (§8); a suggestion without a detail has an empty one. With `index` past the last, only the count is.
+
+The counts are valid for writes; `title` holds `titleCapacityInput` bytes and `detail` `detailCapacityInput`.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_SIZE_INSUFFICIENT">
+            <proto><type>MimiResult</type> <name>mimiGetKeys</name></proto>
+            <param kinds="MIMI_NODE_KIND_CONTAINER,MIMI_NODE_KIND_TEXT_INPUT,MIMI_NODE_KIND_SEARCH_INPUT,MIMI_NODE_KIND_GROUP,MIMI_NODE_KIND_LIST,MIMI_NODE_KIND_TABLE,MIMI_NODE_KIND_TREE"><type>MimiNode</type> <name>node</name></param>
+            <param><type>uint32_t</type> <name>keyCapacityInput</name></param>
+            <param><type>uint32_t</type>* <name>keyCountOutput</name></param>
+            <param optional="true" len="keyCapacityInput"><type>MimiShortcut</type>* <name>keys</name></param>
+            <comment>The keys a node takes, as `mimiSetKeys` set them, by the two-call idiom.
+
+`keyCountOutput` is valid for a write; `keys` holds `keyCapacityInput` shortcuts.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiGetA11yRole</name></proto>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
+            <param><type>MimiA11yRole</type>* <name>role</name></param>
+            <comment>The role `mimiSetA11yRole` gave a node: `MIMI_A11Y_ROLE_DEFAULT` for one that has its kind's own.
+
+`role` is valid for a write.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiGetA11yLabelledBy</name></proto>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
+            <param><type>MimiNode</type>* <name>label</name></param>
+            <comment>The node `mimiSetA11yLabelledBy` named as a node's label: `MIMI_NULL_HANDLE` for none, or once that node is gone.
+
+`label` is valid for a write.</comment>
+        </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetImagePixels</name></proto>
             <param kinds="MIMI_NODE_KIND_IMAGE"><type>MimiNode</type> <name>image</name></param>
@@ -3316,6 +3461,20 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <command name="mimiGetEventRequest"/>
             <command name="mimiGetNodeListenerData"/>
             <command name="mimiAddNodeListener"/>
+            <command name="mimiGetTextProperty"/>
+            <command name="mimiGetBoolProperty"/>
+            <command name="mimiGetNumberProperty"/>
+            <command name="mimiGetNumberRange"/>
+            <command name="mimiGetEnumProperty"/>
+            <command name="mimiGetColorProperty"/>
+            <command name="mimiGetStringsProperty"/>
+            <command name="mimiGetIndexProperty"/>
+            <command name="mimiGetLayout"/>
+            <command name="mimiGetGridTracks"/>
+            <command name="mimiGetSuggestions"/>
+            <command name="mimiGetKeys"/>
+            <command name="mimiGetA11yRole"/>
+            <command name="mimiGetA11yLabelledBy"/>
             <command name="mimiSetImagePixels"/>
             <command name="mimiSetVectorIcon"/>
             <command name="mimiGetApiVersion"/>

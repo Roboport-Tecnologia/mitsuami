@@ -4431,6 +4431,50 @@ typedef MimiResult (*PFN_mimiGetNodeListenerData)(
 typedef MimiResult (*PFN_mimiAddNodeListener)(MimiNode node,
                                               PFN_mimiNodeListener pfnListener,
                                               void* userData);
+typedef MimiResult (*PFN_mimiGetTextProperty)(MimiNode node,
+                                              MimiTextProperty property,
+                                              uint32_t capacityInput,
+                                              uint32_t* countOutput,
+                                              char* buffer);
+typedef MimiResult (*PFN_mimiGetBoolProperty)(MimiNode node,
+                                              MimiBoolProperty property,
+                                              MimiBool32* set,
+                                              MimiBool32* value);
+typedef MimiResult (*PFN_mimiGetNumberProperty)(MimiNode node,
+                                                MimiNumberProperty property,
+                                                MimiBool32* set, double* value);
+typedef MimiResult (*PFN_mimiGetNumberRange)(MimiNode node, MimiBool32* set,
+                                             double* min, double* max,
+                                             double* step);
+typedef MimiResult (*PFN_mimiGetEnumProperty)(MimiNode node,
+                                              MimiEnumProperty property,
+                                              MimiBool32* set, int32_t* value);
+typedef MimiResult (*PFN_mimiGetColorProperty)(MimiNode node,
+                                               MimiColorProperty property,
+                                               MimiBool32* set,
+                                               MimiColor* value);
+typedef MimiResult (*PFN_mimiGetStringsProperty)(
+    MimiNode node, MimiStringsProperty property, uint32_t index,
+    uint32_t* valueCount, uint32_t capacityInput, uint32_t* countOutput,
+    char* buffer);
+typedef MimiResult (*PFN_mimiGetIndexProperty)(MimiNode node,
+                                               MimiIndexProperty property,
+                                               MimiBool32* set, int32_t* index);
+typedef MimiResult (*PFN_mimiGetLayout)(MimiNode node,
+                                        MimiLayoutInfo* layoutInfo);
+typedef MimiResult (*PFN_mimiGetGridTracks)(MimiNode node, MimiLayoutFlags axis,
+                                            uint32_t trackCapacityInput,
+                                            uint32_t* trackCountOutput,
+                                            MimiTrack* tracks);
+typedef MimiResult (*PFN_mimiGetSuggestions)(
+    MimiNode node, uint32_t index, uint32_t* suggestionCount,
+    uint32_t titleCapacityInput, uint32_t* titleCountOutput, char* title,
+    uint32_t detailCapacityInput, uint32_t* detailCountOutput, char* detail);
+typedef MimiResult (*PFN_mimiGetKeys)(MimiNode node, uint32_t keyCapacityInput,
+                                      uint32_t* keyCountOutput,
+                                      MimiShortcut* keys);
+typedef MimiResult (*PFN_mimiGetA11yRole)(MimiNode node, MimiA11yRole* role);
+typedef MimiResult (*PFN_mimiGetA11yLabelledBy)(MimiNode node, MimiNode* label);
 typedef MimiResult (*PFN_mimiSetImagePixels)(MimiNode image,
                                              const MimiImagePixels* pixels);
 typedef MimiResult (*PFN_mimiSetVectorIcon)(MimiNode node, const char* pathData,
@@ -4808,6 +4852,172 @@ MIMI_API MimiResult mimiGetNodeListenerData(MimiNode node,
 MIMI_API MimiResult mimiAddNodeListener(MimiNode node,
                                         PFN_mimiNodeListener pfnListener,
                                         void* userData);
+
+/**
+ * One of a node's texts, by the two-call idiom (§8): what
+ * `mimiSetTextProperty` set, or the user typed since. One never set is
+ * empty. A path is in the platform's encoding, as it's set.
+ *
+ * `countOutput` is valid for a write; `buffer` holds `capacityInput`
+ * bytes.
+ */
+MIMI_API MimiResult mimiGetTextProperty(MimiNode node,
+                                        MimiTextProperty property,
+                                        uint32_t capacityInput,
+                                        uint32_t* countOutput, char* buffer);
+
+/**
+ * One of a node's flags: what `mimiSetBoolProperty` set, or the user
+ * changed since (a checkbox ticked, a window maximized). `*set`, if
+ * given, is whether the node has a value of its own; without one,
+ * `*value` is the property's default, and false where that's the
+ * platform's own.
+ *
+ * `set` is null or valid for a write; `value` is valid for a write.
+ */
+MIMI_API MimiResult mimiGetBoolProperty(MimiNode node,
+                                        MimiBoolProperty property,
+                                        MimiBool32* set, MimiBool32* value);
+
+/**
+ * One of a node's numbers: what `mimiSetNumberProperty` set, or the user
+ * changed since (a slider dragged). `*set`, if given, is whether the node
+ * has a value of its own; without one, `*value` is the property's
+ * default, and 0 where that's the platform's own.
+ *
+ * `set` is null or valid for a write; `value` is valid for a write.
+ */
+MIMI_API MimiResult mimiGetNumberProperty(MimiNode node,
+                                          MimiNumberProperty property,
+                                          MimiBool32* set, double* value);
+
+/**
+ * A node's range, as `mimiSetNumberRange` set it: `*step` is 0 for none.
+ * `*set`, if given, is whether it was set; without, each is 0 and the
+ * range is the platform's own.
+ *
+ * `set` is null or valid for a write; `min`, `max` and `step` are valid
+ * for writes.
+ */
+MIMI_API MimiResult mimiGetNumberRange(MimiNode node, MimiBool32* set,
+                                       double* min, double* max, double* step);
+
+/**
+ * One of a node's choices: what `mimiSetEnumProperty` set, a value of the
+ * enum the property names. `*set`, if given, is whether the node has a
+ * value of its own; without one, `*value` is the property's default.
+ *
+ * `set` is null or valid for a write; `value` is valid for a write.
+ */
+MIMI_API MimiResult mimiGetEnumProperty(MimiNode node,
+                                        MimiEnumProperty property,
+                                        MimiBool32* set, int32_t* value);
+
+/**
+ * One of a node's colours: what `mimiSetColorProperty` set, or the user
+ * picked since (a colour well). `*set`, if given, is whether the node has
+ * a colour of its own; without one it's the platform's, and `*value` is
+ * zero.
+ *
+ * `set` is null or valid for a write; `value` is valid for a write.
+ */
+MIMI_API MimiResult mimiGetColorProperty(MimiNode node,
+                                         MimiColorProperty property,
+                                         MimiBool32* set, MimiColor* value);
+
+/**
+ * One of a node's lists of strings: `*valueCount` is how many it has
+ * (0 for one never set), and the string at `index`, if there's one, is
+ * given by the two-call idiom (§8). With `index` past the last, only the
+ * count is: `*countOutput` is 0.
+ *
+ * `valueCount` and `countOutput` are valid for writes; `buffer` holds
+ * `capacityInput` bytes.
+ */
+MIMI_API MimiResult mimiGetStringsProperty(MimiNode node,
+                                           MimiStringsProperty property,
+                                           uint32_t index, uint32_t* valueCount,
+                                           uint32_t capacityInput,
+                                           uint32_t* countOutput, char* buffer);
+
+/**
+ * One of a node's indices: what `mimiSetIndexProperty` set, or the user
+ * chose since; -1 for none. `*set`, if given, is whether the node has a
+ * value of its own; without one, `*index` is the property's default.
+ *
+ * `set` is null or valid for a write; `index` is valid for a write.
+ */
+MIMI_API MimiResult mimiGetIndexProperty(MimiNode node,
+                                         MimiIndexProperty property,
+                                         MimiBool32* set, int32_t* index);
+
+/**
+ * A node's layout, as `mimiSetLayout` set it and as it started: every
+ * field of `*layoutInfo` is filled, and its `mask` names them all but
+ * the grid's tracks, so the struct can be given back to `mimiSetLayout`
+ * as it is, or with a field changed. `gap` is the rows' gap. A grid's
+ * tracks are counted (`gridRowCount`, `gridColumnCount`) and their
+ * pointers NULL: `mimiGetGridTracks` gives them.
+ *
+ * `layoutInfo` points to a `MimiLayoutInfo`, its `type` set.
+ */
+MIMI_API MimiResult mimiGetLayout(MimiNode node, MimiLayoutInfo* layoutInfo);
+
+/**
+ * A grid's tracks, by the two-call idiom: its rows' with
+ * `MIMI_LAYOUT_GRID_ROWS_BIT`, its columns' with
+ * `MIMI_LAYOUT_GRID_COLUMNS_BIT`, as `mimiSetLayout` takes them. None for
+ * a node that isn't a grid. A track of one size has it as both its least
+ * and its most.
+ *
+ * `trackCountOutput` is valid for a write; `tracks` holds
+ * `trackCapacityInput` tracks.
+ */
+MIMI_API MimiResult mimiGetGridTracks(MimiNode node, MimiLayoutFlags axis,
+                                      uint32_t trackCapacityInput,
+                                      uint32_t* trackCountOutput,
+                                      MimiTrack* tracks);
+
+/**
+ * A field's suggestions, as `mimiSetSuggestions` set them:
+ * `*suggestionCount` is how many, and the title and detail of the one at
+ * `index`, if there's one, are each given by the two-call idiom (§8); a
+ * suggestion without a detail has an empty one. With `index` past the
+ * last, only the count is.
+ *
+ * The counts are valid for writes; `title` holds `titleCapacityInput`
+ * bytes and `detail` `detailCapacityInput`.
+ */
+MIMI_API MimiResult mimiGetSuggestions(
+    MimiNode node, uint32_t index, uint32_t* suggestionCount,
+    uint32_t titleCapacityInput, uint32_t* titleCountOutput, char* title,
+    uint32_t detailCapacityInput, uint32_t* detailCountOutput, char* detail);
+
+/**
+ * The keys a node takes, as `mimiSetKeys` set them, by the two-call
+ * idiom.
+ *
+ * `keyCountOutput` is valid for a write; `keys` holds `keyCapacityInput`
+ * shortcuts.
+ */
+MIMI_API MimiResult mimiGetKeys(MimiNode node, uint32_t keyCapacityInput,
+                                uint32_t* keyCountOutput, MimiShortcut* keys);
+
+/**
+ * The role `mimiSetA11yRole` gave a node: `MIMI_A11Y_ROLE_DEFAULT` for
+ * one that has its kind's own.
+ *
+ * `role` is valid for a write.
+ */
+MIMI_API MimiResult mimiGetA11yRole(MimiNode node, MimiA11yRole* role);
+
+/**
+ * The node `mimiSetA11yLabelledBy` named as a node's label:
+ * `MIMI_NULL_HANDLE` for none, or once that node is gone.
+ *
+ * `label` is valid for a write.
+ */
+MIMI_API MimiResult mimiGetA11yLabelledBy(MimiNode node, MimiNode* label);
 
 /**
  * Shows pixels from memory in an image; they're copied, so `pixels` and

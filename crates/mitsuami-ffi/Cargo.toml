@@ -46,6 +46,10 @@ name = "plugins"
 harness = false
 
 [[test]]
+name = "getters"
+harness = false
+
+[[test]]
 name = "embedded"
 harness = false
 

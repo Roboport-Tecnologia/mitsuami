@@ -430,8 +430,32 @@ Props have typed setters, since a UI changes props one at a time:
 `mimiSetIndexProperty`, `mimiSetColorProperty`, `mimiSetStringsProperty`, each
 taking its typed enum. An enum property's value is of the enum the
 property names (`MIMI_ENUM_PROPERTY_BUTTON_ROLE` takes a `MimiButtonRole`),
-passed as an `int32_t`. There are no getters: what the user changes comes
-as events, and what the app set it knows.
+passed as an `int32_t`.
+
+Each setter has its getter: `mimiGetTextProperty` and
+`mimiGetStringsProperty` by the two-call idiom (§8, a list's strings one
+index at a time), the others into a value, with `mimiGetNumberRange` for
+a range. What a getter gives is what the core holds for the node: what
+was set last, or what the user changed since, as the core takes the
+user's changes in as it reports them. Once a turn has settled, that's
+what the platform's control shows. A node that has none of a property
+has its default, which the property's doc and the registry's `default`
+say; `*set`, which the app may leave out, tells the two apart, and where
+the default is the platform's own (an icon's size, a text's colour) it's
+all there is to know. The app usually needs none of this: what the user
+changes comes as events, and what the app set it knows. They're for what
+is handed a node it didn't make: a plug-in following the app's field, a
+wrapper's object asked for its text, a tool that inspects a tree.
+
+What's set by a call of its own is read by one too. `mimiGetLayout`
+fills a `MimiLayoutInfo` with every field and a mask that names them, so
+it goes back to `mimiSetLayout` as it is or with one field changed; a
+grid's tracks, which the struct can only count, come from
+`mimiGetGridTracks`. `mimiGetSuggestions`, `mimiGetKeys`,
+`mimiGetA11yRole` and `mimiGetA11yLabelledBy` are their setters' other
+halves. What a host's Rust set and the API has no value for (a length
+that's a share of the window, a reversed direction) is given as the
+nearest it has: auto, the direction's axis.
 
 A property set on a kind of node that never takes it (a checkbox's
 `CHECKED` on a text) is `MIMI_ERROR_VALIDATION_FAILURE`, as any wrong
