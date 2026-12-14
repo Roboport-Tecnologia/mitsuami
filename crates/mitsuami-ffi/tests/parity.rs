@@ -386,4 +386,49 @@ async fn a_context_menu_on_the_calls(app: TestApp) {
     owner.dispose();
 }
 
+#[mitsuami_test::test]
+async fn a_table_built_on_the_calls(app: TestApp) {
+    #[derive(Clone)]
+    struct File {
+        id: u32,
+        name: String,
+        size: u32,
+    }
+    let files =
+        |n: u32| (0..n).map(|id| File { id, name: format!("File {id}"), size: id * 37 % 100 }).collect::<Vec<_>>();
+    let rows = |app: &TestApp| -> Vec<String> {
+        app.a11y_tree().walk().into_iter().filter(|n| n.role == Role::Row).filter_map(|n| n.name.clone()).collect()
+    };
+    let plugin = Plugin::attach(&app);
+    let data = signal(files(3));
+    let owner = Owner::new_root();
+    let table = owner.with(|| {
+        mitsuami::core::task::with_current(&plugin.ui, || {
+            plugin.build(
+                Table::new(data, |f: &File| f.id)
+                    .column(TableColumn::new("Name", |f: File| Text::new(f.name)).expand())
+                    .column(TableColumn::new("Size", |f: File| Text::new(format!("{} KB", f.size))).width(80))
+                    .width(400)
+                    .height(200),
+            )
+        })
+    });
+    app.mount(move || Adopt(table));
+    app.settle().await;
+
+    // Headers, then rows of cells, each cell built through the model.
+    let tree = app.a11y_tree();
+    let node = tree.walk().into_iter().find(|n| n.role == Role::Table).expect("a table").clone();
+    let headers: Vec<_> =
+        node.children.iter().filter(|n| n.role == Role::ColumnHeader).filter_map(|n| n.name.clone()).collect();
+    assert_eq!(headers, ["Name", "Size"]);
+    assert_eq!(rows(&app), ["File 0 0 KB", "File 1 37 KB", "File 2 74 KB"]);
+
+    data.update(|f| f.retain(|f| f.id != 1));
+    app.settle().await;
+    assert_eq!(rows(&app), ["File 0 0 KB", "File 2 74 KB"]);
+    assert_eq!(plugin.gaps(), Vec::<String>::new());
+    owner.dispose();
+}
+
 mitsuami_test::main!();

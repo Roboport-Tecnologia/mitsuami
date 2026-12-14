@@ -65,6 +65,12 @@ pub struct Calls {
     rows: RefCell<HashMap<NodeId, Vec<RowKey>>>,
     building: RefCell<Option<(RowKey, NodeId)>>,
     row_nodes: RefCell<HashMap<NodeId, (NodeId, RowKey)>>,
+    /// Tables: each cell node's table, key and column; the cells the model
+    /// made before the library built theirs; how many of a row's cells live.
+    cell_nodes: RefCell<HashMap<NodeId, (NodeId, RowKey, usize)>>,
+    cell_hosts: RefCell<HashMap<(NodeId, RowKey, usize), NodeId>>,
+    live_cells: RefCell<HashMap<(NodeId, RowKey), usize>>,
+    building_cells: RefCell<Option<BuildingCells>>,
     /// Menus built as they open, by node and C menu target.
     menus_on_open: RefCell<HashMap<(NodeId, sys::MimiMenuTarget), mitsuami_model::services::MenuOnOpen>>,
 }
@@ -75,6 +81,10 @@ struct Observer {
     size: mitsuami_reactive::Signal<Size>,
     node: Option<NodeId>,
 }
+
+/// The row whose cells the library is building: its table, its key and
+/// the cell nodes built so far, by column.
+type BuildingCells = (NodeId, RowKey, HashMap<usize, NodeId>);
 
 /// A node's handler, as its listener holds it.
 struct Listener {
@@ -127,6 +137,10 @@ impl Calls {
             building: RefCell::default(),
             row_nodes: RefCell::default(),
             menus_on_open: RefCell::default(),
+            cell_nodes: RefCell::default(),
+            cell_hosts: RefCell::default(),
+            live_cells: RefCell::default(),
+            building_cells: RefCell::default(),
         });
         // A task woken (by another thread too) is polled from a posted
         // callback, on the instance's thread.
@@ -281,6 +295,21 @@ impl Calls {
             self.emitted.borrow_mut().push((list, UiEvent::RowHidden(key)));
             self.post();
         }
+        // A table's cell the library let go of: its row goes with its last.
+        if let Some((table, key, column)) = self.cell_nodes.borrow_mut().remove(&id) {
+            self.cell_hosts.borrow_mut().remove(&(table, key, column));
+            let gone = {
+                let mut live = self.live_cells.borrow_mut();
+                let left = live.entry((table, key)).or_default();
+                *left = left.saturating_sub(1);
+                *left == 0
+            };
+            if gone {
+                self.live_cells.borrow_mut().remove(&(table, key));
+                self.emitted.borrow_mut().push((table, UiEvent::RowHidden(key)));
+                self.post();
+            }
+        }
         self.rows.borrow_mut().remove(&id);
         self.surfaces.borrow_mut().retain(|s| *s != id);
         self.windows_heard.borrow_mut().remove(&id);
@@ -414,6 +443,17 @@ unsafe fn decode(event: &sys::MimiEventDataBaseHeader) -> Option<Option<UiEvent>
             UiEvent::Hover(as_!(sys::MimiEventDataHoverChanged).hovered != sys::MIMI_FALSE)
         }
         sys::MIMI_TYPE_EVENT_DATA_WINDOW_CLOSE_REQUESTED => UiEvent::WindowCloseRequested,
+        sys::MIMI_TYPE_EVENT_DATA_TABLE_SORT_CHANGED => {
+            let e = as_!(sys::MimiEventDataTableSortChanged);
+            UiEvent::Changed(EventValue::Sort(mitsuami_model::widget::ColumnSort {
+                column: e.column as usize,
+                order: if e.order == sys::MIMI_SORT_ORDER_DESCENDING {
+                    mitsuami_model::widget::SortOrder::Descending
+                } else {
+                    mitsuami_model::widget::SortOrder::Ascending
+                },
+            }))
+        }
         sys::MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN => {
             let e = as_!(sys::MimiEventDataMenuItemChosen);
             match e.menu {
@@ -595,6 +635,9 @@ unsafe extern "C" fn listen(event: *const sys::MimiEventDataBaseHeader, user_dat
             });
             calls.run_tasks();
         }
+        // An extension's own events (numbered from 1000000000, §10) are
+        // its to hear: only the core's are the calls' to decode.
+        None if event.r#type >= 1_000_000_000 => {}
         None => {
             let listener = unsafe { &*listener };
             if let Some(calls) = listener.calls.upgrade() {
@@ -684,6 +727,25 @@ impl Calls {
                 };
                 self.ok(unsafe { (api.mimiSetBoolProperty)(n, flag_property, flag(on)) });
             }
+            Carried::Made(_) if matches!(prop, Prop::Columns(_)) => {
+                // Made with the table; after, only titles change.
+                let Prop::Columns(columns) = &prop else { unreachable!() };
+                for (i, column) in columns.iter().enumerate() {
+                    let title = c(&column.title);
+                    let i = u32::try_from(i).unwrap_or(u32::MAX);
+                    self.ok(unsafe { (api.mimiSetTableColumnTitle)(n, i, title.as_ptr()) });
+                }
+            }
+            Carried::Call(_) if matches!(prop, Prop::Sort(_)) => {
+                if let Prop::Sort(Some(sort)) = &prop {
+                    let order = match sort.order {
+                        mitsuami_model::widget::SortOrder::Ascending => sys::MIMI_SORT_ORDER_ASCENDING,
+                        mitsuami_model::widget::SortOrder::Descending => sys::MIMI_SORT_ORDER_DESCENDING,
+                    };
+                    let column = u32::try_from(sort.column).unwrap_or(u32::MAX);
+                    self.ok(unsafe { (api.mimiSetTableSort)(n, column, order) });
+                }
+            }
             Carried::Call(_) if matches!(prop, Prop::TextCursor(_)) => {
                 let Prop::TextCursor(rect) = &prop else { unreachable!() };
                 let rect = rect.map(|r| sys::MimiRect2Df {
@@ -743,6 +805,105 @@ impl Calls {
             mitsuami_reactive::batch(|| handlers.iter().for_each(|h| h(&event)));
         });
         *self.building.borrow_mut() = was;
+    }
+}
+
+impl Calls {
+    /// A table, by `mimiCreateTable`, its columns as it's made: the
+    /// library builds each cell as it shows its row, through `build_cell`.
+    fn create_table(&self, props: Vec<Prop>) -> NodeId {
+        let estimate = props.iter().find_map(|p| match p {
+            Prop::EstimatedRowHeight(h) => Some(*h),
+            _ => None,
+        });
+        let columns: Vec<mitsuami_model::widget::ColumnData> = props
+            .iter()
+            .find_map(|p| match p {
+                Prop::Columns(c) => Some(c.clone()),
+                _ => None,
+            })
+            .unwrap_or_default();
+        let titles: Vec<CString> = columns.iter().map(|column| c(&column.title)).collect();
+        let c_columns: Vec<sys::MimiTableColumn> = columns
+            .iter()
+            .zip(&titles)
+            .map(|(column, title)| {
+                let mut flags = 0;
+                if column.expand {
+                    flags |= sys::MIMI_TABLE_COLUMN_EXPAND_BIT;
+                }
+                if column.sortable {
+                    flags |= sys::MIMI_TABLE_COLUMN_SORTABLE_BIT;
+                }
+                if column.fills_row {
+                    flags |= sys::MIMI_TABLE_COLUMN_FILLS_ROW_BIT;
+                }
+                sys::MimiTableColumn {
+                    r#type: sys::MIMI_TYPE_TABLE_COLUMN,
+                    title: title.as_ptr(),
+                    width: column.width.unwrap_or(0.0),
+                    flags,
+                    ..Default::default()
+                }
+            })
+            .collect();
+        let info = sys::MimiTableCreateInfo {
+            r#type: sys::MIMI_TYPE_TABLE_CREATE_INFO,
+            estimatedRowHeight: estimate.unwrap_or(0.0),
+            columnCount: u32::try_from(c_columns.len()).unwrap_or(u32::MAX),
+            columns: c_columns.as_ptr(),
+            pfnBuildCell: Some(build_cell),
+            ..Default::default()
+        };
+        let mut table = sys::MimiNode::NULL;
+        self.ok(unsafe { (self.api.mimiCreateTable)(self.instance, &info, &mut table) });
+        let id = id(table);
+        LISTS.with(|l| l.borrow_mut().insert(table.0, self.me.clone()));
+        self.rows.borrow_mut().insert(id, Vec::new());
+        for prop in props {
+            if !matches!(prop, Prop::Columns(_) | Prop::EstimatedRowHeight(_)) {
+                self.set(id, prop);
+            }
+        }
+        id
+    }
+
+    /// The library builds a cell of `table`: the row's first mounts the
+    /// model's row, and each cell gets its host.
+    fn build_cell(&self, table: NodeId, cell: NodeId, key: RowKey, column: usize) {
+        self.cell_nodes.borrow_mut().insert(cell, (table, key, column));
+        *self.live_cells.borrow_mut().entry((table, key)).or_default() += 1;
+        self.add_handler(cell, Rc::new(|_: &UiEvent| {}));
+        // A host the model already made for this cell goes into it.
+        if let Some(host) = self.cell_hosts.borrow_mut().remove(&(table, key, column)) {
+            self.append_child(cell, host);
+            return;
+        }
+        let shown = self.live_cells.borrow().get(&(table, key)) == Some(&1);
+        if !shown {
+            return;
+        }
+        let handlers = self.handlers.borrow().get(&table).cloned().unwrap_or_default();
+        let ui = self.ui();
+        let built = HashMap::from([(column, cell)]);
+        let was = self.building_cells.replace(Some((table, key, built)));
+        let event = UiEvent::RowShown(key);
+        mitsuami_model::task::with_current(&ui, || {
+            mitsuami_reactive::batch(|| handlers.iter().for_each(|h| h(&event)));
+        });
+        *self.building_cells.borrow_mut() = was;
+    }
+}
+
+unsafe extern "C" fn build_cell(
+    table: sys::MimiNode,
+    cell: sys::MimiNode,
+    key: sys::MimiRowKey,
+    column: u32,
+    _: *mut c_void,
+) {
+    if let Some(calls) = LISTS.with(|l| l.borrow().get(&table.0).and_then(Weak::upgrade)) {
+        calls.build_cell(id(table), id(cell), RowKey(key), column as usize);
     }
 }
 
@@ -931,6 +1092,28 @@ impl Operations for Calls {
         if kind == WidgetKind::List {
             return self.create_list(props);
         }
+        if kind == WidgetKind::Table {
+            return self.create_table(props);
+        }
+        // A table's cell host, as the model makes a row's cells: the
+        // library's cell node where it built it, else a container that
+        // goes into the cell when the library builds it.
+        if kind == WidgetKind::Container
+            && let [Prop::Cell(cell)] = props.as_slice()
+        {
+            let built =
+                self.building_cells.borrow().as_ref().and_then(|(table, row, built)| {
+                    (*row == cell.row).then(|| (*table, built.get(&cell.column).copied()))
+                });
+            if let Some((table, built)) = built {
+                if let Some(node) = built {
+                    return node;
+                }
+                let host = self.create(WidgetKind::Container, Vec::new());
+                self.cell_hosts.borrow_mut().insert((table, cell.row, cell.column), host);
+                return host;
+            }
+        }
         let Some(c_kind) = table::node_kind(kind) else {
             self.gap(format!("a node of kind {kind:?}"));
             return self.create(WidgetKind::Container, props);
@@ -1083,7 +1266,7 @@ impl Operations for Calls {
 
     fn destroy(&self, id: NodeId) {
         // A row is the library's, and goes as it lets it go.
-        if self.row_nodes.borrow().contains_key(&id) || !self.exists(id) {
+        if self.row_nodes.borrow().contains_key(&id) || self.cell_nodes.borrow().contains_key(&id) || !self.exists(id) {
             return;
         }
         self.ok(unsafe { (self.api.mimiDestroyNode)(node(id)) });

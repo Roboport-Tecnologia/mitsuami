@@ -1538,8 +1538,8 @@ replaces the audit.
    clicks, changes, submits, searches, focus and hover through a listener
    (freed at `NODE_DESTROYED`), and runs tasks and timers from
    `mimiPostCallback` and C timers. What it can't carry yet it says to the
-   debug messenger and lists in `Calls::gaps`: tables and trees (made by
-   calls of their own, with row builders), the app's and windows' menus
+   debug messenger and lists in `Calls::gaps`: trees (made by a call of
+   their own, with a row builder), the app's and windows' menus
    and the tray from Rust's `MenuBar`, hearing a notification clicked or the app
    launched again (which only the app's callback hears),. Every service is a future over its request
    (alerts, dialogs, the clipboard, the trash, launching, notifications),
@@ -1550,7 +1550,11 @@ replaces the audit.
    hears its resizes, input and window as on the core. A list is made by
    `mimiCreateList`: as the library builds a row (`pfnBuildRow`), the
    model's `List` hears `RowShown` and mounts into the library's row
-   node, and hears `RowHidden` when the library lets it go. A composed widget's own events go to its handlers on
+   node, and hears `RowHidden` when the library lets it go. A table is
+   made by `mimiCreateTable` with its columns: a row's first cell the
+   library builds (`pfnBuildCell`) mounts the model's row, each cell
+   takes the library's cell node, or a container moved into it when the
+   library builds it, and the row goes with its last cell. A composed widget's own events go to its handlers on
    the calls' side, in the next turn, as on the core: a Rust value no C
    event carries. A size watched follows `NODE_RESIZED`, which the
    calls' side turns on (`REPORTS_SIZE`) for each node a view watches. `mitsuami-ffi/tests/parity.rs` builds views
