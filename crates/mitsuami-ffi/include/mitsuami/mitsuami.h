@@ -4726,6 +4726,9 @@ typedef MimiResult (*PFN_mimiCreateTable)(MimiInstance instance,
                                           MimiNode* table);
 typedef MimiResult (*PFN_mimiSetTableSort)(MimiNode table, uint32_t column,
                                            MimiSortOrder order);
+typedef MimiResult (*PFN_mimiGetTableSort)(MimiNode table, MimiBool32* sorted,
+                                           uint32_t* column,
+                                           MimiSortOrder* order);
 typedef MimiResult (*PFN_mimiSetTableColumnTitle)(MimiNode table,
                                                   uint32_t column,
                                                   const char* title);
@@ -6100,6 +6103,17 @@ MIMI_API MimiResult mimiCreateTable(MimiInstance instance,
  */
 MIMI_API MimiResult mimiSetTableSort(MimiNode table, uint32_t column,
                                      MimiSortOrder order);
+
+/**
+ * How a table is sorted now: as `mimiSetTableSort` set it, or as the
+ * user chose by its header (`TABLE_SORT_CHANGED`). `*sorted` is false
+ * while it's unsorted, as it starts, and then `*column` and `*order` say
+ * nothing.
+ *
+ * `sorted`, `column` and `order` are valid for writes.
+ */
+MIMI_API MimiResult mimiGetTableSort(MimiNode table, MimiBool32* sorted,
+                                     uint32_t* column, MimiSortOrder* order);
 
 /**
  * Changes a column's title: a new language, say.

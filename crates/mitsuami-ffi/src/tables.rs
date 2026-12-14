@@ -301,6 +301,39 @@ pub extern "C" fn mimiSetTableSort(table: MimiNode, column: u32, order: MimiSort
     })
 }
 
+/// How a table is sorted now: as `mimiSetTableSort` set it, or as the
+/// user chose by its header (`TABLE_SORT_CHANGED`). `*sorted` is false
+/// while it's unsorted, as it starts, and then `*column` and `*order` say
+/// nothing.
+///
+/// # Safety
+/// `sorted`, `column` and `order` are valid for writes.
+///
+/// @gets mimiSetTableSort
+/// @errors node
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiGetTableSort(
+    table: MimiNode,
+    sorted: *mut MimiBool32,
+    column: *mut u32,
+    order: *mut MimiSortOrder,
+) -> MimiResult {
+    api("mimiGetTableSort", &[("table", table.0)], || {
+        kinds::node("mimiGetTableSort", "table", table)?;
+        let sorted = unsafe { out_ref(sorted, "sorted")? };
+        let column = unsafe { out_ref(column, "column")? };
+        let order = unsafe { out_ref(order, "order")? };
+        let sort = with_table(table, |state| Ok(state.sort.get_untracked()))?;
+        *sorted = events::flag(sort.by != UNSORTED);
+        *column = if sort.by == UNSORTED { 0 } else { sort.by };
+        *order = match sort.order {
+            SortOrder::Ascending => MIMI_SORT_ORDER_ASCENDING,
+            SortOrder::Descending => MIMI_SORT_ORDER_DESCENDING,
+        };
+        Ok(())
+    })
+}
+
 /// Changes a column's title: a new language, say.
 ///
 /// # Safety

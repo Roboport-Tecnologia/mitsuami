@@ -195,6 +195,7 @@ pub extern "C" fn mimiSetWindowSize(window: MimiNode, size: MimiExtent2Df) -> Mi
 /// # Safety
 /// `size` is valid for a write.
 ///
+/// @gets mimiSetWindowSize
 /// @errors node
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiGetWindowSize(window: MimiNode, size: *mut MimiExtent2Df) -> MimiResult {
@@ -260,6 +261,7 @@ pub extern "C" fn mimiSetWindowFrame(window: MimiNode, frame: MimiRect2Df, hasPo
 /// # Safety
 /// `frame` and `hasPosition` are valid for writes.
 ///
+/// @gets mimiSetWindowFrame
 /// @errors node
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiGetWindowFrame(

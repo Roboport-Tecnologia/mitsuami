@@ -106,7 +106,7 @@
             <param kinds="MIMI_NODE_KIND_WINDOW"><type>MimiNode</type> <name>window</name></param>
             <param>const <type>MimiNodeQueryROP</type>* <name>query</name></param>
             <param><type>uint32_t</type> <name>nodeCapacityInput</name></param>
-            <param><type>uint32_t</type>* <name>nodeCountOutput</name></param>
+            <param count="nodes"><type>uint32_t</type>* <name>nodeCountOutput</name></param>
             <param optional="true" len="nodeCapacityInput"><type>MimiNode</type>* <name>nodes</name></param>
             <comment>The nodes in `window` that `query` finds, in reading order, by the two-call idiom: as the Rust test kit's `get_by_role`, `get_by_text`, `get_by_label` and `get_by_test_id` find them.
 
@@ -125,7 +125,7 @@
             <param kinds="all"><type>MimiNode</type> <name>node</name></param>
             <param><type>MimiA11yTextROP</type> <name>which</name></param>
             <param><type>uint32_t</type> <name>textCapacityInput</name></param>
-            <param><type>uint32_t</type>* <name>textCountOutput</name></param>
+            <param count="text"><type>uint32_t</type>* <name>textCountOutput</name></param>
             <param optional="true" len="textCapacityInput"><type>char</type>* <name>text</name></param>
             <comment>One of a node's texts, as assistive technology reads it, by the two-call idiom: empty when it has none, or isn't shown.
 

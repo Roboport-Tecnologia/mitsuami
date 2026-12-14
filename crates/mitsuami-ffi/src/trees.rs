@@ -411,6 +411,7 @@ pub extern "C" fn mimiSetTreeRowLoading(tree: MimiNode, row: MimiRowKey, loading
 /// `rowCountOutput` is valid for a write; `rows` holds `rowCapacityInput`
 /// keys.
 ///
+/// @gets mimiSetTreeExpanded
 /// @errors node SIZE_INSUFFICIENT
 /// @param rows optional len=rowCapacityInput
 #[unsafe(no_mangle)]

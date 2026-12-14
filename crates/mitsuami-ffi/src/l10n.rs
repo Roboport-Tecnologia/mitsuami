@@ -105,6 +105,7 @@ pub unsafe extern "C" fn mimiSetLanguage(instance: MimiInstance, language: *cons
 /// `languageCountOutput` is valid for a write; `language` holds
 /// `languageCapacityInput` bytes.
 ///
+/// @gets mimiSetLanguage
 /// @errors node SIZE_INSUFFICIENT
 /// @param language optional len=languageCapacityInput
 #[unsafe(no_mangle)]

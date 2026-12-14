@@ -1217,6 +1217,39 @@ impl Api {
     }
 
     fn check(&mut self, base: Option<&Api>) {
+        // A getter's setter (`@gets`), a command of this API or the base's;
+        // every two-call's capacity, with the count output that goes with
+        // it, which the registry ties to its buffer (count=).
+        for c in &self.commands {
+            if let Some(gets) = c.doc.tag("gets") {
+                assert!(
+                    self.commands.iter().chain(base.into_iter().flat_map(|b| &b.commands)).any(|o| o.name == gets),
+                    "{}: @gets {gets}: no such command",
+                    c.name
+                );
+            }
+            for p in c.params.iter().filter(|p| p.len.as_deref().is_some_and(|l| l.ends_with("CapacityInput"))) {
+                let capacity = p.len.as_deref().expect("filtered");
+                let output = format!("{}CountOutput", capacity.strip_suffix("CapacityInput").expect("filtered"));
+                assert!(
+                    c.params.iter().any(|q| q.name == output),
+                    "{}: {} has len={capacity} and no {output} to count it",
+                    c.name,
+                    p.name
+                );
+            }
+        }
+        // A text's getter has no `set` output: no text may start as the
+        // platform's own, which only `set` could tell from a value.
+        for e in self.enums.iter().filter(|e| e.0 == "MimiTextProperty") {
+            for v in &e.2 {
+                assert!(
+                    !v.doc.tag("default").is_some_and(|d| d.split_whitespace().any(|w| w.ends_with("platform"))),
+                    "{}: a text property can't default to the platform's (mimiGetTextProperty has no `set`)",
+                    v.name
+                );
+            }
+        }
         // The values of an enum, the base's and this API's.
         let values_of = |name: &str| -> Vec<(String, i64)> {
             let own = self.enums.iter().chain(base.into_iter().flat_map(|b| &b.enums)).filter(|e| e.0 == name);
@@ -1715,6 +1748,14 @@ fn command(f: &syn::ItemFn) -> Command {
         f.block.to_token_stream().to_string().chars().filter(|c| !c.is_whitespace()).collect()
     };
     Command { name, doc, ret, params, successes, errors, any_thread, global, body }
+}
+
+/// The buffer a two-call's count output counts: the parameter whose
+/// `len=` is the capacity that goes with it (`keyCountOutput` with
+/// `keyCapacityInput`).
+fn counted<'a>(c: &'a Command, p: &Param) -> Option<&'a str> {
+    let capacity = format!("{}CapacityInput", p.name.strip_suffix("CountOutput")?);
+    c.params.iter().find(|q| q.len.as_deref() == Some(capacity.as_str())).map(|q| q.name.as_str())
 }
 
 fn funcpointer(name: String, doc: Doc, path: &syn::TypePath) -> FuncPointer {
@@ -2597,7 +2638,9 @@ fn registry(api: &Api, reservations: &Reservations) -> String {
          reparents; a setter's value that's a property of a node its create call made, which the \
          user may change after, says the output and the property in mirrors \
          (area.MIMI_TEXT_PROPERTY_TEXT), or, for a node the app gave the create call, its \
-         create info's member and the property (createInfo.field.MIMI_TEXT_PROPERTY_ERROR). A property value says its value before any set in \
+         create info's member and the property (createInfo.field.MIMI_TEXT_PROPERTY_ERROR). \
+         A getter says the setter whose value it reads back in gets. A two-call's count \
+         output says the buffer it counts in count. A property value says its value before any set in \
          default, as does a member of a struct with a mask (a length as UNIT,value, the unit \
          alone for MIMI_LENGTH_UNIT_AUTO; edges as one length, every side's; a grid \
          placement as start,span; an array of tracks, \"\", as none). An event's member that \
@@ -2857,6 +2900,9 @@ fn api_enums_and_commands(api: &Api, x: &mut String) {
         if let Some(answer) = c.doc.tag("answer") {
             let _ = write!(attrs, " answer=\"{answer}\"");
         }
+        if let Some(gets) = c.doc.tag("gets") {
+            let _ = write!(attrs, " gets=\"{gets}\"");
+        }
         let _ = writeln!(x, "        <command{attrs}>");
         let ret = c.ret.as_ref().map_or("<type>void</type>".to_string(), xml_type);
         let _ = writeln!(x, "            <proto>{ret} <name>{}</name></proto>", c.name);
@@ -2888,6 +2934,9 @@ fn api_enums_and_commands(api: &Api, x: &mut String) {
             }
             if let Some(mirrors) = &p.mirrors {
                 let _ = write!(attrs, " mirrors=\"{mirrors}\"");
+            }
+            if let Some(buffer) = counted(c, p) {
+                let _ = write!(attrs, " count=\"{buffer}\"");
             }
             if let Some(default) = &p.default {
                 let _ = write!(attrs, " default=\"{}\"", esc(default));

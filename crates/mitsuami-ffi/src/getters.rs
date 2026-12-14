@@ -55,6 +55,7 @@ unsafe fn say_set(set: *mut MimiBool32, is: bool) {
 /// `countOutput` is valid for a write; `buffer` holds `capacityInput`
 /// bytes.
 ///
+/// @gets mimiSetTextProperty
 /// @errors node SIZE_INSUFFICIENT
 /// @param buffer optional len=capacityInput
 #[unsafe(no_mangle)]
@@ -119,6 +120,7 @@ pub unsafe extern "C" fn mimiGetTextProperty(
 /// # Safety
 /// `set` is null or valid for a write; `value` is valid for a write.
 ///
+/// @gets mimiSetBoolProperty
 /// @errors node
 /// @param set optional
 #[unsafe(no_mangle)]
@@ -167,6 +169,7 @@ pub unsafe extern "C" fn mimiGetBoolProperty(
 /// # Safety
 /// `set` is null or valid for a write; `value` is valid for a write.
 ///
+/// @gets mimiSetNumberProperty
 /// @errors node
 /// @param set optional
 #[unsafe(no_mangle)]
@@ -207,6 +210,7 @@ pub unsafe extern "C" fn mimiGetNumberProperty(
 /// `set` is null or valid for a write; `min`, `max` and `step` are valid
 /// for writes.
 ///
+/// @gets mimiSetNumberRange
 /// @errors node
 /// @param set optional
 #[unsafe(no_mangle)]
@@ -241,6 +245,7 @@ pub unsafe extern "C" fn mimiGetNumberRange(
 /// # Safety
 /// `set` is null or valid for a write; `value` is valid for a write.
 ///
+/// @gets mimiSetEnumProperty
 /// @errors node
 /// @param set optional
 #[unsafe(no_mangle)]
@@ -320,6 +325,7 @@ fn color_of(color: Color) -> MimiColor {
 /// # Safety
 /// `set` is null or valid for a write; `value` is valid for a write.
 ///
+/// @gets mimiSetColorProperty
 /// @errors node
 /// @param set optional
 #[unsafe(no_mangle)]
@@ -354,6 +360,7 @@ pub unsafe extern "C" fn mimiGetColorProperty(
 /// `valueCount` and `countOutput` are valid for writes; `buffer` holds
 /// `capacityInput` bytes.
 ///
+/// @gets mimiSetStringsProperty
 /// @errors node SIZE_INSUFFICIENT
 /// @param buffer optional len=capacityInput
 #[unsafe(no_mangle)]
@@ -408,6 +415,7 @@ pub unsafe extern "C" fn mimiGetStringsProperty(
 /// # Safety
 /// `set` is null or valid for a write; `index` is valid for a write.
 ///
+/// @gets mimiSetIndexProperty
 /// @errors node
 /// @param set optional
 #[unsafe(no_mangle)]
@@ -507,6 +515,7 @@ fn track_of(track: &Track) -> MimiTrack {
 /// # Safety
 /// `layoutInfo` points to a `MimiLayoutInfo`, its `type` set.
 ///
+/// @gets mimiSetLayout
 /// @errors node
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiGetLayout(node: MimiNode, layoutInfo: *mut MimiLayoutInfo) -> MimiResult {
@@ -589,6 +598,7 @@ pub unsafe extern "C" fn mimiGetLayout(node: MimiNode, layoutInfo: *mut MimiLayo
 /// `trackCountOutput` is valid for a write; `tracks` holds
 /// `trackCapacityInput` tracks.
 ///
+/// @gets mimiSetLayout
 /// @errors node SIZE_INSUFFICIENT
 /// @param tracks optional len=trackCapacityInput
 #[unsafe(no_mangle)]
@@ -625,6 +635,7 @@ pub unsafe extern "C" fn mimiGetGridTracks(
 /// # Safety
 /// `suggestionCount` is valid for writes.
 ///
+/// @gets mimiSetSuggestions
 /// @errors node
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiGetSuggestionCount(node: MimiNode, suggestionCount: *mut u32) -> MimiResult {
@@ -645,6 +656,7 @@ pub unsafe extern "C" fn mimiGetSuggestionCount(node: MimiNode, suggestionCount:
 /// `titleCountOutput` is valid for writes; `title` holds
 /// `titleCapacityInput` bytes.
 ///
+/// @gets mimiSetSuggestions
 /// @errors node SIZE_INSUFFICIENT
 /// @param title optional len=titleCapacityInput
 #[unsafe(no_mangle)]
@@ -671,6 +683,7 @@ pub unsafe extern "C" fn mimiGetSuggestionTitle(
 /// `detailCountOutput` is valid for writes; `detail` holds
 /// `detailCapacityInput` bytes.
 ///
+/// @gets mimiSetSuggestions
 /// @errors node SIZE_INSUFFICIENT
 /// @param detail optional len=detailCapacityInput
 #[unsafe(no_mangle)]
@@ -741,6 +754,7 @@ fn shortcut_of(shortcut: &Shortcut) -> MimiShortcut {
 /// `keyCountOutput` is valid for a write; `keys` holds `keyCapacityInput`
 /// shortcuts.
 ///
+/// @gets mimiSetKeys
 /// @errors node SIZE_INSUFFICIENT
 /// @param keys optional len=keyCapacityInput
 #[unsafe(no_mangle)]
@@ -765,6 +779,7 @@ pub unsafe extern "C" fn mimiGetKeys(
 /// # Safety
 /// `role` is valid for a write.
 ///
+/// @gets mimiSetA11yRole
 /// @errors node
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiGetA11yRole(node: MimiNode, role: *mut MimiA11yRole) -> MimiResult {
@@ -783,6 +798,7 @@ pub unsafe extern "C" fn mimiGetA11yRole(node: MimiNode, role: *mut MimiA11yRole
 /// # Safety
 /// `label` is valid for a write.
 ///
+/// @gets mimiSetA11yLabelledBy
 /// @errors node
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiGetA11yLabelledBy(node: MimiNode, label: *mut MimiNode) -> MimiResult {

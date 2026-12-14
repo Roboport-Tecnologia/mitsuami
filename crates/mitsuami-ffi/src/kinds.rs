@@ -117,6 +117,7 @@ pub(crate) const COMMANDS: &[(&str, &str, Takes)] = &[
     ("mimiSetCursorImage", "node", Takes::Prop(|| Prop::Cursor(Cursor::Default))),
     ("mimiSetTextCursor", "node", Takes::Prop(|| Prop::TextCursor(None))),
     ("mimiSetTableSort", "table", TABLE),
+    ("mimiGetTableSort", "table", TABLE),
     ("mimiSetTableColumnTitle", "table", TABLE),
     ("mimiSetTreeRoots", "tree", TREE),
     ("mimiSetTreeChildren", "tree", TREE),

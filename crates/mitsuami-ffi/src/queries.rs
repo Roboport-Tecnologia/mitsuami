@@ -252,6 +252,7 @@ pub extern "C" fn mimiScrollTo(scrollView: MimiNode, offset: MimiOffset2Df) -> M
 /// # Safety
 /// `offset` is valid for a write.
 ///
+/// @gets mimiScrollTo
 /// @errors node
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiGetScrollOffset(node: MimiNode, offset: *mut MimiOffset2Df) -> MimiResult {

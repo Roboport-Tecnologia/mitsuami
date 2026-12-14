@@ -2419,9 +2419,17 @@ async fn a_table_builds_cells_under_its_columns_and_reports_sorts(app: TestApp) 
     assert_eq!(heard(), ["sorted table by 1 order 0"]);
     app.get_by_role(Role::ColumnHeader, "Size").click().await;
     assert_eq!(heard(), ["sorted table by 1 order 1"]);
+    // The sort reads back, as the user chose it, then as the app set it.
+    let sort_of = || {
+        let (mut sorted, mut column, mut order) = (MIMI_FALSE, 9, 9);
+        assert_eq!(unsafe { mimiGetTableSort(table, &mut sorted, &mut column, &mut order) }, MIMI_SUCCESS);
+        (sorted, column, order)
+    };
+    assert_eq!(sort_of(), (MIMI_TRUE, 1, MIMI_SORT_ORDER_DESCENDING));
     assert_eq!(mimiSetTableSort(table, 0, MIMI_SORT_ORDER_ASCENDING), MIMI_SUCCESS);
     app.settle().await;
     assert!(heard().is_empty());
+    assert_eq!(sort_of(), (MIMI_TRUE, 0, MIMI_SORT_ORDER_ASCENDING));
     // Only a sortable column sorts.
     assert_eq!(mimiSetTableSort(table, 2, MIMI_SORT_ORDER_ASCENDING), MIMI_ERROR_VALIDATION_FAILURE);
     assert!(last_message().contains("[MIMI-SetTableSort-column-sortable]"));

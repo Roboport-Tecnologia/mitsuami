@@ -66,6 +66,7 @@ pub(crate) static COMMANDS: &[(bool, Function)] = &[
     (false, crate::function!(mimiGetSuggestionTitle)),
     (false, crate::function!(mimiGetSurfacePlatform)),
     (false, crate::function!(mimiGetSurfaceSize)),
+    (false, crate::function!(mimiGetTableSort)),
     (false, crate::function!(mimiGetTextAreaInsets)),
     (false, crate::function!(mimiGetTextProperty)),
     (false, crate::function!(mimiGetTimerUserData)),

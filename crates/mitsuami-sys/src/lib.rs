@@ -4552,6 +4552,18 @@ pub struct Api {
     ///
     /// `size` is valid for a write.
     pub mimiGetSurfaceSize: unsafe extern "C" fn(surface: MimiSurface, size: *mut MimiSurfaceSize) -> MimiResult,
+    /// How a table is sorted now: as `mimiSetTableSort` set it, or as the
+    /// user chose by its header (`TABLE_SORT_CHANGED`). `*sorted` is false
+    /// while it's unsorted, as it starts, and then `*column` and `*order` say
+    /// nothing.
+    ///
+    /// `sorted`, `column` and `order` are valid for writes.
+    pub mimiGetTableSort: unsafe extern "C" fn(
+        table: MimiNode,
+        sorted: *mut MimiBool32,
+        column: *mut u32,
+        order: *mut MimiSortOrder,
+    ) -> MimiResult,
     /// Where a text area's first line starts on this platform, in points from
     /// its edges: what a hint laid over it lines up with, where the platform's
     /// text area shows no placeholder.
@@ -5694,6 +5706,17 @@ impl Api {
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(surface: MimiSurface, size: *mut MimiSurfaceSize) -> MimiResult,
                 >(find(c"mimiGetSurfaceSize")?)
+            },
+            mimiGetTableSort: unsafe {
+                core::mem::transmute::<
+                    unsafe extern "C" fn(),
+                    unsafe extern "C" fn(
+                        table: MimiNode,
+                        sorted: *mut MimiBool32,
+                        column: *mut u32,
+                        order: *mut MimiSortOrder,
+                    ) -> MimiResult,
+                >(find(c"mimiGetTableSort")?)
             },
             mimiGetTextAreaInsets: unsafe {
                 core::mem::transmute::<

@@ -416,6 +416,7 @@ pub unsafe extern "C" fn mimiSetRowSelection(node: MimiNode, rowCount: u32, rows
 /// `rowCountOutput` is valid for a write; `rows` holds `rowCapacityInput`
 /// keys.
 ///
+/// @gets mimiSetRowSelection
 /// @errors node SIZE_INSUFFICIENT
 /// @param rows optional len=rowCapacityInput
 #[unsafe(no_mangle)]
