@@ -288,6 +288,24 @@ async fn props_set_by_their_own_calls_on_the_calls(app: TestApp) {
     assert_eq!(plugin.gaps(), Vec::<String>::new());
 }
 
+/// A role and a labelling node set from the calls reach the core, and a
+/// window sized by its content is made so.
+#[mitsuami_test::test]
+async fn roles_labels_and_window_sizing_on_the_calls(app: TestApp) {
+    use mitsuami::core::{A11yProps, Prop, WidgetKind, WindowSize};
+    let plugin = Plugin::attach(&app);
+    let label = plugin.ui.create(WidgetKind::Text, vec![Prop::Text("Name".into())]);
+    let field = plugin.ui.create(WidgetKind::TextInput, Vec::new());
+    let a11y = A11yProps { role: Some(Role::SearchField), labelled_by: Some(label), ..Default::default() };
+    plugin.ui.set_a11y(field, a11y.clone());
+    assert_eq!(app.ui().a11y(field), Some(a11y));
+
+    let window = plugin.ui.create_window("Follows", WindowSize::FollowHeight(250.0));
+    assert!(app.ui().props(window).contains(&Prop::HeightFollowsContent(true)));
+    assert_eq!(app.ui().core().window_size(window).map(|s| s.width), Some(250.0));
+    assert_eq!(plugin.gaps(), Vec::<String>::new());
+}
+
 #[mitsuami_test::test]
 async fn sizes_and_a_widgets_own_events_on_the_calls(app: TestApp) {
     use mitsuami::core::{AnyValue, Length, UiEvent};

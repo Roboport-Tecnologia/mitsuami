@@ -1300,17 +1300,12 @@ impl Operations for Calls {
 
     fn create_window(&self, title: String, size: WindowSize) -> NodeId {
         let title = c(&title);
-        let (width, height) = match size {
-            WindowSize::Fixed(s) => (s.width, s.height),
-            other => {
-                self.gap(format!("a window sized {other:?}"));
-                (800.0, 600.0)
-            }
-        };
+        let (sizing, size) = table::window_sizing_value(size);
         let info = sys::MimiWindowCreateInfo {
             r#type: sys::MIMI_TYPE_WINDOW_CREATE_INFO,
             title: title.as_ptr(),
-            size: sys::MimiExtent2Df { width, height },
+            size,
+            sizing,
             ..Default::default()
         };
         let mut window = sys::MimiNode::NULL;
@@ -1370,9 +1365,10 @@ impl Operations for Calls {
         text(sys::MIMI_TEXT_PROPERTY_A11Y_DESCRIPTION, &a11y.description);
         text(sys::MIMI_TEXT_PROPERTY_A11Y_VALUE, &a11y.value);
         self.ok(unsafe { (self.api.mimiSetBoolProperty)(n, sys::MIMI_BOOL_PROPERTY_A11Y_HIDDEN, flag(a11y.hidden)) });
-        if a11y.role.is_some() || a11y.labelled_by.is_some() {
-            self.gap("an accessibility role or label node from Rust's A11yProps");
-        }
+        let role = a11y.role.map_or(sys::MIMI_A11Y_ROLE_DEFAULT, table::a11y_role_value);
+        self.ok(unsafe { (self.api.mimiSetA11yRole)(n, role) });
+        let label = a11y.labelled_by.map_or(sys::MimiNode::NULL, node);
+        self.ok(unsafe { (self.api.mimiSetA11yLabelledBy)(n, label) });
         self.track(id);
         self.a11y.borrow_mut().insert(id, a11y);
     }

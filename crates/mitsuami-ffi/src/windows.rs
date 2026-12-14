@@ -127,29 +127,23 @@ pub unsafe extern "C" fn mimiCreateWindow(
         } else {
             width
         };
-        let size = match info.sizing {
-            MIMI_WINDOW_SIZING_FIXED => WindowSize::Fixed(Size::new(width, height)),
-            MIMI_WINDOW_SIZING_FIT_CONTENT_HEIGHT => WindowSize::FitHeight(width),
-            MIMI_WINDOW_SIZING_FOLLOW_CONTENT_HEIGHT => WindowSize::FollowHeight(width),
-            MIMI_WINDOW_SIZING_FOLLOW_CONTENT_HEIGHT_UNTIL_RESIZED => WindowSize::FollowHeightUntilResized(width),
-            MIMI_WINDOW_SIZING_SCREEN_FRACTION => {
-                if !(0.0..=1.0).contains(&width) || !(0.0..=1.0).contains(&height) {
-                    return Err(Error::of(
-                        "createInfo.size",
-                        "fraction",
-                        "createInfo.size is a screen fraction: each from 0 to 1",
-                    ));
-                }
-                WindowSize::Screen { width, height }
-            }
-            other => {
-                return Err(Error::of(
-                    "createInfo.sizing",
-                    "enum",
-                    format!("createInfo.sizing is {other}, which isn't a MimiWindowSizing"),
-                ));
-            }
-        };
+        // By the table (mitsuami-calls' `table`), which the calls write.
+        let size = mitsuami_calls::table::window_size(info.sizing, width, height).ok_or_else(|| {
+            Error::of(
+                "createInfo.sizing",
+                "enum",
+                format!("createInfo.sizing is {}, which isn't a MimiWindowSizing", info.sizing),
+            )
+        })?;
+        if matches!(size, WindowSize::Screen { .. })
+            && (!(0.0..=1.0).contains(&width) || !(0.0..=1.0).contains(&height))
+        {
+            return Err(Error::of(
+                "createInfo.size",
+                "fraction",
+                "createInfo.size is a screen fraction: each from 0 to 1",
+            ));
+        }
         let fixed = info.sizing == MIMI_WINDOW_SIZING_FIXED;
         // Finite, checked above: no NaN to compare.
         if width <= 0.0 || (fixed && height <= 0.0) {

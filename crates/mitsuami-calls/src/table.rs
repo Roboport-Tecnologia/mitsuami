@@ -10,6 +10,8 @@
 
 use std::path::PathBuf;
 
+use mitsuami_model::a11y::Role;
+use mitsuami_model::geometry::WindowSize;
 use mitsuami_model::widget::{
     ButtonRole, ButtonStyle, Cursor, DocumentTabsStyle, FileLookup, FontWeight, HeaderEdge, ImageFit, ImageSource,
     InputPurpose, ListStyle, Orientation, Prop, SelectionMode, SystemCursor, TabsStyle, TextStyle, Truncation,
@@ -100,6 +102,117 @@ pub enum Carried {
     /// The C API has no way to set it yet: a gap, which the calls' side
     /// finds and closes (DESIGN.md §14, step 4).
     Gap(&'static str),
+}
+
+/// The `MimiA11yRole` of a role.
+pub fn a11y_role_value(role: Role) -> sys::MimiA11yRole {
+    match role {
+        Role::None => sys::MIMI_A11Y_ROLE_NONE,
+        Role::Window => sys::MIMI_A11Y_ROLE_WINDOW,
+        Role::Group => sys::MIMI_A11Y_ROLE_GROUP,
+        Role::StaticText => sys::MIMI_A11Y_ROLE_STATIC_TEXT,
+        Role::Heading => sys::MIMI_A11Y_ROLE_HEADING,
+        Role::Button => sys::MIMI_A11Y_ROLE_BUTTON,
+        Role::ToggleButton => sys::MIMI_A11Y_ROLE_TOGGLE_BUTTON,
+        Role::MenuButton => sys::MIMI_A11Y_ROLE_MENU_BUTTON,
+        Role::TextField => sys::MIMI_A11Y_ROLE_TEXT_FIELD,
+        Role::SearchField => sys::MIMI_A11Y_ROLE_SEARCH_FIELD,
+        Role::TextArea => sys::MIMI_A11Y_ROLE_TEXT_AREA,
+        Role::Checkbox => sys::MIMI_A11Y_ROLE_CHECKBOX,
+        Role::Switch => sys::MIMI_A11Y_ROLE_SWITCH,
+        Role::RadioGroup => sys::MIMI_A11Y_ROLE_RADIO_GROUP,
+        Role::RadioButton => sys::MIMI_A11Y_ROLE_RADIO_BUTTON,
+        Role::ComboBox => sys::MIMI_A11Y_ROLE_COMBO_BOX,
+        Role::ProgressBar => sys::MIMI_A11Y_ROLE_PROGRESS_BAR,
+        Role::Image => sys::MIMI_A11Y_ROLE_IMAGE,
+        Role::Separator => sys::MIMI_A11Y_ROLE_SEPARATOR,
+        Role::Slider => sys::MIMI_A11Y_ROLE_SLIDER,
+        Role::SpinButton => sys::MIMI_A11Y_ROLE_SPIN_BUTTON,
+        Role::ColorWell => sys::MIMI_A11Y_ROLE_COLOR_WELL,
+        Role::List => sys::MIMI_A11Y_ROLE_LIST,
+        Role::ListItem => sys::MIMI_A11Y_ROLE_LIST_ITEM,
+        Role::Table => sys::MIMI_A11Y_ROLE_TABLE,
+        Role::ColumnHeader => sys::MIMI_A11Y_ROLE_COLUMN_HEADER,
+        Role::Row => sys::MIMI_A11Y_ROLE_ROW,
+        Role::Cell => sys::MIMI_A11Y_ROLE_CELL,
+        Role::Tree => sys::MIMI_A11Y_ROLE_TREE,
+        Role::TreeItem => sys::MIMI_A11Y_ROLE_TREE_ITEM,
+        Role::ScrollArea => sys::MIMI_A11Y_ROLE_SCROLL_AREA,
+        Role::TabGroup => sys::MIMI_A11Y_ROLE_TAB_GROUP,
+        Role::Tab => sys::MIMI_A11Y_ROLE_TAB,
+        Role::TabList => sys::MIMI_A11Y_ROLE_TAB_LIST,
+    }
+}
+
+/// The role a `MimiA11yRole` names; `None` for `MIMI_A11Y_ROLE_DEFAULT` and
+/// values that aren't one.
+pub fn a11y_role(value: sys::MimiA11yRole) -> Option<Role> {
+    [
+        Role::None,
+        Role::Window,
+        Role::Group,
+        Role::StaticText,
+        Role::Heading,
+        Role::Button,
+        Role::ToggleButton,
+        Role::MenuButton,
+        Role::TextField,
+        Role::SearchField,
+        Role::TextArea,
+        Role::Checkbox,
+        Role::Switch,
+        Role::RadioGroup,
+        Role::RadioButton,
+        Role::ComboBox,
+        Role::ProgressBar,
+        Role::Image,
+        Role::Separator,
+        Role::Slider,
+        Role::SpinButton,
+        Role::ColorWell,
+        Role::List,
+        Role::ListItem,
+        Role::Table,
+        Role::ColumnHeader,
+        Role::Row,
+        Role::Cell,
+        Role::Tree,
+        Role::TreeItem,
+        Role::ScrollArea,
+        Role::TabGroup,
+        Role::Tab,
+        Role::TabList,
+    ]
+    .into_iter()
+    .find(|role| a11y_role_value(*role) == value)
+}
+
+/// How a window's size is given to the C API: its sizing and its size.
+pub fn window_sizing_value(size: WindowSize) -> (sys::MimiWindowSizing, sys::MimiExtent2Df) {
+    let extent = |width, height| sys::MimiExtent2Df { width, height };
+    match size {
+        WindowSize::Fixed(s) => (sys::MIMI_WINDOW_SIZING_FIXED, extent(s.width, s.height)),
+        WindowSize::FitHeight(width) => (sys::MIMI_WINDOW_SIZING_FIT_CONTENT_HEIGHT, extent(width, 0.0)),
+        WindowSize::FollowHeight(width) => (sys::MIMI_WINDOW_SIZING_FOLLOW_CONTENT_HEIGHT, extent(width, 0.0)),
+        WindowSize::FollowHeightUntilResized(width) => {
+            (sys::MIMI_WINDOW_SIZING_FOLLOW_CONTENT_HEIGHT_UNTIL_RESIZED, extent(width, 0.0))
+        }
+        WindowSize::Screen { width, height } => (sys::MIMI_WINDOW_SIZING_SCREEN_FRACTION, extent(width, height)),
+    }
+}
+
+/// The window size a C sizing and size give; `None` for a sizing C doesn't
+/// have.
+pub fn window_size(sizing: sys::MimiWindowSizing, width: f32, height: f32) -> Option<WindowSize> {
+    [
+        WindowSize::Fixed(mitsuami_model::geometry::Size::new(width, height)),
+        WindowSize::FitHeight(width),
+        WindowSize::FollowHeight(width),
+        WindowSize::FollowHeightUntilResized(width),
+        WindowSize::Screen { width, height },
+    ]
+    .into_iter()
+    .find(|size| window_sizing_value(*size).0 == sizing)
 }
 
 /// A colour as the C API has it: a semantic one by its name alone.
