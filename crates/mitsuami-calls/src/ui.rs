@@ -43,11 +43,29 @@ pub struct Calls {
     props: RefCell<HashMap<NodeId, Vec<Prop>>>,
     test_ids: RefCell<HashMap<NodeId, String>>,
     gaps: RefCell<Vec<String>>,
+    /// Each node's handlers, for the events a composed widget sends its
+    /// own (`emit`), which never cross the C API.
+    handlers: RefCell<HashMap<NodeId, Vec<Handler>>>,
+    emitted: RefCell<Vec<(NodeId, UiEvent)>>,
+    /// Sizes watched (`use_size`, `use_viewport`), the nodes that report
+    /// theirs, and the last each reported.
+    observers: RefCell<HashMap<u64, Observer>>,
+    next_observer: std::cell::Cell<u64>,
+    reporting: RefCell<std::collections::HashSet<NodeId>>,
+    sizes: RefCell<HashMap<NodeId, Size>>,
+}
+
+/// A size a view watches: the node its target gives now, and the signal.
+struct Observer {
+    target: Box<dyn Fn() -> Option<NodeId>>,
+    size: mitsuami_reactive::Signal<Size>,
+    node: Option<NodeId>,
 }
 
 /// A node's handler, as its listener holds it.
 struct Listener {
     calls: Weak<Calls>,
+    id: NodeId,
     handler: Handler,
 }
 
@@ -64,6 +82,12 @@ impl Calls {
             props: RefCell::default(),
             test_ids: RefCell::default(),
             gaps: RefCell::default(),
+            handlers: RefCell::default(),
+            emitted: RefCell::default(),
+            observers: RefCell::default(),
+            next_observer: std::cell::Cell::new(1),
+            reporting: RefCell::default(),
+            sizes: RefCell::default(),
         });
         // A task woken (by another thread too) is polled from a posted
         // callback, on the instance's thread.
@@ -120,8 +144,69 @@ impl Calls {
 
     fn run_tasks(&self) {
         let ui = self.ui();
+        let emitted = std::mem::take(&mut *self.emitted.borrow_mut());
+        for (id, event) in emitted {
+            let handlers = self.handlers.borrow().get(&id).cloned().unwrap_or_default();
+            mitsuami_model::task::with_current(&ui, || {
+                mitsuami_reactive::batch(|| handlers.iter().for_each(|h| h(&event)));
+            });
+        }
         self.executor.run_ready(&ui, true);
+        self.watch_sizes();
         self.arm_timer();
+    }
+
+    /// Asks the C API for posted work: tasks, emitted events.
+    fn post(&self) {
+        let raw = Weak::into_raw(self.me.clone()) as *mut c_void;
+        unsafe { (self.api.mimiPostCallback)(self.instance, Some(poll_once), raw) };
+    }
+
+    /// Points each watched size at the node its target gives now, which
+    /// reports its size from then on.
+    fn watch_sizes(&self) {
+        let mut moved = Vec::new();
+        for (key, observer) in self.observers.borrow().iter() {
+            let now = mitsuami_reactive::untrack(|| (observer.target)());
+            if now != observer.node {
+                moved.push((*key, now));
+            }
+        }
+        for (key, node) in moved {
+            if let Some(id) = node
+                && self.reporting.borrow_mut().insert(id)
+            {
+                self.add_handler(id, Rc::new(|_: &UiEvent| {}));
+                self.ok(unsafe {
+                    (self.api.mimiSetBoolProperty)(self::node(id), sys::MIMI_BOOL_PROPERTY_REPORTS_SIZE, sys::MIMI_TRUE)
+                });
+            }
+            let size = node.map(|id| self.measured_size(Some(id)));
+            if let Some(observer) = self.observers.borrow_mut().get_mut(&key) {
+                observer.node = node;
+                if let Some(size) = size {
+                    observer.size.set(size);
+                }
+            }
+        }
+    }
+
+    /// A node that reports its size was laid out at `size`.
+    fn resized(&self, id: NodeId, size: Size) {
+        self.sizes.borrow_mut().insert(id, size);
+        let signals: Vec<_> = self.observers.borrow().values().filter(|o| o.node == Some(id)).map(|o| o.size).collect();
+        for signal in signals {
+            if signal.get_untracked() != size {
+                signal.set(size);
+            }
+        }
+    }
+
+    /// A node is gone: what's kept about it goes.
+    fn forget(&self, id: NodeId) {
+        self.handlers.borrow_mut().remove(&id);
+        self.reporting.borrow_mut().remove(&id);
+        self.sizes.borrow_mut().remove(&id);
     }
 
     /// A one-shot C timer for the next deadline, which polls the tasks.
@@ -176,12 +261,20 @@ fn color_value(color: Color) -> sys::MimiColor {
     }
 }
 
-/// Polls the tasks: `mimiPostCallback`'s callback. `user_data` is a leaked
-/// weak handle to the `Calls`, one per post.
+/// Polls the tasks, for the wake every task shares: `user_data` is one
+/// weak handle to the `Calls`, posted again for each wake, so it's kept.
 unsafe extern "C" fn poll(user_data: *mut c_void) {
     let weak = unsafe { Weak::from_raw(user_data as *const Calls) };
     // The handle's count for the next post, which reuses the pointer.
     std::mem::forget(weak.clone());
+    if let Some(calls) = weak.upgrade() {
+        calls.run_tasks();
+    }
+}
+
+/// Polls the tasks, for a post that handed over a weak handle of its own.
+unsafe extern "C" fn poll_once(user_data: *mut c_void) {
+    let weak = unsafe { Weak::from_raw(user_data as *const Calls) };
     if let Some(calls) = weak.upgrade() {
         calls.run_tasks();
     }
@@ -248,9 +341,22 @@ unsafe fn decode(event: &sys::MimiEventDataBaseHeader) -> Option<Option<UiEvent>
 unsafe extern "C" fn listen(event: *const sys::MimiEventDataBaseHeader, user_data: *mut c_void) {
     let Some(event) = (unsafe { event.as_ref() }) else { return };
     let listener = user_data as *mut Listener;
+    if event.r#type == sys::MIMI_TYPE_EVENT_DATA_NODE_RESIZED {
+        let resized = unsafe { &*(event as *const _ as *const sys::MimiEventDataNodeResized) };
+        let listener = unsafe { &*listener };
+        if let Some(calls) = listener.calls.upgrade() {
+            calls.resized(listener.id, Size::new(resized.size.width, resized.size.height));
+        }
+        return;
+    }
     match unsafe { decode(event) } {
         // The node is gone, and its handler with it.
-        Some(None) => drop(unsafe { Box::from_raw(listener) }),
+        Some(None) => {
+            let listener = unsafe { Box::from_raw(listener) };
+            if let Some(calls) = listener.calls.upgrade() {
+                calls.forget(listener.id);
+            }
+        }
         Some(Some(event)) => {
             let listener = unsafe { &*listener };
             let Some(calls) = listener.calls.upgrade() else { return };
@@ -420,15 +526,19 @@ impl Operations for Calls {
     }
 
     fn add_handler(&self, id: NodeId, handler: Handler) {
-        let listener = Box::into_raw(Box::new(Listener { calls: self.me.clone(), handler })) as *mut c_void;
+        self.handlers.borrow_mut().entry(id).or_default().push(handler.clone());
+        let listener = Box::into_raw(Box::new(Listener { calls: self.me.clone(), id, handler })) as *mut c_void;
         let result = unsafe { (self.api.mimiAddNodeListener)(node(id), Some(listen), listener) };
         if result != sys::MIMI_SUCCESS {
             drop(unsafe { Box::from_raw(listener as *mut Listener) });
         }
     }
 
-    fn emit(&self, _id: NodeId, _event: UiEvent) {
-        self.gap("a composed widget's own events");
+    fn emit(&self, id: NodeId, event: UiEvent) {
+        // To the node's handlers on this side, in the next turn, as the
+        // core sends it: a Rust value, which no C event carries.
+        self.emitted.borrow_mut().push((id, event));
+        self.post();
     }
 
     fn insert_child(&self, parent: NodeId, child: NodeId, index: Option<usize>) {
@@ -619,15 +729,25 @@ impl Operations for Calls {
     }
 
     fn measured_size(&self, id: Option<NodeId>) -> Size {
-        id.and_then(|id| self.frame(id)).map_or(Size::ZERO, |r| r.size)
+        let Some(id) = id else { return Size::ZERO };
+        if let Some(size) = self.sizes.borrow().get(&id) {
+            return *size;
+        }
+        self.frame(id).map_or(Size::ZERO, |r| r.size)
     }
 
-    fn observe_size(&self, _target: Box<dyn Fn() -> Option<NodeId>>, _size: mitsuami_reactive::Signal<Size>) -> u64 {
-        self.gap("a size watched (use_size, use_viewport)");
-        0
+    fn observe_size(&self, target: Box<dyn Fn() -> Option<NodeId>>, size: mitsuami_reactive::Signal<Size>) -> u64 {
+        let key = self.next_observer.get();
+        self.next_observer.set(key + 1);
+        self.observers.borrow_mut().insert(key, Observer { target, size, node: None });
+        // Its target may be built after this: looked at again each turn.
+        self.post();
+        key
     }
 
-    fn unobserve_size(&self, _id: u64) {}
+    fn unobserve_size(&self, id: u64) {
+        self.observers.borrow_mut().remove(&id);
+    }
 
     fn set_menu(&self, _menu: MenuBar) {
         self.gap("the app's menus from Rust's MenuBar");
@@ -645,8 +765,7 @@ impl Operations for Calls {
         let task = self.executor.spawn(future, owner);
         // Polled once the call that spawned it returns, on the instance's
         // thread.
-        let raw = Weak::into_raw(self.me.clone()) as *mut c_void;
-        unsafe { (self.api.mimiPostCallback)(self.instance, Some(poll), raw) };
+        self.post();
         TaskHandle::new(task, self.ui().downgrade())
     }
 

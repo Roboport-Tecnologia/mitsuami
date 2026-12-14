@@ -1540,9 +1540,11 @@ replaces the audit.
    `mimiPostCallback` and C timers. What it can't carry yet it says to the
    debug messenger and lists in `Calls::gaps`: lists, tables and trees
    (made by calls of their own, with row builders), menus and the tray
-   from Rust's `MenuBar`, services as futures, sizes watched, a composed
-   widget's own events, the metrics' spacing and insets, and the props
-   the table names as gaps. `mitsuami-ffi/tests/parity.rs` builds views
+   from Rust's `MenuBar`, services as futures, and the props the table
+   names as gaps. A composed widget's own events go to its handlers on
+   the calls' side, in the next turn, as on the core: a Rust value no C
+   event carries. A size watched follows `NODE_RESIZED`, which the
+   calls' side turns on (`REPORTS_SIZE`) for each node a view watches. `mitsuami-ffi/tests/parity.rs` builds views
    on it over the headless core in the test's process, through the
    lookup a plug-in is handed (`host::proc_addr`): texts, buttons,
    checkboxes, switches, text fields, sliders, selects, progress bars,

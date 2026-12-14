@@ -154,4 +154,44 @@ async fn choices_ranges_and_progress_built_on_the_calls(app: TestApp) {
     assert_eq!(plugin.gaps(), Vec::<String>::new());
 }
 
+#[mitsuami_test::test]
+async fn sizes_and_a_widgets_own_events_on_the_calls(app: TestApp) {
+    use mitsuami::core::{AnyValue, Length, UiEvent};
+    let plugin = Plugin::attach(&app);
+    // A size watched from a view built on the calls follows the node.
+    let owner = Owner::new_root();
+    let sized = node_ref();
+    let (column, size) = owner.with(|| {
+        mitsuami::core::task::with_current(&plugin.ui, || {
+            let column = plugin.build(
+                Column::new()
+                    .node_ref(sized)
+                    .width(Length::Px(200.0))
+                    .height(Length::Px(40.0))
+                    .child(Text::new("Sized")),
+            );
+            (column, use_size(sized))
+        })
+    });
+    app.mount(move || Adopt(column));
+    app.settle().await;
+    assert_eq!(size.get_untracked(), Size::new(200.0, 40.0));
+
+    // A composed widget's own event reaches its handlers on the calls'
+    // side, in the next turn, as on the core.
+    let got = Rc::new(Cell::new(0u8));
+    let seen = got.clone();
+    plugin.ui.on_event(column, move |event| {
+        if let UiEvent::Custom(value) = event {
+            seen.set(*value.downcast_ref::<u8>().expect("a u8"));
+        }
+    });
+    plugin.ui.emit(column, UiEvent::Custom(AnyValue::new(7u8)));
+    assert_eq!(got.get(), 0);
+    app.settle().await;
+    assert_eq!(got.get(), 7);
+    assert_eq!(plugin.gaps(), Vec::<String>::new());
+    owner.dispose();
+}
+
 mitsuami_test::main!();
