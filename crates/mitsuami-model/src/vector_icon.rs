@@ -57,6 +57,13 @@ impl VectorIcon {
         self.0.view_box
     }
 
+    /// Its path data as it parses back: SVG's, with XAML's `F0` before it
+    /// when it fills by the even-odd rule. For the C API, which takes it so.
+    pub fn data(&self) -> String {
+        let rule = if self.0.even_odd { "F0 " } else { "" };
+        format!("{rule}{}", self.0.path.to_svg())
+    }
+
     /// Whether it fills by the even-odd rule, not the non-zero one.
     pub fn even_odd(&self) -> bool {
         self.0.even_odd

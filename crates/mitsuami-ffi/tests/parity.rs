@@ -230,6 +230,64 @@ async fn every_event_crosses_the_calls_as_it_left(app: TestApp) {
     assert_eq!(gaps, Vec::<String>::new());
 }
 
+/// Props set by a call of their own reach the core from the calls as
+/// they were set.
+#[mitsuami_test::test]
+async fn props_set_by_their_own_calls_on_the_calls(app: TestApp) {
+    use mitsuami::core::{
+        FileDrop, ImageSource, Modality, Pixels, Prop, RowKey, SidebarItemData, SidebarSectionData, Suggestion,
+        VectorIcon, WidgetKind, WindowFrame,
+    };
+    let plugin = Plugin::attach(&app);
+    let window = plugin.ui.create_window("Owner", Size::new(300.0, 200.0));
+    let dialog = plugin.ui.create_window("Dialog", Size::new(200.0, 100.0));
+    let icon = VectorIcon::with_view_box("F0 M0 0 L24 0 L12 24 Z", Rect::new(0.0, 0.0, 24.0, 24.0)).expect("a path");
+    let cases: Vec<(NodeId, Prop)> = vec![
+        (plugin.ui.create(WidgetKind::Container, Vec::new()), Prop::FileDrop(Some(FileDrop::files()))),
+        (
+            plugin.ui.create(WidgetKind::Container, Vec::new()),
+            Prop::FileDrop(Some(FileDrop { extensions: Some(vec!["png".into()]), folders: true })),
+        ),
+        (
+            plugin.ui.create(WidgetKind::SearchInput, Vec::new()),
+            Prop::Suggestions(vec![
+                Suggestion { title: "One".into(), detail: None },
+                Suggestion { title: "Two".into(), detail: Some("second".into()) },
+            ]),
+        ),
+        (plugin.ui.create(WidgetKind::Icon, Vec::new()), Prop::VectorIcon(Some(icon))),
+        (
+            plugin.ui.create(WidgetKind::Image, Vec::new()),
+            Prop::Image(ImageSource::Pixels(Pixels::new(1, 1, vec![1u8, 2, 3, 255]).scale(2.0))),
+        ),
+        (
+            plugin.ui.create(WidgetKind::Sidebar, Vec::new()),
+            Prop::Sections(vec![SidebarSectionData {
+                title: Some("Places".into()),
+                items: vec![SidebarItemData {
+                    title: "Home".into(),
+                    icon: Some("go-home".into()),
+                    ..Default::default()
+                }],
+            }]),
+        ),
+        (
+            plugin.ui.create(WidgetKind::List, vec![Prop::Rows(vec![RowKey(1)])]),
+            Prop::RowFiles(vec![(RowKey(1), "/tmp/a.txt".into())]),
+        ),
+        (window, Prop::MinSize(Size::new(120.0, 80.0))),
+        (window, Prop::Frame(WindowFrame { position: Some(Point::new(10.0, 20.0)), size: Size::new(300.0, 200.0) })),
+        (dialog, Prop::Modal { owner: Some(window), modality: Modality::Window }),
+    ];
+    // As set: after a turn, a window's frame is the platform's.
+    for (id, prop) in cases {
+        plugin.ui.set_prop(id, prop.clone());
+        assert!(app.ui().props(id).contains(&prop), "{prop:?} on the core: {:?}", app.ui().props(id));
+    }
+    app.settle().await;
+    assert_eq!(plugin.gaps(), Vec::<String>::new());
+}
+
 #[mitsuami_test::test]
 async fn sizes_and_a_widgets_own_events_on_the_calls(app: TestApp) {
     use mitsuami::core::{AnyValue, Length, UiEvent};

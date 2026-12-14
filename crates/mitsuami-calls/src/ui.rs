@@ -447,6 +447,14 @@ fn id(node: sys::MimiNode) -> NodeId {
     NodeId::from_raw(node.0)
 }
 
+/// A rectangle as the C API has it.
+fn rect(r: Rect) -> sys::MimiRect2Df {
+    sys::MimiRect2Df {
+        offset: sys::MimiOffset2Df { x: r.origin.x, y: r.origin.y },
+        extent: sys::MimiExtent2Df { width: r.size.width, height: r.size.height },
+    }
+}
+
 fn flag(on: bool) -> sys::MimiBool32 {
     if on { sys::MIMI_TRUE } else { sys::MIMI_FALSE }
 }
@@ -720,6 +728,136 @@ impl Calls {
                 let at = rect.as_ref().map_or(std::ptr::null(), |r| r as *const _);
                 self.ok(unsafe { (api.mimiSetTextCursor)(n, at) });
             }
+            Carried::Call(_) if matches!(prop, Prop::FileDrop(_)) => {
+                let Prop::FileDrop(drop) = &prop else { unreachable!() };
+                let Some(drop) = drop else {
+                    self.ok(unsafe { (api.mimiSetFileDrop)(n, std::ptr::null()) });
+                    return self.held(id, prop);
+                };
+                let extensions: Vec<CString> = drop.extensions.iter().flatten().map(|e| c(e)).collect();
+                let pointers: Vec<*const std::ffi::c_char> = extensions.iter().map(|e| e.as_ptr()).collect();
+                let mut flags = if drop.folders { sys::MIMI_FILE_DROP_FOLDERS_BIT } else { 0 };
+                if drop.extensions.is_none() {
+                    flags |= sys::MIMI_FILE_DROP_ANY_FILE_BIT;
+                }
+                let info = sys::MimiFileDropInfo {
+                    r#type: sys::MIMI_TYPE_FILE_DROP_INFO,
+                    flags,
+                    extensionCount: pointers.len() as u32,
+                    extensions: pointers.as_ptr(),
+                    ..Default::default()
+                };
+                self.ok(unsafe { (api.mimiSetFileDrop)(n, &info) });
+            }
+            Carried::Call(_) if matches!(prop, Prop::Suggestions(_)) => {
+                let Prop::Suggestions(all) = &prop else { unreachable!() };
+                let titles: Vec<CString> = all.iter().map(|s| c(&s.title)).collect();
+                let details: Vec<Option<CString>> = all.iter().map(|s| s.detail.as_deref().map(c)).collect();
+                let title_pointers: Vec<_> = titles.iter().map(|t| t.as_ptr()).collect();
+                let detail_pointers: Vec<_> =
+                    details.iter().map(|d| d.as_ref().map_or(std::ptr::null(), |d| d.as_ptr())).collect();
+                let count = all.len() as u32;
+                self.ok(unsafe {
+                    (api.mimiSetSuggestions)(n, count, title_pointers.as_ptr(), detail_pointers.as_ptr())
+                });
+            }
+            Carried::Call(_) if matches!(prop, Prop::VectorIcon(_)) => {
+                let Prop::VectorIcon(icon) = &prop else { unreachable!() };
+                match icon {
+                    None => self.ok(unsafe { (api.mimiSetVectorIcon)(n, std::ptr::null(), std::ptr::null()) }),
+                    Some(icon) => {
+                        let data = c(&icon.data());
+                        let view_box = rect(icon.view_box());
+                        self.ok(unsafe { (api.mimiSetVectorIcon)(n, data.as_ptr(), &view_box) });
+                    }
+                }
+            }
+            Carried::Call(_) if matches!(prop, Prop::Image(_)) => {
+                let Prop::Image(mitsuami_model::widget::ImageSource::Pixels(pixels)) = &prop else {
+                    unreachable!("a file is a text property")
+                };
+                let info = sys::MimiImagePixels {
+                    r#type: sys::MIMI_TYPE_IMAGE_PIXELS,
+                    width: pixels.width(),
+                    height: pixels.height(),
+                    rowPitch: 0,
+                    scale: pixels.scale_factor(),
+                    data: pixels.rgba().as_ptr(),
+                    ..Default::default()
+                };
+                self.ok(unsafe { (api.mimiSetImagePixels)(n, &info) });
+            }
+            Carried::Call(_) if matches!(prop, Prop::Frame(_)) => {
+                let Prop::Frame(frame) = &prop else { unreachable!() };
+                let at = frame.position.unwrap_or(Point::new(0.0, 0.0));
+                let r = rect(Rect::new(at.x, at.y, frame.size.width, frame.size.height));
+                self.ok(unsafe { (api.mimiSetWindowFrame)(n, r, flag(frame.position.is_some())) });
+            }
+            Carried::Call(_) if matches!(prop, Prop::MinSize(_)) => {
+                let Prop::MinSize(size) = &prop else { unreachable!() };
+                let size = sys::MimiExtent2Df { width: size.width, height: size.height };
+                self.ok(unsafe { (api.mimiSetWindowMinSize)(n, size) });
+            }
+            Carried::Call(_) if matches!(prop, Prop::Modal { .. }) => {
+                let Prop::Modal { owner, modality } = &prop else { unreachable!() };
+                let modality = match modality {
+                    mitsuami_model::widget::Modality::Window => sys::MIMI_MODALITY_OWNER,
+                    mitsuami_model::widget::Modality::Application => sys::MIMI_MODALITY_APPLICATION,
+                };
+                let owner = owner.map_or(sys::MimiNode::NULL, node);
+                self.ok(unsafe { (api.mimiSetWindowModal)(n, owner, modality) });
+            }
+            Carried::Call(_) if matches!(prop, Prop::Sections(_)) => {
+                let Prop::Sections(sections) = &prop else { unreachable!() };
+                let optional = |text: &Option<String>| text.as_deref().map(c);
+                let ptr = |text: &Option<CString>| text.as_ref().map_or(std::ptr::null(), |t| t.as_ptr());
+                // What the structs point to, kept until the call returns.
+                let mut texts = Vec::new();
+                let mut menus = Vec::new();
+                let mut item_lists = Vec::new();
+                for section in sections {
+                    let mut items = Vec::new();
+                    for item in &section.items {
+                        let (title, icon, subtitle) =
+                            (Some(c(&item.title)), optional(&item.icon), optional(&item.subtitle));
+                        let menu = crate::menus::Items::new(&item.menu);
+                        items.push(sys::MimiSidebarItem {
+                            r#type: sys::MIMI_TYPE_SIDEBAR_ITEM,
+                            title: ptr(&title),
+                            icon: ptr(&icon),
+                            subtitle: ptr(&subtitle),
+                            menuItemCount: menu.count(),
+                            menuItems: menu.as_ptr(),
+                            ..Default::default()
+                        });
+                        texts.extend([title, icon, subtitle]);
+                        menus.push(menu);
+                    }
+                    item_lists.push(items);
+                }
+                let titles: Vec<Option<CString>> = sections.iter().map(|s| optional(&s.title)).collect();
+                let all: Vec<sys::MimiSidebarSection> = sections
+                    .iter()
+                    .zip(&item_lists)
+                    .zip(&titles)
+                    .map(|((_, items), title)| sys::MimiSidebarSection {
+                        r#type: sys::MIMI_TYPE_SIDEBAR_SECTION,
+                        title: ptr(title),
+                        itemCount: items.len() as u32,
+                        items: items.as_ptr(),
+                        ..Default::default()
+                    })
+                    .collect();
+                self.ok(unsafe { (api.mimiSetSidebarSections)(n, all.len() as u32, all.as_ptr()) });
+                drop((texts, menus));
+            }
+            Carried::Call(_) if matches!(prop, Prop::RowFiles(_)) => {
+                let Prop::RowFiles(files) = &prop else { unreachable!() };
+                let rows: Vec<sys::MimiRowKey> = files.iter().map(|(row, _)| row.0).collect();
+                let paths: Vec<CString> = files.iter().map(|(_, path)| path_bytes(path)).collect();
+                let pointers: Vec<_> = paths.iter().map(|p| p.as_ptr()).collect();
+                self.ok(unsafe { (api.mimiSetRowFiles)(n, rows.len() as u32, rows.as_ptr(), pointers.as_ptr()) });
+            }
             Carried::Call(call) if self.first_gap(&prop) => self.gap(format!("{} by {call}", prop_name(&prop))),
             Carried::Made(how) if self.first_gap(&prop) => self.gap(format!("{} as {how} sets it", prop_name(&prop))),
             Carried::Elsewhere(why) if self.first_gap(&prop) => self.gap(format!("{}: {why}", prop_name(&prop))),
@@ -727,6 +865,11 @@ impl Calls {
             // Said once already, for this kind of prop.
             Carried::Call(_) | Carried::Made(_) | Carried::Elsewhere(_) | Carried::Gap(_) => {}
         }
+        self.held(id, prop);
+    }
+
+    /// Keeps `prop` as the node's, as the calls' side mirrors them.
+    fn held(&self, id: NodeId, prop: Prop) {
         self.track(id);
         let mut props = self.props.borrow_mut();
         let held = props.entry(id).or_default();
