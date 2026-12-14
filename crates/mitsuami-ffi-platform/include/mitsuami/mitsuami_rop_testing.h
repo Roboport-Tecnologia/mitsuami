@@ -63,7 +63,10 @@ enum {
   MIMI_A11Y_ACTION_CLOSE_TAB_ROP = 1000011411,
   /**
    * Choose the item with id `index` of the node's context menu, without the
-   * menu opening. On a sidebar, its own (`MIMI_MENU_TARGET_CONTEXT_MENU`).
+   * menu opening. On a sidebar, its own (`MIMI_MENU_TARGET_CONTEXT_MENU`):
+   * Kirigami's sidebar shows none, as KDE's mostly don't, and refuses it
+   * (`FEATURE_UNSUPPORTED`), as a platform ignores a property it has no
+   * place for.
    * A menu built as it opens (`MIMI_BOOL_PROPERTY_BUILDS_CONTEXT_MENU`, and
    * `…_BUTTON_MENU` for `MENU_ITEM_ROP`) is built first, as the user's
    * opening builds it: the app hears `MENU_OPENING` during the call.
@@ -341,8 +344,11 @@ MIMI_API MimiResult mimiGetA11yTextROP(MimiNode node, MimiA11yTextROP which,
 
 /**
  * Presses a key and releases it on a node, with the modifiers `key`
- * holds, as the keyboard does: the focused control takes it, or the
- * node's keys (`mimiSetKeys`) where it doesn't use it.
+ * holds, as the keyboard does: focused on the node, where it takes focus,
+ * else on the window's focus. Shortcuts take it first (the nodes' keys,
+ * `mimiSetKeys`, and the menus'), then the focused control; a key nothing
+ * takes is `FEATURE_UNSUPPORTED`. A text field takes its editing keys
+ * (Ctrl+A), and passes the others on, as a user's do.
  *
  * `key` points to a `MimiShortcut`.
  */
@@ -350,7 +356,10 @@ MIMI_API MimiResult mimiPressKeyROP(MimiNode node, const MimiShortcut* key);
 
 /**
  * Types `text` into a node a key at a time, as the keyboard does: each
- * character a key pressed.
+ * character a key pressed, where the caret is. Where a text the app set
+ * leaves the caret is the platform's (GTK's at its end, Qt's at its
+ * start), as it is for a user: `MIMI_A11Y_ACTION_SET_VALUE_ROP` replaces
+ * the whole text instead.
  *
  * `text` is a NUL-terminated string.
  */

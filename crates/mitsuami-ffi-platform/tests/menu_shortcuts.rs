@@ -2,6 +2,9 @@
 //! item. GTK runs the item's action at once, inside the press, while the
 //! core had its tree borrowed: the action's callback panicked where it
 //! can't unwind, and the process aborted (pymitsuami's test, 2026-12-13).
+//! Pressed at a text field too, which passes on what it doesn't edit
+//! with: Kirigami took keys only where a node's own keys did, and GTK's
+//! and Kirigami's text fields refused keys with modifiers (pymitsuami).
 //! Its own binary: the platform runs here, with its own menus, as an app
 //! runs it; a test's instance shows menus only to the test kit.
 
@@ -15,9 +18,10 @@ mitsuami_ffi::extensions![; mitsuami_ffi_platform::EXTENSIONS];
 
 thread_local! {
     static INSTANCE: Cell<MimiInstance> = const { Cell::new(MimiInstance(0)) };
-    static BUTTON: Cell<MimiNode> = const { Cell::new(MimiNode::NULL) };
-    static PRESSED: Cell<Option<MimiResult>> = const { Cell::new(None) };
-    static CHOSEN: Cell<Option<u32>> = const { Cell::new(None) };
+    /// Where the shortcut is pressed, in turn: a button, a text field.
+    static AT: Cell<[MimiNode; 2]> = const { Cell::new([MimiNode::NULL; 2]) };
+    static PRESSED: std::cell::RefCell<Vec<MimiResult>> = const { std::cell::RefCell::new(Vec::new()) };
+    static CHOSEN: std::cell::RefCell<Vec<u32>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 const SAVE: MimiShortcut =
@@ -64,8 +68,8 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
             };
             let mut window = MimiNode::NULL;
             assert_eq!(unsafe { mimiCreateWindow(instance, &info, &mut window) }, MIMI_SUCCESS);
-            // A button: text fields take keys with modifiers as their own
-            // editing.
+            // A button, and a text field, which passes on the keys it
+            // doesn't edit with.
             let button_info = MimiNodeCreateInfo {
                 r#type: MIMI_TYPE_NODE_CREATE_INFO,
                 next: std::ptr::null(),
@@ -77,7 +81,11 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
             };
             let mut button = MimiNode::NULL;
             assert_eq!(unsafe { mimiCreateNode(instance, &button_info, &mut button) }, MIMI_SUCCESS);
-            BUTTON.with(|b| b.set(button));
+            let field_info =
+                MimiNodeCreateInfo { kind: MIMI_NODE_KIND_TEXT_INPUT, text: std::ptr::null(), ..button_info };
+            let mut field = MimiNode::NULL;
+            assert_eq!(unsafe { mimiCreateNode(instance, &field_info, &mut field) }, MIMI_SUCCESS);
+            AT.with(|a| a.set([button, field]));
             let menus = [
                 item(MIMI_MENU_ITEM_KIND_SUBMENU_BEGIN, 0, c"File"),
                 MimiMenuItem { shortcut: SAVE, ..item(MIMI_MENU_ITEM_KIND_ITEM, 7, c"Save") },
@@ -85,21 +93,25 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
             ];
             assert_eq!(unsafe { mimiSetMenuBar(instance, MimiNode::NULL, 3, menus.as_ptr()) }, MIMI_SUCCESS);
             assert_eq!(mimiFocusNode(button), MIMI_SUCCESS);
-            // Pressed once the window shows; ended whatever happens.
+            // Pressed once the window shows, a turn apart; ended whatever
+            // happens.
             timer(instance, 300);
-            timer(instance, 1500);
         }
         MIMI_TYPE_EVENT_DATA_TIMER_FIRED => {
-            if PRESSED.with(Cell::get).is_none() {
-                let pressed = unsafe { mimiPressKeyROP(BUTTON.with(Cell::get), &SAVE) };
-                PRESSED.with(|p| p.set(Some(pressed)));
-            } else {
-                assert_eq!(mimiRequestExit(instance), MIMI_SUCCESS);
+            let pressed = PRESSED.with(|p| p.borrow().len());
+            match AT.with(Cell::get).get(pressed) {
+                Some(&at) => {
+                    assert_eq!(mimiFocusNode(at), MIMI_SUCCESS);
+                    let result = unsafe { mimiPressKeyROP(at, &SAVE) };
+                    PRESSED.with(|p| p.borrow_mut().push(result));
+                    timer(instance, 300);
+                }
+                None => assert_eq!(mimiRequestExit(instance), MIMI_SUCCESS),
             }
         }
         MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN => {
             let chosen = unsafe { &*(event as *const MimiEventDataMenuItemChosen) };
-            CHOSEN.with(|c| c.set(Some(chosen.itemId)));
+            CHOSEN.with(|c| c.borrow_mut().push(chosen.itemId));
         }
         _ => {}
     }
@@ -109,9 +121,10 @@ fn main() {
     if !std::env::var("MITSUAMI_NATIVE").is_ok_and(|v| v == "1") {
         return println!("MITSUAMI_NATIVE isn't 1: no run");
     }
-    // GTK's own: Kirigami's and the others' menus are other code.
-    if !cfg!(all(target_os = "linux", not(feature = "kde"))) {
-        return println!("not GTK: no run");
+    // Linux's: GTK's, and Kirigami's on Qt's offscreen platform. On macOS
+    // and Windows the menu bar is the desktop's own.
+    if !cfg!(target_os = "linux") {
+        return println!("not Linux: no run");
     }
     mitsuami_test::init_native_platform();
     let name = c"MIMI_ROP_testing";
@@ -137,7 +150,7 @@ fn main() {
     INSTANCE.with(|i| i.set(instance));
     assert_eq!(mimiRunInstance(instance), MIMI_SUCCESS);
     assert_eq!(mimiDestroyInstance(instance), MIMI_SUCCESS);
-    assert_eq!(PRESSED.with(Cell::get), Some(MIMI_SUCCESS), "the press");
-    assert_eq!(CHOSEN.with(Cell::get), Some(7), "Save chosen");
+    assert_eq!(PRESSED.with(|p| p.take()), [MIMI_SUCCESS, MIMI_SUCCESS], "the presses");
+    assert_eq!(CHOSEN.with(|c| c.take()), [7, 7], "Save chosen from both");
     println!("a menu bar's shortcut pressed chose its item");
 }

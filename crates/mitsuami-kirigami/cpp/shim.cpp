@@ -1428,20 +1428,22 @@ QT_END_NAMESPACE
 
 // A real key press and release, delivered to the window's focused item.
 // Shortcuts get it first, as QTest's do: a shortcut that takes it is all
-// the key does.
-void mq_key(QObject* window, int32_t key, int32_t flags, const char* text) {
+// the key does. 1 when a shortcut or an item took it.
+int32_t mq_key(QObject* window, int32_t key, int32_t flags, const char* text) {
   auto* quick = qobject_cast<QQuickWindow*>(window);
   Qt::KeyboardModifiers modifiers = qt_modifiers(flags);
   QString t = QString::fromUtf8(text);
   if (qt_sendShortcutOverrideEvent(quick, 0, key, modifiers, t, false, 1))
-    return;
+    return 1;
   QKeyEvent press(QEvent::KeyPress, key, modifiers, t);
   QKeyEvent release(QEvent::KeyRelease, key, modifiers, t);
   QSpontaneKeyEvent::setSpontaneous(&press);
   QSpontaneKeyEvent::setSpontaneous(&release);
   // As QTest sends them: `sendEvent` would make them not the platform's.
   qApp->notify(quick, &press);
+  bool taken = press.isAccepted();
   qApp->notify(quick, &release);
+  return taken ? 1 : 0;
 }
 
 // A real primary-button click at a point of the window's scene.

@@ -232,7 +232,9 @@ void mq_force_focus(QObject* item);
 void mq_set_tab_order(QObject* window, QObject* const* items, int32_t count);
 int32_t mq_a11y_action(QObject* item, const char* action);
 // `modifiers` are input flags (MQ_SHIFT…).
-void mq_key(QObject* window, int32_t key, int32_t modifiers, const char* text);
+// 1 when a shortcut or an item took the key.
+int32_t mq_key(QObject* window, int32_t key, int32_t modifiers,
+               const char* text);
 // A node's keys: key presses that come up to the item unaccepted, as Qt
 // Quick sends them on from the focused item, are its keys (`Qt::Key` codes
 // and input flags) and reported as MQ_KEY. The filter goes with the item.

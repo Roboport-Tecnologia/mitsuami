@@ -80,7 +80,7 @@ unsafe extern "C" {
     fn mq_force_focus(item: Raw);
     fn mq_set_tab_order(window: Raw, items: *const Raw, count: i32);
     fn mq_a11y_action(item: Raw, action: *const c_char) -> i32;
-    fn mq_key(window: Raw, key: i32, modifiers: i32, text: *const c_char);
+    fn mq_key(window: Raw, key: i32, modifiers: i32, text: *const c_char) -> i32;
     fn mq_key_filter_new(item: Raw, key: u64) -> Raw;
     fn mq_key_filter_set(filter: Raw, keys: *const i32, modifiers: *const i32, count: i32);
     fn mq_click(window: Raw, x: f64, y: f64);
@@ -1412,10 +1412,10 @@ impl QmlObject {
     }
 
     /// A real key press and release, delivered to the focused item, with
-    /// modifiers held (`MQ_SHIFT`…).
-    pub(crate) fn key(self, key: i32, modifiers: i32, text: &str) {
-        let Some(raw) = self.live() else { return };
-        unsafe { mq_key(raw, key, modifiers, c(text).as_ptr()) }
+    /// modifiers held (`MQ_SHIFT`…): whether a shortcut or an item took it.
+    pub(crate) fn key(self, key: i32, modifiers: i32, text: &str) -> bool {
+        let Some(raw) = self.live() else { return false };
+        unsafe { mq_key(raw, key, modifiers, c(text).as_ptr()) != 0 }
     }
 
     /// A filter of the key presses that come up to this item unaccepted:

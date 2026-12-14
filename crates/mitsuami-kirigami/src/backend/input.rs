@@ -46,12 +46,12 @@ pub(crate) fn qt_key(key: Key) -> (i32, String) {
 
 /// A key pressed in a window, which the user's keys reach once it's the
 /// focused window: its shortcuts (a modal window's Escape) only match then.
-fn key_in(window: QmlObject, code: i32, modifiers: i32, text: &str) {
+fn key_in(window: QmlObject, code: i32, modifiers: i32, text: &str) -> bool {
     if !window.bool("mitsuamiFocused") {
         window.invoke("requestActivate");
         pump_until(Duration::from_secs(2), || window.bool("mitsuamiFocused"));
     }
-    window.key(code, modifiers, text);
+    window.key(code, modifiers, text)
 }
 
 impl KirigamiBackend {
@@ -152,16 +152,6 @@ impl KirigamiBackend {
                         .is_some_and(|keys| keys.takes(shortcut)) =>
             {
                 self.send_key(id, *shortcut, widget_item, window)
-            }
-            // Text fields take keys with modifiers as editing commands,
-            // which aren't simulated.
-            SyntheticInput::Shortcut(_)
-                if matches!(
-                    kind,
-                    WidgetKind::TextInput | WidgetKind::PasswordInput | WidgetKind::SearchInput | WidgetKind::TextArea
-                ) =>
-            {
-                Err(ActionError::Unsupported)
             }
             SyntheticInput::Shortcut(shortcut) => self.send_key(id, *shortcut, widget_item, window),
             SyntheticInput::Click(point) => {
@@ -310,22 +300,11 @@ impl KirigamiBackend {
         input_item: QmlObject,
         window: Option<QmlObject>,
     ) -> Result<(), ActionError> {
-        let focusable = {
-            let state = self.state.borrow();
-            let mut at = Some(id);
-            let mut taken = false;
-            while let Some(node) = at.and_then(|at| state.nodes.get(&at)) {
-                if node.keys.as_ref().is_some_and(|keys| keys.takes(&shortcut)) {
-                    taken = true;
-                    break;
-                }
-                at = node.parent;
-            }
-            if !taken {
-                return Err(ActionError::Unsupported);
-            }
-            state.nodes.get(&id).is_some_and(|n| n.widget.is_focusable())
-        };
+        // As the keyboard sends it, to the focus: the node's, where it
+        // takes focus, else the window's. Shortcuts (the nodes' keys, the
+        // menus') take it first, then the focused control; one nothing
+        // takes is refused.
+        let focusable = self.state.borrow().nodes.get(&id).is_some_and(|n| n.widget.is_focusable());
         let window = window.ok_or(ActionError::Unsupported)?;
         if focusable {
             input_item.force_focus();
@@ -334,8 +313,11 @@ impl KirigamiBackend {
         if shortcut.shift {
             text = text.to_uppercase();
         }
-        key_in(window, code, crate::keys::modifiers(&shortcut), &text);
-        Ok(())
+        if key_in(window, code, crate::keys::modifiers(&shortcut), &text) {
+            Ok(())
+        } else {
+            Err(ActionError::Unsupported)
+        }
     }
 
     /// Input on a GPU surface that takes it, through Qt's own event path:

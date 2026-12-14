@@ -120,18 +120,10 @@ impl GtkBackend {
         }
         let key = match input {
             SyntheticInput::Key(key) => key,
-            SyntheticInput::Shortcut(shortcut) => {
-                // Text fields take keys with modifiers as editing
-                // commands, which aren't simulated.
-                let kind = self.state.borrow().nodes.get(&id).ok_or(ActionError::UnknownNode)?.kind;
-                if matches!(
-                    kind,
-                    WidgetKind::TextInput | WidgetKind::PasswordInput | WidgetKind::SearchInput | WidgetKind::TextArea
-                ) {
-                    return Err(ActionError::Unsupported);
-                }
-                return self.send_key(id, *shortcut);
-            }
+            // Through the shortcuts on the way from the focus to the window,
+            // as a key press runs them: a text field's own editing ones,
+            // the window's menus'. One nothing takes is refused.
+            SyntheticInput::Shortcut(shortcut) => return self.send_key(id, *shortcut),
             _ => unreachable!(),
         };
         if *key == Key::Escape {
