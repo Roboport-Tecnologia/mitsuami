@@ -420,6 +420,7 @@ pub unsafe extern "C" fn mimiCreateInstance(
                 request_listeners: HashMap::new(),
                 timer_listeners: HashMap::new(),
                 menu_listeners: HashMap::new(),
+                ending_told: false,
                 destroyed: VecDeque::new(),
                 waker: None,
                 tab_titles: HashMap::new(),
@@ -835,6 +836,10 @@ pub extern "C" fn mimiDestroyInstance(instance: MimiInstance) -> MimiResult {
 
 /// Lets go of the instance's state: another may be made.
 fn forget() {
+    // Its plug-ins first, while everything they made is whole, unless the
+    // run's end told them.
+    let instance = SHARED.lock().ok().and_then(|s| s.as_ref().map(|s| s.instance)).unwrap_or(0);
+    plugins::instance_ending(MimiInstance(instance));
     // What waits gets its answer, cancelled, as the run's end gives it
     // (`events::end`): a plug-in's `pfnCancelled` runs, and what an alert
     // or a dialog showed goes. A run that ended answered them already.

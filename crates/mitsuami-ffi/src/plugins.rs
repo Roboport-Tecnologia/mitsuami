@@ -73,7 +73,19 @@ pub struct MimiExtensionRegistrationInfo {
     ///
     /// @len usedExtensionCount
     pub usedExtensionNames: *const *const c_char,
+    /// Called as each instance that enabled it ends, by its run ending or
+    /// by `mimiDestroyInstance`, once: before the library answers its
+    /// waiting requests and tells its node listeners their nodes ended,
+    /// so the plug-in can let go of what it keeps for that instance. Its
+    /// calls still work then.
+    ///
+    /// @optional
+    pub pfnInstanceEnding: PFN_mimiInstanceEnding,
 }
+
+/// Called as an instance that enabled a plug-in's extension ends
+/// (`MimiExtensionRegistrationInfo::pfnInstanceEnding`).
+pub type PFN_mimiInstanceEnding = Option<unsafe extern "C" fn(instance: MimiInstance)>;
 
 in_structure!(
     MimiExtensionRegistrationInfo = MIMI_TYPE_EXTENSION_REGISTRATION_INFO,
@@ -212,7 +224,8 @@ pub unsafe extern "C" fn mimiRegisterExtension(registrationInfo: *const MimiExte
             kinds: &[],
         };
         let name = extension.name;
-        extend::register(extension, uses).map_err(|taken| {
+        let ending = info.pfnInstanceEnding;
+        extend::register(extension, uses, ending).map_err(|taken| {
             Error::new(
                 MIMI_ERROR_LIMIT_REACHED,
                 "registrationInfo-taken",
@@ -743,5 +756,18 @@ mod platform {
             return Err("it has no mimiExtensionMain".into());
         }
         Ok(unsafe { std::mem::transmute::<*mut c_void, Main>(main) })
+    }
+}
+
+/// Tells each plug-in whose extension `instance` enabled that it's ending
+/// (`pfnInstanceEnding`), once.
+pub(crate) fn instance_ending(instance: MimiInstance) {
+    let told = STATE.with(|s| s.borrow_mut().as_mut().map(|s| std::mem::replace(&mut s.ending_told, true)));
+    if told != Some(false) {
+        return;
+    }
+    let enabled = SHARED.lock().ok().and_then(|s| s.as_ref().map(|s| s.enabled.clone())).unwrap_or_default();
+    for callback in enabled.iter().filter_map(|name| extend::ending(name)) {
+        events::in_callback_do(|| unsafe { callback(instance) });
     }
 }

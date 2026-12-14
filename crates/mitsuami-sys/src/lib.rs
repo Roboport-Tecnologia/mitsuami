@@ -1400,6 +1400,10 @@ pub type PFN_mimiVoidFunction = Option<unsafe extern "C" fn()>;
 pub type PFN_mimiBuildRowCallback =
     Option<unsafe extern "C" fn(list: MimiNode, row: MimiNode, key: MimiRowKey, userData: *mut c_void)>;
 
+/// Called as an instance that enabled a plug-in's extension ends
+/// (`MimiExtensionRegistrationInfo::pfnInstanceEnding`).
+pub type PFN_mimiInstanceEnding = Option<unsafe extern "C" fn(instance: MimiInstance)>;
+
 /// A function by name, as `mimiGetInstanceProcAddr` gives one, for a
 /// plug-in: with `MIMI_NULL_HANDLE` it gives every core function, not
 /// only those that need no instance, as a plug-in is loaded before there
@@ -2981,6 +2985,12 @@ pub struct MimiExtensionRegistrationInfo {
     /// platform (a GPU surface's handles), so the app needn't know which.
     /// One the library hasn't is passed over.
     pub usedExtensionNames: *const *const c_char,
+    /// Called as each instance that enabled it ends, by its run ending or
+    /// by `mimiDestroyInstance`, once: before the library answers its
+    /// waiting requests and tells its node listeners their nodes ended,
+    /// so the plug-in can let go of what it keeps for that instance. Its
+    /// calls still work then.
+    pub pfnInstanceEnding: PFN_mimiInstanceEnding,
 }
 
 impl Default for MimiExtensionRegistrationInfo {

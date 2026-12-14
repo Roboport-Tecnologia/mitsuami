@@ -1098,8 +1098,11 @@ pub(crate) fn deliver_destroyed() {
 /// the app: each sends `NODE_DESTROYED`, newest first, so a node's
 /// children come before it.
 pub(crate) fn end() {
-    // What's pending gets its answer first, then what was posted; the nodes'
+    // Its plug-ins first, while everything they made is whole; then what's
+    // pending gets its answer, then what was posted; the nodes'
     // NODE_DESTROYED come last, the last events naming them.
+    let instance = SHARED.lock().ok().and_then(|s| s.as_ref().map(|s| s.instance)).unwrap_or(0);
+    plugins::instance_ending(MimiInstance(instance));
     requests::cancel_all();
     timers::stop_all();
     let instance = SHARED.lock().ok().and_then(|s| s.as_ref().map(|s| s.instance)).unwrap_or(0);

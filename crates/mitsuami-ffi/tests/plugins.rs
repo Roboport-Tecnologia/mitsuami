@@ -204,7 +204,15 @@ mod plugin {
             functions: functions.as_ptr(),
             usedExtensionCount: 0,
             usedExtensionNames: std::ptr::null(),
+            pfnInstanceEnding: None,
         }
+    }
+
+    /// The instance is ending: the plug-in says so, and that its calls
+    /// still work (its column is still valid).
+    unsafe extern "C" fn on_ending(instance: MimiInstance) {
+        let _ = instance;
+        SEEN.with(|s| s.borrow_mut().push("instance ending".to_string()));
     }
 
     pub fn functions() -> [MimiExtensionFunction; 2] {
@@ -231,6 +239,7 @@ mod plugin {
             let uses = [HELPER.as_ptr(), c"MIMI_XTEST_absent".as_ptr()];
             let mut info = registration(NAME, NUMBER, &functions);
             (info.usedExtensionCount, info.usedExtensionNames) = (2, uses.as_ptr());
+            info.pfnInstanceEnding = Some(on_ending);
             assert_eq!(unsafe { mimiRegisterExtension(&info) }, MIMI_SUCCESS);
             let helper = registration(HELPER, NUMBER + 2, &[]);
             assert_eq!(unsafe { mimiRegisterExtension(&helper) }, MIMI_SUCCESS);
@@ -498,7 +507,8 @@ async fn a_plug_in_hears_its_nodes_before_the_app_and_sends_its_own_events(app: 
     // app's userData was its own all along.
     assert_eq!(mimiDestroyNode(column), MIMI_SUCCESS);
     app.settle().await;
-    let mut ended = seen();
+    // Its instance's end is its own test's.
+    let mut ended: Vec<String> = seen().into_iter().filter(|s| s != "instance ending").collect();
     ended.sort();
     assert_eq!(ended, ["column destroyed, state freed", "field destroyed"]);
     let mut destroyed = heard();
@@ -686,7 +696,7 @@ async fn a_plug_ins_request_answers_once_like_the_cores(app: TestApp) {
     let mut ended = heard();
     ended.retain(|h| h.starts_with("count answered"));
     assert_eq!(ended, ["count answered four outcome 1 count 0", "count answered five outcome 1 count 0"]);
-    assert_eq!(seen().len(), 2);
+    assert_eq!(seen().iter().filter(|s| s.starts_with("request")).count(), 2);
 }
 
 thread_local! {
@@ -770,6 +780,42 @@ async fn a_plug_in_hears_the_app_menus_it_sets(app: TestApp) {
     assert_eq!(mimiSetMenuListener(instance.0, context, Some(on_menu), tag), MIMI_ERROR_VALIDATION_FAILURE);
 }
 
+/// A plug-in hears each instance that enabled it end, once, first: before
+/// its requests are answered and its listeners hear their nodes end,
+/// whether the run ends or the instance is destroyed without one.
+#[mitsuami_test::test]
+async fn a_plug_in_hears_its_instance_end_first(app: TestApp) {
+    plugin::register();
+    // Destroyed without its run ending: told once, before the rest.
+    {
+        let instance = Instance::attach(app.ui(), &[plugin::NAME]);
+        let _ = counted(&instance, c"left", c"left field");
+        let mut request = MimiRequest(0);
+        let tag = c"waiting".as_ptr() as *mut c_void;
+        assert_eq!(unsafe { plugin::mimiCountLaterXTEST(instance.0, MimiNode::NULL, tag, &mut request) }, MIMI_SUCCESS);
+        app.settle().await;
+        seen();
+    }
+    let seen_then = seen();
+    assert_eq!(seen_then.iter().filter(|s| *s == "instance ending").count(), 1, "{seen_then:?}");
+    assert_eq!(seen_then.first().map(String::as_str), Some("instance ending"), "{seen_then:?}");
+    // Its run ending, then destroyed: told once, at the run's end.
+    {
+        let instance = Instance::attach(app.ui(), &[plugin::NAME]);
+        let _ = counted(&instance, c"left", c"left field");
+        seen();
+        assert_eq!(host::detach(instance.0), MIMI_SUCCESS);
+        let at_end = seen();
+        assert_eq!(at_end.first().map(String::as_str), Some("instance ending"), "{at_end:?}");
+    }
+    assert!(seen().iter().all(|s| s != "instance ending"), "told once");
+    // An instance that didn't enable it isn't its to hear.
+    {
+        let _instance = Instance::attach(app.ui(), &[]);
+    }
+    assert!(seen().iter().all(|s| s != "instance ending"));
+}
+
 /// Requests still waiting when the instance goes without its run ending
 /// (a host that drives the `Ui` itself) are cancelled as the run's end
 /// cancels them: the plug-in is told once, and its answer goes out
@@ -808,7 +854,8 @@ async fn a_listener_hears_its_nodes_end_when_the_instance_goes(app: TestApp) {
         let _ = counted(&instance, c"left", c"left field");
         heard();
     }
-    let mut ended = seen();
+    // Its instance's end is its own test's.
+    let mut ended: Vec<String> = seen().into_iter().filter(|s| s != "instance ending").collect();
     ended.sort();
     assert_eq!(ended, ["column destroyed, state freed", "field destroyed"]);
     assert!(heard().is_empty());

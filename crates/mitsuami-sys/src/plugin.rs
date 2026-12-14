@@ -11,6 +11,7 @@
 //!     requires: &[],
 //!     uses: &[],
 //!     functions: &[mitsuami_sys::function!(mimiCreateChartXACME)],
+//!     instance_ending: None,
 //! };
 //!
 //! #[unsafe(no_mangle)]
@@ -63,6 +64,11 @@ pub struct Extension {
     /// (a GPU surface's handles), so the app needn't know which.
     pub uses: &'static [&'static CStr],
     pub functions: &'static [Function],
+    /// Called as each instance that enabled it ends, before the library
+    /// answers its waiting requests and its node listeners hear their
+    /// nodes end: where a plug-in lets go of what it keeps per instance
+    /// (`MimiExtensionRegistrationInfo::pfnInstanceEnding`).
+    pub instance_ending: PFN_mimiInstanceEnding,
 }
 
 static API: OnceLock<Api> = OnceLock::new();
@@ -131,6 +137,7 @@ impl Extension {
             functions: functions.as_ptr(),
             usedExtensionCount: uses.len() as u32,
             usedExtensionNames: uses.as_ptr(),
+            pfnInstanceEnding: self.instance_ending,
             ..Default::default()
         };
         unsafe { (api.mimiRegisterExtension)(&info) }

@@ -860,6 +860,8 @@ pub static EXTENSION: Extension = Extension {
     requires: &[],
     uses: &[],
     functions: &[mitsuami_sys::function!(mimiCreateChartXACME)],
+    // Where it lets go of what it keeps per instance, as one ends.
+    instance_ending: None,
 };
 
 #[unsafe(no_mangle)]
@@ -1317,18 +1319,14 @@ hasn't: the header test writes copies into the generator's own crate,
 checked stale as the rest is. Until then they come from git, and a
 plug-in's manifest names the branch.
 
-**4. A plug-in hearing its instance end.** A plug-in that keeps state per
-instance (extras keeps a `Calls` each) isn't told when the instance
-goes. Handles aren't reused, so it's a small leak, not a stale handle.
-Proposed: a callback in the registration, called before the library
-answers what waits and tells listeners their nodes ended, at a run's end
-and from `mimiDestroyInstance`.
-
-**5. Unloading.** Not designed, and not planned: a registered extension
+**4. Unloading.** Not designed, and not planned: a registered extension
 lives as long as the process. Its listeners and the app's handles to its
 nodes would have to end first, and nothing asks for it.
 
-Done since: the loader runs everywhere (Windows discovery leaves a
+Done since: a plug-in hears each instance that enabled it end
+(`pfnInstanceEnding` in its registration), once and first, before the
+library answers what waits and tells its listeners their nodes ended,
+so it lets go of what it keeps per instance; the loader runs everywhere (Windows discovery leaves a
 folder's protection to the installer, §10); destroying an instance
 whose run didn't end answers what waits, cancelled, before its
 listeners hear their nodes end; one Rust API on both sides of the calls
