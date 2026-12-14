@@ -353,4 +353,37 @@ async fn every_service_on_the_calls(app: TestApp) {
     assert_eq!(plugin.gaps(), Vec::<String>::new());
 }
 
+#[mitsuami_test::test]
+async fn a_context_menu_on_the_calls(app: TestApp) {
+    let plugin = Plugin::attach(&app);
+    let chosen = signal(String::new());
+    let choose = move |what: &'static str| move || chosen.set(what.into());
+    let owner = Owner::new_root();
+    let column = owner.with(|| {
+        mitsuami::core::task::with_current(&plugin.ui, || {
+            plugin.build(
+                Column::new().children((
+                    Text::new("notes.txt").context_menu((
+                        MenuItem::new("Open").on_select(choose("open")),
+                        MenuSeparator,
+                        Menu::new("Sort By")
+                            .item(MenuItem::new("Name").on_select(choose("by name")))
+                            .item(MenuItem::new("Date").on_select(choose("by date"))),
+                    )),
+                    Text::new(chosen).test_id("chosen"),
+                )),
+            )
+        })
+    });
+    app.mount(move || Adopt(column));
+    app.settle().await;
+
+    app.get(by_text("notes.txt")).choose_menu_item(&["Open"]).await;
+    assert_eq!(app.get(by_test_id("chosen")).text().as_deref(), Some("open"));
+    app.get(by_text("notes.txt")).choose_menu_item(&["Sort By", "Date"]).await;
+    assert_eq!(app.get(by_test_id("chosen")).text().as_deref(), Some("by date"));
+    assert_eq!(plugin.gaps(), Vec::<String>::new());
+    owner.dispose();
+}
+
 mitsuami_test::main!();

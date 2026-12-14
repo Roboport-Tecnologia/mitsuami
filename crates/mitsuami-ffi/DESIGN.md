@@ -1539,12 +1539,14 @@ replaces the audit.
    (freed at `NODE_DESTROYED`), and runs tasks and timers from
    `mimiPostCallback` and C timers. What it can't carry yet it says to the
    debug messenger and lists in `Calls::gaps`: tables and trees (made by
-   calls of their own, with row builders), menus and the tray
-   from Rust's `MenuBar`, hearing a notification clicked or the app
+   calls of their own, with row builders), the app's and windows' menus
+   and the tray from Rust's `MenuBar`, hearing a notification clicked or the app
    launched again (which only the app's callback hears), and the props
    the table names as gaps. Every service is a future over its request
    (alerts, dialogs, the clipboard, the trash, launching, notifications),
-   answered by the request's listener. A GPU surface is acquired at `SURFACE_READY`,
+   answered by the request's listener. A node's menus (a context menu,
+   a menu button's) go through `mimiSetMenu`; one built as it opens is
+   built at `MENU_OPENING`, and a choice comes back as the core's. A GPU surface is acquired at `SURFACE_READY`,
    with its handles from the surface extension the instance enabled, and
    hears its resizes, input and window as on the core. A list is made by
    `mimiCreateList`: as the library builds a row (`pfnBuildRow`), the

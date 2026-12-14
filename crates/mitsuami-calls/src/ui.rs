@@ -65,6 +65,8 @@ pub struct Calls {
     rows: RefCell<HashMap<NodeId, Vec<RowKey>>>,
     building: RefCell<Option<(RowKey, NodeId)>>,
     row_nodes: RefCell<HashMap<NodeId, (NodeId, RowKey)>>,
+    /// Menus built as they open, by node and C menu target.
+    menus_on_open: RefCell<HashMap<(NodeId, sys::MimiMenuTarget), mitsuami_model::services::MenuOnOpen>>,
 }
 
 /// A size a view watches: the node its target gives now, and the signal.
@@ -124,6 +126,7 @@ impl Calls {
             rows: RefCell::default(),
             building: RefCell::default(),
             row_nodes: RefCell::default(),
+            menus_on_open: RefCell::default(),
         });
         // A task woken (by another thread too) is polled from a posted
         // callback, on the instance's thread.
@@ -272,6 +275,7 @@ impl Calls {
 
     /// A node is gone: what's kept about it goes.
     fn forget(&self, id: NodeId) {
+        self.menus_on_open.borrow_mut().retain(|(node, _), _| *node != id);
         // A row the library let go of: its list hears it, in the next turn.
         if let Some((list, key)) = self.row_nodes.borrow_mut().remove(&id) {
             self.emitted.borrow_mut().push((list, UiEvent::RowHidden(key)));
@@ -410,6 +414,14 @@ unsafe fn decode(event: &sys::MimiEventDataBaseHeader) -> Option<Option<UiEvent>
             UiEvent::Hover(as_!(sys::MimiEventDataHoverChanged).hovered != sys::MIMI_FALSE)
         }
         sys::MIMI_TYPE_EVENT_DATA_WINDOW_CLOSE_REQUESTED => UiEvent::WindowCloseRequested,
+        sys::MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN => {
+            let e = as_!(sys::MimiEventDataMenuItemChosen);
+            match e.menu {
+                sys::MIMI_MENU_TARGET_CONTEXT_MENU => UiEvent::ContextMenuItem(e.itemId),
+                sys::MIMI_MENU_TARGET_SIDEBAR_ITEM => UiEvent::SidebarItemMenuItem(e.itemId),
+                _ => UiEvent::MenuItem(e.itemId),
+            }
+        }
         sys::MIMI_TYPE_EVENT_DATA_ROW_SELECTION_CHANGED => {
             let e = as_!(sys::MimiEventDataRowSelectionChanged);
             let rows = if e.rows.is_null() {
@@ -524,6 +536,21 @@ fn modifiers(flags: sys::MimiKeyModifierFlags) -> Modifiers {
 unsafe extern "C" fn listen(event: *const sys::MimiEventDataBaseHeader, user_data: *mut c_void) {
     let Some(event) = (unsafe { event.as_ref() }) else { return };
     let listener = user_data as *mut Listener;
+    // A menu built as it opens: built now, as the core builds it.
+    if event.r#type == sys::MIMI_TYPE_EVENT_DATA_MENU_OPENING {
+        let opening = unsafe { &*(event as *const _ as *const sys::MimiEventDataMenuOpening) };
+        let listener = unsafe { &*listener };
+        let Some(calls) = listener.calls.upgrade() else { return };
+        let builder = calls.menus_on_open.borrow().get(&(listener.id, opening.menu)).cloned();
+        if let Some(builder) = builder {
+            let ui = calls.ui();
+            let entries = mitsuami_model::task::with_current(&ui, || builder.build());
+            let items = crate::menus::Items::new(&entries);
+            calls
+                .ok(unsafe { (calls.api.mimiSetMenu)(node(listener.id), opening.menu, items.count(), items.as_ptr()) });
+        }
+        return;
+    }
     // A surface is ready: acquired through the calls, with its handles.
     if event.r#type == sys::MIMI_TYPE_EVENT_DATA_SURFACE_READY {
         let ready = unsafe { &*(event as *const _ as *const sys::MimiEventDataSurfaceReady) };
@@ -631,6 +658,32 @@ impl Calls {
             }
             // Given with the list as it's made.
             Carried::Made(_) if matches!(prop, Prop::EstimatedRowHeight(_)) => {}
+            Carried::Call(_) if matches!(prop, Prop::ContextMenu(_) | Prop::Menu(_)) => {
+                let (target, entries) = match &prop {
+                    Prop::ContextMenu(entries) => (sys::MIMI_MENU_TARGET_CONTEXT_MENU, entries),
+                    Prop::Menu(entries) => (sys::MIMI_MENU_TARGET_BUTTON_MENU, entries),
+                    _ => unreachable!(),
+                };
+                let items = crate::menus::Items::new(entries);
+                self.ok(unsafe { (api.mimiSetMenu)(n, target, items.count(), items.as_ptr()) });
+            }
+            Carried::Call(_) if matches!(prop, Prop::ContextMenuOnOpen(_) | Prop::MenuOnOpen(_)) => {
+                let (target, flag_property, builder) = match &prop {
+                    Prop::ContextMenuOnOpen(b) => {
+                        (sys::MIMI_MENU_TARGET_CONTEXT_MENU, sys::MIMI_BOOL_PROPERTY_BUILDS_CONTEXT_MENU, b.clone())
+                    }
+                    Prop::MenuOnOpen(b) => {
+                        (sys::MIMI_MENU_TARGET_BUTTON_MENU, sys::MIMI_BOOL_PROPERTY_BUILDS_BUTTON_MENU, b.clone())
+                    }
+                    _ => unreachable!(),
+                };
+                let on = builder.is_some();
+                match builder {
+                    Some(builder) => self.menus_on_open.borrow_mut().insert((id, target), builder),
+                    None => self.menus_on_open.borrow_mut().remove(&(id, target)),
+                };
+                self.ok(unsafe { (api.mimiSetBoolProperty)(n, flag_property, flag(on)) });
+            }
             Carried::Call(_) if matches!(prop, Prop::TextCursor(_)) => {
                 let Prop::TextCursor(rect) = &prop else { unreachable!() };
                 let rect = rect.map(|r| sys::MimiRect2Df {
