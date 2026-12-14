@@ -880,7 +880,7 @@ file too (below).
 mitsuami's builders, the reactive layer and `view!` are for apps on the
 Rust API. A plug-in can't use them: they're the core. So a control that's
 both a Rust view and a C extension is built twice today, as extras' are
-(§14 has what would make it once).
+(§14, "The seam", is the design that makes it once).
 
 A view written on mitsuami's Rust API has its calls here, one for one.
 What a plug-in's author looks for first:
@@ -1319,30 +1319,12 @@ drives the `Ui` itself and destroys the instance tells node listeners
 called. The run's end does both. Destroying should too, to the plug-in
 alone, as the listeners are told: the app's nodes live on in the host.
 
-**5. One source for a control that's a view and an extension.** Extras'
-two widgets are built twice, on mitsuami's builders and on the C calls,
-and bemtvi's editor has two hosts. What ends that is a binding of
-mitsuami's Rust API over `mimi*`, a crate with `mitsuami::prelude`'s
-surface (the builders, `View`, the reactive layer, `view!`) whose `Ui`
-is the calls:
-
-- It's a binding like libmitsuami's and mitsuamia's (§12b), generated
-  from the registry where the builders can be, and it changes nothing in
-  the API. A gap it finds is a gap any binding has.
-- The reactive layer is pure Rust, so each plug-in has its own copy, and
-  only handles and callbacks cross. Effects run as a write returns, so
-  what a listener sets is in the tree before the turn that called it
-  commits, and the test kit's settling sees it with no hook.
-- Its tasks run on what the API has: `spawn` polls from
-  `mimiPostCallback`, `sleep` is a one-shot timer with a listener, a
-  dialog's future is a request with a listener. bemtvi's editor does
-  each by hand today (`bemtvi-mitsuami-ffi`'s `host.rs`), which is the
-  list of what the binding needs.
-- A control written on it builds for both: linked into a Rust app as a
-  view, or as a plug-in. Which a crate targets is a feature, not a
-  rewrite.
-
-It's the large piece, and nothing above waits for it.
+**5. One Rust API on both sides of the calls.** Extras' two widgets are
+built twice, on mitsuami's builders and on the C calls, and bemtvi's
+editor has two hosts. The answer isn't a second Rust API over `mimi*`,
+which would be every builder written again and kept alike by hand. It's
+the one there is, with the `Ui` it builds on able to be the calls: "The
+seam", below. It's the large piece, and nothing above waits for it.
 
 **6. Unloading.** Not designed, and not planned: a registered extension
 lives as long as the process. Its listeners and the app's handles to its
@@ -1356,6 +1338,171 @@ nodes would have to end first, and nothing asks for it.
   yet which it ignores.
 - `mitsuami.hpp` as a project of its own (§12b): only if it comes to be
   released on its own.
+
+### The seam: one Rust API, the core or the calls under it
+
+Not built. This is the design for it.
+
+**The observation.** mitsuami's Rust API has three layers, and only the
+bottom one knows a platform:
+
+```
+view!, #[component], signals        Rust's own, over the builders
+builders, View, lists, services     call a Ui's operations
+the Ui                              the tree, layout, the backends
+```
+
+The builders never reach a backend. They ask a `Ui` to make a node of a
+kind, set a prop, set a style, put a child in, hear an event, run a task,
+ask a service. `mimi*` is a C ABI over that same `Ui`, call for call. So
+the builders and a C app are two clients of one list of operations, and
+today that list is written down twice without either saying so: as the
+`Ui`'s methods, and as the header.
+
+**The seam.** The `Ui` a view is handed becomes a handle over those
+operations, with two things that carry them out:
+
+- *The core*: today's `Ui`, in the library and in a Rust app. Nothing
+  about it changes: the same tree, the same turn.
+- *The calls*: each operation done through `mimi*`, in a plug-in. No
+  tree of its own: the host's is the tree.
+
+Everything above the seam is one source, compiled for either:
+the builders, `View`, the reactive layer, `view!`, and a crate of
+controls written on them. `View::build(self, ui: &Ui)` keeps its
+signature, so no app and no control changes. mitsuami-extras is one
+crate again, a library for Rust apps and, with an entry point
+(`mimiExtensionMain`) and its C functions over the same views, a
+plug-in. bemtvi's editor is its view, `bemtvi-mitsuami`, on the calls,
+and its second host goes.
+
+A plug-in has the reactive layer in it, its own copy: signals and effects
+never cross, only handles and callbacks do. It has no core in it.
+
+**What the seam is made of.** What the builder side calls on a `Ui`
+today, which is a small part of what a `Ui` has:
+
+| A view does | On the core | On the calls |
+|---|---|---|
+| Makes a node, a window | `create`, `create_window` | `mimiCreateNode` and the create calls of lists, tables, trees, drawn nodes, scroll views; `mimiCreateWindow` |
+| Sets what it shows | `set_prop` | the typed setters (§9), `mimiSetRows` and the rest by prop |
+| Lays it out | `set_style`, `update_style` | `mimiSetLayout`, and the two enum properties that are style |
+| Names it for assistive technology and tests | `set_a11y`, `update_a11y`, `set_test_id` | the `A11Y_*` and `TEST_ID` properties, `mimiSetA11yRole`, `mimiSetA11yLabelledBy` |
+| Builds its tree | `append_child`, `insert_child`, `set_children`, `destroy` | `mimiAppendChildren`, `mimiInsertChild`, `mimiDestroyNode` |
+| Hears it | `on_event` | `mimiAddNodeListener`, the event decoded |
+| Asks about it | `exists`, `kind`, `props`, `style`, `a11y`, `parent`, `children`, `frame`, `visible_rect`, `window_of`, `metrics` | `mimiIsNodeValid`, `mimiGetNodeKind`, the getters (§9), `mimiGetParent`, `mimiEnumerateChildren`, `mimiGetNodeFrame`, `mimiGetVisibleRect`, `mimiGetPlatformMetrics` |
+| Moves focus and scrolls | `focus`, `focused`, `set_tab_index`, `select_text`, `present`, `scroll_to`, `scroll_into_view`, `scroll_to_row` | `mimiFocusNode`, `mimiGetFocusedNode`, `mimiSetTabIndex`, `mimiSelectText`, `mimiPresentWindow`, `mimiScrollTo`, `mimiScrollIntoView`, `mimiScrollToRow` |
+| Asks a service | `alert`, `open_file`, `save_file`, `clipboard_text`, `set_clipboard_text`, `trash`, `launch`, `notify` | the request, with `mimiSetRequestListener`: its future resolves at the answer |
+| Sets menus | `set_menu`, `set_window_menu`, `set_tray` | `mimiSetMenu`, `mimiSetMenuBar`, `mimiSetTray` |
+| Runs later | `spawn_local`, `sleep`, `now` | a task polled from `mimiPostCallback`; a one-shot timer with `mimiSetTimerListener` |
+
+The rest of a `Ui` isn't the seam's, and stays the core's alone:
+
+- *Running it*: `tick`, `commit`, `process_events`, the clock, the
+  services installed, the app's info. The host runs the `Ui`; a plug-in
+  is called from inside its turn.
+- *Testing it*: `native_state`, `inspect`, `capture`, `perform`,
+  `synthesize`, the accessibility tree. The test kit drives the host's
+  `Ui`, where a plug-in's nodes are; from C that's `MIMI_ROP_testing`.
+
+**Parity, by the compiler.** The rule is that what a Rust app can do, a
+C app can. Today an audit holds it. With the seam it holds by
+construction, twice:
+
+- An operation added to the seam has to be given both ways. Until
+  there's a call for it, the calls' side doesn't build.
+- The values that cross are exhaustive enums, matched without a `_` arm
+  as the backends match them: a new `Prop`, kind of node or event fails
+  to build in the calls' side until the API has its property, kind or
+  event struct.
+
+So the Rust API can't grow ahead of the C API by oversight. It can only
+do it by someone writing "not on the calls" in a match arm, where it's
+read.
+
+**One table, both ways.** A `Prop` and a C property, a `UiEvent` and an
+event struct, a `Style` and a `MimiLayoutInfo` each correspond one to
+one. mitsuami-ffi reads the C side into the core's (the setters, §9) and
+since the getters also writes the core's back out (§9), each by hand, in
+two places. The calls' side needs both again, the other way round. They
+become one description per property, event and layout field, from which
+each direction comes, in a crate both sides have: what the setters, the
+getters, the events the library sends and the calls' side all read. The
+generator's `@default`s (§12a) are already read this way.
+
+**The crates.** A plug-in must have the types and the handle, and must
+not have the tree, layout and the backends, or it's a second core. So
+mitsuami-core divides:
+
+- *The model*: `NodeId`, the kinds, `Prop`, `Style` and units, the
+  events, the services' requests, the `Ui` handle and its operations,
+  `View`, the element, list, table and tree builders, tasks. What a view
+  is written with.
+- *The core*: the tree, layout, the turn, the backend contract and the
+  `Command` protocol. The one thing that carries the operations out for
+  real. It gives the model's names again, so `mitsuami::core::Prop` is
+  where it was.
+- *The calls' side*: the operations over mitsuami-sys, with the table.
+  What a plug-in has in the core's place.
+
+mitsuami-widgets and mitsuami-macros need the model only. An app's
+`mitsuami` is the model and the core, as now; a plug-in's is the model
+and the calls' side, by a feature, under the same `mitsuami::prelude`.
+That's a change to the crates' layout and not to what an app writes,
+and it's mitsuami 3.0's to make, while 3.0 isn't out.
+
+**What differs on the calls.**
+
+- *A failure*: the core's operations can't fail, and a call can (a node
+  gone, a kind that doesn't take a prop). The builders can't make most
+  of them, as they don't compile a prop its kind doesn't take; the rest
+  are said by the debug messenger, as a C app's are, and the operation
+  does nothing.
+- *An ask is a call*: `ui.kind(node)` and its like read the tree on the
+  core and cross the calls in a plug-in. A view that asks in a loop pays
+  for it there.
+- *Closures*: an event's handler, a list's row builder, a drawn node's
+  draw are closures in Rust and callbacks with `userData` in C. The
+  calls' side boxes each and frees it at its node's `NODE_DESTROYED`,
+  which a listener always hears (§10).
+- *The scope*: a view's reactive scope ends with its node. On the core
+  the node's handler going ends it; on the calls it's the listener's
+  `NODE_DESTROYED`.
+
+**What can't cross.** A custom widget (`CustomWidget`, a kind of its own
+with a render per backend) is code in the backends: its crate is the
+core's side by what it is, and can't be a plug-in. A plug-in draws, or
+wraps a native view through its platform's extension, or composes. That
+is §10's limit, unchanged.
+
+**What the API lacks today, that the seam will ask for.** Known before
+it's written: lengths that are shares of the window (`Vw`, `Vh`, `Vmin`,
+`Vmax`), reversed directions (`RowReverse`, `ColumnReverse`), a grid
+track of its least content, all of which a Rust view can set and C
+can't; `set_children`, which C does as appends; a view's `window_of`,
+which C does by walking parents. Writing the calls' side finds the rest,
+and each is a call or a value added (§15 allows them all).
+
+**Proving it.** The widgets' tests (`crates/mitsuami/tests`) build views
+and check them through the test kit. Run a second time with the views
+built on the calls' side, over the same headless core in the same
+process, they check every builder through the C API: the functions are
+linked in, so no library is loaded, and the calls' side takes them from
+`mimiGetInstanceProcAddr`. A widget whose test passes on the core and
+fails on the calls has found a gap. That run is the parity test, and it
+replaces the audit.
+
+**In order.**
+
+1. The operations, as a trait the core's `Ui` implements, with the
+   builders moved onto it. No behaviour changes; the headless and native
+   suites say so.
+2. The model apart from the core, as crates.
+3. The table, with the setters, getters and events of mitsuami-ffi read
+   from it. The header doesn't change; its test says so.
+4. The calls' side, and the widgets' tests run on it. The gaps it finds,
+   closed.
+5. Extras as one crate. bemtvi's editor on its view.
 
 ## 15. Compatibility
 
