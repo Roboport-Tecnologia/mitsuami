@@ -17,6 +17,8 @@ cbindgen.workspace = true
 quote.workspace = true
 syn.workspace = true
 toml.workspace = true
+# Reads the core's registry, which a plug-in is generated against.
+roxmltree.workspace = true
 
 # Finds MSVC's cl, which checks the headers on Windows.
 [target.'cfg(windows)'.dependencies]

@@ -345,8 +345,8 @@ binding's awaitable) finds it without a case per answer. Answers are
 numbered 200 to 299 in their range, the core's or an extension's, and
 only they (the instance's other events are 300 on), and each call that
 asks names its answer in the registry (`answer=`, from an `@answer` the
-generator checks). An extension makes requests too, through
-`mitsuami_ffi::extend::request`, answered by its own events (§10).
+generator checks). An extension makes requests too, with
+`mimiCreateRequest`, answered by its own events (§10).
 
 **Timers** are objects: `mimiCreateTimer` (interval, repeating or not,
 userData), `MIMI_TYPE_EVENT_DATA_TIMER_FIRED`, `mimiDestroyTimer`.
@@ -469,7 +469,8 @@ version, and so its soname, is the API version: 1.0.0 is `.so.1`.
 Extensions are listed by `mimiEnumerateInstanceExtensionProperties` (two-call)
 and enabled by name at instance creation. Ours:
 
-- `MIMI_ROP_extras`: mitsuami-extras' widgets, in its own header.
+- `MIMI_ROP_extras`: mitsuami-extras' widgets, in its own header and its
+  own library: a plug-in (below).
 - `MIMI_ROP_gtk_native`, `MIMI_ROP_appkit_native`, `MIMI_ROP_winui_native`,
   `MIMI_ROP_qt_native` (with QML): platform tweaks and native views,
   today's `mitsuami_set_native_tweak`, `mitsuami_create_native_view` and
@@ -492,37 +493,100 @@ and enabled by name at instance creation. Ours:
   the bindings' internals. Snapshots stay the kit's: a C test compares
   what it reads, or captures a window (`mimiCaptureWindow`).
 
-Anyone can write more: controls made in Rust on mitsuami, given a C API
-the same way extras' are. What that takes:
+Anyone can write more, and ship it apart from the library:
 
-**An extension is a crate, and a library is a set of them.** Rust has no
-stable ABI, and two copies of mitsuami can't share a `Ui`, so a control
-written against mitsuami's Rust API is compiled into the same library as
-the core; it can't be a plug-in loaded beside it. Whoever builds the
-library picks its extensions:
+**An extension is a library of its own: a plug-in.** Rust has no stable
+ABI, and two copies of mitsuami can't share a `Ui`, so nothing written
+against mitsuami's Rust API can be loaded beside it. What can is what's
+written against this API, which is stable (§15): a plug-in is a client of
+`mimi*`, as an app is, and makes its controls out of the nodes the API
+has. It links no mitsuami and no library of ours; the app's library has
+the one core. So an extension is built once and loaded by any library
+that has the API, whichever its user installed, with no library rebuilt:
+libmitsuami, `libmitsuami_extras`, `libmimi_btv`, each on its own.
 
-```rust
-// The whole of a library with extras and someone's charts.
-pub use mitsuami_ffi::*;
-mitsuami_ffi::extensions![mitsuami_extras_ffi, acme_charts_ffi];
+What's in the library itself is the core and what reaches into the
+backends: the platform extensions and the test kit's, in
+mitsuami-ffi-platform, written with `mitsuami_ffi::extend` and listed by
+the crate that makes the library (`mitsuami_ffi::extensions![;
+mitsuami_ffi_platform::EXTENSIONS]`). That's ours alone now: a new kind
+of node needs code in each backend, so it's a change to mitsuami, not an
+extension.
+
+**Loading.** A plug-in's library exports one function:
+
+```c
+MimiResult mimiExtensionMain(const MimiExtensionLoadInfo *loadInfo);
 ```
 
-libmitsuami is one such library, ours: the core, the platform extensions
-and, by a feature, extras. An app that wants other extensions builds its
-own and ships it, as apps ship their libraries on macOS, Windows and in
-an AppImage. A library that isn't libmitsuami doesn't take its name or
-its soname: installed system-wide it would answer for a set of extensions
-it doesn't have.
+The library that loads it calls it once, with its own API version and a
+lookup, `loadInfo->pfnGetProcAddr`, through which the plug-in gets every
+`mimi*` function by name (with `MIMI_NULL_HANDLE`, all of the core's: it's
+loaded before there's an instance). It links none of them, which is what
+lets it work in a library that isn't called libmitsuami, and in a Rust
+app with mitsuami-ffi linked in. It then registers what it holds:
 
-This is why extensions are enabled by name, where one implementation
-would otherwise make it ceremony: libraries differ in what they hold. An
-app asks which there are and enables the ones it needs, or fails cleanly
-with `MIMI_ERROR_EXTENSION_NOT_PRESENT`.
+```c
+MimiResult mimiRegisterExtension(const MimiExtensionRegistrationInfo *registrationInfo);
+```
 
-**Listing is explicit.** `extensions!` names the crates; nothing registers
-itself before `main`. Each gives its name (`MIMI_ACME_charts`), its
-version, the extensions it needs enabled with it, its functions by name,
-and what to do when an instance enables it.
+with its name, version and number, the extensions it needs or uses, and
+its functions by name. From then on it's listed, enabled by name
+and found by `mimiGetInstanceProcAddr` as the library's own are. It's
+refused if it was written against another major or a newer minor, or if
+its name or number is taken. A plug-in stays loaded for the process.
+
+The library loads the plug-ins in the folders of `MIMI_EXTENSION_PATH`,
+then those in `mitsuami/extensions` beside itself (beside the program, if
+the API is linked into it), before it first says which extensions it
+has; an app loads one it ships elsewhere with
+`mimiLoadExtensionLibrary(path)`. So installing an extension is putting a
+file in a folder, and an app that needs one finds out as it always did:
+it asks which there are and enables them, or fails cleanly with
+`MIMI_ERROR_EXTENSION_NOT_PRESENT`.
+
+**What a plug-in needs of the library**, beyond what an app does, is to
+keep out of the app's way: a node's `userData` and the instance's one
+callback are the app's.
+
+- *Its nodes' events.* `mimiAddNodeListener(node, pfnListener, userData)`:
+  a listener hears each event about a node before the app's callback
+  does, `NODE_DESTROYED` last, with data of its own. As many as were
+  added, in that order, gone with the node. It hears; it can't keep an
+  event from the app. That's where a control's state lives and ends: a
+  listener always hears its node's end, also when the instance is
+  destroyed with the node still in a host's `Ui`.
+- *What it asks for on its own account* is answered to it alone, as the
+  app would get an event whose `userData` it doesn't know:
+  `mimiSetRequestListener(request, …)` for a request's answer (a dialog,
+  the clipboard), `mimiSetTimerListener(timer, …)` for a timer, and
+  `mimiPostCallback(instance, pfnCallback, userData)` for the way back
+  from its own threads.
+- *Its own events* go to the app's callback with
+  `mimiEmitEvent(instance, event)`, an event of its range; one about a
+  node is heard by the node's listeners first and dropped once the node
+  is gone, as the core's are.
+- *Its requests*: `mimiCreateRequest` gives it a `MimiRequest` to hand
+  the app, which it answers with `mimiAnswerRequest` and its own answer
+  event (200 to 299 in its thousand, starting as
+  `MimiEventDataRequestHeader` does, named in its call's `@answer`). If
+  the app cancels first, or the node it names or the instance goes, the
+  library tells the plug-in (`pfnCancelled`) and sends the cancelled
+  answer itself, the size the plug-in said, zero after its header:
+  exactly one answer always comes.
+- *Whether it's enabled*: `mimiIsExtensionEnabled`, which its functions
+  check first, as the library's do.
+- *The debug messenger*: `mimiSubmitDebugMessage`, so what's wrong with a
+  call to it is said where the library says its own.
+
+It builds on other extensions as an app does, through an instance that
+enabled them. Those it must have, it names as required
+(`requiredExtensionNames`), and the app enables them with it or the
+instance isn't made. Those it uses where the library has them, it names
+as used (`usedExtensionNames`), and an instance that enables it enables
+them with it: bemtvi's editor draws on a GPU surface through its
+platform's surface extension, which is one of five, and its app enables
+`MIMI_BTV_editor` and needn't know which.
 
 **Functions.** A function of an extension that wasn't enabled returns
 `MIMI_ERROR_FUNCTION_UNSUPPORTED`. One the library doesn't have isn't a
@@ -534,7 +598,10 @@ MimiResult mimiGetInstanceProcAddr(MimiInstance instance, const char *name, PFN_
 
 gives any function by name, and `MIMI_ERROR_FUNCTION_UNSUPPORTED` for one
 of an extension that isn't there or isn't enabled. Bindings that load the
-library at run time take every function from it.
+library at run time take every function from it. A plug-in's header has
+no prototypes for that reason: it gives C each function as an inline call
+under the function's own name, found through the instance it's called for
+(its own, or its node's), beside its `PFN_`.
 
 **Numbers.** An extension's structure types, events, result codes, node
 kinds and the values it adds to the core's enums mustn't meet another's.
@@ -565,51 +632,64 @@ in its own source. The generator copies the file into `mimi.xml`'s
 doesn't wait for a release of mitsuami: the number is the author's from
 the merge, and nothing in `mitsuami-ffi` has to know it.
 
-**The Rust side.** An extension is written with `mitsuami_ffi::extend`,
-the API extras-ffi already uses, made public and versioned as the C API
-is: the guard that turns errors and panics into a `MimiResult` and a
-message, handle and thread checks, strings in and out, sending an event
-through the app's callback (only while the extension is enabled), and a
-scope disposed with the node, for what a control built with mitsuami's
-builder API keeps. So `mitsuami-ffi` is published to crates.io with
-mitsuami.
+**Before it's reserved**, or for an extension that's one app's own and
+never will be: the numbers 10000 to 20000 are nobody's
+(`MIMI_ADHOC_EXTENSION_NUMBER_FIRST` to `…_LAST`), and an extension that
+takes one says so in its name, with an `X` before its tag:
+`MIMI_XACME_charts`, `mimiCreateChartXACME`. No reserved tag starts with
+`X`, and the library registers a name with one only with a number of
+that range, and such a number only with one. The generator gives the
+number from the name (`mitsuami-ffi-gen adhoc MIMI_XACME_charts`), so
+everyone building one extension has the same; two extensions that meet on
+one can't both be registered, which is said as the second is. Reserved,
+it loses the `X` and takes its number, which changes its names and its
+values: its users rebuild. A plug-in may register both for a while.
 
-An extension's call may make a request (§7) as the core's alerts do:
-`extend::request` gives it a `MimiRequest` from a future, run on the
-instance's thread, and calls the extension back once with the future's
-value, or with none, `CANCELLED`, when the app cancels it, the node it
-names goes, or the instance ends (the future is dropped then, which is
-how it stops). The extension sends its own answer event, numbered 200
-to 299 in its thousand and starting as `MimiEventDataRequestHeader`
-does, and names it in its call's `@answer`, so bindings route its
-answers as they route the core's.
+**The Rust side.** A plug-in in Rust is written on mitsuami-sys: the API
+declared for Rust, generated with the header from the same source (types,
+constants, structs, and the functions as a table filled through the
+lookup), with what each of an extension's functions does before and after
+its own work as the library's do (it's enabled, an error is a result and
+a message, a panic isn't the app's), and the platform extensions'
+declarations, for a plug-in that builds on them. It depends on nothing
+else of ours. mitsuami-extras' `MIMI_ROP_extras` is written so, and
+bemtvi's `MIMI_BTV_editor`.
+
+mitsuami's own builders, the reactive layer and `view!` are for apps on
+the Rust API; a plug-in can't use them, as they're the core. So a control
+that's both a Rust view and a C extension is built twice, as extras'
+are, until there's a binding of the Rust API over these calls (it's a
+binding like any other, §12b, and none of the API waits for it).
 
 **Nodes.** An extension's control is made by its own create call
 (`mimiCreateChartACME`, with a create info that has `userData` and
 `parent` as the core's do) and is a `MimiNode` like any other: layout,
 children, focus, `NODE_DESTROYED` and the core's properties work on it.
-`mimiGetNodeKind` gives the kind its extension registered, from its range.
+It's made of the kinds the core has, and `mimiGetNodeKind` says which.
 What only it has, it sets through its own functions.
 
 **Headers and the registry.** An extension's header
 (`mitsuami/mitsuami_acme_charts.h`) and its registry fragment are
 generated from its Rust source by the generator the core uses (§12a), and
-bindings merge the fragments they want with `mimi.xml`.
-
-Not designed yet: a control written in C on the `mimi*` calls alone, as a
-library beside any libmitsuami. It needs no extension, but a node's
-`userData` and the instance's one callback are the app's, so such a
-library has nowhere to keep its state and no way to hear its own nodes.
-That takes a way to put a layer between the library and the app, and
-waits for someone who needs it.
+bindings merge the fragments they want with `mimi.xml`. For a plug-in the
+generator is a program, `mitsuami-ffi-gen <crate folder>`, that holds the
+core's registry and header as it was built, so it needs none of
+mitsuami's source: any 1.x generator serves any 1.x extension, as a minor
+version only adds (§15). `--reservations <file>` adds tags and numbers
+to the core's, for an extension whose line isn't merged yet. It compiles
+the header as C and as C++, warnings as errors, always; laying it out
+with clang-format (`--no-format`) and checking it against cbindgen's
+reading (`--oracle`) are the author's choice.
 
 ## 11. Threads
 
 Every call is on the instance's thread, except:
-`mimiPostEvent`, `mimiAcquireSurface`, `mimiReleaseSurface` and the surface
-queries (any thread), and `mimiResultToString`, `mimiGetApiVersion`,
-`mimiGetToolkit`, `mimiEnumerateInstanceExtensionProperties` (any thread,
-no instance needed).
+`mimiPostEvent`, `mimiPostCallback`, `mimiIsExtensionEnabled`,
+`mimiSubmitDebugMessage`, `mimiAcquireSurface`, `mimiReleaseSurface` and
+the surface queries (any thread), and `mimiResultToString`,
+`mimiGetApiVersion`, `mimiGetToolkit`,
+`mimiEnumerateInstanceExtensionProperties`, `mimiRegisterExtension`,
+`mimiLoadExtensionLibrary` (any thread, no instance needed).
 A call on another thread fails with `MIMI_ERROR_WRONG_THREAD`.
 `mimiShowFatalError` needs no instance but a thread the platform's toolkit
 can show it from: the instance's, or with none the process's main thread
@@ -973,6 +1053,49 @@ on `mimi*` through libmitsuami's `mitsuami_helpers.h` (2026-12-13).
    `MIMI_ROP_testing`'s, version 3 (§10; 3 chooses in a sidebar item's
    menu). Platform metrics changing reach neither: the core lays out
    again, and neither API hears of it.
+7. **Plug-ins** (2026-12-13, not committed: on the branches
+   `runtime-extensions-audit` here and `runtime-extensions` in
+   mitsuami-extras, libmitsuami and bemtvi). An extension is a library of
+   its own, loaded as the app runs (§10): registering, loading
+   (`mimiLoadExtensionLibrary`, `MIMI_EXTENSION_PATH`, `mitsuami/extensions`
+   beside the library), node, request and timer listeners,
+   `mimiPostCallback`, `mimiEmitEvent`, `mimiCreateRequest` and
+   `mimiAnswerRequest`, `mimiIsExtensionEnabled`,
+   `mimiSubmitDebugMessage`; mitsuami-sys; the generator as a program,
+   the core read from its registry; the numbers nobody reserves.
+   `tests/plugins.rs` is a plug-in on these calls alone, registered in
+   the test's process.
+
+   Three plug-ins took what they needed and showed what was missing:
+   - `MIMI_ROP_extras`, `libmitsuami_extras`: extras' two widgets, made
+     again on the calls. Its tests are a host that loads the library
+     Cargo built. libmitsuami builds it beside itself and installs it in
+     `mitsuami/extensions`; its packaging test finds it listed by each
+     build system's `hello`, and runs extras' wrappers' tests against it
+     on GTK (Broadway), with and without it installed.
+   - A plug-in's header gave C no way to call it, as the library an app
+     links hasn't its symbols: hence the inline calls in its header.
+   - `MIMI_BTV_editor`, `libmimi_btv`: bemtvi's editor, with threads of
+     its own, a GPU surface, timers, dialogs and the clipboard. From it:
+     the request and timer listeners and `mimiPostCallback` (what it asks
+     for went to the app's callback), and the platform extensions
+     declared in mitsuami-sys (it gets its surface's handles as an app
+     does), and the extensions a plug-in uses being enabled with it (its
+     app would have had to know which platform's to enable).
+
+   Linux only, headless and GTK. bemtvi's tests also ran on GTK on
+   Wayland (a headless sway, `MITSUAMI_SHOW_WINDOWS=1`), where the editor
+   draws through `MIMI_ROP_wayland_surface`, and its C example showed the
+   editor there, loaded from `mitsuami/extensions`; its X11, AppKit and
+   Win32 handles are untried. From that run: a node's listeners hear its
+   end when the instance is destroyed without its run ending too (a host
+   that drives the `Ui` itself), or a plug-in's state outlived the
+   instance. The loader's Windows half (`LoadLibraryW`, the folder beside
+   the DLL) and its macOS half only type-check. On Windows a program built by CMake
+   against a copy of the DLL has no `mitsuami/extensions` beside that
+   copy: `cmake/mitsuamiHelpers.cmake` would copy it too. Not done:
+   unloading a plug-in (none is), and a binding of the Rust API over
+   these calls, so a control is written once for both.
 
 ## 15. Compatibility
 

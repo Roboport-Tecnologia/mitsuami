@@ -1,0 +1,621 @@
+//! Extensions that aren't in the library: plug-ins, each a shared library
+//! of its own, written on `mimi*` calls alone (`DESIGN.md` §10). One
+//! registers itself (`mimiRegisterExtension`), and is then listed, enabled
+//! by name and found by `mimiGetInstanceProcAddr` as the library's own
+//! extensions are. What its functions need that only the library has is
+//! here: whether the instance enabled it, the debug messenger, and its own
+//! events to the app's callback. Its nodes' events come to it through
+//! `mimiAddNodeListener`, and its requests are `mimiCreateRequest`'s.
+
+use std::ffi::{c_char, c_void};
+use std::path::{Path, PathBuf};
+
+use super::*;
+
+/// The numbers of extensions nobody reserved: one in the works, or an
+/// app's own. Their tag starts with `X` (`MIMI_XBTV_editor`), which no
+/// reserved tag does, and they're picked without asking: two that picked
+/// the same can't both be registered.
+pub const MIMI_ADHOC_EXTENSION_NUMBER_FIRST: u32 = 10000;
+/// The last number of the range `MIMI_ADHOC_EXTENSION_NUMBER_FIRST`
+/// starts.
+pub const MIMI_ADHOC_EXTENSION_NUMBER_LAST: u32 = 20000;
+
+/// The last number an extension can have: its thousand of values still
+/// fits a `MimiStructureType`.
+const LAST_NUMBER: u32 = 1_147_483;
+
+/// `MimiExtensionRegistrationInfo`'s flags: none yet.
+pub type MimiExtensionRegistrationFlags = MimiFlags64;
+
+/// A function an extension adds, as `mimiGetInstanceProcAddr` gives it to
+/// an instance that enabled the extension.
+#[repr(C)]
+pub struct MimiExtensionFunction {
+    /// Its name, ending in the extension's tag (`"mimiCreateChartACME"`).
+    pub name: *const c_char,
+    pub pfnFunction: PFN_mimiVoidFunction,
+}
+
+/// What `mimiRegisterExtension` registers: an extension a plug-in holds.
+#[repr(C)]
+pub struct MimiExtensionRegistrationInfo {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    /// Reserved: 0.
+    pub flags: MimiExtensionRegistrationFlags,
+    /// The API version the plug-in was written against
+    /// (`MIMI_CURRENT_API_VERSION`): the newest it calls.
+    pub apiVersion: MimiVersion,
+    /// `MIMI_<TAG>_<name>`, as the registry reserves it, or with a tag
+    /// that starts with `X` for a number nobody reserved.
+    pub extensionName: *const c_char,
+    /// Its own version, which `mimiEnumerateInstanceExtensionProperties`
+    /// gives.
+    pub extensionVersion: u32,
+    /// Its number: its values are `1000000000 + (number - 1) * 1000` and
+    /// the 999 after. The one the registry reserved for its name, or one
+    /// of `MIMI_ADHOC_EXTENSION_NUMBER_FIRST` to `…_LAST`.
+    pub extensionNumber: u32,
+    pub requiredExtensionCount: u32,
+    /// The extensions that must be enabled with it.
+    ///
+    /// @len requiredExtensionCount
+    pub requiredExtensionNames: *const *const c_char,
+    pub functionCount: u32,
+    /// @len functionCount
+    pub functions: *const MimiExtensionFunction,
+    pub usedExtensionCount: u32,
+    /// The extensions it builds on where the library has them, which an
+    /// instance that enables it enables with it: what differs by
+    /// platform (a GPU surface's handles), so the app needn't know which.
+    /// One the library hasn't is passed over.
+    ///
+    /// @len usedExtensionCount
+    pub usedExtensionNames: *const *const c_char,
+}
+
+in_structure!(
+    MimiExtensionRegistrationInfo = MIMI_TYPE_EXTENSION_REGISTRATION_INFO,
+    MimiDebugMessengerCallbackData = MIMI_TYPE_DEBUG_MESSENGER_CALLBACK_DATA,
+);
+
+/// The tag of an extension's name, `MIMI_<TAG>_<name>`: letters and
+/// digits, starting with a letter. `None` if the name isn't one.
+fn tag_of(name: &str) -> Option<&str> {
+    let (tag, rest) = name.strip_prefix("MIMI_")?.split_once('_')?;
+    let named = !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+    let tagged = tag.as_bytes().first().is_some_and(u8::is_ascii_uppercase)
+        && tag.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit());
+    (named && tagged).then_some(tag)
+}
+
+/// Adds an extension to those this library has, for the rest of the
+/// process: what a plug-in does as it's loaded, before the instance that
+/// enables it is made. From then on
+/// `mimiEnumerateInstanceExtensionProperties` lists it, an instance
+/// enables it by name, and `mimiGetInstanceProcAddr` gives that instance
+/// its functions. The strings and arrays are copied.
+///
+/// It's refused if it was written against another major of the API or a
+/// newer minor than this library's (`MIMI_ERROR_API_VERSION_UNSUPPORTED`),
+/// and if its name or its number is another extension's here
+/// (`MIMI_ERROR_LIMIT_REACHED`): two that picked one unreserved number,
+/// or one plug-in loaded twice. A tag that starts with `X` goes with a
+/// number of the unreserved range, and no other does. Any thread may call
+/// it, with or without an instance.
+///
+/// # Safety
+/// `registrationInfo` points to a valid `MimiExtensionRegistrationInfo`.
+///
+/// @thread any
+/// @global
+/// @errors VALIDATION_FAILURE API_VERSION_UNSUPPORTED LIMIT_REACHED RUNTIME_FAILURE
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiRegisterExtension(registrationInfo: *const MimiExtensionRegistrationInfo) -> MimiResult {
+    api("mimiRegisterExtension", &[], || {
+        let (info, _) = unsafe { input(registrationInfo, "registrationInfo", &[])? };
+        reserved_flags(info.flags, "registrationInfo.flags")?;
+        let (major, minor, _) = version_parts(info.apiVersion);
+        let (ours, our_minor, _) = version_parts(API_VERSION);
+        if info.apiVersion == 0 {
+            return Err(Error::of(
+                "registrationInfo.apiVersion",
+                "zero",
+                "registrationInfo.apiVersion is 0: set it to MIMI_CURRENT_API_VERSION",
+            ));
+        }
+        let name = unsafe { text(info.extensionName, "registrationInfo.extensionName")? };
+        if major != ours || minor > our_minor {
+            return Err(Error::new(
+                MIMI_ERROR_API_VERSION_UNSUPPORTED,
+                "registrationInfo-apiVersion-unsupported",
+                format!("{name} is for API {major}.{minor}, and this library has {ours}.{our_minor}"),
+            ));
+        }
+        let tag = tag_of(&name).filter(|_| name.len() < MIMI_MAX_EXTENSION_NAME_SIZE).ok_or_else(|| {
+            Error::of(
+                "registrationInfo.extensionName",
+                "form",
+                format!("{name:?} isn't an extension's name: MIMI_<TAG>_<name>, shorter than 128 bytes"),
+            )
+        })?;
+        let number = info.extensionNumber;
+        if !(1..=LAST_NUMBER).contains(&number) {
+            return Err(Error::of(
+                "registrationInfo.extensionNumber",
+                "range",
+                format!("registrationInfo.extensionNumber is {number}: it's from 1 to {LAST_NUMBER}"),
+            ));
+        }
+        let adhoc = (MIMI_ADHOC_EXTENSION_NUMBER_FIRST..=MIMI_ADHOC_EXTENSION_NUMBER_LAST).contains(&number);
+        if adhoc != tag.starts_with('X') {
+            return Err(Error::of(
+                "registrationInfo.extensionNumber",
+                "adhoc",
+                if adhoc {
+                    format!(
+                        "{name} has the unreserved number {number}, so its tag starts with X (MIMI_X{tag}_…) until \
+                         the registry reserves it one"
+                    )
+                } else {
+                    format!(
+                        "{name}'s tag starts with X, which is for unreserved numbers \
+                         ({MIMI_ADHOC_EXTENSION_NUMBER_FIRST} to {MIMI_ADHOC_EXTENSION_NUMBER_LAST}), and its number \
+                         is {number}"
+                    )
+                },
+            ));
+        }
+        let required = unsafe {
+            array(info.requiredExtensionNames, info.requiredExtensionCount, "registrationInfo.requiredExtensionNames")?
+        };
+        let mut requires: Vec<&'static str> = Vec::new();
+        for (i, required) in required.iter().enumerate() {
+            let required = unsafe { text(*required, &format!("registrationInfo.requiredExtensionNames[{i}]"))? };
+            requires.push(String::leak(required));
+        }
+        let used =
+            unsafe { array(info.usedExtensionNames, info.usedExtensionCount, "registrationInfo.usedExtensionNames")? };
+        let mut uses: Vec<&'static str> = Vec::new();
+        for (i, used) in used.iter().enumerate() {
+            let used = unsafe { text(*used, &format!("registrationInfo.usedExtensionNames[{i}]"))? };
+            uses.push(String::leak(used));
+        }
+        let listed = unsafe { array(info.functions, info.functionCount, "registrationInfo.functions")? };
+        let mut functions: Vec<extend::Function> = Vec::new();
+        for (i, function) in listed.iter().enumerate() {
+            let what = format!("registrationInfo.functions[{i}]");
+            let function_name = unsafe { text(function.name, &format!("{what}.name"))? };
+            // Its tag's, so it can't be taken for the core's or another's.
+            if !function_name.starts_with("mimi") || !function_name.ends_with(tag) {
+                return Err(Error::of(
+                    &format!("{what}.name"),
+                    "form",
+                    format!("{function_name:?} isn't one of {name}'s functions: mimi…{tag}"),
+                ));
+            }
+            if functions.iter().any(|f| f.name == function_name) {
+                return Err(Error::of(&format!("{what}.name"), "twice", format!("{function_name} is listed twice")));
+            }
+            let pointer = function.pfnFunction.ok_or_else(|| {
+                Error::of(&format!("{what}.pfnFunction"), "null", format!("{what}.pfnFunction is NULL"))
+            })?;
+            functions.push(extend::Function { name: String::leak(function_name), pointer });
+        }
+        let extension = extend::Extension {
+            name: String::leak(name),
+            version: info.extensionVersion,
+            number,
+            requires: Vec::leak(requires),
+            functions: Vec::leak(functions),
+            kinds: &[],
+        };
+        let name = extension.name;
+        extend::register(extension, uses).map_err(|taken| {
+            Error::new(
+                MIMI_ERROR_LIMIT_REACHED,
+                "registrationInfo-taken",
+                if taken.name == name {
+                    format!("this library has {name} already: it's registered once")
+                } else {
+                    format!("{name}'s number, {number}, is {}'s here: one of the two picks another", taken.name)
+                },
+            )
+        })
+    })
+}
+
+/// Whether `instance` enabled the extension named `extensionName`: what
+/// an extension's functions check before they do anything, as the
+/// library's own do. One this library doesn't have isn't enabled. Any
+/// thread may call it.
+///
+/// # Safety
+/// `extensionName` is a NUL-terminated string; `enabled` is valid for a
+/// write.
+///
+/// @thread any
+/// @errors VALIDATION_FAILURE HANDLE_INVALID RUNTIME_FAILURE
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiIsExtensionEnabled(
+    instance: MimiInstance,
+    extensionName: *const c_char,
+    enabled: *mut MimiBool32,
+) -> MimiResult {
+    api("mimiIsExtensionEnabled", &[("instance", instance.0)], || {
+        let out = unsafe { out_ref(enabled, "enabled")? };
+        *out = MIMI_FALSE;
+        let name = unsafe { text(extensionName, "extensionName")? };
+        *out = events::flag(enabled_names(instance)?.contains(&name.as_str()));
+        Ok(())
+    })
+}
+
+/// The extensions `instance` enabled, from any thread.
+fn enabled_names(instance: MimiInstance) -> Result<Vec<&'static str>> {
+    let shared = SHARED.lock().map_err(|_| Error::new(MIMI_ERROR_RUNTIME_FAILURE, "internal", "poisoned"))?;
+    match &*shared {
+        Some(s) if s.instance == instance.0 && instance.0 != 0 => Ok(s.enabled.clone()),
+        _ => Err(Error::new(MIMI_ERROR_HANDLE_INVALID, "instance", format!("instance {} doesn't exist", instance.0))),
+    }
+}
+
+/// Tells the instance's debug messenger a message, as the library tells
+/// it its own: how an extension's function says what was wrong with a
+/// call, or warns about one. `messageSeverity` is one severity;
+/// `callbackData` has the message's id (`"ACME-CreateChart-series"`), the
+/// function it's about and its words, the result the function returns
+/// (`MIMI_SUCCESS` for a warning) and the node it's about, if any, whose
+/// `nodeName` the library fills in. Without a messenger, warnings and
+/// errors go to stderr. Any thread may call it.
+///
+/// # Safety
+/// `callbackData` points to a valid `MimiDebugMessengerCallbackData`.
+///
+/// @thread any
+/// @errors VALIDATION_FAILURE HANDLE_INVALID RUNTIME_FAILURE
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiSubmitDebugMessage(
+    instance: MimiInstance,
+    messageSeverity: MimiDebugMessageSeverityFlags,
+    callbackData: *const MimiDebugMessengerCallbackData,
+) -> MimiResult {
+    api("mimiSubmitDebugMessage", &[("instance", instance.0)], || {
+        enabled_names(instance)?;
+        let severities = [
+            MIMI_DEBUG_MESSAGE_SEVERITY_VERBOSE_BIT,
+            MIMI_DEBUG_MESSAGE_SEVERITY_INFO_BIT,
+            MIMI_DEBUG_MESSAGE_SEVERITY_WARNING_BIT,
+            MIMI_DEBUG_MESSAGE_SEVERITY_ERROR_BIT,
+        ];
+        if !severities.contains(&messageSeverity) {
+            return Err(Error::of(
+                "messageSeverity",
+                "one",
+                format!("messageSeverity is {messageSeverity:#x}: it's one MIMI_DEBUG_MESSAGE_SEVERITY_…_BIT"),
+            ));
+        }
+        let (data, _) = unsafe { input(callbackData, "callbackData", &[])? };
+        for (ptr, what) in [
+            (data.messageId, "callbackData.messageId"),
+            (data.functionName, "callbackData.functionName"),
+            (data.message, "callbackData.message"),
+        ] {
+            if ptr.is_null() {
+                return Err(Error::of(what, "null", format!("{what} is NULL")));
+            }
+        }
+        let id = unsafe { text(data.messageId, "callbackData.messageId")? };
+        let function = unsafe { text(data.functionName, "callbackData.functionName")? };
+        let message = unsafe { text(data.message, "callbackData.message")? };
+        let name = node_name(data.node.0);
+        match current_messenger() {
+            Some(m) if m.severities & messageSeverity != 0 => {
+                let (id, function, message) = (c_string(&id), c_string(&function), c_string(&message));
+                let data = MimiDebugMessengerCallbackData {
+                    r#type: MIMI_TYPE_DEBUG_MESSENGER_CALLBACK_DATA,
+                    next: std::ptr::null(),
+                    messageId: id.as_ptr(),
+                    functionName: function.as_ptr(),
+                    message: message.as_ptr(),
+                    result: data.result,
+                    node: data.node,
+                    nodeName: name.as_ref().map_or(std::ptr::null(), |n| n.as_ptr()),
+                };
+                unsafe { (m.callback)(messageSeverity, &data, m.user as *mut c_void) };
+            }
+            Some(_) => {}
+            None if messageSeverity >= MIMI_DEBUG_MESSAGE_SEVERITY_WARNING_BIT => {
+                let node = match (data.node.0, name) {
+                    (0, _) => String::new(),
+                    (_, Some(name)) => format!(" (node {:?})", name.to_string_lossy()),
+                    (n, None) => format!(" (node {n})"),
+                };
+                eprintln!("mitsuami: {function}: {message}{node} [{id}]");
+            }
+            None => {}
+        }
+        Ok(())
+    })
+}
+
+/// The enabled extension whose thousand `ty` is in.
+fn owner_of(instance: MimiInstance, ty: MimiStructureType) -> Result<Option<&'static extend::Extension>> {
+    let enabled = enabled_names(instance)?;
+    Ok(extend::all().into_iter().find(|e| enabled.contains(&e.name) && (e.base()..e.base() + 1000).contains(&ty)))
+}
+
+/// An error unless `ty` is a value of an extension `instance` enabled.
+pub(crate) fn check_owned(instance: MimiInstance, ty: MimiStructureType, what: &str) -> Result<()> {
+    match owner_of(instance, ty)? {
+        Some(_) => Ok(()),
+        None => Err(Error::of(
+            what,
+            "range",
+            format!("{what} is {ty}, which is in the range of no extension the instance enabled"),
+        )),
+    }
+}
+
+/// Sends an extension's own event to the app's callback, now: `event` is
+/// a struct of the extension's, its `type` in the extension's range, and
+/// it's the app's until the callback returns. One about a node (101 to
+/// 199 in the range) starts as `MimiEventDataNodeHeader` does, its
+/// listeners hear it first, and it's dropped if the node is gone: nothing
+/// follows a node's `NODE_DESTROYED`. A request's answer (200 to 299)
+/// goes with `mimiAnswerRequest` instead.
+///
+/// # Safety
+/// `event` points to an event that starts with its `type` and `next`,
+/// and, if it's about a node, the node and its `userData`.
+///
+/// @errors VALIDATION_FAILURE HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID RUNTIME_FAILURE
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiEmitEvent(instance: MimiInstance, event: *const MimiEventDataBaseHeader) -> MimiResult {
+    api("mimiEmitEvent", &[("instance", instance.0)], || {
+        instance::check(instance)?;
+        let header = unsafe { event.as_ref() }.ok_or_else(|| Error::of("event", "null", "event is NULL"))?;
+        check_owned(instance, header.r#type, "event.type")?;
+        if events::is_request_answer(header.r#type) {
+            return Err(Error::of(
+                "event.type",
+                "answer",
+                format!("event {} answers a request: mimiAnswerRequest sends it", header.r#type),
+            ));
+        }
+        events::emit_raw(event);
+        Ok(())
+    })
+}
+
+/// A function by name, as `mimiGetInstanceProcAddr` gives one, for a
+/// plug-in: with `MIMI_NULL_HANDLE` it gives every core function, not
+/// only those that need no instance, as a plug-in is loaded before there
+/// is one and its functions are called with nothing but a node. With an
+/// instance, those and the functions of the extensions it enabled.
+pub type PFN_mimiGetProcAddr = Option<
+    unsafe extern "C" fn(
+        instance: MimiInstance,
+        name: *const c_char,
+        function: *mut PFN_mimiVoidFunction,
+    ) -> MimiResult,
+>;
+
+/// What a plug-in's `mimiExtensionMain` is given: the library that loads
+/// it.
+///
+/// @returnedonly
+#[repr(C)]
+pub struct MimiExtensionLoadInfo {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    /// The library's API version (`mimiGetApiVersion`): a plug-in that
+    /// needs a newer one fails its load.
+    pub apiVersion: MimiVersion,
+    /// How the plug-in gets the API's functions. It links no `mimi*`
+    /// function: it gets each through this, so it works in any library
+    /// that has the API, whatever its name.
+    pub pfnGetProcAddr: PFN_mimiGetProcAddr,
+}
+
+/// `MimiExtensionLoadInfo.pfnGetProcAddr`.
+unsafe extern "C" fn plugin_proc_addr(
+    instance: MimiInstance,
+    name: *const c_char,
+    function: *mut PFN_mimiVoidFunction,
+) -> MimiResult {
+    if instance.0 != 0 {
+        return unsafe { mimiGetInstanceProcAddr(instance, name, function) };
+    }
+    api("mimiGetInstanceProcAddr", &[], || {
+        let out = unsafe { out_ref(function, "function")? };
+        *out = None;
+        let name = unsafe { text(name, "name")? };
+        let found = commands::COMMANDS.iter().find(|(_, f)| f.name == name).ok_or_else(|| {
+            Error::new(MIMI_ERROR_FUNCTION_UNSUPPORTED, "unsupported", format!("{name} isn't a function of the core"))
+        })?;
+        *out = Some(found.1.pointer);
+        Ok(())
+    })
+}
+
+/// What a plug-in's library exports as `mimiExtensionMain`: called once
+/// as the library is loaded. It keeps `loadInfo->pfnGetProcAddr`
+/// and calls `mimiRegisterExtension` for each extension it holds. What it
+/// returns but `MIMI_SUCCESS` fails the load. `loadInfo` lives until it
+/// returns.
+pub type PFN_mimiExtensionMain = Option<unsafe extern "C" fn(loadInfo: *const MimiExtensionLoadInfo) -> MimiResult>;
+
+/// The plug-ins loaded, by their paths: one is loaded once.
+static LOADED: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+
+/// Loads the plug-in at `path` and calls its `mimiExtensionMain`, which
+/// registers its extensions: before the instance that enables them is
+/// made. It stays loaded for the rest of the process, and loading it
+/// again does nothing. `MIMI_ERROR_FILE_ACCESS_ERROR`: the platform
+/// couldn't load it, or it has no `mimiExtensionMain`;
+/// `MIMI_ERROR_INITIALIZATION_FAILED`: its `mimiExtensionMain` failed.
+/// The library loads those in the folders of `MIMI_EXTENSION_PATH` itself
+/// (`mimiEnumerateInstanceExtensionProperties`). Any thread may call it,
+/// with or without an instance.
+///
+/// # Safety
+/// `path` is a NUL-terminated path, and the library there is a plug-in
+/// for this API: its code runs.
+///
+/// @thread any
+/// @global
+/// @errors VALIDATION_FAILURE FILE_ACCESS_ERROR INITIALIZATION_FAILED RUNTIME_FAILURE
+/// @param path path
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiLoadExtensionLibrary(path: *const c_char) -> MimiResult {
+    api("mimiLoadExtensionLibrary", &[], || {
+        let path = unsafe { paths::path(path, "path")? };
+        load(&path)
+    })
+}
+
+/// Loads the plug-in at `path`, once.
+fn load(path: &Path) -> Result<()> {
+    let known = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let mut loaded = LOADED.lock().unwrap_or_else(|e| e.into_inner());
+    if loaded.contains(&known) {
+        return Ok(());
+    }
+    let main = platform::main_of(path).map_err(|why| {
+        Error::new(MIMI_ERROR_FILE_ACCESS_ERROR, "path-load", format!("{} isn't a plug-in: {why}", path.display()))
+    })?;
+    // Its own calls (mimiRegisterExtension) report what they refuse.
+    let info = MimiExtensionLoadInfo {
+        r#type: MIMI_TYPE_EXTENSION_LOAD_INFO,
+        next: std::ptr::null(),
+        apiVersion: API_VERSION,
+        pfnGetProcAddr: Some(plugin_proc_addr),
+    };
+    let result = unsafe { main(&info) };
+    if result != MIMI_SUCCESS {
+        return Err(Error::new(
+            MIMI_ERROR_INITIALIZATION_FAILED,
+            "path-main",
+            format!("{}'s mimiExtensionMain returned {}", path.display(), result::name_of(result)),
+        ));
+    }
+    loaded.push(known);
+    Ok(())
+}
+
+/// Loads the plug-ins there are, once, before the library first says
+/// which extensions it has: those in `MIMI_EXTENSION_PATH`'s folders, then
+/// those in `mitsuami/extensions` beside the library (or the program, if
+/// the API is linked into it), where an installed plug-in goes. One that
+/// doesn't load is said on stderr (there's no messenger yet) and left out,
+/// as is one whose extension an earlier one registered.
+pub(crate) fn discover() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let mut folders: Vec<PathBuf> =
+            std::env::var_os("MIMI_EXTENSION_PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
+        if let Some(beside) = platform::library().as_deref().and_then(Path::parent) {
+            folders.push(beside.join("mitsuami").join("extensions"));
+        }
+        for folder in folders {
+            let Ok(entries) = std::fs::read_dir(&folder) else { continue };
+            let mut files: Vec<PathBuf> = entries
+                .filter_map(|e| e.ok().map(|e| e.path()))
+                .filter(|p| p.extension().is_some_and(|e| e == std::env::consts::DLL_EXTENSION))
+                .collect();
+            files.sort();
+            for file in files {
+                if let Err(error) = load(&file) {
+                    eprintln!("mitsuami: {}: {}", folder.display(), error.message);
+                }
+            }
+        }
+    });
+}
+
+type Main = unsafe extern "C" fn(*const MimiExtensionLoadInfo) -> MimiResult;
+
+#[cfg(unix)]
+mod platform {
+    use super::*;
+
+    /// The file this code is in: the library, or the program.
+    pub fn library() -> Option<PathBuf> {
+        use std::os::unix::ffi::OsStrExt;
+        let mut info: libc::Dl_info = unsafe { std::mem::zeroed() };
+        let here = library as *const c_void;
+        if unsafe { libc::dladdr(here, &mut info) } == 0 || info.dli_fname.is_null() {
+            return None;
+        }
+        let name = unsafe { std::ffi::CStr::from_ptr(info.dli_fname) };
+        let path = PathBuf::from(std::ffi::OsStr::from_bytes(name.to_bytes()));
+        // A program's may be as it was run: relative.
+        Some(std::fs::canonicalize(&path).unwrap_or(path))
+    }
+
+    /// The `mimiExtensionMain` of the library at `path`, loaded for good.
+    pub fn main_of(path: &Path) -> std::result::Result<Main, String> {
+        use std::os::unix::ffi::OsStrExt;
+        let path = std::ffi::CString::new(path.as_os_str().as_bytes()).map_err(|_| "its path has a NUL".to_string())?;
+        // SAFETY: the caller's word that it's a plug-in. RTLD_LOCAL: its
+        // symbols are its own, and it gets ours through its main.
+        let library = unsafe { libc::dlopen(path.as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL) };
+        if library.is_null() {
+            let why = unsafe { libc::dlerror() };
+            return Err(if why.is_null() {
+                "dlopen failed".into()
+            } else {
+                unsafe { std::ffi::CStr::from_ptr(why) }.to_string_lossy().into()
+            });
+        }
+        let main = unsafe { libc::dlsym(library, c"mimiExtensionMain".as_ptr()) };
+        if main.is_null() {
+            return Err("it has no mimiExtensionMain".into());
+        }
+        Ok(unsafe { std::mem::transmute::<*mut c_void, Main>(main) })
+    }
+}
+
+#[cfg(windows)]
+mod platform {
+    use super::*;
+
+    /// The file this code is in: the library, or the program.
+    pub fn library() -> Option<PathBuf> {
+        use std::os::windows::ffi::OsStringExt;
+        const FROM_ADDRESS: u32 = 0x4;
+        const UNCHANGED_REFCOUNT: u32 = 0x2;
+        let mut module = std::ptr::null_mut();
+        let here = library as *const c_void;
+        if unsafe { GetModuleHandleExW(FROM_ADDRESS | UNCHANGED_REFCOUNT, here.cast(), &mut module) } == 0 {
+            return None;
+        }
+        let mut name = vec![0u16; 32768];
+        let len = unsafe { GetModuleFileNameW(module, name.as_mut_ptr(), name.len() as u32) } as usize;
+        (len > 0 && len < name.len()).then(|| PathBuf::from(std::ffi::OsString::from_wide(&name[..len])))
+    }
+
+    unsafe extern "system" {
+        fn LoadLibraryW(name: *const u16) -> *mut c_void;
+        fn GetProcAddress(module: *mut c_void, name: *const c_char) -> *mut c_void;
+        fn GetModuleHandleExW(flags: u32, address: *const u16, module: *mut *mut c_void) -> i32;
+        fn GetModuleFileNameW(module: *mut c_void, name: *mut u16, size: u32) -> u32;
+    }
+
+    /// The `mimiExtensionMain` of the library at `path`, loaded for good.
+    pub fn main_of(path: &Path) -> std::result::Result<Main, String> {
+        use std::os::windows::ffi::OsStrExt;
+        let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+        let library = unsafe { LoadLibraryW(wide.as_ptr()) };
+        if library.is_null() {
+            return Err(std::io::Error::last_os_error().to_string());
+        }
+        let main = unsafe { GetProcAddress(library, c"mimiExtensionMain".as_ptr()) };
+        if main.is_null() {
+            return Err("it has no mimiExtensionMain".into());
+        }
+        Ok(unsafe { std::mem::transmute::<*mut c_void, Main>(main) })
+    }
+}

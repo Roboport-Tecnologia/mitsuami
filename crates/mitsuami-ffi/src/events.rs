@@ -701,25 +701,157 @@ pub struct MimiEventDataReopened {
 /// Calls the instance's callback with `event`, a struct that starts with
 /// `type` and `next`.
 pub(crate) fn emit<T>(event: &T) {
+    emit_raw((event as *const T).cast());
+}
+
+/// [`emit`] for an event by its header: an extension's own, which only it
+/// knows the rest of. A node's listeners hear it first, in the order they
+/// were added, then the app.
+pub(crate) fn emit_raw(event: *const MimiEventDataBaseHeader) {
     // Nothing about a node that's destroyed but its NODE_DESTROYED: an
     // event its code queued that turn (a size, a row shown) would name a
     // node the app can no longer use.
-    if about_a_destroyed_node((event as *const T).cast()) {
+    if about_a_destroyed_node(event) {
         return;
     }
-    trace_event((event as *const T).cast());
+    trace_event(event);
+    struct Inside;
+    impl Drop for Inside {
+        fn drop(&mut self) {
+            CALLBACKS.with(|c| c.set(c.get() - 1));
+        }
+    }
+    CALLBACKS.with(|c| c.set(c.get() + 1));
+    let _inside = Inside;
+    // What isn't the app's goes to whoever it's for, alone.
+    if let Some((listener, user)) = instead_of_the_app(event) {
+        unsafe { listener(event, user as *mut c_void) };
+        return;
+    }
+    for (listener, user) in listeners_of(event) {
+        unsafe { listener(event, user as *mut c_void) };
+    }
     let callback = STATE.with(|s| s.borrow().as_ref().map(|s| (s.callback, s.user)));
     if let Some((Some(callback), user)) = callback {
-        struct Inside;
-        impl Drop for Inside {
-            fn drop(&mut self) {
-                CALLBACKS.with(|c| c.set(c.get() - 1));
-            }
-        }
-        CALLBACKS.with(|c| c.set(c.get() + 1));
-        let _inside = Inside;
-        unsafe { callback((event as *const T).cast(), user as *mut c_void) };
+        unsafe { callback(event, user as *mut c_void) };
     }
+}
+
+/// Tells each node's listeners the node is gone to them, newest node
+/// first, and forgets them: the instance is being destroyed, and the
+/// run's end didn't tell them.
+pub(crate) fn end_listeners() {
+    let instance = SHARED.lock().ok().and_then(|s| s.as_ref().map(|s| s.instance)).unwrap_or(0);
+    loop {
+        let next = STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            let s = s.as_mut()?;
+            let id = s.listeners.keys().copied().max()?;
+            Some((id, s.listeners.remove(&id).unwrap_or_default(), s.nodes.get(&id).copied().unwrap_or(0)))
+        });
+        let Some((id, listeners, user)) = next else { break };
+        let event = MimiEventDataNodeDestroyed {
+            r#type: MIMI_TYPE_EVENT_DATA_NODE_DESTROYED,
+            next: std::ptr::null(),
+            node: MimiNode(id),
+            nodeUserData: user as *mut c_void,
+            instance: MimiInstance(instance),
+        };
+        in_callback_do(|| {
+            for (listener, data) in listeners {
+                unsafe { listener((&raw const event).cast(), data as *mut c_void) };
+            }
+        });
+    }
+}
+
+/// Runs `f`, a callback that isn't the event callback but may make its
+/// calls (`mimiPostCallback`'s).
+pub(crate) fn in_callback_do(f: impl FnOnce()) {
+    struct Inside;
+    impl Drop for Inside {
+        fn drop(&mut self) {
+            CALLBACKS.with(|c| c.set(c.get() - 1));
+        }
+    }
+    CALLBACKS.with(|c| c.set(c.get() + 1));
+    let _inside = Inside;
+    f();
+}
+
+/// The listener that hears `event` in the app's place, if it's a request's
+/// answer or a timer's firing that one was set for
+/// (`mimiSetRequestListener`, `mimiSetTimerListener`). An answer is a
+/// request's last event, so its listener goes with it.
+fn instead_of_the_app(event: *const MimiEventDataBaseHeader) -> Option<(Listener, usize)> {
+    // SAFETY: every event starts with the base header, answers with the
+    // request header, and a timer's with its timer.
+    let ty = unsafe { (*event).r#type };
+    if is_request_answer(ty) {
+        let request = unsafe { (*event.cast::<MimiEventDataRequestHeader>()).request.0 };
+        STATE.with(|s| s.borrow_mut().as_mut()?.request_listeners.remove(&request))
+    } else if ty == MIMI_TYPE_EVENT_DATA_TIMER_FIRED {
+        let timer = unsafe { (*event.cast::<MimiEventDataTimerFired>()).timer.0 };
+        STATE.with(|s| s.borrow().as_ref()?.timer_listeners.get(&timer).copied())
+    } else {
+        None
+    }
+}
+
+/// What listens to the node `event` is about (`mimiAddNodeListener`), as
+/// it is now: a listener may add another, which hears the next event.
+fn listeners_of(event: *const MimiEventDataBaseHeader) -> Vec<(Listener, usize)> {
+    // SAFETY: every event starts with the base header, and node events
+    // with the node header.
+    if !is_node_event(unsafe { (*event).r#type }) {
+        return Vec::new();
+    }
+    let node = unsafe { (*event.cast::<MimiEventDataNodeHeader>()).node.0 };
+    STATE.with(|s| s.borrow().as_ref().and_then(|s| s.listeners.get(&node).cloned())).unwrap_or_default()
+}
+
+/// A node's listener: `PFN_mimiNodeListener`, non-null.
+pub(crate) type Listener = unsafe extern "C" fn(*const MimiEventDataBaseHeader, *mut c_void);
+
+/// A node's listener, called with each event about a node before the
+/// app's callback is: what made a control out of nodes (an extension)
+/// follows them with it, as the app follows its own with `userData`. It
+/// may make the calls the event callback may. Strings and arrays in the
+/// event live until it returns.
+pub type PFN_mimiNodeListener =
+    Option<unsafe extern "C" fn(event: *const MimiEventDataBaseHeader, userData: *mut c_void)>;
+
+/// Calls `pfnListener` with each event about `node` from now on, before
+/// the app's callback gets it, `MIMI_TYPE_EVENT_DATA_NODE_DESTROYED`
+/// last: for extensions, whose controls are made of nodes the app hears
+/// from too. `userData` is the listener's own; the node's stays the
+/// app's. A node has as many listeners as were added, called in that
+/// order, and they go with it: there's no removing one. A listener hears
+/// an event; it can't keep it from the app.
+///
+/// @errors node
+#[unsafe(no_mangle)]
+pub extern "C" fn mimiAddNodeListener(
+    node: MimiNode,
+    pfnListener: PFN_mimiNodeListener,
+    userData: *mut c_void,
+) -> MimiResult {
+    api("mimiAddNodeListener", &[("node", node.0)], || {
+        let (ui, id) = kinds::node("mimiAddNodeListener", "node", node)?;
+        let listener = pfnListener.ok_or_else(|| Error::of("pfnListener", "null", "pfnListener is NULL"))?;
+        // A node the API didn't make (a host's own) sends its events from
+        // now on, with no `userData`.
+        let watched = STATE.with(|s| s.borrow().as_ref().is_some_and(|s| s.nodes.contains_key(&id.raw())));
+        if !watched {
+            watch(&ui, id, std::ptr::null_mut());
+        }
+        STATE.with(|s| {
+            if let Some(s) = s.borrow_mut().as_mut() {
+                s.listeners.entry(id.raw()).or_default().push((listener, userData as usize));
+            }
+        });
+        Ok(())
+    })
 }
 
 /// Whether `event` is a node event (101 to 199 in its thousand) about a
@@ -869,6 +1001,7 @@ pub(crate) fn deliver_destroyed() {
             if let Some(s) = s.borrow_mut().as_mut() {
                 s.names.remove(&id);
                 s.shown.remove(&id);
+                s.listeners.remove(&id);
             }
         });
     }

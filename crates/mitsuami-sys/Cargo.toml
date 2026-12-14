@@ -1,0 +1,16 @@
+[package]
+name = "mitsuami-sys"
+description = "mitsuami's C API declared for Rust, for plug-ins: extensions in shared libraries of their own"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+# Not published until the ABI settles, as mitsuami-ffi.
+publish = false
+
+# No dependencies: it declares, and links nothing. A plug-in that linked
+# mitsuami would be a second core in the app's process.
+[dependencies]

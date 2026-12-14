@@ -38,6 +38,7 @@ mod lists;
 mod menus;
 mod nodes;
 mod paths;
+mod plugins;
 mod props;
 mod queries;
 mod requests;
@@ -60,6 +61,7 @@ pub use layout::*;
 pub use lists::*;
 pub use menus::*;
 pub use nodes::*;
+pub use plugins::*;
 pub use props::*;
 pub use queries::*;
 pub use requests::*;
@@ -175,6 +177,14 @@ pub(crate) struct State {
     pub user: usize,
     /// The app's data for each node made through the API.
     pub nodes: HashMap<u64, usize>,
+    /// What listens to each node (`mimiAddNodeListener`), with its own
+    /// data, in the order added.
+    pub listeners: HashMap<u64, Vec<(events::Listener, usize)>>,
+    /// What hears a request's answer in the app's place
+    /// (`mimiSetRequestListener`), until it has.
+    pub request_listeners: HashMap<u64, (events::Listener, usize)>,
+    /// What hears a timer in the app's place (`mimiSetTimerListener`).
+    pub timer_listeners: HashMap<u64, (events::Listener, usize)>,
     /// `NODE_DESTROYED` events waiting for the core's turn to end, and the
     /// task that delivers them.
     pub destroyed: VecDeque<u64>,

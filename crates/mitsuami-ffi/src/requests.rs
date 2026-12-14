@@ -1024,3 +1024,235 @@ fn on_main_thread() -> bool {
         true
     }
 }
+
+/// `MimiRequestCreateInfo`'s flags: none yet.
+pub type MimiRequestCreateFlags = MimiFlags64;
+
+/// Called when a request `mimiCreateRequest` made is cancelled (by the
+/// app, the end of its node, or of the instance), before its cancelled
+/// answer is sent: what waits for it stops. It must not answer it.
+pub type PFN_mimiRequestCancelled = Option<unsafe extern "C" fn(request: MimiRequest, extensionData: *mut c_void)>;
+
+/// What `mimiCreateRequest` makes: a request of an extension's, answered
+/// by an event of its own.
+#[repr(C)]
+pub struct MimiRequestCreateInfo {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    /// Reserved: 0.
+    pub flags: MimiRequestCreateFlags,
+    /// The node the request is about: destroyed, the request is
+    /// cancelled. `MIMI_NULL_HANDLE`: none.
+    ///
+    /// @optional
+    pub node: MimiNode,
+    /// The app's, given back in the answer.
+    pub userData: *mut c_void,
+    /// The answer's `type`: an event of the extension's, 200 to 299 in
+    /// its range.
+    pub answerType: MimiStructureType,
+    /// The answer's size in bytes: a cancelled answer is that many, zero
+    /// after its header (`MimiEventDataRequestHeader`).
+    pub answerSize: u32,
+    /// @optional
+    pub pfnCancelled: PFN_mimiRequestCancelled,
+    /// Given to `pfnCancelled`.
+    pub extensionData: *mut c_void,
+}
+
+in_structure!(MimiRequestCreateInfo = MIMI_TYPE_REQUEST_CREATE_INFO);
+
+thread_local! {
+    /// The requests `mimiCreateRequest` made that wait, with their
+    /// answers' types.
+    static CREATED: RefCell<std::collections::HashMap<u64, MimiStructureType>> =
+        RefCell::new(std::collections::HashMap::new());
+}
+
+/// Makes a request for an extension's call, as the core's alerts and
+/// dialogs are (the app may cancel it, and exactly one answer comes): the
+/// extension gives `*request` to the app, and answers it with
+/// `mimiAnswerRequest` when it has what was asked for. If it's cancelled
+/// first, by the app (`mimiCancelRequest`), the end of
+/// `createInfo->node` or of the instance, the library calls
+/// `pfnCancelled`, then sends the answer itself: `answerSize` bytes,
+/// zero but for its header, whose outcome is
+/// `MIMI_REQUEST_OUTCOME_CANCELLED`. An answer the extension sends after
+/// that goes nowhere.
+///
+/// # Safety
+/// `createInfo` points to a valid `MimiRequestCreateInfo`; `request` is
+/// valid for a write.
+///
+/// @answers createInfo.answerType
+/// @errors VALIDATION_FAILURE HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID RUNTIME_FAILURE
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiCreateRequest(
+    instance: MimiInstance,
+    createInfo: *const MimiRequestCreateInfo,
+    request: *mut MimiRequest,
+) -> MimiResult {
+    api("mimiCreateRequest", &[("instance", instance.0)], || {
+        let out = unsafe { out_ref(request, "request")? };
+        *out = MimiRequest(0);
+        crate::instance::check(instance)?;
+        let ui = ui()?;
+        let (info, _) = unsafe { input(createInfo, "createInfo", &[])? };
+        reserved_flags(info.flags, "createInfo.flags")?;
+        crate::plugins::check_owned(instance, info.answerType, "createInfo.answerType")?;
+        if !events::is_request_answer(info.answerType) {
+            return Err(Error::of(
+                "createInfo.answerType",
+                "answer",
+                format!("createInfo.answerType is {}: answers are 200 to 299 in their range", info.answerType),
+            ));
+        }
+        let size = info.answerSize as usize;
+        if size < std::mem::size_of::<MimiEventDataRequestHeader>() {
+            return Err(Error::of(
+                "createInfo.answerSize",
+                "small",
+                format!(
+                    "createInfo.answerSize is {size}: an answer starts as MimiEventDataRequestHeader, {} bytes",
+                    std::mem::size_of::<MimiEventDataRequestHeader>()
+                ),
+            ));
+        }
+        let node = if info.node.0 == 0 { None } else { Some(crate::node(info.node)?.1) };
+        let id = begin(info.userData, self::Answer::Extension);
+        let (ty, cancelled, data) = (info.answerType, info.pfnCancelled, info.extensionData as usize);
+        CREATED.with(|c| c.borrow_mut().insert(id, ty));
+        STATE.with(|s| {
+            if let Some(pending) = s.borrow_mut().as_mut().and_then(|s| s.requests.get_mut(&id)) {
+                pending.cancelled_answer = Some(Box::new(move |request, user| {
+                    CREATED.with(|c| c.borrow_mut().remove(&request.0));
+                    if let Some(cancelled) = cancelled {
+                        unsafe { cancelled(request, data as *mut c_void) };
+                    }
+                    // Aligned as any event is: its header's pointers.
+                    let mut answer = vec![0u64; size.div_ceil(8)];
+                    let header = answer.as_mut_ptr().cast::<MimiEventDataRequestHeader>();
+                    // Field by field: the header's padding is where the
+                    // answer's next field may be.
+                    unsafe {
+                        (&raw mut (*header).r#type).write(ty);
+                        (&raw mut (*header).request).write(request);
+                        (&raw mut (*header).userData).write(user);
+                        (&raw mut (*header).outcome).write(MIMI_REQUEST_OUTCOME_CANCELLED);
+                    }
+                    events::emit_raw(answer.as_ptr().cast());
+                }));
+            }
+        });
+        if let Some(node) = node {
+            cancel_with(&ui, node, id);
+        }
+        *out = MimiRequest(id);
+        Ok(())
+    })
+}
+
+/// Cancels request `id` when `node` goes, as the app's cancelling would.
+fn cancel_with(ui: &Ui, node: NodeId, id: u64) {
+    let owner = mitsuami::reactive::Owner::new_root();
+    let ending = ui.downgrade();
+    owner.with(|| {
+        mitsuami::reactive::on_cleanup(move || {
+            if let Some(ui) = ending.upgrade() {
+                cancel(&ui, id);
+            }
+        })
+    });
+    events::dispose_with(node, owner);
+}
+
+/// Answers a request `mimiCreateRequest` made: sends `answer`, an event
+/// of the extension's that starts as `MimiEventDataRequestHeader` does
+/// (its `type` the request's `answerType`, its `request` this one, the
+/// `userData` the request was made with, and how it ended), to the app's
+/// callback, now. It's the app's until the callback returns. After it
+/// the request's handle is gone. One already cancelled has had its
+/// answer, or is about to: this one goes nowhere, and the call succeeds.
+///
+/// # Safety
+/// `answer` points to an event that starts as
+/// `MimiEventDataRequestHeader` does.
+///
+/// @errors VALIDATION_FAILURE HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID RUNTIME_FAILURE
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiAnswerRequest(request: MimiRequest, answer: *const MimiEventDataBaseHeader) -> MimiResult {
+    api("mimiAnswerRequest", &[("request", request.0)], || {
+        ui()?;
+        let header = unsafe { answer.cast::<MimiEventDataRequestHeader>().as_ref() }
+            .ok_or_else(|| Error::of("answer", "null", "answer is NULL"))?;
+        let Some(ty) = CREATED.with(|c| c.borrow().get(&request.0).copied()) else {
+            return Err(Error::new(
+                MIMI_ERROR_HANDLE_INVALID,
+                "request",
+                format!("request {} isn't one mimiCreateRequest made that still waits", request.0),
+            ));
+        };
+        if header.r#type != ty {
+            return Err(Error::of(
+                "answer.type",
+                "type",
+                format!("answer.type is {}, and the request was made to be answered by {ty}", header.r#type),
+            ));
+        }
+        if header.request != request {
+            return Err(Error::of(
+                "answer.request",
+                "request",
+                format!("answer.request is {}, not the request answered, {}", header.request.0, request.0),
+            ));
+        }
+        // Cancelled, its answer is the library's, on its way.
+        let Some(user) = finish(request.0) else { return Ok(()) };
+        CREATED.with(|c| c.borrow_mut().remove(&request.0));
+        if header.userData != user {
+            warn(
+                "mimiAnswerRequest",
+                "userData",
+                None,
+                "answer.userData isn't the userData the request was made with, which the app expects back",
+            );
+        }
+        events::emit_raw(answer);
+        Ok(())
+    })
+}
+
+/// Sends a request's answer to `pfnListener`, and not to the app's
+/// callback: for a request that isn't the app's (a dialog or the
+/// clipboard an extension asks for), whose `userData` the app wouldn't
+/// know. Called once, with the answer the request's call names, as the
+/// app's callback would be; `userData` is the listener's, and the answer
+/// has the request's. Set it as the request is made: an answer never
+/// comes inside the call that makes it.
+///
+/// @errors VALIDATION_FAILURE HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID RUNTIME_FAILURE
+/// @param userData optional
+#[unsafe(no_mangle)]
+pub extern "C" fn mimiSetRequestListener(
+    request: MimiRequest,
+    pfnListener: PFN_mimiNodeListener,
+    userData: *mut c_void,
+) -> MimiResult {
+    api("mimiSetRequestListener", &[("request", request.0)], || {
+        ui()?;
+        let listener = pfnListener.ok_or_else(|| Error::of("pfnListener", "null", "pfnListener is NULL"))?;
+        STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            let s = s.as_mut().expect("checked");
+            if !s.requests.contains_key(&request.0) {
+                return Err(Error::new(
+                    MIMI_ERROR_HANDLE_INVALID,
+                    "request",
+                    format!("request {} doesn't exist: it was answered", request.0),
+                ));
+            }
+            s.request_listeners.insert(request.0, (listener, userData as usize));
+            Ok(())
+        })
+    })
+}

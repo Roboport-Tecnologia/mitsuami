@@ -27,8 +27,9 @@ kde = ["mitsuami/kde"]
 mitsuami.workspace = true
 png.workspace = true
 
-# Which thread is the process's main one (`mimiShowFatalError`).
-[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+# Which thread is the process's main one (`mimiShowFatalError`), and loading
+# plug-ins.
+[target.'cfg(unix)'.dependencies]
 libc.workspace = true
 
 [dev-dependencies]
@@ -38,6 +39,10 @@ mitsuami-ffi-gen.workspace = true
 
 [[test]]
 name = "ffi"
+harness = false
+
+[[test]]
+name = "plugins"
 harness = false
 
 [[test]]

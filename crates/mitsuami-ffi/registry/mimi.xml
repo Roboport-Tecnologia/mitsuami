@@ -45,6 +45,7 @@
         <type category="bitmask" bitvalues="MimiFileDropFlagBits">typedef <type>MimiFlags64</type> <name>MimiFileDropFlags</name>;<comment>What a node takes dropped on it.</comment></type>
         <type category="bitmask" bitvalues="MimiNodeCreateFlagBits">typedef <type>MimiFlags64</type> <name>MimiNodeCreateFlags</name>;<comment>`MimiNodeCreateInfo`'s flags: none yet.</comment></type>
         <type category="bitmask" bitvalues="MimiScrollViewCreateFlagBits">typedef <type>MimiFlags64</type> <name>MimiScrollViewCreateFlags</name>;<comment>`MimiScrollViewCreateInfo`'s flags: none yet.</comment></type>
+        <type category="bitmask" bitvalues="MimiExtensionRegistrationFlagBits">typedef <type>MimiFlags64</type> <name>MimiExtensionRegistrationFlags</name>;<comment>`MimiExtensionRegistrationInfo`'s flags: none yet.</comment></type>
         <type category="bitmask" bitvalues="MimiShortcutModifierFlagBits">typedef <type>MimiFlags64</type> <name>MimiShortcutModifierFlags</name>;<comment>The modifiers a shortcut holds down: a new modifier is a new bit.</comment></type>
         <type category="bitmask" bitvalues="MimiAlertFlagBits">typedef <type>MimiFlags64</type> <name>MimiAlertFlags</name>;<comment>`MimiAlertInfo`'s flags: none yet.</comment></type>
         <type category="bitmask" bitvalues="MimiOpenFileDialogFlagBits">typedef <type>MimiFlags64</type> <name>MimiOpenFileDialogFlags</name>;<comment>How an open dialog asks.</comment></type>
@@ -52,6 +53,7 @@
         <type category="bitmask" bitvalues="MimiLaunchFlagBits">typedef <type>MimiFlags64</type> <name>MimiLaunchFlags</name>;<comment>`MimiLaunchInfo`'s flags: none yet.</comment></type>
         <type category="bitmask" bitvalues="MimiTrashFlagBits">typedef <type>MimiFlags64</type> <name>MimiTrashFlags</name>;<comment>`MimiTrashInfo`'s flags: none yet.</comment></type>
         <type category="bitmask" bitvalues="MimiNotificationFlagBits">typedef <type>MimiFlags64</type> <name>MimiNotificationFlags</name>;<comment>`MimiNotificationInfo`'s flags: none yet.</comment></type>
+        <type category="bitmask" bitvalues="MimiRequestCreateFlagBits">typedef <type>MimiFlags64</type> <name>MimiRequestCreateFlags</name>;<comment>`MimiRequestCreateInfo`'s flags: none yet.</comment></type>
         <type category="bitmask" bitvalues="MimiRowMoveFlagBits">typedef <type>MimiFlags64</type> <name>MimiRowMoveFlags</name>;<comment>Where a list's or tree's rows can be dragged to, within it.</comment></type>
         <type category="bitmask" bitvalues="MimiRowsCreateFlagBits">typedef <type>MimiFlags64</type> <name>MimiRowsCreateFlags</name>;<comment>How a list, table or tree is made beyond its rows: the bits of its create info's `flags`.</comment></type>
         <type category="bitmask" bitvalues="MimiKeyModifierFlagBits">typedef <type>MimiFlags64</type> <name>MimiKeyModifierFlags</name>;<comment>The modifier keys held with an input event. `META` is Command on macOS, the Super (Windows) key elsewhere.</comment></type>
@@ -125,11 +127,16 @@
         <type name="MimiWindowSizing" category="enum"/>
         <type name="MimiModality" category="enum"/>
         <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiDrawCallback</name>)(<type>MimiNode</type> <name>node</name>, <type>MimiCanvas</type> <name>canvas</name>, <type>MimiExtent2Df</type> <name>size</name>, <type>void</type>* <name>userData</name>);<comment>Draws a drawn widget, at `size`, onto `canvas` with `mimiCanvas*` calls, the only calls it may make: others fail with `MIMI_ERROR_CALL_ORDER_INVALID`. Called whenever the platform needs a frame: its size or the platform's look changed, or `mimiRedraw` asked. `userData` is the widget's.</comment></type>
+        <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiNodeListener</name>)(const <type>MimiEventDataBaseHeader</type>* <name>event</name>, <type>void</type>* <name>userData</name>);<comment>A node's listener, called with each event about a node before the app's callback is: what made a control out of nodes (an extension) follows them with it, as the app follows its own with `userData`. It may make the calls the event callback may. Strings and arrays in the event live until it returns.</comment></type>
         <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiEventCallback</name>)(const <type>MimiEventDataBaseHeader</type>* <name>event</name>, <type>void</type>* <name>userData</name>);<comment>Called with each event, on the instance's thread: see `MimiEventDataBaseHeader`. The event and what it points to live until it returns.</comment></type>
         <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiDebugMessengerCallback</name>)(<type>MimiDebugMessageSeverityFlags</type> <name>messageSeverity</name>, const <type>MimiDebugMessengerCallbackData</type>* <name>callbackData</name>, <type>void</type>* <name>userData</name>);<comment>Called with each message, on whichever thread the call it's about was made: it must make no `mimi*` calls.</comment></type>
         <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiVoidFunction</name>)();<comment>Any function, type-erased, as `mimiGetInstanceProcAddr` gives it: cast it to the function's own `PFN_`.</comment></type>
         <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiBuildRowCallback</name>)(<type>MimiNode</type> <name>list</name>, <type>MimiNode</type> <name>row</name>, <type>MimiRowKey</type> <name>key</name>, <type>void</type>* <name>userData</name>);<comment>Builds a row's content as the platform shows it: make nodes in `row` (as `parent`), which is the list's own container for it, and set their properties. Calls that change rows, destroy nodes, turn the loop or end the instance fail with `MIMI_ERROR_CALL_ORDER_INVALID`, and so does putting the list, or what holds it, in the row. `row` stays the list's: it can't be destroyed or moved. When the platform lets the row go, it and everything in it are destroyed, each node sending `NODE_DESTROYED`. `userData` is the list's.</comment></type>
+        <type category="funcpointer">typedef <type>MimiResult</type> (*<name>PFN_mimiGetProcAddr</name>)(<type>MimiInstance</type> <name>instance</name>, const <type>char</type>* <name>name</name>, <type>PFN_mimiVoidFunction</type>* <name>function</name>);<comment>A function by name, as `mimiGetInstanceProcAddr` gives one, for a plug-in: with `MIMI_NULL_HANDLE` it gives every core function, not only those that need no instance, as a plug-in is loaded before there is one and its functions are called with nothing but a node. With an instance, those and the functions of the extensions it enabled.</comment></type>
+        <type category="funcpointer">typedef <type>MimiResult</type> (*<name>PFN_mimiExtensionMain</name>)(const <type>MimiExtensionLoadInfo</type>* <name>loadInfo</name>);<comment>What a plug-in's library exports as `mimiExtensionMain`: called once as the library is loaded. It keeps `loadInfo-&gt;pfnGetProcAddr` and calls `mimiRegisterExtension` for each extension it holds. What it returns but `MIMI_SUCCESS` fails the load. `loadInfo` lives until it returns.</comment></type>
+        <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiRequestCancelled</name>)(<type>MimiRequest</type> <name>request</name>, <type>void</type>* <name>extensionData</name>);<comment>Called when a request `mimiCreateRequest` made is cancelled (by the app, the end of its node, or of the instance), before its cancelled answer is sent: what waits for it stops. It must not answer it.</comment></type>
         <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiBuildCellCallback</name>)(<type>MimiNode</type> <name>table</name>, <type>MimiNode</type> <name>cell</name>, <type>MimiRowKey</type> <name>key</name>, <type>uint32_t</type> <name>column</name>, <type>void</type>* <name>userData</name>);<comment>Builds a cell's content as the platform shows its row, as `PFN_mimiBuildRowCallback` builds a list's row: `cell` is the table's own container for it, and `column` its column's index. `userData` is the table's.</comment></type>
+        <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiPostedCallback</name>)(<type>void</type>* <name>userData</name>);<comment>Called on the instance's thread with what `mimiPostCallback` was given. It may make the calls the event callback may.</comment></type>
         <type category="struct" name="MimiExtent2Df">
             <comment>A size, in points.</comment>
             <member><type>float</type> <name>width</name></member>
@@ -740,6 +747,34 @@
             <member optional="true"><type>void</type>* <name>userData</name><comment>Given back in the scroll view's events.</comment></member>
             <member optional="true"><type>void</type>* <name>contentUserData</name><comment>Given back in its content's events.</comment></member>
         </type>
+        <type category="struct" name="MimiExtensionFunction">
+            <comment>A function an extension adds, as `mimiGetInstanceProcAddr` gives it to an instance that enabled the extension.</comment>
+            <member optional="true" len="null-terminated">const <type>char</type>* <name>name</name><comment>Its name, ending in the extension's tag (`&quot;mimiCreateChartACME&quot;`).</comment></member>
+            <member><type>PFN_mimiVoidFunction</type> <name>pfnFunction</name></member>
+        </type>
+        <type category="struct" name="MimiExtensionRegistrationInfo">
+            <comment>What `mimiRegisterExtension` registers: an extension a plug-in holds.</comment>
+            <member values="MIMI_TYPE_EXTENSION_REGISTRATION_INFO"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiExtensionRegistrationFlags</type> <name>flags</name><comment>Reserved: 0.</comment></member>
+            <member><type>MimiVersion</type> <name>apiVersion</name><comment>The API version the plug-in was written against (`MIMI_CURRENT_API_VERSION`): the newest it calls.</comment></member>
+            <member optional="true" len="null-terminated">const <type>char</type>* <name>extensionName</name><comment>`MIMI_&lt;TAG&gt;_&lt;name&gt;`, as the registry reserves it, or with a tag that starts with `X` for a number nobody reserved.</comment></member>
+            <member><type>uint32_t</type> <name>extensionVersion</name><comment>Its own version, which `mimiEnumerateInstanceExtensionProperties` gives.</comment></member>
+            <member><type>uint32_t</type> <name>extensionNumber</name><comment>Its number: its values are `1000000000 + (number - 1) * 1000` and the 999 after. The one the registry reserved for its name, or one of `MIMI_ADHOC_EXTENSION_NUMBER_FIRST` to `…_LAST`.</comment></member>
+            <member><type>uint32_t</type> <name>requiredExtensionCount</name></member>
+            <member len="requiredExtensionCount">const <type>char</type>* const* <name>requiredExtensionNames</name><comment>The extensions that must be enabled with it.</comment></member>
+            <member><type>uint32_t</type> <name>functionCount</name></member>
+            <member len="functionCount">const <type>MimiExtensionFunction</type>* <name>functions</name></member>
+            <member><type>uint32_t</type> <name>usedExtensionCount</name></member>
+            <member len="usedExtensionCount">const <type>char</type>* const* <name>usedExtensionNames</name><comment>The extensions it builds on where the library has them, which an instance that enables it enables with it: what differs by platform (a GPU surface's handles), so the app needn't know which. One the library hasn't is passed over.</comment></member>
+        </type>
+        <type category="struct" name="MimiExtensionLoadInfo" returnedonly="true">
+            <comment>What a plug-in's `mimiExtensionMain` is given: the library that loads it.</comment>
+            <member values="MIMI_TYPE_EXTENSION_LOAD_INFO"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiVersion</type> <name>apiVersion</name><comment>The library's API version (`mimiGetApiVersion`): a plug-in that needs a newer one fails its load.</comment></member>
+            <member><type>PFN_mimiGetProcAddr</type> <name>pfnGetProcAddr</name><comment>How the plug-in gets the API's functions. It links no `mimi*` function: it gets each through this, so it works in any library that has the API, whatever its name.</comment></member>
+        </type>
         <type category="struct" name="MimiInsets">
             <comment>Distances in from each side of a box, in points, by where text starts and ends.</comment>
             <member><type>float</type> <name>top</name></member>
@@ -845,6 +880,18 @@
             <member optional="true" len="null-terminated">const <type>char</type>* <name>id</name><comment>What it's known by: showing another with the same id replaces it, `mimiWithdrawNotification` takes it away, and a click on it sends `MIMI_TYPE_EVENT_DATA_NOTIFICATION_ACTIVATED` with it.</comment></member>
             <member optional="true" len="null-terminated">const <type>char</type>* <name>title</name></member>
             <member optional="true" len="null-terminated">const <type>char</type>* <name>body</name></member>
+        </type>
+        <type category="struct" name="MimiRequestCreateInfo">
+            <comment>What `mimiCreateRequest` makes: a request of an extension's, answered by an event of its own.</comment>
+            <member values="MIMI_TYPE_REQUEST_CREATE_INFO"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiRequestCreateFlags</type> <name>flags</name><comment>Reserved: 0.</comment></member>
+            <member optional="true"><type>MimiNode</type> <name>node</name><comment>The node the request is about: destroyed, the request is cancelled. `MIMI_NULL_HANDLE`: none.</comment></member>
+            <member optional="true"><type>void</type>* <name>userData</name><comment>The app's, given back in the answer.</comment></member>
+            <member><type>MimiStructureType</type> <name>answerType</name><comment>The answer's `type`: an event of the extension's, 200 to 299 in its range.</comment></member>
+            <member><type>uint32_t</type> <name>answerSize</name><comment>The answer's size in bytes: a cancelled answer is that many, zero after its header (`MimiEventDataRequestHeader`).</comment></member>
+            <member optional="true"><type>PFN_mimiRequestCancelled</type> <name>pfnCancelled</name></member>
+            <member><type>void</type>* <name>extensionData</name><comment>Given to `pfnCancelled`.</comment></member>
         </type>
         <type category="struct" name="MimiEventDataRowSelectionChanged" returnedonly="true" parentstruct="MimiEventDataNodeHeader" kinds="MIMI_NODE_KIND_LIST,MIMI_NODE_KIND_TABLE,MIMI_NODE_KIND_TREE">
             <comment>The user changed which rows are selected: all of them, in the order of the rows. The keys live until the callback returns. Not sent for the app's own `mimiSetRowSelection`, nor for selected rows its changes of rows take out.</comment>
@@ -1104,6 +1151,8 @@
     </types>
     <enums name="API Constants" comment="Constants that aren't an enum's">
         <enum value="128" name="MIMI_MAX_EXTENSION_NAME_SIZE" type="size_t" comment="The size of `MimiExtensionProperties.extensionName`."/>
+        <enum value="10000" name="MIMI_ADHOC_EXTENSION_NUMBER_FIRST" type="uint32_t" comment="The numbers of extensions nobody reserved: one in the works, or an app's own. Their tag starts with `X` (`MIMI_XBTV_editor`), which no reserved tag does, and they're picked without asking: two that picked the same can't both be registered."/>
+        <enum value="20000" name="MIMI_ADHOC_EXTENSION_NUMBER_LAST" type="uint32_t" comment="The last number of the range `MIMI_ADHOC_EXTENSION_NUMBER_FIRST` starts."/>
         <enum value="64" name="MIMI_MAX_RESULT_STRING_SIZE" type="size_t" comment="The size of the buffer `mimiResultToString` writes."/>
         <enum value="32" name="MIMI_MAX_KEY_CODE_STRING_SIZE" type="size_t" comment="How large a key code's name is, with its NUL: what `mimiKeyCodeToString`'s buffer holds."/>
         <enum value="1" name="MIMI_TRUE" type="MimiBool32" comment=""/>
@@ -1725,6 +1774,9 @@
         <enum value="2" name="MIMI_TYPE_DEBUG_MESSENGER_CREATE_INFO" comment=""/>
         <enum value="3" name="MIMI_TYPE_DEBUG_MESSENGER_CALLBACK_DATA" comment=""/>
         <enum value="4" name="MIMI_TYPE_EXTENSION_PROPERTIES" comment=""/>
+        <enum value="5" name="MIMI_TYPE_EXTENSION_REGISTRATION_INFO" comment=""/>
+        <enum value="6" name="MIMI_TYPE_REQUEST_CREATE_INFO" comment=""/>
+        <enum value="7" name="MIMI_TYPE_EXTENSION_LOAD_INFO" comment=""/>
         <enum value="10" name="MIMI_TYPE_NODE_CREATE_INFO" comment=""/>
         <enum value="11" name="MIMI_TYPE_WINDOW_CREATE_INFO" comment=""/>
         <enum value="12" name="MIMI_TYPE_SCROLL_VIEW_CREATE_INFO" comment=""/>
@@ -1885,6 +1937,8 @@
     </enums>
     <enums name="MimiScrollViewCreateFlagBits" type="bitmask">
     </enums>
+    <enums name="MimiExtensionRegistrationFlagBits" type="bitmask">
+    </enums>
     <enums name="MimiShortcutModifierFlagBits" type="bitmask">
         <enum value="0x1" name="MIMI_SHORTCUT_MODIFIER_PRIMARY_BIT" comment="⌘ on macOS, Ctrl elsewhere."/>
         <enum value="0x2" name="MIMI_SHORTCUT_MODIFIER_SHIFT_BIT" comment=""/>
@@ -1903,6 +1957,8 @@
     <enums name="MimiTrashFlagBits" type="bitmask">
     </enums>
     <enums name="MimiNotificationFlagBits" type="bitmask">
+    </enums>
+    <enums name="MimiRequestCreateFlagBits" type="bitmask">
     </enums>
     <enums name="MimiRowMoveFlagBits" type="bitmask">
         <enum value="0x1" name="MIMI_ROW_MOVE_ONTO_ROWS_BIT" comment="Onto another row (into a folder, say)."/>
@@ -1999,6 +2055,13 @@
             <comment>The request an event answers, with its `userData` and outcome, as `header`: for any event, so an app or binding needn't know which events answer requests. `header-&gt;request` is `MIMI_NULL_HANDLE` for an event that answers none. `header-&gt;type` is the event's. Any thread may call it.
 
 `event` points to an event the callback was given, while the callback runs; `header` is valid for a write.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiAddNodeListener</name></proto>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
+            <param><type>PFN_mimiNodeListener</type> <name>pfnListener</name></param>
+            <param optional="true"><type>void</type>* <name>userData</name></param>
+            <comment>Calls `pfnListener` with each event about `node` from now on, before the app's callback gets it, `MIMI_TYPE_EVENT_DATA_NODE_DESTROYED` last: for extensions, whose controls are made of nodes the app hears from too. `userData` is the listener's own; the node's stays the app's. A node has as many listeners as were added, called in that order, and they go with it: there's no removing one. A listener hears an event; it can't keep it from the app.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetImagePixels</name></proto>
@@ -2302,6 +2365,48 @@
 
 `kind` is valid for a write.</comment>
         </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_API_VERSION_UNSUPPORTED,MIMI_ERROR_LIMIT_REACHED,MIMI_ERROR_RUNTIME_FAILURE" thread="any">
+            <proto><type>MimiResult</type> <name>mimiRegisterExtension</name></proto>
+            <param>const <type>MimiExtensionRegistrationInfo</type>* <name>registrationInfo</name></param>
+            <comment>Adds an extension to those this library has, for the rest of the process: what a plug-in does as it's loaded, before the instance that enables it is made. From then on `mimiEnumerateInstanceExtensionProperties` lists it, an instance enables it by name, and `mimiGetInstanceProcAddr` gives that instance its functions. The strings and arrays are copied.
+
+It's refused if it was written against another major of the API or a newer minor than this library's (`MIMI_ERROR_API_VERSION_UNSUPPORTED`), and if its name or its number is another extension's here (`MIMI_ERROR_LIMIT_REACHED`): two that picked one unreserved number, or one plug-in loaded twice. A tag that starts with `X` goes with a number of the unreserved range, and no other does. Any thread may call it, with or without an instance.
+
+`registrationInfo` points to a valid `MimiExtensionRegistrationInfo`.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_RUNTIME_FAILURE" thread="any">
+            <proto><type>MimiResult</type> <name>mimiIsExtensionEnabled</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param optional="true" len="null-terminated">const <type>char</type>* <name>extensionName</name></param>
+            <param><type>MimiBool32</type>* <name>enabled</name></param>
+            <comment>Whether `instance` enabled the extension named `extensionName`: what an extension's functions check before they do anything, as the library's own do. One this library doesn't have isn't enabled. Any thread may call it.
+
+`extensionName` is a NUL-terminated string; `enabled` is valid for a write.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_RUNTIME_FAILURE" thread="any">
+            <proto><type>MimiResult</type> <name>mimiSubmitDebugMessage</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param><type>MimiDebugMessageSeverityFlags</type> <name>messageSeverity</name></param>
+            <param>const <type>MimiDebugMessengerCallbackData</type>* <name>callbackData</name></param>
+            <comment>Tells the instance's debug messenger a message, as the library tells it its own: how an extension's function says what was wrong with a call, or warns about one. `messageSeverity` is one severity; `callbackData` has the message's id (`&quot;ACME-CreateChart-series&quot;`), the function it's about and its words, the result the function returns (`MIMI_SUCCESS` for a warning) and the node it's about, if any, whose `nodeName` the library fills in. Without a messenger, warnings and errors go to stderr. Any thread may call it.
+
+`callbackData` points to a valid `MimiDebugMessengerCallbackData`.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiEmitEvent</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param>const <type>MimiEventDataBaseHeader</type>* <name>event</name></param>
+            <comment>Sends an extension's own event to the app's callback, now: `event` is a struct of the extension's, its `type` in the extension's range, and it's the app's until the callback returns. One about a node (101 to 199 in the range) starts as `MimiEventDataNodeHeader` does, its listeners hear it first, and it's dropped if the node is gone: nothing follows a node's `NODE_DESTROYED`. A request's answer (200 to 299) goes with `mimiAnswerRequest` instead.
+
+`event` points to an event that starts with its `type` and `next`, and, if it's about a node, the node and its `userData`.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_FILE_ACCESS_ERROR,MIMI_ERROR_INITIALIZATION_FAILED,MIMI_ERROR_RUNTIME_FAILURE" thread="any">
+            <proto><type>MimiResult</type> <name>mimiLoadExtensionLibrary</name></proto>
+            <param optional="true" len="null-terminated" path="true">const <type>char</type>* <name>path</name></param>
+            <comment>Loads the plug-in at `path` and calls its `mimiExtensionMain`, which registers its extensions: before the instance that enables them is made. It stays loaded for the rest of the process, and loading it again does nothing. `MIMI_ERROR_FILE_ACCESS_ERROR`: the platform couldn't load it, or it has no `mimiExtensionMain`; `MIMI_ERROR_INITIALIZATION_FAILED`: its `mimiExtensionMain` failed. The library loads those in the folders of `MIMI_EXTENSION_PATH` itself (`mimiEnumerateInstanceExtensionProperties`). Any thread may call it, with or without an instance.
+
+`path` is a NUL-terminated path, and the library there is a plug-in for this API: its code runs.</comment>
+        </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetTextProperty</name></proto>
             <param kinds="all"><type>MimiNode</type> <name>node</name></param>
@@ -2579,6 +2684,30 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
 
 `title` and `message` are NUL-terminated strings.</comment>
         </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiCreateRequest</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param>const <type>MimiRequestCreateInfo</type>* <name>createInfo</name></param>
+            <param><type>MimiRequest</type>* <name>request</name></param>
+            <comment>Makes a request for an extension's call, as the core's alerts and dialogs are (the app may cancel it, and exactly one answer comes): the extension gives `*request` to the app, and answers it with `mimiAnswerRequest` when it has what was asked for. If it's cancelled first, by the app (`mimiCancelRequest`), the end of `createInfo-&gt;node` or of the instance, the library calls `pfnCancelled`, then sends the answer itself: `answerSize` bytes, zero but for its header, whose outcome is `MIMI_REQUEST_OUTCOME_CANCELLED`. An answer the extension sends after that goes nowhere.
+
+`createInfo` points to a valid `MimiRequestCreateInfo`; `request` is valid for a write.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiAnswerRequest</name></proto>
+            <param><type>MimiRequest</type> <name>request</name></param>
+            <param>const <type>MimiEventDataBaseHeader</type>* <name>answer</name></param>
+            <comment>Answers a request `mimiCreateRequest` made: sends `answer`, an event of the extension's that starts as `MimiEventDataRequestHeader` does (its `type` the request's `answerType`, its `request` this one, the `userData` the request was made with, and how it ended), to the app's callback, now. It's the app's until the callback returns. After it the request's handle is gone. One already cancelled has had its answer, or is about to: this one goes nowhere, and the call succeeds.
+
+`answer` points to an event that starts as `MimiEventDataRequestHeader` does.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiSetRequestListener</name></proto>
+            <param><type>MimiRequest</type> <name>request</name></param>
+            <param><type>PFN_mimiNodeListener</type> <name>pfnListener</name></param>
+            <param optional="true"><type>void</type>* <name>userData</name></param>
+            <comment>Sends a request's answer to `pfnListener`, and not to the app's callback: for a request that isn't the app's (a dialog or the clipboard an extension asks for), whose `userData` the app wouldn't know. Called once, with the answer the request's call names, as the app's callback would be; `userData` is the listener's, and the answer has the request's. Set it as the request is made: an answer never comes inside the call that makes it.</comment>
+        </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE" thread="any">
             <proto><type>MimiResult</type> <name>mimiResultToString</name></proto>
             <param><type>MimiResult</type> <name>value</name></param>
@@ -2737,6 +2866,20 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <param><type>MimiInstance</type> <name>instance</name></param>
             <param optional="true"><type>void</type>* <name>userData</name></param>
             <comment>Sends `MIMI_TYPE_EVENT_DATA_POSTED` with `userData` on the instance's thread, soon: the way back to it from other threads. Any thread may call it, while the instance exists and its run hasn't ended; what's posted before the run ends is delivered before `mimiRunInstance` returns.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE" thread="any">
+            <proto><type>MimiResult</type> <name>mimiPostCallback</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param><type>PFN_mimiPostedCallback</type> <name>pfnCallback</name></param>
+            <param optional="true"><type>void</type>* <name>userData</name></param>
+            <comment>Calls `pfnCallback` with `userData` on the instance's thread, soon, in turn with what `mimiPostEvent` posts: the way back to it from other threads for what isn't the app's (an extension's own threads), whose post the app's callback shouldn't get. Any thread may call it, while the instance exists and its run hasn't ended; what's posted before the run ends is called before `mimiRunInstance` returns.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiSetTimerListener</name></proto>
+            <param><type>MimiTimer</type> <name>timer</name></param>
+            <param><type>PFN_mimiNodeListener</type> <name>pfnListener</name></param>
+            <param optional="true"><type>void</type>* <name>userData</name></param>
+            <comment>Sends a timer's `MIMI_TYPE_EVENT_DATA_TIMER_FIRED` to `pfnListener` from now on, and no longer to the app's callback: for a timer that isn't the app's (an extension's), whose `userData` the app wouldn't know. `userData` is the listener's; the event has the timer's. It goes with the timer.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiCreateTree</name></proto>
@@ -2937,6 +3080,7 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <type name="MimiFileDropFlags"/>
             <type name="MimiNodeCreateFlags"/>
             <type name="MimiScrollViewCreateFlags"/>
+            <type name="MimiExtensionRegistrationFlags"/>
             <type name="MimiShortcutModifierFlags"/>
             <type name="MimiAlertFlags"/>
             <type name="MimiOpenFileDialogFlags"/>
@@ -2944,6 +3088,7 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <type name="MimiLaunchFlags"/>
             <type name="MimiTrashFlags"/>
             <type name="MimiNotificationFlags"/>
+            <type name="MimiRequestCreateFlags"/>
             <type name="MimiRowMoveFlags"/>
             <type name="MimiRowsCreateFlags"/>
             <type name="MimiKeyModifierFlags"/>
@@ -3017,11 +3162,16 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <type name="MimiWindowSizing"/>
             <type name="MimiModality"/>
             <type name="PFN_mimiDrawCallback"/>
+            <type name="PFN_mimiNodeListener"/>
             <type name="PFN_mimiEventCallback"/>
             <type name="PFN_mimiDebugMessengerCallback"/>
             <type name="PFN_mimiVoidFunction"/>
             <type name="PFN_mimiBuildRowCallback"/>
+            <type name="PFN_mimiGetProcAddr"/>
+            <type name="PFN_mimiExtensionMain"/>
+            <type name="PFN_mimiRequestCancelled"/>
             <type name="PFN_mimiBuildCellCallback"/>
+            <type name="PFN_mimiPostedCallback"/>
             <type name="MimiDrawnCreateInfo"/>
             <type name="MimiEventDataDrawnPointer"/>
             <type name="MimiEventDataDrawnAction"/>
@@ -3091,6 +3241,9 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <type name="MimiFileDropInfo"/>
             <type name="MimiNodeCreateInfo"/>
             <type name="MimiScrollViewCreateInfo"/>
+            <type name="MimiExtensionFunction"/>
+            <type name="MimiExtensionRegistrationInfo"/>
+            <type name="MimiExtensionLoadInfo"/>
             <type name="MimiColor"/>
             <type name="MimiShortcut"/>
             <type name="MimiInsets"/>
@@ -3103,6 +3256,7 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <type name="MimiLaunchInfo"/>
             <type name="MimiTrashInfo"/>
             <type name="MimiNotificationInfo"/>
+            <type name="MimiRequestCreateInfo"/>
             <type name="MimiEventDataRowSelectionChanged"/>
             <type name="MimiEventDataRowActivated"/>
             <type name="MimiEventDataRowsMoved"/>
@@ -3136,6 +3290,8 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <type name="MimiRect2Df"/>
             <type name="MimiWindowCreateInfo"/>
             <enum name="MIMI_MAX_EXTENSION_NAME_SIZE"/>
+            <enum name="MIMI_ADHOC_EXTENSION_NUMBER_FIRST"/>
+            <enum name="MIMI_ADHOC_EXTENSION_NUMBER_LAST"/>
             <enum name="MIMI_MAX_RESULT_STRING_SIZE"/>
             <enum name="MIMI_MAX_KEY_CODE_STRING_SIZE"/>
             <enum name="MIMI_TRUE"/>
@@ -3148,6 +3304,7 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <command name="mimiCanvasDrawPath"/>
             <command name="mimiGetEventNode"/>
             <command name="mimiGetEventRequest"/>
+            <command name="mimiAddNodeListener"/>
             <command name="mimiSetImagePixels"/>
             <command name="mimiSetVectorIcon"/>
             <command name="mimiGetApiVersion"/>
@@ -3186,6 +3343,11 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <command name="mimiIsNodeValid"/>
             <command name="mimiGetNodeInstance"/>
             <command name="mimiGetNodeKind"/>
+            <command name="mimiRegisterExtension"/>
+            <command name="mimiIsExtensionEnabled"/>
+            <command name="mimiSubmitDebugMessage"/>
+            <command name="mimiEmitEvent"/>
+            <command name="mimiLoadExtensionLibrary"/>
             <command name="mimiSetTextProperty"/>
             <command name="mimiSetBoolProperty"/>
             <command name="mimiSetNumberProperty"/>
@@ -3221,6 +3383,9 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <command name="mimiWithdrawNotification"/>
             <command name="mimiCaptureWindow"/>
             <command name="mimiShowFatalError"/>
+            <command name="mimiCreateRequest"/>
+            <command name="mimiAnswerRequest"/>
+            <command name="mimiSetRequestListener"/>
             <command name="mimiResultToString"/>
             <command name="mimiSetRowSelection"/>
             <command name="mimiGetRowSelection"/>
@@ -3241,6 +3406,8 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <command name="mimiGetTimerUserData"/>
             <command name="mimiDestroyTimer"/>
             <command name="mimiPostEvent"/>
+            <command name="mimiPostCallback"/>
+            <command name="mimiSetTimerListener"/>
             <command name="mimiCreateTree"/>
             <command name="mimiSetTreeRoots"/>
             <command name="mimiSetTreeChildren"/>
