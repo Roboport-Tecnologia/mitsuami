@@ -59,7 +59,9 @@ pub mod widget;
 pub use a11y::{A11yAction, A11yNode, A11yProps, ActionError, Role};
 pub use any_value::{AnyValue, Opaque};
 pub use app_info::{AppIcon, AppInfo, NativeAppInfo, NativeIcon, RunOptions};
-pub use backend::{Appearance, AvailableSpace, Key, MeasureRequest, NativeState, PlatformMetrics, SyntheticInput};
+pub use backend::{
+    Appearance, AvailableSpace, Key, MeasureRequest, NativeState, PlatformMetrics, SyntheticInput, Toolkit,
+};
 pub use command::{EventValue, PointerEvent, PointerKind, UiEvent};
 pub use custom::{Composed, Custom, CustomProps, CustomView, CustomWidget, Drawn, Render, Renderer};
 pub use draw::{Canvas, Color, DisplayList, Path, Shape};

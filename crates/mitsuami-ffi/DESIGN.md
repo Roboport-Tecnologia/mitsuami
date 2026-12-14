@@ -1547,7 +1547,16 @@ replaces the audit.
    lookup a plug-in is handed (`host::proc_addr`): texts, buttons,
    checkboxes, switches, text fields, sliders, selects, progress bars,
    separators and flex layout pass with no gap. The widgets' own suites
-   don't run on it yet.
+   don't run on it yet. Extras' plug-in, the first on it, asked for
+   three things the API now has: `mimiSetNodeUserData`, so a node a
+   Rust view made carries the `userData` its C function promised;
+   `MimiPlatformMetrics`' spacing scale and containers' insets, so the
+   calls' metrics are the core's; and `Ui::toolkit` (`Toolkit`, from
+   `mimiGetToolkit` on the calls, the backend's on the core), so a view
+   built once for GTK's library and Qt's picks at run time where
+   `platform!` picks at compile time. A crate of views depends on
+   `mitsuami-widgets` (its `prelude`), not on `mitsuami`, which brings
+   the core and a backend.
 5. Extras as one crate. bemtvi's editor on its view.
 
 ## 15. Compatibility

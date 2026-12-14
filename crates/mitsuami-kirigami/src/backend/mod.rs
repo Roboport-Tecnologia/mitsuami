@@ -567,6 +567,10 @@ impl Backend for KirigamiBackend {
         theme::metrics()
     }
 
+    fn toolkit(&self) -> Option<mitsuami_core::backend::Toolkit> {
+        Some(mitsuami_core::backend::Toolkit::Qt)
+    }
+
     /// Below its strip, which is as high as the bar it shows: the
     /// metrics' are Qt's tab bar's.
     fn tab_insets(&self, id: NodeId) -> Option<mitsuami_core::Insets> {

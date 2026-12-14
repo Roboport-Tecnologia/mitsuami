@@ -57,6 +57,7 @@ pub(crate) const COMMANDS: &[(&str, &str, Takes)] = &[
     ("mimiSetMenuBar", "window", WINDOW),
     ("mimiSetFileDrop", "node", Takes::Prop(|| Prop::FileDrop(None))),
     ("mimiSetNodeDebugName", "node", Takes::Any),
+    ("mimiSetNodeUserData", "node", Takes::Any),
     ("mimiDestroyNode", "node", Takes::Any),
     ("mimiAppendChildren", "parent", Takes::If(WidgetKind::is_container)),
     ("mimiInsertChild", "parent", Takes::If(WidgetKind::is_container)),

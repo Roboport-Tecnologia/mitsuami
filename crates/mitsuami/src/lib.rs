@@ -90,38 +90,5 @@ pub use mitsuami_winui as winui;
 
 pub mod prelude {
     pub use crate::{App, IntoValue, component, fatal_error, locales, platform, t, tr, view};
-    pub use mitsuami_core::draw::DisplayList;
-    pub use mitsuami_core::l10n::{self, Locales};
-    pub use mitsuami_core::services::{
-        Alert, AlertStyle, FileFilter, Launch, Menu, MenuBar, MenuItem, MenuRole, MenuSeparator, Notification,
-        OpenFile, Reopen, SaveFile, ServiceError, Shortcut, TrayIcon, alert, clipboard_text, launch, launch_url,
-        notify, on_notification_activated, on_reopen, open_file, quit, save_file, set_clipboard_text, set_menu,
-        set_tray, trash, tray_shown, withdraw_notification,
-    };
-    pub use mitsuami_core::task::{TaskHandle, sleep, spawn_blocking, spawn_local};
-    pub use mitsuami_core::{
-        A11yAction, A11yProps, AppIcon, AppInfo, Canvas, Color, Composed, Custom, CustomView, CustomWidget, Drawn,
-        MeasureRequest, Path, PlatformMetrics, PointerEvent, PointerKind, Rect, Render, Renderer, Shape,
-    };
-    pub use mitsuami_core::{Action, Resource, Store, action, resource, resource_on, use_store};
-    pub use mitsuami_core::{
-        Align, ButtonRole, ButtonStyle, Callback, Children, Cursor, DocumentTabsStyle, Element, ElementBuilder,
-        FileDrop, FileLookup, FlexDirection, FontWeight, For, GridPlacement, HeaderEdge, ImageFit, ImageSource,
-        InputPurpose, Justify, Key, KeyCode, Length, LengthExt, List, ListHandle, ListStyle, Modality, Modifiers,
-        MouseButton, NodeId, NodeRef, Orientation, Pixels, Placement, Point, Role, RowDrop, RowMoves, RowStore,
-        ScrollAxes, ScrollDelta, SelectionMode, Show, Size, Slot, Sort, SortOrder, Spacing, Suggestion, SurfaceHandle,
-        SurfaceInput, SurfaceSize, SystemCursor, Table, TableColumn, TabsStyle, TextAlign, TextDirection, TextStyle,
-        Track, Tree, Truncation, Tweak, Ui, VectorIcon, View, WindowFrame, WindowSize, node_ref, repeat, use_size,
-        use_viewport,
-    };
-    pub use mitsuami_reactive::{
-        Computed, IntoValue, Owner, Signal, Value, batch, computed, effect, inject, on_cleanup, provide, signal,
-        untrack, watch,
-    };
-    pub use mitsuami_widgets::{
-        Button, Checkbox, ColorWell, Column, Container, DocumentTab, DocumentTabs, FileIcon, GpuSurface, Grid, Group,
-        Icon, Image, MenuButton, NumberInput, PasswordInput, Popover, Progress, RadioGroup, Row, ScrollView,
-        SearchInput, Select, Separator, Sidebar, SidebarItem, SidebarSection, Slider, Spinner, Split, SplitButton,
-        Switch, Tab, Tabs, Text, TextArea, TextInput, ToggleButton, Toolbar, Window,
-    };
+    pub use mitsuami_widgets::prelude::*;
 }

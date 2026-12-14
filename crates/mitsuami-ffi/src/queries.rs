@@ -72,6 +72,24 @@ pub struct MimiPlatformMetrics {
     pub darkMode: MimiBool32,
     pub highContrast: MimiBool32,
     pub reducedMotion: MimiBool32,
+    /// The spacing scale, in points: what `MIMI_LENGTH_UNIT_SPACING`'s
+    /// `MIMI_SPACING_XS` to `MIMI_SPACING_XL`, and `MIMI_SPACING_INDENT`,
+    /// are on this platform.
+    pub spacingXs: f32,
+    pub spacingSm: f32,
+    pub spacingMd: f32,
+    pub spacingLg: f32,
+    pub spacingXl: f32,
+    pub spacingIndent: f32,
+    /// Where a tab view, a group without a title, one with a title and a
+    /// text area put their content, from their edges, in points; `start`
+    /// is the left.
+    pub tabInsets: MimiInsets,
+    pub groupInsets: MimiInsets,
+    pub titledGroupInsets: MimiInsets,
+    pub textAreaInsets: MimiInsets,
+    /// A split's divider's thickness, in points.
+    pub splitDivider: f32,
 }
 
 /// The platform's metrics now, as the instance's widgets read them.
@@ -110,9 +128,26 @@ pub unsafe extern "C" fn mimiGetPlatformMetrics(
             darkMode: events::flag(m.dark_mode),
             highContrast: events::flag(m.high_contrast),
             reducedMotion: events::flag(m.reduced_motion),
+            spacingXs: m.spacing.xs,
+            spacingSm: m.spacing.sm,
+            spacingMd: m.spacing.md,
+            spacingLg: m.spacing.lg,
+            spacingXl: m.spacing.xl,
+            spacingIndent: m.spacing.indent,
+            tabInsets: insets_of(m.tab_insets),
+            groupInsets: insets_of(m.group_insets),
+            titledGroupInsets: insets_of(m.titled_group_insets),
+            textAreaInsets: insets_of(m.text_area_insets),
+            splitDivider: m.split_divider,
         };
         Ok(())
     })
+}
+
+/// Insets as the API has them: `start` is the left, as the platform's
+/// are physical.
+fn insets_of(i: mitsuami::core::Insets) -> MimiInsets {
+    MimiInsets { top: i.top, end: i.right, bottom: i.bottom, start: i.left }
 }
 
 /// How many graphemes (characters as people see them, what

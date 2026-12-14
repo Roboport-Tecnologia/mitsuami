@@ -148,6 +148,9 @@ async fn choices_ranges_and_progress_built_on_the_calls(app: TestApp) {
     app.get_by_role(Role::Switch, "Wi-Fi").click().await;
     assert!(!on.get_untracked());
     assert!(app.get_by_role(Role::ProgressBar, "Upload").exists());
+    // The calls' side sees the platform the core does.
+    assert_eq!(plugin.ui.toolkit(), app.ui().toolkit());
+    assert_eq!(plugin.ui.metrics(), app.ui().metrics());
     assert_eq!(plugin.gaps(), Vec::<String>::new());
 }
 

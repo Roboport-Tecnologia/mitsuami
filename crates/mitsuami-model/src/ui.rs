@@ -72,6 +72,7 @@ pub trait Operations: Any {
     fn visible_rect(&self, id: NodeId) -> Option<Rect>;
     fn window_of(&self, id: NodeId) -> Option<NodeId>;
     fn metrics(&self) -> PlatformMetrics;
+    fn toolkit(&self) -> crate::backend::Toolkit;
 
     // ------------------------------------------------- focus and scrolling
 
@@ -316,6 +317,13 @@ impl Ui {
 
     pub fn metrics(&self) -> PlatformMetrics {
         self.0.metrics()
+    }
+
+    /// The toolkit the views show with, as the UI runs: what a view picks
+    /// a platform's own strings or behaviour by, where `platform!` can't
+    /// (a plug-in, built once for GTK's library and Qt's).
+    pub fn toolkit(&self) -> crate::backend::Toolkit {
+        self.0.toolkit()
     }
 
     // ------------------------------------------------- focus and scrolling

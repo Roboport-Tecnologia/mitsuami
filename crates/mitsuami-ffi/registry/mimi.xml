@@ -797,6 +797,17 @@
             <member><type>MimiBool32</type> <name>darkMode</name><comment>The user's settings: dark mode, more contrast, less motion.</comment></member>
             <member><type>MimiBool32</type> <name>highContrast</name></member>
             <member><type>MimiBool32</type> <name>reducedMotion</name></member>
+            <member><type>float</type> <name>spacingXs</name><comment>The spacing scale, in points: what `MIMI_LENGTH_UNIT_SPACING`'s `MIMI_SPACING_XS` to `MIMI_SPACING_XL`, and `MIMI_SPACING_INDENT`, are on this platform.</comment></member>
+            <member><type>float</type> <name>spacingSm</name></member>
+            <member><type>float</type> <name>spacingMd</name></member>
+            <member><type>float</type> <name>spacingLg</name></member>
+            <member><type>float</type> <name>spacingXl</name></member>
+            <member><type>float</type> <name>spacingIndent</name></member>
+            <member><type>MimiInsets</type> <name>tabInsets</name><comment>Where a tab view, a group without a title, one with a title and a text area put their content, from their edges, in points; `start` is the left.</comment></member>
+            <member><type>MimiInsets</type> <name>groupInsets</name></member>
+            <member><type>MimiInsets</type> <name>titledGroupInsets</name></member>
+            <member><type>MimiInsets</type> <name>textAreaInsets</name></member>
+            <member><type>float</type> <name>splitDivider</name><comment>A split's divider's thickness, in points.</comment></member>
         </type>
         <type category="struct" name="MimiAlertButton">
             <comment>One of an alert's buttons.</comment>
@@ -2470,6 +2481,12 @@ Plug-ins stay loaded for the process (§10), so the functions `mimiGetInstancePr
 `createInfo` points to a valid `MimiScrollViewCreateInfo`; `scrollView` and `content` are valid for writes.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiSetNodeUserData</name></proto>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
+            <param optional="true"><type>void</type>* <name>userData</name></param>
+            <comment>Gives a node the `userData` its events carry (`nodeUserData`), in place of what it was made with: for a node made by code that had none to give, such as a plug-in's views built in Rust. NULL takes it away. The app frees what it pointed to, at `NODE_DESTROYED` as ever.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetNodeDebugName</name></proto>
             <param kinds="all"><type>MimiNode</type> <name>node</name></param>
             <param optional="true" len="null-terminated">const <type>char</type>* <name>name</name></param>
@@ -3523,6 +3540,7 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <command name="mimiSetFileDrop"/>
             <command name="mimiCreateNode"/>
             <command name="mimiCreateScrollView"/>
+            <command name="mimiSetNodeUserData"/>
             <command name="mimiSetNodeDebugName"/>
             <command name="mimiDestroyNode"/>
             <command name="mimiAppendChildren"/>

@@ -1659,6 +1659,25 @@ async fn every_answer_gives_its_request(_app: TestApp) {
 }
 
 #[mitsuami_test::test]
+async fn a_nodes_user_data_can_be_given_after_it_is_made(app: TestApp) {
+    let instance = Instance::attach(app.ui());
+    let column = make(&instance, MIMI_NODE_KIND_CONTAINER, c"", c"column");
+    let button = make(&instance, MIMI_NODE_KIND_BUTTON, c"Go", c"made");
+    assert_eq!(append(column, &[button]), MIMI_SUCCESS);
+    app.mount(move || Adopt(column));
+    // What its events carry from then on.
+    assert_eq!(mimiSetNodeUserData(button, c"given".as_ptr() as *mut c_void), MIMI_SUCCESS);
+    heard();
+    app.get_by_role(Role::Button, "Go").click().await;
+    assert_eq!(heard(), ["click given"]);
+    // NULL takes it away.
+    assert_eq!(mimiSetNodeUserData(button, std::ptr::null_mut()), MIMI_SUCCESS);
+    app.get_by_role(Role::Button, "Go").click().await;
+    assert_eq!(heard(), ["click -"]);
+    assert_eq!(mimiSetNodeUserData(MimiNode(u64::MAX), std::ptr::null_mut()), MIMI_ERROR_HANDLE_INVALID);
+}
+
+#[mitsuami_test::test]
 async fn messages_name_what_was_found_and_which_node(app: TestApp) {
     let instance = Instance::attach(app.ui());
     let column = make(&instance, MIMI_NODE_KIND_CONTAINER, c"", c"column");
@@ -2886,6 +2905,15 @@ async fn services_report_how_they_went(app: TestApp) {
     assert_eq!((metrics.bodySize, metrics.captionSize), (theirs.font_sizes.body, theirs.font_sizes.caption));
     assert!(metrics.bodySize > 0.0 && metrics.scaleFactor > 0.0);
     assert_eq!(metrics.darkMode, if theirs.dark_mode { MIMI_TRUE } else { MIMI_FALSE });
+    // The spacing scale and containers' insets too, which a plug-in's
+    // views lay out with.
+    assert_eq!((metrics.spacingSm, metrics.spacingIndent), (theirs.spacing.sm, theirs.spacing.indent));
+    let area = theirs.text_area_insets;
+    assert_eq!(
+        (metrics.textAreaInsets.top, metrics.textAreaInsets.start, metrics.textAreaInsets.end),
+        (area.top, area.left, area.right)
+    );
+    assert_eq!(metrics.splitDivider, theirs.split_divider);
     // A fatal error on another thread than the instance's isn't shown
     // (AppKit can't there, and GTK would take the thread): it's refused,
     // and written to stderr.

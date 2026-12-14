@@ -3664,6 +3664,30 @@ struct MimiPlatformMetrics {
   MimiBool32 darkMode;
   MimiBool32 highContrast;
   MimiBool32 reducedMotion;
+  /**
+   * The spacing scale, in points: what `MIMI_LENGTH_UNIT_SPACING`'s
+   * `MIMI_SPACING_XS` to `MIMI_SPACING_XL`, and `MIMI_SPACING_INDENT`,
+   * are on this platform.
+   */
+  float spacingXs;
+  float spacingSm;
+  float spacingMd;
+  float spacingLg;
+  float spacingXl;
+  float spacingIndent;
+  /**
+   * Where a tab view, a group without a title, one with a title and a
+   * text area put their content, from their edges, in points; `start`
+   * is the left.
+   */
+  MimiInsets tabInsets;
+  MimiInsets groupInsets;
+  MimiInsets titledGroupInsets;
+  MimiInsets textAreaInsets;
+  /**
+   * A split's divider's thickness, in points.
+   */
+  float splitDivider;
 };
 
 /**
@@ -4546,6 +4570,7 @@ typedef MimiResult (*PFN_mimiCreateNode)(MimiInstance instance,
 typedef MimiResult (*PFN_mimiCreateScrollView)(
     MimiInstance instance, const MimiScrollViewCreateInfo* createInfo,
     MimiNode* scrollView, MimiNode* content);
+typedef MimiResult (*PFN_mimiSetNodeUserData)(MimiNode node, void* userData);
 typedef MimiResult (*PFN_mimiSetNodeDebugName)(MimiNode node, const char* name);
 typedef MimiResult (*PFN_mimiDestroyNode)(MimiNode node);
 typedef MimiResult (*PFN_mimiAppendChildren)(MimiNode parent,
@@ -5364,6 +5389,14 @@ MIMI_API MimiResult mimiCreateNode(MimiInstance instance,
 MIMI_API MimiResult mimiCreateScrollView(
     MimiInstance instance, const MimiScrollViewCreateInfo* createInfo,
     MimiNode* scrollView, MimiNode* content);
+
+/**
+ * Gives a node the `userData` its events carry (`nodeUserData`), in
+ * place of what it was made with: for a node made by code that had none
+ * to give, such as a plug-in's views built in Rust. NULL takes it away.
+ * The app frees what it pointed to, at `NODE_DESTROYED` as ever.
+ */
+MIMI_API MimiResult mimiSetNodeUserData(MimiNode node, void* userData);
 
 /**
  * Names a node for the debug messenger's messages only: a message about it

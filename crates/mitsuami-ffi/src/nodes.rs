@@ -348,6 +348,31 @@ pub unsafe extern "C" fn mimiCreateScrollView(
     })
 }
 
+/// Gives a node the `userData` its events carry (`nodeUserData`), in
+/// place of what it was made with: for a node made by code that had none
+/// to give, such as a plug-in's views built in Rust. NULL takes it away.
+/// The app frees what it pointed to, at `NODE_DESTROYED` as ever.
+///
+/// @errors node
+/// @param userData optional
+#[unsafe(no_mangle)]
+pub extern "C" fn mimiSetNodeUserData(node: MimiNode, userData: *mut c_void) -> MimiResult {
+    api("mimiSetNodeUserData", &[("node", node.0)], || {
+        kinds::node("mimiSetNodeUserData", "node", node)?;
+        crate::node(node)?;
+        STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            let nodes = &mut s.as_mut().expect("checked").nodes;
+            if userData.is_null() {
+                nodes.remove(&node.0);
+            } else {
+                nodes.insert(node.0, userData as usize);
+            }
+        });
+        Ok(())
+    })
+}
+
 /// Names a node for the debug messenger's messages only: a message about it
 /// carries the name in `nodeName`, and stderr's say it. NULL or empty takes
 /// the name away. It goes with the node.

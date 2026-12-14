@@ -3042,6 +3042,24 @@ pub struct MimiPlatformMetrics {
     pub darkMode: MimiBool32,
     pub highContrast: MimiBool32,
     pub reducedMotion: MimiBool32,
+    /// The spacing scale, in points: what `MIMI_LENGTH_UNIT_SPACING`'s
+    /// `MIMI_SPACING_XS` to `MIMI_SPACING_XL`, and `MIMI_SPACING_INDENT`,
+    /// are on this platform.
+    pub spacingXs: f32,
+    pub spacingSm: f32,
+    pub spacingMd: f32,
+    pub spacingLg: f32,
+    pub spacingXl: f32,
+    pub spacingIndent: f32,
+    /// Where a tab view, a group without a title, one with a title and a
+    /// text area put their content, from their edges, in points; `start`
+    /// is the left.
+    pub tabInsets: MimiInsets,
+    pub groupInsets: MimiInsets,
+    pub titledGroupInsets: MimiInsets,
+    pub textAreaInsets: MimiInsets,
+    /// A split's divider's thickness, in points.
+    pub splitDivider: f32,
 }
 
 impl Default for MimiPlatformMetrics {
@@ -4879,6 +4897,11 @@ pub struct Api {
     ///
     /// `name` is null or a NUL-terminated string.
     pub mimiSetNodeDebugName: unsafe extern "C" fn(node: MimiNode, name: *const c_char) -> MimiResult,
+    /// Gives a node the `userData` its events carry (`nodeUserData`), in
+    /// place of what it was made with: for a node made by code that had none
+    /// to give, such as a plug-in's views built in Rust. NULL takes it away.
+    /// The app frees what it pointed to, at `NODE_DESTROYED` as ever.
+    pub mimiSetNodeUserData: unsafe extern "C" fn(node: MimiNode, userData: *mut c_void) -> MimiResult,
     /// Sets one of a node's numbers.
     pub mimiSetNumberProperty:
         unsafe extern "C" fn(node: MimiNode, property: MimiNumberProperty, value: f64) -> MimiResult,
@@ -6034,6 +6057,12 @@ impl Api {
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(node: MimiNode, name: *const c_char) -> MimiResult,
                 >(find(c"mimiSetNodeDebugName")?)
+            },
+            mimiSetNodeUserData: unsafe {
+                core::mem::transmute::<
+                    unsafe extern "C" fn(),
+                    unsafe extern "C" fn(node: MimiNode, userData: *mut c_void) -> MimiResult,
+                >(find(c"mimiSetNodeUserData")?)
             },
             mimiSetNumberProperty: unsafe {
                 core::mem::transmute::<

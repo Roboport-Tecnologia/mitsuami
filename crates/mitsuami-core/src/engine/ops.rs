@@ -119,6 +119,10 @@ impl Operations for Core {
         Core::metrics(self)
     }
 
+    fn toolkit(&self) -> crate::backend::Toolkit {
+        Core::toolkit(self)
+    }
+
     fn focus(&self, id: NodeId) {
         Core::focus(self, id);
     }

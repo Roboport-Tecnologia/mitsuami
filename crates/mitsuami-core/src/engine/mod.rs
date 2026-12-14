@@ -437,6 +437,11 @@ impl Core {
         self.inner.borrow().metrics.clone()
     }
 
+    /// The toolkit the backend shows views with.
+    pub fn toolkit(&self) -> crate::backend::Toolkit {
+        self.inner.borrow().backend.toolkit().unwrap_or_else(crate::backend::Toolkit::of_target)
+    }
+
     // --------------------------------------------------------- localization
 
     /// The app's translations (`locales!`). Set them before the app's

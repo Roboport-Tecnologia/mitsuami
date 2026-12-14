@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use mitsuami_model::a11y::A11yProps;
-use mitsuami_model::backend::{FontSizes, PlatformMetrics};
+use mitsuami_model::backend::{FontSizes, PlatformMetrics, Toolkit};
 use mitsuami_model::command::{EventValue, UiEvent};
 use mitsuami_model::draw::Color;
 use mitsuami_model::geometry::{Insets, Point, Rect, Size, WindowSize};
@@ -73,6 +73,15 @@ impl Calls {
             post(instance, Some(poll), raw as *mut c_void);
         }));
         Ui::from_operations(calls)
+    }
+
+    /// Gives node `id` the `userData` its C events carry, as a C caller
+    /// makes nodes with one: what a plug-in's C functions promise for the
+    /// nodes its views make.
+    // The pointer is handed back in events, never read here.
+    #[allow(clippy::not_unsafe_ptr_arg_deref)]
+    pub fn set_user_data(&self, id: NodeId, user_data: *mut c_void) {
+        self.ok(unsafe { (self.api.mimiSetNodeUserData)(node(id), user_data) });
     }
 
     /// What the calls couldn't carry, in the order it came up.
@@ -528,10 +537,17 @@ impl Operations for Calls {
     fn metrics(&self) -> PlatformMetrics {
         let mut m = sys::MimiPlatformMetrics { r#type: sys::MIMI_TYPE_PLATFORM_METRICS, ..Default::default() };
         self.ok(unsafe { (self.api.mimiGetPlatformMetrics)(self.instance, &mut m) });
-        self.gap("the platform's spacing scale and containers' insets in its metrics");
+        let insets = |i: sys::MimiInsets| Insets { top: i.top, right: i.end, bottom: i.bottom, left: i.start };
         PlatformMetrics {
             scale_factor: m.scaleFactor,
-            spacing: SpacingScale { xs: 4.0, sm: 8.0, md: 12.0, lg: 16.0, xl: 24.0, indent: 16.0 },
+            spacing: SpacingScale {
+                xs: m.spacingXs,
+                sm: m.spacingSm,
+                md: m.spacingMd,
+                lg: m.spacingLg,
+                xl: m.spacingXl,
+                indent: m.spacingIndent,
+            },
             font_sizes: FontSizes {
                 large_title: m.largeTitleSize,
                 title: m.titleSize,
@@ -544,11 +560,20 @@ impl Operations for Calls {
             dark_mode: m.darkMode != sys::MIMI_FALSE,
             high_contrast: m.highContrast != sys::MIMI_FALSE,
             reduced_motion: m.reducedMotion != sys::MIMI_FALSE,
-            tab_insets: Insets::default(),
-            group_insets: Insets::default(),
-            titled_group_insets: Insets::default(),
-            split_divider: 1.0,
-            text_area_insets: Insets::default(),
+            tab_insets: insets(m.tabInsets),
+            group_insets: insets(m.groupInsets),
+            titled_group_insets: insets(m.titledGroupInsets),
+            split_divider: m.splitDivider,
+            text_area_insets: insets(m.textAreaInsets),
+        }
+    }
+
+    fn toolkit(&self) -> Toolkit {
+        match unsafe { (self.api.mimiGetToolkit)() } {
+            sys::MIMI_TOOLKIT_APPKIT => Toolkit::AppKit,
+            sys::MIMI_TOOLKIT_WINUI => Toolkit::WinUi,
+            sys::MIMI_TOOLKIT_QT => Toolkit::Qt,
+            _ => Toolkit::Gtk,
         }
     }
 

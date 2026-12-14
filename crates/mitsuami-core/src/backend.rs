@@ -81,6 +81,12 @@ pub trait Backend {
 
     fn metrics(&self) -> PlatformMetrics;
 
+    /// The toolkit it shows views with, where it isn't the target's own
+    /// (`Toolkit::of_target`): Kirigami's, on Linux.
+    fn toolkit(&self) -> Option<crate::backend::Toolkit> {
+        None
+    }
+
     /// Where this `Group` puts its content, if not where the metrics'
     /// `group_insets` or `titled_group_insets` say: a tweak can move its
     /// heading or change its border. Asked when the group is measured.

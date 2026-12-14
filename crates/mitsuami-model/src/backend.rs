@@ -195,3 +195,33 @@ pub enum CaptureError {
     Unsupported,
     Failed(String),
 }
+
+/// The toolkit a UI shows its views with. A view that picks the platform's
+/// own strings or behaviour asks it at run time (`Ui::toolkit`): a
+/// plug-in's views are built once for every library of their platform,
+/// GTK's and Qt's alike on Linux, where `platform!` chose at compile time.
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Toolkit {
+    /// AppKit, on macOS.
+    AppKit,
+    /// WinUI 3, on Windows.
+    WinUi,
+    /// GTK 4 and libadwaita, on Linux.
+    Gtk,
+    /// Qt Quick and Kirigami, on Linux.
+    Qt,
+}
+
+impl Toolkit {
+    /// The target's own: GTK on Linux, where Qt is a backend's to say.
+    pub fn of_target() -> Toolkit {
+        #[cfg(target_os = "macos")]
+        let toolkit = Toolkit::AppKit;
+        #[cfg(windows)]
+        let toolkit = Toolkit::WinUi;
+        #[cfg(not(any(target_os = "macos", windows)))]
+        let toolkit = Toolkit::Gtk;
+        toolkit
+    }
+}
