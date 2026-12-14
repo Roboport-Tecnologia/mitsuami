@@ -281,6 +281,14 @@ impl AppKitBackend {
             }
             (A11yAction::Focus, _) => {
                 let view = self.state.borrow().nodes.get(&id).map(|n| n.widget.key_view()).unwrap_or(widget_view);
+                // A surface takes focus only when it takes input. AppKit's
+                // `makeFirstResponder:` says yes for a view that refuses (the
+                // window takes it then), so ask the view first.
+                let surface =
+                    matches!(self.state.borrow().nodes.get(&id).map(|n| &n.widget), Some(Widget::GpuSurface(_)));
+                if surface && !view.acceptsFirstResponder() {
+                    return Err(ActionError::Unsupported);
+                }
                 let window = view.window().ok_or(ActionError::Unsupported)?;
                 if !window.makeFirstResponder(Some(&view)) {
                     return Err(ActionError::Unsupported);
