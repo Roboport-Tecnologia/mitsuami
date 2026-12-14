@@ -201,6 +201,7 @@ pub unsafe extern "C" fn mimiEnumerateInstanceExtensionProperties(
     properties: *mut MimiExtensionProperties,
 ) -> MimiResult {
     api("mimiEnumerateInstanceExtensionProperties", &[], || {
+        plugins::discover();
         extend::check_listed()?;
         let all = extend::all();
         let count = unsafe { out_ref(propertyCountOutput, "propertyCountOutput")? };
@@ -337,6 +338,7 @@ pub unsafe extern "C" fn mimiCreateInstance(
     let messenger = unsafe { chained_messenger(createInfo) };
     api_to(messenger, "mimiCreateInstance", &[], || {
         let out = unsafe { out_ref(instance, "instance")? };
+        plugins::discover();
         extend::check_listed()?;
         let (info, chain) = unsafe { input(createInfo, "createInfo", &[MIMI_TYPE_DEBUG_MESSENGER_CREATE_INFO])? };
         for (_, ptr) in &chain {
@@ -410,6 +412,9 @@ pub unsafe extern "C" fn mimiCreateInstance(
                 callback: info.pfnEventCallback,
                 user: info.userData as usize,
                 nodes: HashMap::new(),
+                listeners: HashMap::new(),
+                request_listeners: HashMap::new(),
+                timer_listeners: HashMap::new(),
                 destroyed: VecDeque::new(),
                 waker: None,
                 tab_titles: HashMap::new(),
@@ -573,6 +578,19 @@ unsafe fn enabled_extensions(info: &MimiInstanceCreateInfo) -> Result<Vec<&'stat
             return Err(Error::of("enabledExtensionNames", "twice", format!("{name} is enabled twice")));
         }
         enabled.push(extension);
+    }
+    // What a plug-in builds on where the library has it comes with it,
+    // and what that builds on: the app needn't know which.
+    let mut at = 0;
+    while at < enabled.len() {
+        for used in extend::uses(enabled[at].name) {
+            if !enabled.iter().any(|e| e.name == used)
+                && let Some(extension) = extend::all().into_iter().find(|e| e.name == used)
+            {
+                enabled.push(extension);
+            }
+        }
+        at += 1;
     }
     for extension in &enabled {
         if let Some(missing) = extension.requires.iter().find(|r| !enabled.iter().any(|e| e.name == **r)) {
@@ -800,6 +818,12 @@ pub extern "C" fn mimiDestroyInstance(instance: MimiInstance) -> MimiResult {
 
 /// Lets go of the instance's state: another may be made.
 fn forget() {
+    // A listener always hears its node's end, where what follows the node
+    // is let go of. The run's end told them (`events::end`); an instance
+    // destroyed without one (a host that ran the `Ui` itself and didn't
+    // detach) tells them now, while its calls still work. The app isn't
+    // told: its nodes are the host's `Ui`'s, and live on.
+    events::end_listeners();
     let state = STATE.with(|s| s.borrow_mut().take());
     if let Some(state) = state {
         for owner in state.observers.into_iter().chain(state.tray).chain(state.sizes.into_values()) {

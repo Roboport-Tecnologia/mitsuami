@@ -140,7 +140,7 @@ pub const MIMI_LAYOUT_GRID_COLUMN_BIT: MimiLayoutFlags = 0x1000000;
 pub const MIMI_LAYOUT_ASPECT_RATIO_BIT: MimiLayoutFlags = 0x2000000;
 /// `justifySelf`: where a grid's child sits across its cell.
 pub const MIMI_LAYOUT_JUSTIFY_SELF_BIT: MimiLayoutFlags = 0x4000000;
-const ALL_BITS: MimiLayoutFlags = 0x7ffffff;
+pub(crate) const ALL_BITS: MimiLayoutFlags = 0x7ffffff;
 
 /// Where a grid's child goes along one of its axes, as CSS's `grid-row`
 /// and `grid-column`: from line `start` (1 is the first; a negative one

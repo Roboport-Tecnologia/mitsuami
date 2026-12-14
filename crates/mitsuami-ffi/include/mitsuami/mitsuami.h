@@ -85,6 +85,18 @@ typedef uint64_t MimiFlags64;
  */
 #define MIMI_MAX_EXTENSION_NAME_SIZE ((size_t)128)
 /**
+ * The numbers of extensions nobody reserved: one in the works, or an
+ * app's own. Their tag starts with `X` (`MIMI_XBTV_editor`), which no
+ * reserved tag does, and they're picked without asking: two that picked
+ * the same can't both be registered.
+ */
+#define MIMI_ADHOC_EXTENSION_NUMBER_FIRST ((uint32_t)10000)
+/**
+ * The last number of the range `MIMI_ADHOC_EXTENSION_NUMBER_FIRST`
+ * starts.
+ */
+#define MIMI_ADHOC_EXTENSION_NUMBER_LAST ((uint32_t)20000)
+/**
  * The size of the buffer `mimiResultToString` writes.
  */
 #define MIMI_MAX_RESULT_STRING_SIZE ((size_t)64)
@@ -1616,6 +1628,9 @@ enum {
   MIMI_TYPE_DEBUG_MESSENGER_CREATE_INFO = 2,
   MIMI_TYPE_DEBUG_MESSENGER_CALLBACK_DATA = 3,
   MIMI_TYPE_EXTENSION_PROPERTIES = 4,
+  MIMI_TYPE_EXTENSION_REGISTRATION_INFO = 5,
+  MIMI_TYPE_REQUEST_CREATE_INFO = 6,
+  MIMI_TYPE_EXTENSION_LOAD_INFO = 7,
   MIMI_TYPE_NODE_CREATE_INFO = 10,
   MIMI_TYPE_WINDOW_CREATE_INFO = 11,
   MIMI_TYPE_SCROLL_VIEW_CREATE_INFO = 12,
@@ -1901,6 +1916,11 @@ typedef MimiFlags64 MimiNodeCreateFlags;
 typedef MimiFlags64 MimiScrollViewCreateFlags;
 
 /**
+ * `MimiExtensionRegistrationInfo`'s flags: none yet.
+ */
+typedef MimiFlags64 MimiExtensionRegistrationFlags;
+
+/**
  * The modifiers a shortcut holds down: a new modifier is a new bit.
  */
 typedef MimiFlags64 MimiShortcutModifierFlags;
@@ -1951,6 +1971,11 @@ typedef MimiFlags64 MimiTrashFlags;
  * `MimiNotificationInfo`'s flags: none yet.
  */
 typedef MimiFlags64 MimiNotificationFlags;
+
+/**
+ * `MimiRequestCreateInfo`'s flags: none yet.
+ */
+typedef MimiFlags64 MimiRequestCreateFlags;
 
 /**
  * Where a list's or tree's rows can be dragged to, within it.
@@ -2119,6 +2144,9 @@ typedef struct MimiTrayInfo MimiTrayInfo;
 typedef struct MimiFileDropInfo MimiFileDropInfo;
 typedef struct MimiNodeCreateInfo MimiNodeCreateInfo;
 typedef struct MimiScrollViewCreateInfo MimiScrollViewCreateInfo;
+typedef struct MimiExtensionFunction MimiExtensionFunction;
+typedef struct MimiExtensionRegistrationInfo MimiExtensionRegistrationInfo;
+typedef struct MimiExtensionLoadInfo MimiExtensionLoadInfo;
 typedef struct MimiColor MimiColor;
 typedef struct MimiShortcut MimiShortcut;
 typedef struct MimiInsets MimiInsets;
@@ -2131,6 +2159,7 @@ typedef struct MimiSaveFileDialogInfo MimiSaveFileDialogInfo;
 typedef struct MimiLaunchInfo MimiLaunchInfo;
 typedef struct MimiTrashInfo MimiTrashInfo;
 typedef struct MimiNotificationInfo MimiNotificationInfo;
+typedef struct MimiRequestCreateInfo MimiRequestCreateInfo;
 typedef struct MimiEventDataRowSelectionChanged
     MimiEventDataRowSelectionChanged;
 typedef struct MimiEventDataRowActivated MimiEventDataRowActivated;
@@ -2179,6 +2208,16 @@ typedef void (*PFN_mimiDrawCallback)(MimiNode node, MimiCanvas canvas,
                                      MimiExtent2Df size, void* userData);
 
 /**
+ * A node's listener, called with each event about a node before the
+ * app's callback is: what made a control out of nodes (an extension)
+ * follows them with it, as the app follows its own with `userData`. It
+ * may make the calls the event callback may. Strings and arrays in the
+ * event live until it returns.
+ */
+typedef void (*PFN_mimiNodeListener)(const MimiEventDataBaseHeader* event,
+                                     void* userData);
+
+/**
  * Called with each event, on the instance's thread: see
  * `MimiEventDataBaseHeader`. The event and what it points to live until
  * it returns.
@@ -2214,6 +2253,35 @@ typedef void (*PFN_mimiBuildRowCallback)(MimiNode list, MimiNode row,
                                          MimiRowKey key, void* userData);
 
 /**
+ * A function by name, as `mimiGetInstanceProcAddr` gives one, for a
+ * plug-in: with `MIMI_NULL_HANDLE` it gives every core function, not
+ * only those that need no instance, as a plug-in is loaded before there
+ * is one and its functions are called with nothing but a node. With an
+ * instance, those and the functions of the extensions it enabled.
+ */
+typedef MimiResult (*PFN_mimiGetProcAddr)(MimiInstance instance,
+                                          const char* name,
+                                          PFN_mimiVoidFunction* function);
+
+/**
+ * What a plug-in's library exports as `mimiExtensionMain`: called once
+ * as the library is loaded. It keeps `loadInfo->pfnGetProcAddr`
+ * and calls `mimiRegisterExtension` for each extension it holds. What it
+ * returns but `MIMI_SUCCESS` fails the load. `loadInfo` lives until it
+ * returns.
+ */
+typedef MimiResult (*PFN_mimiExtensionMain)(
+    const MimiExtensionLoadInfo* loadInfo);
+
+/**
+ * Called when a request `mimiCreateRequest` made is cancelled (by the
+ * app, the end of its node, or of the instance), before its cancelled
+ * answer is sent: what waits for it stops. It must not answer it.
+ */
+typedef void (*PFN_mimiRequestCancelled)(MimiRequest request,
+                                         void* extensionData);
+
+/**
  * Builds a cell's content as the platform shows its row, as
  * `PFN_mimiBuildRowCallback` builds a list's row: `cell` is the table's
  * own container for it, and `column` its column's index. `userData` is
@@ -2222,6 +2290,12 @@ typedef void (*PFN_mimiBuildRowCallback)(MimiNode list, MimiNode row,
 typedef void (*PFN_mimiBuildCellCallback)(MimiNode table, MimiNode cell,
                                           MimiRowKey key, uint32_t column,
                                           void* userData);
+
+/**
+ * Called on the instance's thread with what `mimiPostCallback` was
+ * given. It may make the calls the event callback may.
+ */
+typedef void (*PFN_mimiPostedCallback)(void* userData);
 
 /**
  * A size, in points.
@@ -3473,6 +3547,86 @@ struct MimiScrollViewCreateInfo {
 };
 
 /**
+ * A function an extension adds, as `mimiGetInstanceProcAddr` gives it to
+ * an instance that enabled the extension.
+ */
+struct MimiExtensionFunction {
+  /**
+   * Its name, ending in the extension's tag (`"mimiCreateChartACME"`).
+   */
+  const char* name;
+  PFN_mimiVoidFunction pfnFunction;
+};
+
+/**
+ * What `mimiRegisterExtension` registers: an extension a plug-in holds.
+ */
+struct MimiExtensionRegistrationInfo {
+  MimiStructureType type;
+  const void* next;
+  /**
+   * Reserved: 0.
+   */
+  MimiExtensionRegistrationFlags flags;
+  /**
+   * The API version the plug-in was written against
+   * (`MIMI_CURRENT_API_VERSION`): the newest it calls.
+   */
+  MimiVersion apiVersion;
+  /**
+   * `MIMI_<TAG>_<name>`, as the registry reserves it, or with a tag
+   * that starts with `X` for a number nobody reserved.
+   */
+  const char* extensionName;
+  /**
+   * Its own version, which `mimiEnumerateInstanceExtensionProperties`
+   * gives.
+   */
+  uint32_t extensionVersion;
+  /**
+   * Its number: its values are `1000000000 + (number - 1) * 1000` and
+   * the 999 after. The one the registry reserved for its name, or one
+   * of `MIMI_ADHOC_EXTENSION_NUMBER_FIRST` to `…_LAST`.
+   */
+  uint32_t extensionNumber;
+  uint32_t requiredExtensionCount;
+  /**
+   * The extensions that must be enabled with it.
+   */
+  const char* const* requiredExtensionNames;
+  uint32_t functionCount;
+  const MimiExtensionFunction* functions;
+  uint32_t usedExtensionCount;
+  /**
+   * The extensions it builds on where the library has them, which an
+   * instance that enables it enables with it: what differs by
+   * platform (a GPU surface's handles), so the app needn't know which.
+   * One the library hasn't is passed over.
+   */
+  const char* const* usedExtensionNames;
+};
+
+/**
+ * What a plug-in's `mimiExtensionMain` is given: the library that loads
+ * it.
+ */
+struct MimiExtensionLoadInfo {
+  MimiStructureType type;
+  const void* next;
+  /**
+   * The library's API version (`mimiGetApiVersion`): a plug-in that
+   * needs a newer one fails its load.
+   */
+  MimiVersion apiVersion;
+  /**
+   * How the plug-in gets the API's functions. It links no `mimi*`
+   * function: it gets each through this, so it works in any library
+   * that has the API, whatever its name.
+   */
+  PFN_mimiGetProcAddr pfnGetProcAddr;
+};
+
+/**
  * Distances in from each side of a box, in points, by where text starts
  * and ends.
  */
@@ -3674,6 +3828,43 @@ struct MimiNotificationInfo {
   const char* id;
   const char* title;
   const char* body;
+};
+
+/**
+ * What `mimiCreateRequest` makes: a request of an extension's, answered
+ * by an event of its own.
+ */
+struct MimiRequestCreateInfo {
+  MimiStructureType type;
+  const void* next;
+  /**
+   * Reserved: 0.
+   */
+  MimiRequestCreateFlags flags;
+  /**
+   * The node the request is about: destroyed, the request is
+   * cancelled. `MIMI_NULL_HANDLE`: none.
+   */
+  MimiNode node;
+  /**
+   * The app's, given back in the answer.
+   */
+  void* userData;
+  /**
+   * The answer's `type`: an event of the extension's, 200 to 299 in
+   * its range.
+   */
+  MimiStructureType answerType;
+  /**
+   * The answer's size in bytes: a cancelled answer is that many, zero
+   * after its header (`MimiEventDataRequestHeader`).
+   */
+  uint32_t answerSize;
+  PFN_mimiRequestCancelled pfnCancelled;
+  /**
+   * Given to `pfnCancelled`.
+   */
+  void* extensionData;
 };
 
 /**
@@ -4234,6 +4425,56 @@ typedef MimiResult (*PFN_mimiGetEventNode)(const MimiEventDataBaseHeader* event,
                                            MimiEventDataNodeHeader* header);
 typedef MimiResult (*PFN_mimiGetEventRequest)(
     const MimiEventDataBaseHeader* event, MimiEventDataRequestHeader* header);
+typedef MimiResult (*PFN_mimiGetNodeListenerData)(
+    MimiNode node, PFN_mimiNodeListener pfnListener, MimiBool32* found,
+    void** userData);
+typedef MimiResult (*PFN_mimiAddNodeListener)(MimiNode node,
+                                              PFN_mimiNodeListener pfnListener,
+                                              void* userData);
+typedef MimiResult (*PFN_mimiGetTextProperty)(MimiNode node,
+                                              MimiTextProperty property,
+                                              uint32_t capacityInput,
+                                              uint32_t* countOutput,
+                                              char* buffer);
+typedef MimiResult (*PFN_mimiGetBoolProperty)(MimiNode node,
+                                              MimiBoolProperty property,
+                                              MimiBool32* set,
+                                              MimiBool32* value);
+typedef MimiResult (*PFN_mimiGetNumberProperty)(MimiNode node,
+                                                MimiNumberProperty property,
+                                                MimiBool32* set, double* value);
+typedef MimiResult (*PFN_mimiGetNumberRange)(MimiNode node, MimiBool32* set,
+                                             double* min, double* max,
+                                             double* step);
+typedef MimiResult (*PFN_mimiGetEnumProperty)(MimiNode node,
+                                              MimiEnumProperty property,
+                                              MimiBool32* set, int32_t* value);
+typedef MimiResult (*PFN_mimiGetColorProperty)(MimiNode node,
+                                               MimiColorProperty property,
+                                               MimiBool32* set,
+                                               MimiColor* value);
+typedef MimiResult (*PFN_mimiGetStringsProperty)(
+    MimiNode node, MimiStringsProperty property, uint32_t index,
+    uint32_t* valueCount, uint32_t capacityInput, uint32_t* countOutput,
+    char* buffer);
+typedef MimiResult (*PFN_mimiGetIndexProperty)(MimiNode node,
+                                               MimiIndexProperty property,
+                                               MimiBool32* set, int32_t* index);
+typedef MimiResult (*PFN_mimiGetLayout)(MimiNode node,
+                                        MimiLayoutInfo* layoutInfo);
+typedef MimiResult (*PFN_mimiGetGridTracks)(MimiNode node, MimiLayoutFlags axis,
+                                            uint32_t trackCapacityInput,
+                                            uint32_t* trackCountOutput,
+                                            MimiTrack* tracks);
+typedef MimiResult (*PFN_mimiGetSuggestions)(
+    MimiNode node, uint32_t index, uint32_t* suggestionCount,
+    uint32_t titleCapacityInput, uint32_t* titleCountOutput, char* title,
+    uint32_t detailCapacityInput, uint32_t* detailCountOutput, char* detail);
+typedef MimiResult (*PFN_mimiGetKeys)(MimiNode node, uint32_t keyCapacityInput,
+                                      uint32_t* keyCountOutput,
+                                      MimiShortcut* keys);
+typedef MimiResult (*PFN_mimiGetA11yRole)(MimiNode node, MimiA11yRole* role);
+typedef MimiResult (*PFN_mimiGetA11yLabelledBy)(MimiNode node, MimiNode* label);
 typedef MimiResult (*PFN_mimiSetImagePixels)(MimiNode image,
                                              const MimiImagePixels* pixels);
 typedef MimiResult (*PFN_mimiSetVectorIcon)(MimiNode node, const char* pathData,
@@ -4315,6 +4556,17 @@ typedef MimiBool32 (*PFN_mimiIsNodeValid)(MimiNode node);
 typedef MimiResult (*PFN_mimiGetNodeInstance)(MimiNode node,
                                               MimiInstance* instance);
 typedef MimiResult (*PFN_mimiGetNodeKind)(MimiNode node, MimiNodeKind* kind);
+typedef MimiResult (*PFN_mimiRegisterExtension)(
+    const MimiExtensionRegistrationInfo* registrationInfo);
+typedef MimiResult (*PFN_mimiIsExtensionEnabled)(MimiInstance instance,
+                                                 const char* extensionName,
+                                                 MimiBool32* enabled);
+typedef MimiResult (*PFN_mimiSubmitDebugMessage)(
+    MimiInstance instance, MimiDebugMessageSeverityFlags messageSeverity,
+    const MimiDebugMessengerCallbackData* callbackData);
+typedef MimiResult (*PFN_mimiEmitEvent)(MimiInstance instance,
+                                        const MimiEventDataBaseHeader* event);
+typedef MimiResult (*PFN_mimiLoadExtensionLibrary)(const char* path);
 typedef MimiResult (*PFN_mimiSetTextProperty)(MimiNode node,
                                               MimiTextProperty property,
                                               const char* value);
@@ -4397,6 +4649,13 @@ typedef MimiResult (*PFN_mimiCaptureWindow)(MimiNode window, const char* path,
                                             MimiRequest* request);
 typedef MimiResult (*PFN_mimiShowFatalError)(const char* title,
                                              const char* message);
+typedef MimiResult (*PFN_mimiCreateRequest)(
+    MimiInstance instance, const MimiRequestCreateInfo* createInfo,
+    MimiRequest* request);
+typedef MimiResult (*PFN_mimiAnswerRequest)(
+    MimiRequest request, const MimiEventDataBaseHeader* answer);
+typedef MimiResult (*PFN_mimiSetRequestListener)(
+    MimiRequest request, PFN_mimiNodeListener pfnListener, void* userData);
 typedef MimiResult (*PFN_mimiResultToString)(
     MimiResult value, char buffer[MIMI_MAX_RESULT_STRING_SIZE]);
 typedef MimiResult (*PFN_mimiSetRowSelection)(MimiNode node, uint32_t rowCount,
@@ -4441,6 +4700,12 @@ typedef MimiResult (*PFN_mimiGetTimerUserData)(MimiTimer timer,
                                                void** userData);
 typedef MimiResult (*PFN_mimiDestroyTimer)(MimiTimer timer);
 typedef MimiResult (*PFN_mimiPostEvent)(MimiInstance instance, void* userData);
+typedef MimiResult (*PFN_mimiPostCallback)(MimiInstance instance,
+                                           PFN_mimiPostedCallback pfnCallback,
+                                           void* userData);
+typedef MimiResult (*PFN_mimiSetTimerListener)(MimiTimer timer,
+                                               PFN_mimiNodeListener pfnListener,
+                                               void* userData);
 typedef MimiResult (*PFN_mimiCreateTree)(MimiInstance instance,
                                          const MimiTreeCreateInfo* createInfo,
                                          MimiNode* tree);
@@ -4558,6 +4823,201 @@ MIMI_API MimiResult mimiGetEventNode(const MimiEventDataBaseHeader* event,
  */
 MIMI_API MimiResult mimiGetEventRequest(const MimiEventDataBaseHeader* event,
                                         MimiEventDataRequestHeader* header);
+
+/**
+ * The `userData` a listener was added to `node` with: where what follows
+ * a node keeps its state, found again from the node alone, as the app
+ * finds its own in an event's `nodeUserData`. `pfnListener` is the key,
+ * so each finds only its own. `*found` says whether `node` has that
+ * listener; without it, or once the node is gone, it's false and
+ * `*userData` NULL, and nothing is said to the messenger, as
+ * `mimiIsNodeValid` says nothing: asking is how a control's functions
+ * tell their own nodes from others. Added twice, the first.
+ *
+ * `found` and `userData` are valid for writes.
+ */
+MIMI_API MimiResult mimiGetNodeListenerData(MimiNode node,
+                                            PFN_mimiNodeListener pfnListener,
+                                            MimiBool32* found, void** userData);
+
+/**
+ * Calls `pfnListener` with each event about `node` from now on, before
+ * the app's callback gets it, `MIMI_TYPE_EVENT_DATA_NODE_DESTROYED`
+ * last: for extensions, whose controls are made of nodes the app hears
+ * from too. `userData` is the listener's own; the node's stays the
+ * app's. A node has as many listeners as were added, called in that
+ * order, and they go with it: there's no removing one. A listener hears
+ * an event; it can't keep it from the app.
+ */
+MIMI_API MimiResult mimiAddNodeListener(MimiNode node,
+                                        PFN_mimiNodeListener pfnListener,
+                                        void* userData);
+
+/**
+ * One of a node's texts, by the two-call idiom (§8): what
+ * `mimiSetTextProperty` set, or the user typed since. One never set is
+ * empty. A path is in the platform's encoding, as it's set.
+ *
+ * `countOutput` is valid for a write; `buffer` holds `capacityInput`
+ * bytes.
+ */
+MIMI_API MimiResult mimiGetTextProperty(MimiNode node,
+                                        MimiTextProperty property,
+                                        uint32_t capacityInput,
+                                        uint32_t* countOutput, char* buffer);
+
+/**
+ * One of a node's flags: what `mimiSetBoolProperty` set, or the user
+ * changed since (a checkbox ticked, a window maximized). `*set`, if
+ * given, is whether the node has a value of its own; without one,
+ * `*value` is the property's default, and false where that's the
+ * platform's own.
+ *
+ * `set` is null or valid for a write; `value` is valid for a write.
+ */
+MIMI_API MimiResult mimiGetBoolProperty(MimiNode node,
+                                        MimiBoolProperty property,
+                                        MimiBool32* set, MimiBool32* value);
+
+/**
+ * One of a node's numbers: what `mimiSetNumberProperty` set, or the user
+ * changed since (a slider dragged). `*set`, if given, is whether the node
+ * has a value of its own; without one, `*value` is the property's
+ * default, and 0 where that's the platform's own.
+ *
+ * `set` is null or valid for a write; `value` is valid for a write.
+ */
+MIMI_API MimiResult mimiGetNumberProperty(MimiNode node,
+                                          MimiNumberProperty property,
+                                          MimiBool32* set, double* value);
+
+/**
+ * A node's range, as `mimiSetNumberRange` set it: `*step` is 0 for none.
+ * `*set`, if given, is whether it was set; without, each is 0 and the
+ * range is the platform's own.
+ *
+ * `set` is null or valid for a write; `min`, `max` and `step` are valid
+ * for writes.
+ */
+MIMI_API MimiResult mimiGetNumberRange(MimiNode node, MimiBool32* set,
+                                       double* min, double* max, double* step);
+
+/**
+ * One of a node's choices: what `mimiSetEnumProperty` set, a value of the
+ * enum the property names. `*set`, if given, is whether the node has a
+ * value of its own; without one, `*value` is the property's default.
+ *
+ * `set` is null or valid for a write; `value` is valid for a write.
+ */
+MIMI_API MimiResult mimiGetEnumProperty(MimiNode node,
+                                        MimiEnumProperty property,
+                                        MimiBool32* set, int32_t* value);
+
+/**
+ * One of a node's colours: what `mimiSetColorProperty` set, or the user
+ * picked since (a colour well). `*set`, if given, is whether the node has
+ * a colour of its own; without one it's the platform's, and `*value` is
+ * zero.
+ *
+ * `set` is null or valid for a write; `value` is valid for a write.
+ */
+MIMI_API MimiResult mimiGetColorProperty(MimiNode node,
+                                         MimiColorProperty property,
+                                         MimiBool32* set, MimiColor* value);
+
+/**
+ * One of a node's lists of strings: `*valueCount` is how many it has
+ * (0 for one never set), and the string at `index`, if there's one, is
+ * given by the two-call idiom (§8). With `index` past the last, only the
+ * count is: `*countOutput` is 0.
+ *
+ * `valueCount` and `countOutput` are valid for writes; `buffer` holds
+ * `capacityInput` bytes.
+ */
+MIMI_API MimiResult mimiGetStringsProperty(MimiNode node,
+                                           MimiStringsProperty property,
+                                           uint32_t index, uint32_t* valueCount,
+                                           uint32_t capacityInput,
+                                           uint32_t* countOutput, char* buffer);
+
+/**
+ * One of a node's indices: what `mimiSetIndexProperty` set, or the user
+ * chose since; -1 for none. `*set`, if given, is whether the node has a
+ * value of its own; without one, `*index` is the property's default.
+ *
+ * `set` is null or valid for a write; `index` is valid for a write.
+ */
+MIMI_API MimiResult mimiGetIndexProperty(MimiNode node,
+                                         MimiIndexProperty property,
+                                         MimiBool32* set, int32_t* index);
+
+/**
+ * A node's layout, as `mimiSetLayout` set it and as it started: every
+ * field of `*layoutInfo` is filled, and its `mask` names them all but
+ * the grid's tracks, so the struct can be given back to `mimiSetLayout`
+ * as it is, or with a field changed. `gap` is the rows' gap. A grid's
+ * tracks are counted (`gridRowCount`, `gridColumnCount`) and their
+ * pointers NULL: `mimiGetGridTracks` gives them.
+ *
+ * `layoutInfo` points to a `MimiLayoutInfo`, its `type` set.
+ */
+MIMI_API MimiResult mimiGetLayout(MimiNode node, MimiLayoutInfo* layoutInfo);
+
+/**
+ * A grid's tracks, by the two-call idiom: its rows' with
+ * `MIMI_LAYOUT_GRID_ROWS_BIT`, its columns' with
+ * `MIMI_LAYOUT_GRID_COLUMNS_BIT`, as `mimiSetLayout` takes them. None for
+ * a node that isn't a grid. A track of one size has it as both its least
+ * and its most.
+ *
+ * `trackCountOutput` is valid for a write; `tracks` holds
+ * `trackCapacityInput` tracks.
+ */
+MIMI_API MimiResult mimiGetGridTracks(MimiNode node, MimiLayoutFlags axis,
+                                      uint32_t trackCapacityInput,
+                                      uint32_t* trackCountOutput,
+                                      MimiTrack* tracks);
+
+/**
+ * A field's suggestions, as `mimiSetSuggestions` set them:
+ * `*suggestionCount` is how many, and the title and detail of the one at
+ * `index`, if there's one, are each given by the two-call idiom (§8); a
+ * suggestion without a detail has an empty one. With `index` past the
+ * last, only the count is.
+ *
+ * The counts are valid for writes; `title` holds `titleCapacityInput`
+ * bytes and `detail` `detailCapacityInput`.
+ */
+MIMI_API MimiResult mimiGetSuggestions(
+    MimiNode node, uint32_t index, uint32_t* suggestionCount,
+    uint32_t titleCapacityInput, uint32_t* titleCountOutput, char* title,
+    uint32_t detailCapacityInput, uint32_t* detailCountOutput, char* detail);
+
+/**
+ * The keys a node takes, as `mimiSetKeys` set them, by the two-call
+ * idiom.
+ *
+ * `keyCountOutput` is valid for a write; `keys` holds `keyCapacityInput`
+ * shortcuts.
+ */
+MIMI_API MimiResult mimiGetKeys(MimiNode node, uint32_t keyCapacityInput,
+                                uint32_t* keyCountOutput, MimiShortcut* keys);
+
+/**
+ * The role `mimiSetA11yRole` gave a node: `MIMI_A11Y_ROLE_DEFAULT` for
+ * one that has its kind's own.
+ *
+ * `role` is valid for a write.
+ */
+MIMI_API MimiResult mimiGetA11yRole(MimiNode node, MimiA11yRole* role);
+
+/**
+ * The node `mimiSetA11yLabelledBy` named as a node's label:
+ * `MIMI_NULL_HANDLE` for none, or once that node is gone.
+ *
+ * `label` is valid for a write.
+ */
+MIMI_API MimiResult mimiGetA11yLabelledBy(MimiNode node, MimiNode* label);
 
 /**
  * Shows pixels from memory in an image; they're copied, so `pixels` and
@@ -4952,6 +5412,87 @@ MIMI_API MimiResult mimiGetNodeInstance(MimiNode node, MimiInstance* instance);
 MIMI_API MimiResult mimiGetNodeKind(MimiNode node, MimiNodeKind* kind);
 
 /**
+ * Adds an extension to those this library has, for the rest of the
+ * process: what a plug-in does as it's loaded, before the instance that
+ * enables it is made. From then on
+ * `mimiEnumerateInstanceExtensionProperties` lists it, an instance
+ * enables it by name, and `mimiGetInstanceProcAddr` gives that instance
+ * its functions. The strings and arrays are copied.
+ *
+ * It's refused if it was written against another major of the API or a
+ * newer minor than this library's (`MIMI_ERROR_API_VERSION_UNSUPPORTED`),
+ * and if its name or its number is another extension's here
+ * (`MIMI_ERROR_LIMIT_REACHED`): two that picked one unreserved number,
+ * or one plug-in loaded twice. A tag that starts with `X` goes with a
+ * number of the unreserved range, and no other does. Any thread may call
+ * it, with or without an instance.
+ *
+ * `registrationInfo` points to a valid `MimiExtensionRegistrationInfo`.
+ */
+MIMI_API MimiResult
+mimiRegisterExtension(const MimiExtensionRegistrationInfo* registrationInfo);
+
+/**
+ * Whether `instance` enabled the extension named `extensionName`: what
+ * an extension's functions check before they do anything, as the
+ * library's own do. One this library doesn't have isn't enabled. Any
+ * thread may call it.
+ *
+ * `extensionName` is a NUL-terminated string; `enabled` is valid for a
+ * write.
+ */
+MIMI_API MimiResult mimiIsExtensionEnabled(MimiInstance instance,
+                                           const char* extensionName,
+                                           MimiBool32* enabled);
+
+/**
+ * Tells the instance's debug messenger a message, as the library tells
+ * it its own: how an extension's function says what was wrong with a
+ * call, or warns about one. `messageSeverity` is one severity;
+ * `callbackData` has the message's id (`"ACME-CreateChart-series"`), the
+ * function it's about and its words, the result the function returns
+ * (`MIMI_SUCCESS` for a warning) and the node it's about, if any, whose
+ * `nodeName` the library fills in. Without a messenger, warnings and
+ * errors go to stderr. Any thread may call it.
+ *
+ * `callbackData` points to a valid `MimiDebugMessengerCallbackData`.
+ */
+MIMI_API MimiResult mimiSubmitDebugMessage(
+    MimiInstance instance, MimiDebugMessageSeverityFlags messageSeverity,
+    const MimiDebugMessengerCallbackData* callbackData);
+
+/**
+ * Sends an extension's own event to the app's callback, now: `event` is
+ * a struct of the extension's, its `type` in the extension's range, and
+ * it's the app's until the callback returns. One about a node (101 to
+ * 199 in the range) starts as `MimiEventDataNodeHeader` does, its
+ * listeners hear it first, and it's dropped if the node is gone: nothing
+ * follows a node's `NODE_DESTROYED`. A request's answer (200 to 299)
+ * goes with `mimiAnswerRequest` instead.
+ *
+ * `event` points to an event that starts with its `type` and `next`,
+ * and, if it's about a node, the node and its `userData`.
+ */
+MIMI_API MimiResult mimiEmitEvent(MimiInstance instance,
+                                  const MimiEventDataBaseHeader* event);
+
+/**
+ * Loads the plug-in at `path` and calls its `mimiExtensionMain`, which
+ * registers its extensions: before the instance that enables them is
+ * made. It stays loaded for the rest of the process, and loading it
+ * again does nothing. `MIMI_ERROR_FILE_ACCESS_ERROR`: the platform
+ * couldn't load it, or it has no `mimiExtensionMain`;
+ * `MIMI_ERROR_INITIALIZATION_FAILED`: its `mimiExtensionMain` failed.
+ * The library loads those in the folders of `MIMI_EXTENSION_PATH` itself
+ * (`mimiEnumerateInstanceExtensionProperties`). Any thread may call it,
+ * with or without an instance.
+ *
+ * `path` is a NUL-terminated path, and the library there is a plug-in
+ * for this API: its code runs.
+ */
+MIMI_API MimiResult mimiLoadExtensionLibrary(const char* path);
+
+/**
  * Sets one of a node's texts.
  *
  * `value` is null or a NUL-terminated string.
@@ -5272,6 +5813,53 @@ MIMI_API MimiResult mimiCaptureWindow(MimiNode window, const char* path,
 MIMI_API MimiResult mimiShowFatalError(const char* title, const char* message);
 
 /**
+ * Makes a request for an extension's call, as the core's alerts and
+ * dialogs are (the app may cancel it, and exactly one answer comes): the
+ * extension gives `*request` to the app, and answers it with
+ * `mimiAnswerRequest` when it has what was asked for. If it's cancelled
+ * first, by the app (`mimiCancelRequest`), the end of
+ * `createInfo->node` or of the instance, the library calls
+ * `pfnCancelled`, then sends the answer itself: `answerSize` bytes,
+ * zero but for its header, whose outcome is
+ * `MIMI_REQUEST_OUTCOME_CANCELLED`. An answer the extension sends after
+ * that goes nowhere.
+ *
+ * `createInfo` points to a valid `MimiRequestCreateInfo`; `request` is
+ * valid for a write.
+ */
+MIMI_API MimiResult mimiCreateRequest(MimiInstance instance,
+                                      const MimiRequestCreateInfo* createInfo,
+                                      MimiRequest* request);
+
+/**
+ * Answers a request `mimiCreateRequest` made: sends `answer`, an event
+ * of the extension's that starts as `MimiEventDataRequestHeader` does
+ * (its `type` the request's `answerType`, its `request` this one, the
+ * `userData` the request was made with, and how it ended), to the app's
+ * callback, now. It's the app's until the callback returns. After it
+ * the request's handle is gone. One already cancelled has had its
+ * answer, or is about to: this one goes nowhere, and the call succeeds.
+ *
+ * `answer` points to an event that starts as
+ * `MimiEventDataRequestHeader` does.
+ */
+MIMI_API MimiResult mimiAnswerRequest(MimiRequest request,
+                                      const MimiEventDataBaseHeader* answer);
+
+/**
+ * Sends a request's answer to `pfnListener`, and not to the app's
+ * callback: for a request that isn't the app's (a dialog or the
+ * clipboard an extension asks for), whose `userData` the app wouldn't
+ * know. Called once, with the answer the request's call names, as the
+ * app's callback would be; `userData` is the listener's, and the answer
+ * has the request's. Set it as the request is made: an answer never
+ * comes inside the call that makes it.
+ */
+MIMI_API MimiResult mimiSetRequestListener(MimiRequest request,
+                                           PFN_mimiNodeListener pfnListener,
+                                           void* userData);
+
+/**
  * Writes a result's name (`"MIMI_ERROR_HANDLE_INVALID"`) into `buffer`,
  * which holds `MIMI_MAX_RESULT_STRING_SIZE` bytes. A code this library
  * doesn't know is named `MIMI_UNKNOWN_SUCCESS_<n>` or
@@ -5473,6 +6061,29 @@ MIMI_API MimiResult mimiDestroyTimer(MimiTimer timer);
  * before the run ends is delivered before `mimiRunInstance` returns.
  */
 MIMI_API MimiResult mimiPostEvent(MimiInstance instance, void* userData);
+
+/**
+ * Calls `pfnCallback` with `userData` on the instance's thread, soon, in
+ * turn with what `mimiPostEvent` posts: the way back to it from other
+ * threads for what isn't the app's (an extension's own threads), whose
+ * post the app's callback shouldn't get. Any thread may call it, while
+ * the instance exists and its run hasn't ended; what's posted before the
+ * run ends is called before `mimiRunInstance` returns.
+ */
+MIMI_API MimiResult mimiPostCallback(MimiInstance instance,
+                                     PFN_mimiPostedCallback pfnCallback,
+                                     void* userData);
+
+/**
+ * Sends a timer's `MIMI_TYPE_EVENT_DATA_TIMER_FIRED` to `pfnListener`
+ * from now on, and no longer to the app's callback: for a timer that
+ * isn't the app's (an extension's), whose `userData` the app wouldn't
+ * know. `userData` is the listener's; the event has the timer's. It goes
+ * with the timer.
+ */
+MIMI_API MimiResult mimiSetTimerListener(MimiTimer timer,
+                                         PFN_mimiNodeListener pfnListener,
+                                         void* userData);
 
 /**
  * Makes a tree: the platform's own tree control, which draws disclosures,

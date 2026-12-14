@@ -33,10 +33,15 @@ app can. A feature isn't done until it's in both, in the same change:
   `crates/mitsuami-ffi/tests` (or the extension's), and its header and
   registry regenerated (`MITSUAMI_UPDATE_SNAPSHOTS=1 cargo test -p
   mitsuami-ffi --test header`, and `-p mitsuami-ffi-platform` for an
-  extension's).
+  extension's). That writes mitsuami-sys too.
 - What's one platform's (a backend's app-wide choice, a native tweak)
   goes in that platform's extension (`MIMI_ROP_<platform>_native`); what
   the Rust test kit does goes in `MIMI_ROP_testing`.
+- Those are the only extensions in the library: they reach into the
+  backends. Every other is a plug-in, a library of its own on the C API
+  alone (`DESIGN.md` §10), as mitsuami-extras' and bemtvi's are. What a
+  plug-in needs and can't do is a gap in the C API: add the call, with
+  its test in `crates/mitsuami-ffi/tests/plugins.rs`.
 - The reactive layer and `view!` are the only exceptions: they're Rust's
   way of writing a UI, which bindings write in their own language over
   the C calls.
@@ -67,8 +72,12 @@ app can. A feature isn't done until it's in both, in the same change:
 - `crates/mitsuami-ffi`: a C ABI over the core's `Ui`, for bindings to
   other languages (`App::setup` starts them). `crates/mitsuami-ffi-gen`
   generates its header and registry, and its extensions', from their
-  source; `crates/mitsuami-ffi-platform` is the platforms' extensions
+  source, and is the program a plug-in's author runs (it holds the core's
+  registry); `crates/mitsuami-ffi-platform` is the platforms' extensions
   (native views and tweaks, GPU surfaces' handles).
+  `crates/mitsuami-sys` is the C API declared for Rust, for plug-ins:
+  generated (`src/lib.rs`, `src/extensions/`) by the same header tests,
+  but for `src/plugin.rs` and `src/extensions.rs`.
 - `crates/mitsuami-test`: the test kit (queries, actions, snapshots, stories);
   `crates/mitsuami-test-macros`: its `#[test]` and `#[story]`.
 - `crates/cargo-mitsuami`: `cargo mitsuami visual` runs the native tests,
@@ -89,7 +98,9 @@ Touch every layer: `WidgetKind` and its props in the core (`Prop`,
 `mitsuami-test` (`format.rs` props and wireframe colour, locator actions);
 all four backends (create, `set_prop`, measure, perform, `native_state`);
 the C API (its `MimiNodeKind`, properties, events and create info, a
-test in `crates/mitsuami-ffi/tests`, the header regenerated);
+test in `crates/mitsuami-ffi/tests`, the header regenerated; a property is
+read back too, so a text, number or strings one gets its arm in
+`getters.rs`, which `tests/getters.rs` fails without);
 a test suite; a story in `tests/stories.rs`; `docs/BACKENDS.md` (widget,
 props, events, actions) and a note in `docs/ARCHITECTURE.md`.
 

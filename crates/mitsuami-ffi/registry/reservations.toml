@@ -8,6 +8,12 @@
 # that plus 999, for its structure types, events, node kinds and the values
 # it adds to the core's enums; its error codes are those values negated.
 # The core's own values stay below 1000000000.
+#
+# The numbers 10000 to 20000 are nobody's, and none is reserved here: an
+# extension that isn't here yet, or never will be, takes one, and says so
+# with an X before its tag (MIMI_XACME_charts), which no tag here starts
+# with. `mitsuami-ffi-gen adhoc <name>` gives the number from the name.
+# Reserved here, it loses the X and takes its line's number.
 
 # Vendor tags: `ROP` in MIMI_ROP_extras, its functions' and types' suffix.
 # "Name" or "Name <contact>".

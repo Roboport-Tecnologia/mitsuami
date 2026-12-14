@@ -62,8 +62,12 @@ pub struct Library {
     pub dir: PathBuf,
     /// For an extension, the core's (mitsuami-ffi's) folder: its source is
     /// what the extension's refers to and extends, and its header is what
-    /// the extension's includes. `None`: this is the core.
+    /// the extension's includes. `None`: this is the core, or a plug-in
+    /// (`plugin`), which has the core this generator was built with.
     pub core: Option<PathBuf>,
+    /// A plug-in: an extension generated against the core's registry and
+    /// header as this generator holds them, with no source of the core's.
+    pub plugin: bool,
     /// For a crate of several extensions, the file in `src` that is this
     /// one (`"wayland_surface.rs"`): each has its own `EXTENSION`, and is
     /// generated on its own. `None`: the whole of `src`.
@@ -71,6 +75,39 @@ pub struct Library {
     /// For the core, what it says about each kind of node, which the
     /// registry writes down (`Library::facts`).
     pub facts: Option<Box<dyn Facts>>,
+    /// More reservations than the core's: a `reservations.toml` of an
+    /// extension's own, until the core's has its line.
+    pub reservations: Option<PathBuf>,
+    /// Whether the files are written or checked: `None`, as
+    /// `MITSUAMI_UPDATE_SNAPSHOTS` says.
+    pub update: Option<bool>,
+    /// Whether the header is laid out by clang-format (and so needs it).
+    pub format: bool,
+    /// Whether the header is checked against cbindgen's reading of the
+    /// source.
+    pub oracle: bool,
+    /// For an extension, where its declarations for Rust go: a module of
+    /// mitsuami-sys, for plug-ins that build on it.
+    pub rust: Option<PathBuf>,
+}
+
+/// The core's registry and header, as this generator was built with them:
+/// what a plug-in is generated against.
+const CORE_REGISTRY: &str = include_str!("../../mitsuami-ffi/registry/mimi.xml");
+const CORE_HEADER: &str = include_str!("../../mitsuami-ffi/include/mitsuami/mitsuami.h");
+
+/// The numbers of extensions nobody reserved (`MIMI_ADHOC_EXTENSION_NUMBER_FIRST`
+/// to `…_LAST`): theirs go with a tag that starts with `X`.
+pub const ADHOC_NUMBERS: std::ops::RangeInclusive<i64> = 10000..=20000;
+
+/// A number for an extension nobody reserved one for, from its name: the
+/// same for everyone who builds it, and one of [`ADHOC_NUMBERS`]. Two
+/// names may share one; then they can't both be in a process.
+pub fn adhoc_number(name: &str) -> i64 {
+    // FNV-1a.
+    let hash = name.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
+    let count = (ADHOC_NUMBERS.end() - ADHOC_NUMBERS.start() + 1) as u64;
+    ADHOC_NUMBERS.start() + (hash % count) as i64
 }
 
 /// What the core says about each kind of node (DESIGN.md §12a), asked of
@@ -281,12 +318,68 @@ fn fact_attributes(api: &Api, facts: &dyn Facts) -> HashMap<String, String> {
 impl Library {
     /// The core, mitsuami-ffi, in `dir`.
     pub fn core(dir: impl Into<PathBuf>) -> Library {
-        Library { dir: dir.into(), core: None, file: None, facts: None }
+        Library { core: None, ..Library::new(dir) }
+    }
+
+    fn new(dir: impl Into<PathBuf>) -> Library {
+        Library {
+            dir: dir.into(),
+            core: None,
+            plugin: false,
+            file: None,
+            facts: None,
+            reservations: None,
+            update: None,
+            format: true,
+            oracle: true,
+            rust: None,
+        }
+    }
+
+    /// The plug-in in `dir`: an extension in a library of its own,
+    /// generated against the core this generator was built with. Its
+    /// source isn't checked against cbindgen unless asked.
+    pub fn plugin(dir: impl Into<PathBuf>) -> Library {
+        Library { plugin: true, oracle: false, ..Library::new(dir) }
+    }
+
+    /// More reservations than the core's: a file as the core's
+    /// `registry/reservations.toml` is, the extension's own until its line
+    /// is merged there.
+    pub fn reservations(mut self, path: impl Into<PathBuf>) -> Library {
+        self.reservations = Some(path.into());
+        self
+    }
+
+    /// Writes the files (`true`) or checks them (`false`), whatever
+    /// `MITSUAMI_UPDATE_SNAPSHOTS` says.
+    pub fn update(mut self, update: bool) -> Library {
+        self.update = Some(update);
+        self
+    }
+
+    /// Whether clang-format lays the header out. Without it the header is
+    /// as the generator writes it, which compiles the same.
+    pub fn format(mut self, format: bool) -> Library {
+        self.format = format;
+        self
+    }
+
+    /// Writes the extension's declarations for Rust too, as `path`.
+    pub fn rust(mut self, path: impl Into<PathBuf>) -> Library {
+        self.rust = Some(path.into());
+        self
+    }
+
+    /// Whether the header is checked against cbindgen's.
+    pub fn oracle(mut self, oracle: bool) -> Library {
+        self.oracle = oracle;
+        self
     }
 
     /// The extension in `dir`, generated against the core in `core`.
     pub fn extension(dir: impl Into<PathBuf>, core: impl Into<PathBuf>) -> Library {
-        Library { dir: dir.into(), core: Some(core.into()), file: None, facts: None }
+        Library { core: Some(core.into()), ..Library::new(dir) }
     }
 
     /// The core's facts about its kinds of node, for the registry.
@@ -308,7 +401,12 @@ impl Library {
 /// `MITSUAMI_UPDATE_SNAPSHOTS=1` asks to write them.
 pub fn generate(library: &Library) {
     let dir = &library.dir;
-    let files = match &library.core {
+    let source = match (&library.core, library.plugin) {
+        (Some(dir), _) => Some(Some(dir)),
+        (None, true) => Some(None),
+        (None, false) => None,
+    };
+    let files = match source {
         None => {
             let api = Api::read(&dir.join("src"), None, None);
             let reservations = Reservations::read(&dir.join(RESERVATIONS));
@@ -327,29 +425,63 @@ pub fn generate(library: &Library) {
                 (dir.join("include/mitsuami/mitsuami.h"), header),
                 (dir.join("registry/mimi.xml"), Text::Final(registry(&api, &reservations))),
                 (dir.join("src/commands.rs"), Text::Final(commands(&api))),
+                (dir.join("src/defaults.rs"), Text::Final(rustfmt(dir, defaults(&api)))),
+                (dir.join("../mitsuami-sys/src/lib.rs"), Text::Final(rustfmt(dir, rust_sys(&api)))),
             ]
         }
         Some(core_dir) => {
-            let core = Api::read(&core_dir.join("src"), None, None);
+            // The core: its source, or for a plug-in what this generator
+            // holds of it.
+            let (core, mut reservations, core_header) = match core_dir {
+                Some(core_dir) => (
+                    Api::read(&core_dir.join("src"), None, None),
+                    Reservations::read(&core_dir.join(RESERVATIONS)),
+                    std::fs::read_to_string(core_dir.join("include/mitsuami/mitsuami.h"))
+                        .expect("the core's header, next to its source"),
+                ),
+                None => {
+                    let (api, reservations) = from_registry(CORE_REGISTRY);
+                    (api, reservations, CORE_HEADER.to_string())
+                }
+            };
+            if let Some(more) = &library.reservations {
+                reservations.add(Reservations::read(more));
+            }
             let api = Api::read(&dir.join("src"), Some(&core), library.file.as_deref());
             let info = api.extension.clone().expect("an extension's source has its `pub static EXTENSION`");
-            // Its name and number are reserved, so no two clash.
-            let reservations = Reservations::read(&core_dir.join(RESERVATIONS));
-            assert!(
-                reservations.extensions.iter().any(|(name, number)| *name == info.name && *number == info.number),
-                "{} (number {}) isn't reserved as that in mitsuami-ffi's {RESERVATIONS}",
-                info.name,
-                info.number
-            );
+            // Its name and number are reserved, so no two clash; or it's
+            // one nobody reserved, its tag's X saying so.
+            let (tag, _) = info.parts();
+            if tag.starts_with('X') {
+                assert!(
+                    ADHOC_NUMBERS.contains(&info.number),
+                    "{}'s tag starts with X, which is for unreserved numbers ({} to {}), and its number is {}: \
+                     adhoc_number gives {}",
+                    info.name,
+                    ADHOC_NUMBERS.start(),
+                    ADHOC_NUMBERS.end(),
+                    info.number,
+                    adhoc_number(&info.name)
+                );
+            } else {
+                assert!(
+                    reservations.extensions.iter().any(|(name, number)| *name == info.name && *number == info.number),
+                    "{} (number {}) isn't reserved as that in mitsuami-ffi's {RESERVATIONS}: reserve it there, name \
+                     the file that does (`reservations`), or call it MIMI_X{tag}_… with a number of {} to {}",
+                    info.name,
+                    info.number,
+                    ADHOC_NUMBERS.start(),
+                    ADHOC_NUMBERS.end()
+                );
+            }
             check_range(&api, &info);
             let stem = info.stem();
             let file = format!("{stem}.h");
-            let header = laid_out(&file, extension_header(&api, &info));
-            if library.file.is_none() {
+            let header = extension_header(&api, &info, library.plugin);
+            let header = if library.format { laid_out(&file, header) } else { Text::Final(header) };
+            if library.file.is_none() && library.oracle {
                 oracle(dir, &api);
             }
-            let core_header = std::fs::read_to_string(core_dir.join("include/mitsuami/mitsuami.h"))
-                .expect("the core's header, next to its source");
             // A switch over the enum an extension adds to takes its values
             // with -Wall -Werror (the enums are int32_ts for this).
             let main_body = match api.extends.first() {
@@ -359,14 +491,20 @@ pub fn generate(library: &Library) {
                 None => "return 0;".to_string(),
             };
             compile(&[("mitsuami.h", core_header.as_str()), (file.as_str(), header.text())], &file, &main_body);
-            vec![
+            let mut files = vec![
                 (dir.join(format!("include/mitsuami/{stem}.h")), header),
                 (dir.join(format!("registry/{}.xml", info.fragment())), Text::Final(extension_registry(&api, &info))),
-            ]
+            ];
+            if let Some(rust) = &library.rust {
+                files.push((rust.clone(), Text::Final(rustfmt(dir, rust_extension(&api, &info)))));
+            }
+            files
         }
     };
 
-    let update = std::env::var("MITSUAMI_UPDATE_SNAPSHOTS").is_ok_and(|v| v == "1" || v == "true");
+    let update = library
+        .update
+        .unwrap_or_else(|| std::env::var("MITSUAMI_UPDATE_SNAPSHOTS").is_ok_and(|v| v == "1" || v == "true"));
     let mut stale = false;
     for (path, text) in files {
         let text = match text {
@@ -482,6 +620,8 @@ impl Reservations {
                     None => (who.trim(), ""),
                 };
                 assert!(!author.is_empty(), "{RESERVATIONS}: tag {tag} has no author");
+                // X is for extensions nobody reserved a number for.
+                assert!(!tag.starts_with('X'), "{RESERVATIONS}: tag {tag} starts with X, which no reserved tag does");
                 (tag, author.to_string(), contact.to_string())
             })
             .collect();
@@ -506,6 +646,12 @@ impl Reservations {
                     number >= 1 && last <= i64::from(i32::MAX),
                     "{RESERVATIONS}: {name}'s number {number} is out of range"
                 );
+                assert!(
+                    !ADHOC_NUMBERS.contains(&number),
+                    "{RESERVATIONS}: {name}'s number {number} is one of those nobody reserves ({} to {})",
+                    ADHOC_NUMBERS.start(),
+                    ADHOC_NUMBERS.end()
+                );
                 (name, number)
             })
             .collect();
@@ -521,6 +667,146 @@ impl Reservations {
         }
         Reservations { tags, extensions }
     }
+
+    /// Adds an extension's own reservations to the core's. A name or a
+    /// number the core's has stays the core's.
+    fn add(&mut self, more: Reservations) {
+        for tag in more.tags {
+            if !self.tags.iter().any(|t| t.0 == tag.0) {
+                self.tags.push(tag);
+            }
+        }
+        for (name, number) in more.extensions {
+            match self.extensions.iter().find(|(n, m)| *n == name || *m == number) {
+                Some(taken) if *taken == (name.clone(), number) => {}
+                Some((taken, at)) => panic!("{name} = {number} is against mitsuami-ffi's reservations: {taken} = {at}"),
+                None => self.extensions.push((name, number)),
+            }
+        }
+    }
+}
+
+/// The core as its registry (`mimi.xml`) has it: what an extension's
+/// source refers to (its enums and their values, its structs, its handles
+/// and its commands), and the reservations. For a plug-in, generated with
+/// no source of the core's.
+fn from_registry(xml: &str) -> (Api, Reservations) {
+    let doc = roxmltree::Document::parse(xml).expect("the core's registry is XML");
+    let root = doc.root_element();
+    let named = |node: roxmltree::Node, tag: &str| -> String {
+        node.children().find(|c| c.has_tag_name(tag)).and_then(|c| c.text()).unwrap_or_default().to_string()
+    };
+    // `const <type>char</type>* const* <name>values</name>`: the base type,
+    // and whether what each pointer points to is const, innermost first.
+    let declared = |node: roxmltree::Node| -> CType {
+        let mut before = String::new();
+        let mut after = String::new();
+        let mut base = String::new();
+        for child in node.children() {
+            if child.has_tag_name("type") {
+                base = child.text().unwrap_or_default().to_string();
+            } else if child.has_tag_name("name") {
+                break;
+            } else if child.is_text() {
+                let text = child.text().unwrap_or_default();
+                if base.is_empty() { before.push_str(text) } else { after.push_str(text) }
+            }
+        }
+        let levels: Vec<&str> = after.split('*').collect();
+        let mut consts = Vec::new();
+        for (i, level) in levels.iter().enumerate().take(levels.len() - 1) {
+            consts.push(if i == 0 { before.contains("const") } else { level.contains("const") });
+        }
+        CType { base, consts, array: None }
+    };
+    let mut api = Api::default();
+    let mut reservations = Reservations { tags: Vec::new(), extensions: Vec::new() };
+    for section in root.children().filter(|n| n.is_element()) {
+        match section.tag_name().name() {
+            "tags" => {
+                for tag in section.children().filter(|n| n.has_tag_name("tag")) {
+                    let of = |name| tag.attribute(name).unwrap_or_default().to_string();
+                    reservations.tags.push((of("name"), of("author"), of("contact")));
+                }
+            }
+            "extensions" => {
+                for e in section.children().filter(|n| n.has_tag_name("extension")) {
+                    let number = e.attribute("number").and_then(|n| n.parse().ok()).expect("an extension's number");
+                    reservations.extensions.push((e.attribute("name").unwrap_or_default().to_string(), number));
+                }
+            }
+            "types" => {
+                for ty in section.children().filter(|n| n.has_tag_name("type")) {
+                    match ty.attribute("category") {
+                        Some("handle") => api.handles.push((named(ty, "name"), None, Doc::default())),
+                        Some("enum") => {
+                            let name = ty.attribute("name").map_or_else(|| named(ty, "name"), str::to_string);
+                            if !api.enums.iter().any(|e| e.0 == name) {
+                                api.enums.push((name, Doc::default(), Vec::new()));
+                            }
+                        }
+                        Some("struct") => {
+                            let mut s = Struct {
+                                name: ty.attribute("name").unwrap_or_default().to_string(),
+                                doc: Doc::default(),
+                                members: Vec::new(),
+                                type_value: None,
+                            };
+                            for m in ty.children().filter(|n| n.has_tag_name("member")) {
+                                if let Some(value) = m.attribute("values") {
+                                    s.type_value = Some(value.to_string());
+                                }
+                                s.members.push(Member {
+                                    name: named(m, "name"),
+                                    ty: declared(m),
+                                    doc: Doc::default(),
+                                    optional: false,
+                                    len: None,
+                                    mask: None,
+                                    path: false,
+                                    reparents: None,
+                                    reports: None,
+                                    target: None,
+                                });
+                            }
+                            api.structs.push(s);
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            "enums" if section.attribute("type") == Some("enum") => {
+                let name = section.attribute("name").unwrap_or_default().to_string();
+                let values: Vec<Value> = section
+                    .children()
+                    .filter(|n| n.has_tag_name("enum"))
+                    .map(|v| Value {
+                        name: v.attribute("name").unwrap_or_default().to_string(),
+                        value: v.attribute("value").unwrap_or_default().to_string(),
+                        doc: Doc::default(),
+                    })
+                    .collect();
+                match api.enums.iter_mut().find(|e| e.0 == name) {
+                    Some(e) => e.2 = values,
+                    None => api.enums.push((name, Doc::default(), values)),
+                }
+            }
+            "commands" => {
+                for c in section.children().filter(|n| n.has_tag_name("command")) {
+                    let Some(proto) = c.children().find(|n| n.has_tag_name("proto")) else { continue };
+                    let params = c
+                        .children()
+                        .filter(|n| n.has_tag_name("param"))
+                        .map(|p| Param { name: named(p, "name"), ty: declared(p), ..Param::default() })
+                        .collect();
+                    api.commands.push(Command { name: named(proto, "name"), params, ..Command::default() });
+                }
+            }
+            _ => {}
+        }
+    }
+    assert!(!api.enums.is_empty() && !api.commands.is_empty(), "the core's registry has its enums and commands");
+    (api, reservations)
 }
 
 // The model.
@@ -528,7 +814,7 @@ impl Reservations {
 /// A C type: a base type, pointed to through as many levels as `consts`
 /// has (innermost first, each saying whether what it points to is const),
 /// or an array of `array` of them.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 struct CType {
     base: String,
     consts: Vec<bool>,
@@ -587,7 +873,7 @@ struct Struct {
     type_value: Option<String>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 struct Param {
     name: String,
     ty: CType,
@@ -615,7 +901,7 @@ struct Param {
     default: Option<String>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 struct Command {
     name: String,
     doc: Doc,
@@ -779,7 +1065,7 @@ impl Api {
             .filter(|p| p.extension().is_some_and(|e| e == "rs"))
             // Rust's alone: the API extensions are written with, and the
             // command table this writes.
-            .filter(|p| !p.ends_with("extend.rs") && !p.ends_with("commands.rs"))
+            .filter(|p| !p.ends_with("extend.rs") && !p.ends_with("commands.rs") && !p.ends_with("defaults.rs"))
             .filter(|p| only.is_none_or(|only| p.ends_with(only)))
             .collect();
         assert!(!files.is_empty(), "no source in {}", src.display());
@@ -903,6 +1189,9 @@ impl Api {
                 self.structs.push(Struct { name, doc, members, type_value: None });
             }
             syn::Item::Static(s) if s.ident == "EXTENSION" => self.extension = Some(extension_info(&s.expr)),
+            // A plug-in's entry point is the loading library's to call,
+            // not a function of the API.
+            syn::Item::Fn(f) if f.sig.ident == "mimiExtensionMain" => {}
             syn::Item::Fn(f) if is_pub(&f.vis) && has_attr(&f.attrs, "no_mangle") => {
                 self.commands.push(command(&f));
             }
@@ -1061,6 +1350,9 @@ impl Api {
                         c.name
                     );
                 }
+                // What makes an extension's request: its answer is the
+                // extension's, named as the request is made.
+                (None, true) if c.doc.tag("answers").is_some() => {}
                 (None, true) => panic!("{} makes a request and says no @answer", c.name),
                 (Some(_), false) => panic!("{} has an @answer and makes no request", c.name),
                 (None, false) => {}
@@ -1260,6 +1552,10 @@ fn extension_info(expr: &syn::Expr) -> ExtensionInfo {
     };
     let string = |e: &syn::Expr| match e {
         syn::Expr::Lit(syn::ExprLit { lit: syn::Lit::Str(s), .. }) => s.value(),
+        // A plug-in's, which hands them to C as they are.
+        syn::Expr::Lit(syn::ExprLit { lit: syn::Lit::CStr(s), .. }) => {
+            s.value().into_string().expect("EXTENSION's strings are UTF-8")
+        }
         _ => panic!("EXTENSION's strings are literals"),
     };
     let number = |e: &syn::Expr| value_of(e).parse::<i64>().expect("EXTENSION's numbers are literals");
@@ -1717,7 +2013,7 @@ fn header(api: &Api) -> String {
     h.push_str("#include <stddef.h>\n#include <stdint.h>\n\n");
     h.push_str(&prelude(api));
     h.push_str("\n#if defined(__cplusplus)\nextern \"C\" {\n#endif\n");
-    h.push_str(&body(api));
+    h.push_str(&body(api, false));
     h.push('\n');
     h.push_str(&helpers_c());
     h.push_str("\n#if defined(__cplusplus)\n} /* extern \"C\" */\n#endif\n");
@@ -1726,7 +2022,7 @@ fn header(api: &Api) -> String {
 }
 
 /// An extension's header: what it adds to `mitsuami.h`, which it includes.
-fn extension_header(api: &Api, info: &ExtensionInfo) -> String {
+fn extension_header(api: &Api, info: &ExtensionInfo, plugin: bool) -> String {
     let stem = info.stem();
     let guard = format!("{}_H", stem.to_uppercase());
     let name_macro = format!("{}_EXTENSION_NAME", info.name.to_uppercase());
@@ -1746,7 +2042,7 @@ fn extension_header(api: &Api, info: &ExtensionInfo) -> String {
     for (ty, v) in &api.extends {
         let _ = writeln!(h, "{}#define {} (({ty}){})", c_doc(&v.doc, ""), v.name, v.value);
     }
-    h.push_str(&body(api));
+    h.push_str(&body(api, plugin));
     h.push_str("\n#if defined(__cplusplus)\n} /* extern \"C\" */\n#endif\n");
     let _ = writeln!(h, "\n#endif /* {guard} */");
     h
@@ -1755,7 +2051,7 @@ fn extension_header(api: &Api, info: &ExtensionInfo) -> String {
 /// Every declaration an API makes, the core's or an extension's: types,
 /// constants, structs, a `PFN_` for each function (for
 /// `mimiGetInstanceProcAddr`), and the functions.
-fn body(api: &Api) -> String {
+fn body(api: &Api, plugin: bool) -> String {
     let mut h = String::new();
     for (name, base, doc) in &api.basetypes {
         let _ = write!(h, "\n{}typedef {base} {name};\n", c_doc(doc, ""));
@@ -1813,12 +2109,321 @@ fn body(api: &Api) -> String {
     }
     for c in &api.commands {
         let params: Vec<String> = c.params.iter().map(param_decl).collect();
-        let _ = write!(h, "\n{}{}\n", c_doc(&c.doc, ""), prototype(&c.ret, &c.name, &params, "MIMI_API "));
+        if plugin {
+            let _ = write!(h, "\n{}{}", c_doc(&c.doc, ""), found_call(c, &params));
+        } else {
+            let _ = write!(h, "\n{}{}\n", c_doc(&c.doc, ""), prototype(&c.ret, &c.name, &params, "MIMI_API "));
+        }
     }
     h
 }
 
+/// A plug-in's function, for C: the library an app links doesn't have it,
+/// so the header gives the app the call under the function's own name,
+/// found through `mimiGetInstanceProcAddr` of the instance it's called
+/// for (its own, or its node's), which gives it once the instance enabled
+/// the extension. An app that calls one often keeps the pointer instead
+/// (its `PFN_`), as the wrappers do.
+fn found_call(c: &Command, params: &[String]) -> String {
+    let result = c.ret.as_ref().is_some_and(|r| r.base == "MimiResult" && r.consts.is_empty());
+    assert!(result, "{}: a plug-in's function returns a MimiResult, which says it wasn't found", c.name);
+    let by = |base: &str| c.params.iter().find(|p| p.ty.base == base && p.ty.consts.is_empty());
+    let mut f = String::new();
+    let _ = writeln!(f, "static inline MimiResult {}({}) {{", c.name, params.join(", "));
+    f.push_str("    PFN_mimiVoidFunction mimiFound_ = 0;\n    MimiResult mimiResult_;\n");
+    let instance = match (by("MimiInstance"), by("MimiNode")) {
+        (Some(instance), _) => instance.name.clone(),
+        (None, Some(node)) => {
+            let _ = writeln!(
+                f,
+                "    MimiInstance mimiInstance_ = MIMI_NULL_HANDLE;\n    \
+                 mimiResult_ = mimiGetNodeInstance({}, &mimiInstance_);\n    \
+                 if (MIMI_FAILED(mimiResult_)) return mimiResult_;",
+                node.name
+            );
+            "mimiInstance_".to_string()
+        }
+        (None, None) => panic!("{}: a plug-in's function takes an instance or a node, to be found by", c.name),
+    };
+    let args: Vec<&str> = c.params.iter().map(|p| p.name.as_str()).collect();
+    let _ = writeln!(
+        f,
+        "    mimiResult_ = mimiGetInstanceProcAddr({instance}, \"{0}\", &mimiFound_);\n    \
+         if (MIMI_FAILED(mimiResult_)) return mimiResult_;\n    \
+         return ((PFN_{0})mimiFound_)({1});\n}}",
+        c.name,
+        args.join(", ")
+    );
+    f
+}
+
+// Rust, for plug-ins: the API as a client declares it.
+
+/// A C type in Rust: `*const *const c_char`, `[c_char; SIZE]`.
+fn rust_type(ty: &CType) -> String {
+    let mut out = match ty.base.as_str() {
+        "int32_t" => "i32",
+        "uint32_t" => "u32",
+        "int64_t" => "i64",
+        "uint64_t" => "u64",
+        "uint8_t" => "u8",
+        "float" => "f32",
+        "double" => "f64",
+        "size_t" => "usize",
+        "char" => "c_char",
+        "void" => "c_void",
+        other => other,
+    }
+    .to_string();
+    for &c in &ty.consts {
+        out = format!("*{} {out}", if c { "const" } else { "mut" });
+    }
+    match &ty.array {
+        Some(len) => format!("[{out}; {len}]"),
+        None => out,
+    }
+}
+
+fn rust_doc(doc: &Doc, indent: &str) -> String {
+    doc.lines.iter().fold(String::new(), |mut out, line| {
+        let _ = writeln!(out, "{indent}///{}{line}", if line.is_empty() { "" } else { " " });
+        out
+    })
+}
+
+/// A field's or a parameter's name: `type` is a keyword.
+fn rust_name(name: &str) -> String {
+    if name == "type" { "r#type".into() } else { name.into() }
+}
+
+fn rust_signature(ret: &Option<CType>, params: &[Param]) -> String {
+    let params: Vec<String> = params.iter().map(|p| format!("{}: {}", rust_name(&p.name), rust_type(&p.ty))).collect();
+    let ret = ret.as_ref().map_or(String::new(), |r| format!(" -> {}", rust_type(r)));
+    format!("unsafe extern \"C\" fn({}){ret}", params.join(", "))
+}
+
+/// mitsuami-sys's source: the core's API as a client of it declares it,
+/// for plug-ins written in Rust. Types, constants and structs as the
+/// header has them, and the functions as a table filled through the
+/// lookup a plug-in is handed: a plug-in links none of them.
+/// An API's types, constants and structs, the core's or an extension's,
+/// as Rust declares them.
+fn rust_items(api: &Api, r: &mut String) {
+    for (name, base, doc) in &api.basetypes {
+        let base = rust_type(&CType { base: base.clone(), consts: Vec::new(), array: None });
+        let _ = writeln!(r, "{}pub type {name} = {base};\n", rust_doc(doc, ""));
+    }
+    for (name, ty, value, doc) in &api.constants {
+        let ty = rust_type(&CType { base: ty.clone(), consts: Vec::new(), array: None });
+        let _ = writeln!(r, "{}pub const {name}: {ty} = {value};", rust_doc(doc, ""));
+    }
+    for (name, _, doc) in &api.handles {
+        let _ = writeln!(
+            r,
+            "\n{}#[repr(transparent)]\n#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]\n\
+             pub struct {name}(pub u64);\n\n\
+             impl {name} {{\n    /// `MIMI_NULL_HANDLE`.\n    pub const NULL: {name} = {name}(0);\n}}",
+            rust_doc(doc, "")
+        );
+    }
+    for (name, doc, values) in &api.enums {
+        let _ = writeln!(r, "\n{}pub type {name} = i32;", rust_doc(doc, ""));
+        for v in values {
+            let _ = writeln!(r, "{}pub const {}: {name} = {};", rust_doc(&v.doc, ""), v.name, v.value);
+        }
+    }
+    for (name, base, doc, bits) in &api.bitmasks {
+        let _ = writeln!(r, "\n{}pub type {name} = {base};", rust_doc(doc, ""));
+        for b in bits {
+            let _ = writeln!(r, "{}pub const {}: {name} = {};", rust_doc(&b.doc, ""), b.name, b.value);
+        }
+    }
+    for f in &api.funcpointers {
+        let _ = writeln!(
+            r,
+            "\n{}pub type {} = Option<{}>;",
+            rust_doc(&f.doc, ""),
+            f.name,
+            rust_signature(&f.ret, &f.params)
+        );
+    }
+    for s in &api.structs {
+        let _ = writeln!(r, "\n{}#[repr(C)]\n#[derive(Clone, Copy)]\npub struct {} {{", rust_doc(&s.doc, ""), s.name);
+        for m in &s.members {
+            let _ = writeln!(r, "{}    pub {}: {},", rust_doc(&m.doc, "    "), rust_name(&m.name), rust_type(&m.ty));
+        }
+        r.push_str("}\n");
+        // Zero is every field's nothing (NULL, 0, no callback), and a
+        // struct that has a type starts with it set.
+        let set = s.type_value.as_ref().map_or(String::new(), |t| format!("r#type: {t}, "));
+        let _ = writeln!(
+            r,
+            "\nimpl Default for {0} {{\n    fn default() -> {0} {{\n        \
+             {0} {{ {set}..unsafe {{ core::mem::zeroed() }} }}\n    }}\n}}",
+            s.name
+        );
+    }
+}
+
+/// An extension's declarations for Rust, a module of mitsuami-sys: its
+/// types and constants, and its functions as a table an instance that
+/// enabled it fills (`Functions::load`), for a plug-in that builds on it.
+fn rust_extension(api: &Api, info: &ExtensionInfo) -> String {
+    let mut r = String::new();
+    let _ = writeln!(
+        r,
+        "//! The {0} extension to mitsuami's C API, declared for Rust: for a plug-in that\n\
+         //! builds on it. {BANNER}\n\n\
+         #![allow(unused_imports)]\n\n\
+         use core::ffi::{{CStr, c_char, c_void}};\n\n\
+         use crate::*;\n\n\
+         /// The extension's name: what an instance enables it by.\n\
+         pub const EXTENSION_NAME: &CStr = c\"{0}\";\n",
+        info.name
+    );
+    for (ty, v) in &api.extends {
+        let _ = writeln!(r, "{}pub const {}: {ty} = {};", rust_doc(&v.doc, ""), v.name, v.value);
+    }
+    rust_items(api, &mut r);
+    let mut commands: Vec<&Command> = api.commands.iter().collect();
+    commands.sort_by(|a, b| a.name.cmp(&b.name));
+    r.push_str("\n/// The extension's functions, as an instance that enabled it has them.\n#[derive(Clone, Copy)]\npub struct Functions {\n");
+    for c in &commands {
+        let _ = writeln!(r, "{}    pub {}: {},", rust_doc(&c.doc, "    "), c.name, rust_signature(&c.ret, &c.params));
+    }
+    r.push_str(
+        "}\n\nimpl Functions {\n    /// The extension's functions, from `instance`: what\n    \
+         /// `mimiGetInstanceProcAddr` answered for the first it doesn't have (the instance\n    \
+         /// didn't enable the extension, or the library hasn't it).\n    \
+         pub fn load(instance: MimiInstance) -> core::result::Result<Functions, MimiResult> {\n        \
+         let find = |name: &'static CStr| {\n            \
+         let mut function: PFN_mimiVoidFunction = None;\n            \
+         let result = unsafe { (api().mimiGetInstanceProcAddr)(instance, name.as_ptr(), &mut function) };\n            \
+         function.ok_or(if result < 0 { result } else { MIMI_ERROR_FUNCTION_UNSUPPORTED })\n        };\n        \
+         Ok(Functions {\n",
+    );
+    for c in &commands {
+        let _ = writeln!(
+            r,
+            "            {0}: unsafe {{ core::mem::transmute::<unsafe extern \"C\" fn(), {1}>(find(c\"{0}\")?) }},",
+            c.name,
+            rust_signature(&c.ret, &c.params)
+        );
+    }
+    r.push_str("        })\n    }\n}\n");
+    r
+}
+
+fn rust_sys(api: &Api) -> String {
+    let (major, minor, patch) = api.version;
+    let mut r = String::new();
+    let _ = writeln!(
+        r,
+        "//! mitsuami's C API, declared for Rust: for plug-ins, which call it through the table\n\
+         //! [`Api`] that their `mimiExtensionMain` fills from what it's handed, and link none of\n\
+         //! it. {BANNER}\n\n\
+         #![allow(non_camel_case_types, non_snake_case, non_upper_case_globals)]\n\
+         #![allow(clippy::identity_op, clippy::erasing_op, clippy::derivable_impls)]\n\n\
+         use core::ffi::{{CStr, c_char, c_void}};\n\n\
+         // What a plug-in is written with, by hand. Its `Error` and `Result` stay in it:\n\
+         // the names are everyone's.\n\
+         pub mod plugin;\n\
+         pub use plugin::{{Extension, Function, api, c_string, listener_data, load, ok, say, text}};\n\n\
+         // The extensions a library may have in it, each declared in a module of its own.\n\
+         pub mod extensions;\n\n\
+         /// The API these declarations are of: what a plug-in registers with.\n\
+         pub const MIMI_CURRENT_API_VERSION: MimiVersion = ({major} << 48) | ({minor} << 32) | {patch};\n"
+    );
+    rust_items(api, &mut r);
+    let mut commands: Vec<&Command> = api.commands.iter().collect();
+    commands.sort_by(|a, b| a.name.cmp(&b.name));
+    r.push_str(
+        "\n/// Every function of the core, as a plug-in has them: looked up by name once, as it's\n\
+         /// loaded.\n#[derive(Clone, Copy)]\npub struct Api {\n",
+    );
+    for c in &commands {
+        let _ = writeln!(r, "{}    pub {}: {},", rust_doc(&c.doc, "    "), c.name, rust_signature(&c.ret, &c.params));
+    }
+    r.push_str(
+        "}\n\nimpl Api {\n    /// The core's functions, through the lookup `mimiExtensionMain` was handed\n    \
+         /// (`MimiExtensionLoadInfo.pfnGetProcAddr`). The name of one the library doesn't\n    \
+         /// have, if any: it's older than these declarations.\n    ///\n    /// # Safety\n    \
+         /// `get` is a library's lookup, and the library has this API's major.\n    \
+         pub unsafe fn load(get: PFN_mimiGetProcAddr) -> core::result::Result<Api, &'static CStr> {\n        \
+         let get = get.ok_or(c\"pfnGetProcAddr\")?;\n        \
+         let find = |name: &'static CStr| {\n            \
+         let mut function: PFN_mimiVoidFunction = None;\n            \
+         unsafe { get(MimiInstance::NULL, name.as_ptr(), &mut function) };\n            \
+         function.ok_or(name)\n        };\n        Ok(Api {\n",
+    );
+    for c in &commands {
+        let _ = writeln!(
+            r,
+            "            {0}: unsafe {{ core::mem::transmute::<unsafe extern \"C\" fn(), {1}>(find(c\"{0}\")?) }},",
+            c.name,
+            rust_signature(&c.ret, &c.params)
+        );
+    }
+    r.push_str("        })\n    }\n}\n");
+    r
+}
+
+/// `text`, Rust source, laid out by rustfmt as the repository's is.
+fn rustfmt(dir: &Path, text: String) -> String {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let mut child = Command::new("rustfmt")
+        .args(["--edition", "2024", "--emit", "stdout", "--config", "max_width=120,use_small_heuristics=Max"])
+        .current_dir(dir)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("rustfmt runs");
+    child.stdin.take().expect("its input").write_all(text.as_bytes()).expect("rustfmt reads the source");
+    let out = child.wait_with_output().expect("rustfmt runs");
+    assert!(out.status.success(), "rustfmt fails on mitsuami-sys's source");
+    String::from_utf8(out.stdout).expect("rustfmt writes UTF-8")
+}
+
 // The registry.
+
+/// `src/defaults.rs`: each property's value before any set, from its
+/// `@default`, for the getters to give when a node has none of its own.
+/// A row per kind where it differs, then the rest's (kind 0); `None` is
+/// the platform's own. Texts and strings start empty and colours are the
+/// platform's, so they need no table.
+fn defaults(api: &Api) -> String {
+    let mut out = String::from(
+        "//! Each property's value before any set, by its `@default`. Generated from the source by\n\
+         //! tests/header.rs: don't edit.\n\nuse super::*;\n",
+    );
+    for (family, table, value, cast) in [
+        ("MimiBoolProperty", "BOOLS", "MimiBool32", ""),
+        ("MimiNumberProperty", "NUMBERS", "f64", "_f64"),
+        ("MimiEnumProperty", "ENUMS", "i32", ""),
+        ("MimiIndexProperty", "INDEXES", "i32", ""),
+    ] {
+        let values = &api.enums.iter().find(|e| e.0 == family).unwrap_or_else(|| panic!("no {family}")).2;
+        let _ = writeln!(
+            out,
+            "\n/// `{family}`'s: the property, the kind it's for (0: the others), and the value.\n\
+             pub(crate) static {table}: &[({family}, MimiNodeKind, Option<{value}>)] = &["
+        );
+        let some = |w: &str| if w == "platform" { "None".to_string() } else { format!("Some({w}{cast})") };
+        for v in values {
+            let tag = v.doc.tag("default").unwrap_or_else(|| panic!("{} has no @default", v.name));
+            let mut words = tag.split_whitespace();
+            let general = words.next().unwrap_or_else(|| panic!("{}: an empty @default", v.name));
+            for word in words {
+                let (kind, of) = word.split_once('=').unwrap_or_else(|| panic!("@default {tag}: not KIND=value"));
+                let _ = writeln!(out, "    ({}, {kind}, {}),", v.name, some(of));
+            }
+            let _ = writeln!(out, "    ({}, 0, {}),", v.name, some(general));
+        }
+        out.push_str("];\n");
+    }
+    out
+}
 
 /// `src/commands.rs`: every core function by name, for
 /// `mimiGetInstanceProcAddr`, and whether it needs an instance.

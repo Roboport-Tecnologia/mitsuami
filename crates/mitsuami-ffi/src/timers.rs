@@ -137,8 +137,12 @@ pub extern "C" fn mimiDestroyTimer(timer: MimiTimer) -> MimiResult {
     }
     api("mimiDestroyTimer", &[("timer", timer.0)], || {
         on_instance_thread()?;
-        let task =
-            STATE.with(|s| s.borrow_mut().as_mut().and_then(|s| s.timers.remove(&timer.0)).map(|(task, _)| task));
+        let task = STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            let s = s.as_mut()?;
+            s.timer_listeners.remove(&timer.0);
+            s.timers.remove(&timer.0).map(|(task, _)| task)
+        });
         let task = task.ok_or_else(|| {
             Error::new(MIMI_ERROR_HANDLE_INVALID, "timer", format!("timer {} doesn't exist", timer.0))
         })?;
@@ -149,14 +153,20 @@ pub extern "C" fn mimiDestroyTimer(timer: MimiTimer) -> MimiResult {
 
 /// Stops every timer: the instance is ending.
 pub(crate) fn stop_all() {
-    let all: Vec<_> = STATE.with(|s| s.borrow_mut().as_mut().map(|s| s.timers.drain().collect()).unwrap_or_default());
+    let all: Vec<_> = STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        let Some(s) = s.as_mut() else { return Vec::new() };
+        s.timer_listeners.clear();
+        s.timers.drain().collect()
+    });
     for (_, (task, _)) in all {
         task.cancel();
     }
 }
 
-/// What other threads posted: the instance it's for, and its data.
-static POSTED: Mutex<VecDeque<(u64, usize)>> = Mutex::new(VecDeque::new());
+/// What other threads posted: the instance it's for, its data, and for
+/// `mimiPostCallback` the function to call with it (0: the app's event).
+static POSTED: Mutex<VecDeque<(u64, usize, usize)>> = Mutex::new(VecDeque::new());
 static WAKER: Mutex<Option<Waker>> = Mutex::new(None);
 
 /// Sends `MIMI_TYPE_EVENT_DATA_POSTED` with `userData` on the instance's
@@ -169,33 +179,61 @@ static WAKER: Mutex<Option<Waker>> = Mutex::new(None);
 /// @param userData optional
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiPostEvent(instance: MimiInstance, userData: *mut c_void) -> MimiResult {
-    api("mimiPostEvent", &[("instance", instance.0)], || {
-        {
-            let shared = SHARED.lock().map_err(|_| Error::new(MIMI_ERROR_RUNTIME_FAILURE, "internal", "poisoned"))?;
-            match &*shared {
-                Some(s) if s.instance == instance.0 && instance.0 != 0 => {}
-                _ => {
-                    return Err(Error::new(
-                        MIMI_ERROR_HANDLE_INVALID,
-                        "instance",
-                        format!("instance {} doesn't exist", instance.0),
-                    ));
-                }
-            }
-            // Checked under the queue's lock, which the run's end takes to
-            // set `ENDED`: a post it accepts is in the queue the end drains.
-            let mut posted =
-                POSTED.lock().map_err(|_| Error::new(MIMI_ERROR_RUNTIME_FAILURE, "internal", "poisoned"))?;
-            if ENDED.load(Ordering::Acquire) == instance.0 {
-                return Err(Error::new(MIMI_ERROR_CALL_ORDER_INVALID, "run-ended", "the instance's run has ended"));
-            }
-            posted.push_back((instance.0, userData as usize));
-        }
-        if let Some(waker) = WAKER.lock().ok().and_then(|w| w.clone()) {
-            waker.wake();
-        }
-        Ok(())
+    api("mimiPostEvent", &[("instance", instance.0)], || post(instance, userData, 0))
+}
+
+/// Called on the instance's thread with what `mimiPostCallback` was
+/// given. It may make the calls the event callback may.
+pub type PFN_mimiPostedCallback = Option<unsafe extern "C" fn(userData: *mut c_void)>;
+
+/// Calls `pfnCallback` with `userData` on the instance's thread, soon, in
+/// turn with what `mimiPostEvent` posts: the way back to it from other
+/// threads for what isn't the app's (an extension's own threads), whose
+/// post the app's callback shouldn't get. Any thread may call it, while
+/// the instance exists and its run hasn't ended; what's posted before the
+/// run ends is called before `mimiRunInstance` returns.
+///
+/// @thread any
+/// @errors VALIDATION_FAILURE HANDLE_INVALID CALL_ORDER_INVALID RUNTIME_FAILURE
+/// @param userData optional
+#[unsafe(no_mangle)]
+pub extern "C" fn mimiPostCallback(
+    instance: MimiInstance,
+    pfnCallback: PFN_mimiPostedCallback,
+    userData: *mut c_void,
+) -> MimiResult {
+    api("mimiPostCallback", &[("instance", instance.0)], || {
+        let callback = pfnCallback.ok_or_else(|| Error::of("pfnCallback", "null", "pfnCallback is NULL"))?;
+        post(instance, userData, callback as usize)
     })
+}
+
+/// Queues a post for `instance`'s thread and wakes it.
+fn post(instance: MimiInstance, user: *mut c_void, callback: usize) -> Result<()> {
+    {
+        let shared = SHARED.lock().map_err(|_| Error::new(MIMI_ERROR_RUNTIME_FAILURE, "internal", "poisoned"))?;
+        match &*shared {
+            Some(s) if s.instance == instance.0 && instance.0 != 0 => {}
+            _ => {
+                return Err(Error::new(
+                    MIMI_ERROR_HANDLE_INVALID,
+                    "instance",
+                    format!("instance {} doesn't exist", instance.0),
+                ));
+            }
+        }
+        // Checked under the queue's lock, which the run's end takes to
+        // set `ENDED`: a post it accepts is in the queue the end drains.
+        let mut posted = POSTED.lock().map_err(|_| Error::new(MIMI_ERROR_RUNTIME_FAILURE, "internal", "poisoned"))?;
+        if ENDED.load(Ordering::Acquire) == instance.0 {
+            return Err(Error::new(MIMI_ERROR_CALL_ORDER_INVALID, "run-ended", "the instance's run has ended"));
+        }
+        posted.push_back((instance.0, user as usize, callback));
+    }
+    if let Some(waker) = WAKER.lock().ok().and_then(|w| w.clone()) {
+        waker.wake();
+    }
+    Ok(())
 }
 
 /// The instance whose run has ended, if one has: posts to it are refused.
@@ -217,13 +255,20 @@ pub(crate) fn end_posts(instance: u64) {
 /// them don't keep the instance's thread from the rest of its work.
 pub(crate) fn deliver_posted(instance: u64) {
     let batch = POSTED.lock().map(|mut p| std::mem::take(&mut *p)).unwrap_or_default();
-    for (to, user) in batch {
-        if to == instance {
+    for (to, user, callback) in batch {
+        if to != instance {
+            continue;
+        }
+        if callback == 0 {
             events::emit(&MimiEventDataPosted {
                 r#type: MIMI_TYPE_EVENT_DATA_POSTED,
                 next: std::ptr::null(),
                 userData: user as *mut c_void,
             });
+        } else {
+            // SAFETY: `mimiPostCallback` took it as this type, non-null.
+            let callback = unsafe { std::mem::transmute::<usize, unsafe extern "C" fn(*mut c_void)>(callback) };
+            events::in_callback_do(|| unsafe { callback(user as *mut c_void) });
         }
     }
 }
@@ -240,4 +285,33 @@ pub(crate) async fn posted_task(instance: u64) {
         Poll::Pending
     })
     .await
+}
+
+/// Sends a timer's `MIMI_TYPE_EVENT_DATA_TIMER_FIRED` to `pfnListener`
+/// from now on, and no longer to the app's callback: for a timer that
+/// isn't the app's (an extension's), whose `userData` the app wouldn't
+/// know. `userData` is the listener's; the event has the timer's. It goes
+/// with the timer.
+///
+/// @errors VALIDATION_FAILURE HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID RUNTIME_FAILURE
+/// @param userData optional
+#[unsafe(no_mangle)]
+pub extern "C" fn mimiSetTimerListener(
+    timer: MimiTimer,
+    pfnListener: PFN_mimiNodeListener,
+    userData: *mut c_void,
+) -> MimiResult {
+    api("mimiSetTimerListener", &[("timer", timer.0)], || {
+        ui()?;
+        let listener = pfnListener.ok_or_else(|| Error::of("pfnListener", "null", "pfnListener is NULL"))?;
+        STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            let s = s.as_mut().expect("checked");
+            if !s.timers.contains_key(&timer.0) {
+                return Err(Error::new(MIMI_ERROR_HANDLE_INVALID, "timer", format!("timer {} doesn't exist", timer.0)));
+            }
+            s.timer_listeners.insert(timer.0, (listener, userData as usize));
+            Ok(())
+        })
+    })
 }

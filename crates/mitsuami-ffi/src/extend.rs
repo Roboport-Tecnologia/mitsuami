@@ -111,8 +111,38 @@ unsafe extern "Rust" {
     static __MIMI_EXTENSIONS: &'static [&'static [&'static Extension]];
 }
 
-/// The library's extensions, as its crate listed them: one listed twice
-/// (in two crates' lists, say) once.
+/// The extensions registered as the process ran (`mimiRegisterExtension`):
+/// plug-ins', which live as long as the process.
+static REGISTERED: std::sync::Mutex<Vec<&'static Extension>> = std::sync::Mutex::new(Vec::new());
+
+/// What each plug-in's extension builds on where the library has it, by
+/// the extension's name: enabled with it.
+static USES: std::sync::Mutex<Vec<(&'static str, Vec<&'static str>)>> = std::sync::Mutex::new(Vec::new());
+
+/// The extensions `name` is enabled with, if the library has them.
+pub(crate) fn uses(name: &str) -> Vec<&'static str> {
+    let uses = USES.lock().unwrap_or_else(|e| e.into_inner());
+    uses.iter().find(|(of, _)| *of == name).map(|(_, uses)| uses.clone()).unwrap_or_default()
+}
+
+/// Adds a plug-in's extension to the library's, unless one has its name or
+/// number already: then the one that has.
+pub(crate) fn register(extension: Extension, uses: Vec<&'static str>) -> std::result::Result<(), &'static Extension> {
+    // Held across the check, so two threads can't both take a name.
+    let mut registered = REGISTERED.lock().unwrap_or_else(|e| e.into_inner());
+    let listed = unsafe { __MIMI_EXTENSIONS }.iter().flat_map(|list| list.iter().copied());
+    if let Some(taken) =
+        listed.chain(registered.iter().copied()).find(|e| e.name == extension.name || e.number == extension.number)
+    {
+        return Err(taken);
+    }
+    USES.lock().unwrap_or_else(|e| e.into_inner()).push((extension.name, uses));
+    registered.push(Box::leak(Box::new(extension)));
+    Ok(())
+}
+
+/// The library's extensions: those its crate listed, one listed twice (in
+/// two crates' lists, say) once, then those plug-ins registered.
 pub(crate) fn all() -> Vec<&'static Extension> {
     let mut all: Vec<&'static Extension> = Vec::new();
     for e in unsafe { __MIMI_EXTENSIONS }.iter().flat_map(|list| list.iter().copied()) {
@@ -120,6 +150,7 @@ pub(crate) fn all() -> Vec<&'static Extension> {
             all.push(e);
         }
     }
+    all.extend(REGISTERED.lock().unwrap_or_else(|e| e.into_inner()).iter().copied());
     all
 }
 

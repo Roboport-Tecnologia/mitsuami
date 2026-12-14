@@ -217,7 +217,7 @@ int main(void) {
 ## What's there
 
 Everything a Rust app can do, a C app can: the C API is kept at parity
-with Rust's (`DESIGN.md` §14, phase 6), but for what's Rust's by design,
+with Rust's (`DESIGN.md` §14), but for what's Rust's by design,
 the reactive layer and `view!`, which bindings build in their own
 language over these calls.
 

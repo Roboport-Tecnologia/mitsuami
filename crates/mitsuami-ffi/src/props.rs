@@ -674,7 +674,7 @@ pub const MIMI_A11Y_ROLE_TAB_GROUP: MimiA11yRole = 32;
 pub const MIMI_A11Y_ROLE_TAB: MimiA11yRole = 33;
 pub const MIMI_A11Y_ROLE_TAB_LIST: MimiA11yRole = 34;
 
-fn unknown(what: &str, value: i32, enum_name: &str) -> Error {
+pub(crate) fn unknown(what: &str, value: i32, enum_name: &str) -> Error {
     Error::of(what, "enum", format!("{what} is {value}, which isn't a {enum_name}"))
 }
 
