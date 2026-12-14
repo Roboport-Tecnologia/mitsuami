@@ -508,7 +508,8 @@ fn load(path: &Path) -> Result<()> {
 /// Loads the plug-ins there are, once, before the library first says
 /// which extensions it has: those in `MIMI_EXTENSION_PATH`'s folders, then
 /// those in `mitsuami/extensions` beside the library (or the program, if
-/// the API is linked into it), where an installed plug-in goes. One that
+/// the API is linked into it), where an installed plug-in goes. Only
+/// absolute folders: never one that depends on the current folder. One that
 /// doesn't load is said on stderr (there's no messenger yet) and left out,
 /// as is one whose extension an earlier one registered.
 pub(crate) fn discover() {
@@ -520,6 +521,17 @@ pub(crate) fn discover() {
             folders.push(beside.join("mitsuami").join("extensions"));
         }
         for folder in folders {
+            // A plug-in's code runs: a folder that depends on where the
+            // app was started (a relative one, an empty entry) is none.
+            if !folder.is_absolute() {
+                if !folder.as_os_str().is_empty() {
+                    eprintln!(
+                        "mitsuami: MIMI_EXTENSION_PATH: {} isn't an absolute path: passed over",
+                        folder.display()
+                    );
+                }
+                continue;
+            }
             let Ok(entries) = std::fs::read_dir(&folder) else { continue };
             let mut files: Vec<PathBuf> = entries
                 .filter_map(|e| e.ok().map(|e| e.path()))
@@ -551,8 +563,15 @@ mod platform {
         }
         let name = unsafe { std::ffi::CStr::from_ptr(info.dli_fname) };
         let path = PathBuf::from(std::ffi::OsStr::from_bytes(name.to_bytes()));
-        // A program's may be as it was run: relative.
-        Some(std::fs::canonicalize(&path).unwrap_or(path))
+        if path.is_absolute() {
+            return std::fs::canonicalize(&path).ok();
+        }
+        // A program's name may be as it was run, relative: where it is
+        // comes from the system then, never from the current folder,
+        // which would have plug-ins loaded from wherever the app was
+        // started. A library named so can't be placed, and has no folder.
+        let program = std::env::current_exe().ok()?;
+        (program.is_absolute() && program.file_name() == path.file_name()).then_some(program)
     }
 
     /// The `mimiExtensionMain` of the library at `path`, loaded for good.
@@ -594,7 +613,8 @@ mod platform {
         }
         let mut name = vec![0u16; 32768];
         let len = unsafe { GetModuleFileNameW(module, name.as_mut_ptr(), name.len() as u32) } as usize;
-        (len > 0 && len < name.len()).then(|| PathBuf::from(std::ffi::OsString::from_wide(&name[..len])))
+        let path = (len > 0 && len < name.len()).then(|| PathBuf::from(std::ffi::OsString::from_wide(&name[..len])))?;
+        path.is_absolute().then_some(path)
     }
 
     unsafe extern "system" {

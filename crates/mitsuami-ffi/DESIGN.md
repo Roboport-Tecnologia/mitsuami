@@ -540,7 +540,10 @@ The library loads the plug-ins in the folders of `MIMI_EXTENSION_PATH`,
 then those in `mitsuami/extensions` beside itself (beside the program, if
 the API is linked into it), before it first says which extensions it
 has; an app loads one it ships elsewhere with
-`mimiLoadExtensionLibrary(path)`. So installing an extension is putting a
+`mimiLoadExtensionLibrary(path)`. A plug-in's code runs, so the folders
+are absolute ones: a relative entry of `MIMI_EXTENSION_PATH` is passed
+over, and the library's own place comes from the system, never from the
+folder the app was started in. So installing an extension is putting a
 file in a folder, and an app that needs one finds out as it always did:
 it asks which there are and enables them, or fails cleanly with
 `MIMI_ERROR_EXTENSION_NOT_PRESENT`.
