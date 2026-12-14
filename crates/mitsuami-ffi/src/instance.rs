@@ -782,7 +782,10 @@ pub extern "C" fn mimiRequestExit(instance: MimiInstance) -> MimiResult {
 /// the next instance for its own. An instance attached to a host's `Ui`
 /// doesn't own its tree: its nodes live on in the host's, and a later
 /// instance attached to the same `Ui` reaches them, so a plug-in that
-/// keeps nodes per instance checks its own record of them.
+/// keeps nodes per instance checks its own record of them. Its requests
+/// still waiting are answered cancelled first, as a run's end answers them:
+/// a plug-in's `pfnCancelled` runs, then its answer goes out; then node
+/// listeners hear `NODE_DESTROYED`.
 ///
 /// @errors HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID RUNTIME_FAILURE
 /// @param instance optional
@@ -827,6 +830,10 @@ pub extern "C" fn mimiDestroyInstance(instance: MimiInstance) -> MimiResult {
 
 /// Lets go of the instance's state: another may be made.
 fn forget() {
+    // What waits gets its answer, cancelled, as the run's end gives it
+    // (`events::end`): a plug-in's `pfnCancelled` runs, and what an alert
+    // or a dialog showed goes. A run that ended answered them already.
+    requests::cancel_all();
     // A listener always hears its node's end, where what follows the node
     // is let go of. The run's end told them (`events::end`); an instance
     // destroyed without one (a host that ran the `Ui` itself and didn't

@@ -685,6 +685,33 @@ async fn a_plug_ins_request_answers_once_like_the_cores(app: TestApp) {
     assert_eq!(seen().len(), 2);
 }
 
+/// Requests still waiting when the instance goes without its run ending
+/// (a host that drives the `Ui` itself) are cancelled as the run's end
+/// cancels them: the plug-in is told once, and its answer goes out
+/// cancelled, before listeners hear their nodes end.
+#[mitsuami_test::test]
+async fn requests_waiting_are_cancelled_when_the_instance_goes(app: TestApp) {
+    plugin::register();
+    {
+        let instance = Instance::attach(app.ui(), &[plugin::NAME]);
+        let _ = counted(&instance, c"left", c"left field");
+        let mut request = MimiRequest(0);
+        let tag = c"waiting".as_ptr() as *mut c_void;
+        assert_eq!(unsafe { plugin::mimiCountLaterXTEST(instance.0, MimiNode::NULL, tag, &mut request) }, MIMI_SUCCESS);
+        app.settle().await;
+        heard();
+        seen();
+    }
+    let mut answered = heard();
+    answered.retain(|h| h.starts_with("count answered"));
+    assert_eq!(answered, ["count answered waiting outcome 1 count 0"]);
+    let seen = seen();
+    let cancelled = seen.iter().position(|s| s.starts_with("request")).expect("the plug-in told");
+    assert_eq!(seen.iter().filter(|s| s.starts_with("request")).count(), 1, "{seen:?}");
+    // Before the nodes' ends, while the plug-in's state is whole.
+    assert!(seen.iter().skip(cancelled).any(|s| !s.starts_with("request")), "{seen:?}");
+}
+
 /// A listener hears its node's end even when the instance goes without
 /// its run ending (a host that drives the `Ui` itself): its state is freed
 /// there, and the app, whose nodes live on in the host, isn't told.

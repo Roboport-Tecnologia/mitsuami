@@ -4274,7 +4274,10 @@ pub struct Api {
     /// the next instance for its own. An instance attached to a host's `Ui`
     /// doesn't own its tree: its nodes live on in the host's, and a later
     /// instance attached to the same `Ui` reaches them, so a plug-in that
-    /// keeps nodes per instance checks its own record of them.
+    /// keeps nodes per instance checks its own record of them. Its requests
+    /// still waiting are answered cancelled first, as a run's end answers them:
+    /// a plug-in's `pfnCancelled` runs, then its answer goes out; then node
+    /// listeners hear `NODE_DESTROYED`.
     pub mimiDestroyInstance: unsafe extern "C" fn(instance: MimiInstance) -> MimiResult,
     /// Destroys a node and everything in it. Each sends
     /// `MIMI_TYPE_EVENT_DATA_NODE_DESTROYED` once the call returns.
