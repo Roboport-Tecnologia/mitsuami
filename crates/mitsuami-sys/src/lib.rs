@@ -359,6 +359,11 @@ pub const MIMI_NODE_KIND_TREE: MimiNodeKind = 36;
 pub const MIMI_NODE_KIND_DRAWN: MimiNodeKind = 37;
 /// A view the app made with the platform's own toolkit.
 pub const MIMI_NODE_KIND_NATIVE_VIEW: MimiNodeKind = 38;
+/// A group of nodes laid out as its parent's own children, never shown
+/// itself: what a binding's control flow (a part shown or not, a list of
+/// views) keeps its nodes in, so changing them changes the parent's in
+/// place. `mimiCreateNode` makes it; it takes no properties.
+pub const MIMI_NODE_KIND_FRAGMENT: MimiNodeKind = 39;
 
 /// Which way a scroll view scrolls.
 pub type MimiScrollAxes = i32;

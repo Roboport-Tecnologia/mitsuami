@@ -54,6 +54,8 @@ pub struct MimiInstanceCreateInfo {
     /// theirs; `iconFile` where there's no theme. NULL: none.
     pub iconName: *const c_char,
     /// Its icon, an image file. NULL: none.
+    ///
+    /// @path
     pub iconFile: *const c_char,
     pub enabledExtensionCount: u32,
     /// @len enabledExtensionCount
@@ -488,7 +490,7 @@ fn app_of_settings() -> App {
     if !name.is_empty() {
         app = app.name(name);
     }
-    let file = (!icon_file.is_empty()).then(|| mitsuami::core::AppIcon::file(icon_file));
+    let file = (!icon_file.as_os_str().is_empty()).then(|| mitsuami::core::AppIcon::file(icon_file));
     let icon = match (icon_name.is_empty(), file) {
         (false, Some(file)) => Some(mitsuami::core::AppIcon::named(icon_name).image(file)),
         (false, None) => Some(mitsuami::core::AppIcon::named(icon_name)),
@@ -702,7 +704,7 @@ pub extern "C" fn mimiRunInstance(instance: MimiInstance) -> MimiResult {
 
 /// The create info's settings for `mimiRunInstance`: flags, id, name, icon
 /// name and file.
-type Settings = (MimiInstanceCreateFlags, String, String, String, String);
+type Settings = (MimiInstanceCreateFlags, String, String, String, std::path::PathBuf);
 
 thread_local! {
     static SETTINGS: RefCell<Option<Settings>> =
@@ -719,7 +721,7 @@ fn keep_settings(info: &MimiInstanceCreateInfo) -> Result<()> {
             text(app.id, "applicationInfo.id")?,
             text(app.name, "applicationInfo.name")?,
             text(info.iconName, "iconName")?,
-            text(info.iconFile, "iconFile")?,
+            paths::path(info.iconFile, "iconFile")?,
         )
     };
     SETTINGS.with(|s| *s.borrow_mut() = Some(settings));

@@ -87,6 +87,7 @@ pub struct MimiTrayInfo {
     /// Its icon in the user's icon theme, by name; `iconFile` where there's
     /// no theme.
     pub iconName: *const c_char,
+    /// @path
     pub iconFile: *const c_char,
     pub tooltip: *const c_char,
     pub itemCount: u32,
@@ -103,6 +104,7 @@ pub struct MimiTrayInfo {
     /// An image for dark backgrounds, where the platform wants one (a
     /// file); `darkIconData` its bytes. Neither: the icon above everywhere.
     /// @optional
+    /// @path
     pub darkIconFile: *const c_char,
     /// @optional
     pub darkIconDataSize: u32,
@@ -467,22 +469,22 @@ pub unsafe extern "C" fn mimiSetTray(instance: MimiInstance, trayInfo: *const Mi
         let ui = nodes::instance_ui(instance)?;
         let title = unsafe { text(info.title, "trayInfo.title")? };
         let icon_name = unsafe { text(info.iconName, "trayInfo.iconName")? };
-        let icon_file = unsafe { text(info.iconFile, "trayInfo.iconFile")? };
+        let icon_file = unsafe { paths::path(info.iconFile, "trayInfo.iconFile")? };
         let tooltip = unsafe { text(info.tooltip, "trayInfo.tooltip")? };
         let entries = unsafe { entries(info.items, info.itemCount)? };
         let menu = menu_of(MenuData { title: String::new(), entries }, TRAY_TARGET, None);
         let mut tray = mitsuami::core::services::TrayIcon::new(title).tooltip(tooltip).menu(menu);
         use mitsuami::core::AppIcon;
         // An image: its file, else its bytes.
-        let image = |file: String, data: *const u8, size: u32, what: &str| -> Result<Option<AppIcon>> {
-            if !file.is_empty() {
+        let image = |file: std::path::PathBuf, data: *const u8, size: u32, what: &str| -> Result<Option<AppIcon>> {
+            if !file.as_os_str().is_empty() {
                 return Ok(Some(AppIcon::file(file)));
             }
             let bytes = unsafe { array(data, size, what)? };
             Ok((!bytes.is_empty()).then(|| AppIcon::bytes(bytes.to_vec())))
         };
         let light = image(icon_file, info.iconData, info.iconDataSize, "trayInfo.iconData")?;
-        let dark_file = unsafe { text(info.darkIconFile, "trayInfo.darkIconFile")? };
+        let dark_file = unsafe { paths::path(info.darkIconFile, "trayInfo.darkIconFile")? };
         let dark = image(dark_file, info.darkIconData, info.darkIconDataSize, "trayInfo.darkIconData")?;
         let light = match (icon_name.is_empty(), light) {
             (false, Some(image)) => Some(AppIcon::named(icon_name).image(image)),

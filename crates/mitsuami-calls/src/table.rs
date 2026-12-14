@@ -22,7 +22,7 @@ use mitsuami_sys as sys;
 
 /// The C node kinds and the model's, one to one; a custom widget's kind
 /// is its own (a drawn node, an extension's control).
-pub const KINDS: [(sys::MimiNodeKind, WidgetKind); 37] = [
+pub const KINDS: [(sys::MimiNodeKind, WidgetKind); 38] = [
     (sys::MIMI_NODE_KIND_CONTAINER, WidgetKind::Container),
     (sys::MIMI_NODE_KIND_TEXT, WidgetKind::Text),
     (sys::MIMI_NODE_KIND_BUTTON, WidgetKind::Button),
@@ -60,6 +60,7 @@ pub const KINDS: [(sys::MimiNodeKind, WidgetKind); 37] = [
     (sys::MIMI_NODE_KIND_TABLE, WidgetKind::Table),
     (sys::MIMI_NODE_KIND_TREE, WidgetKind::Tree),
     (sys::MIMI_NODE_KIND_NATIVE_VIEW, WidgetKind::Native),
+    (sys::MIMI_NODE_KIND_FRAGMENT, WidgetKind::Fragment),
 ];
 
 /// The model's kind of a C node kind, for the plain ones.

@@ -27,6 +27,8 @@ kde = ["mitsuami/kde"]
 mitsuami.workspace = true
 # The table between the model and these calls, which a plug-in reads too.
 mitsuami-calls.workspace = true
+# The extensions' lists, from each crate that names them (`extensions!`).
+inventory.workspace = true
 png.workspace = true
 
 # Which thread is the process's main one (`mimiShowFatalError`), and loading

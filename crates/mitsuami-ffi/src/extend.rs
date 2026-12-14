@@ -91,8 +91,8 @@ macro_rules! function {
 /// The library's extensions: its crate names each crate (or module) whose
 /// `EXTENSION` it holds, and after a `;`, lists of them, as a crate of
 /// several gives (`mitsuami_ffi_platform::EXTENSIONS`, its platform's). A
-/// binary that links mitsuami-ffi without it doesn't link: there's no
-/// library without its list.
+/// binary that names none has none of its own: plug-ins' alone (a test
+/// that builds views on the calls, say). Named twice, the lists add up.
 ///
 /// ```ignore
 /// mitsuami_ffi::extensions![mitsuami_extras_ffi; mitsuami_ffi_platform::EXTENSIONS];
@@ -100,15 +100,24 @@ macro_rules! function {
 #[macro_export]
 macro_rules! extensions {
     ($($krate:ident),* $(,)? $(; $($list:path),+ $(,)?)?) => {
-        #[doc(hidden)]
-        #[unsafe(no_mangle)]
-        pub static __MIMI_EXTENSIONS: &[&[&$crate::extend::Extension]] =
-            &[&[$(&$krate::EXTENSION),*] $($(, $list)+)?];
+        $crate::__inventory::submit! {
+            $crate::extend::ExtensionList(&[$(&$krate::EXTENSION),*])
+        }
+        $($(
+            $crate::__inventory::submit! { $crate::extend::ExtensionList($list) }
+        )+)?
     };
 }
 
-unsafe extern "Rust" {
-    static __MIMI_EXTENSIONS: &'static [&'static [&'static Extension]];
+/// One list of the library's extensions, as [`extensions!`] gives it.
+#[doc(hidden)]
+pub struct ExtensionList(pub &'static [&'static Extension]);
+
+inventory::collect!(ExtensionList);
+
+/// The extensions the binary listed, in every list it gave.
+fn listed() -> impl Iterator<Item = &'static Extension> {
+    inventory::iter::<ExtensionList>.into_iter().flat_map(|list| list.0.iter().copied())
 }
 
 /// The extensions registered as the process ran (`mimiRegisterExtension`):
@@ -145,9 +154,8 @@ pub(crate) fn register(
 ) -> std::result::Result<(), &'static Extension> {
     // Held across the check, so two threads can't both take a name.
     let mut registered = REGISTERED.lock().unwrap_or_else(|e| e.into_inner());
-    let listed = unsafe { __MIMI_EXTENSIONS }.iter().flat_map(|list| list.iter().copied());
     if let Some(taken) =
-        listed.chain(registered.iter().copied()).find(|e| e.name == extension.name || e.number == extension.number)
+        listed().chain(registered.iter().copied()).find(|e| e.name == extension.name || e.number == extension.number)
     {
         return Err(taken);
     }
@@ -163,7 +171,7 @@ pub(crate) fn register(
 /// two crates' lists, say) once, then those plug-ins registered.
 pub(crate) fn all() -> Vec<&'static Extension> {
     let mut all: Vec<&'static Extension> = Vec::new();
-    for e in unsafe { __MIMI_EXTENSIONS }.iter().flat_map(|list| list.iter().copied()) {
+    for e in listed() {
         if !all.iter().any(|a| std::ptr::eq(*a, e)) {
             all.push(e);
         }

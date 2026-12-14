@@ -27,6 +27,8 @@ mod commands;
 mod defaults;
 mod drawn;
 mod events;
+#[doc(hidden)]
+pub use inventory as __inventory;
 pub mod extend;
 #[doc(hidden)]
 pub mod facts;
