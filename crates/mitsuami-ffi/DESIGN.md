@@ -662,7 +662,15 @@ its own:
   from the folder the app was started in.
 - On Unix, a folder and each library in it must be the user's or root's,
   and writable by its owner alone. On Windows that's left to the
-  folder's access list, as it is for the DLLs beside it.
+  folder's access list, as it is for the DLLs beside it: making
+  `mitsuami\extensions` takes write access to the DLL's own folder,
+  where the DLLs could be replaced anyway. A folder of
+  `MIMI_EXTENSION_PATH` is trusted as given there, as Windows trusts
+  `PATH`'s folders.
+- On Windows, a plug-in's own DLLs load from its folder, the app's and
+  System32, never the current folder or `PATH`
+  (`LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS`):
+  where the app was started can't stand in a DLL for one it imports.
 
 An app that ships a plug-in somewhere else loads it itself, before it
 makes its instance: `mimiLoadExtensionLibrary(path)`. That one is the

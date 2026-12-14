@@ -647,7 +647,7 @@ mod platform {
     }
 
     unsafe extern "system" {
-        fn LoadLibraryW(name: *const u16) -> *mut c_void;
+        fn LoadLibraryExW(name: *const u16, file: *mut c_void, flags: u32) -> *mut c_void;
         fn GetProcAddress(module: *mut c_void, name: *const c_char) -> *mut c_void;
         fn GetModuleHandleExW(flags: u32, address: *const u16, module: *mut *mut c_void) -> i32;
         fn GetModuleFileNameW(module: *mut c_void, name: *mut u16, size: u32) -> u32;
@@ -663,8 +663,14 @@ mod platform {
     /// The `mimiExtensionMain` of the library at `path`, loaded for good.
     pub fn main_of(path: &Path) -> std::result::Result<Main, String> {
         use std::os::windows::ffi::OsStrExt;
+        // Its own imports come from its folder, the app's and System32,
+        // never the current folder or PATH, which LoadLibraryW searches:
+        // where the app was started can't stand in a DLL it imports.
+        const SEARCH_DLL_LOAD_DIR: u32 = 0x100;
+        const SEARCH_DEFAULT_DIRS: u32 = 0x1000;
         let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
-        let library = unsafe { LoadLibraryW(wide.as_ptr()) };
+        let library =
+            unsafe { LoadLibraryExW(wide.as_ptr(), std::ptr::null_mut(), SEARCH_DLL_LOAD_DIR | SEARCH_DEFAULT_DIRS) };
         if library.is_null() {
             return Err(std::io::Error::last_os_error().to_string());
         }
