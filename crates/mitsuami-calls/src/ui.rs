@@ -710,6 +710,8 @@ enum Answered {
     Clipboard(Reply<Option<String>>),
     Open(Reply<Option<Vec<std::path::PathBuf>>>),
     Save(Reply<Option<std::path::PathBuf>>),
+    Alert(Reply<usize>),
+    Done(Reply<Result<(), ServiceError>>),
 }
 
 impl Answered {
@@ -719,6 +721,10 @@ impl Answered {
             Answered::Clipboard(reply) => reply(None),
             Answered::Open(reply) => reply(None),
             Answered::Save(reply) => reply(None),
+            // An alert not shown has no button: the app's future waits, as
+            // the core's does for an alert that never answers.
+            Answered::Alert(_) => {}
+            Answered::Done(reply) => reply(Err(ServiceError::Unavailable)),
         }
     }
 }
@@ -763,7 +769,33 @@ unsafe extern "C" fn answer(event: *const sys::MimiEventDataBaseHeader, data: *m
                 other => other.none(),
             }
         }
+        (sys::MIMI_TYPE_EVENT_DATA_ALERT_ANSWERED, Answered::Alert(reply)) => {
+            let e = unsafe { &*(event as *const _ as *const sys::MimiEventDataAlertAnswered) };
+            reply(e.buttonIndex as usize);
+        }
+        (sys::MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED, Answered::Done(reply)) => {
+            let e = unsafe { &*(event as *const _ as *const sys::MimiEventDataRequestFinished) };
+            reply(match e.outcome {
+                sys::MIMI_REQUEST_OUTCOME_COMPLETED => Ok(()),
+                sys::MIMI_REQUEST_OUTCOME_CANCELLED => Err(ServiceError::Cancelled),
+                sys::MIMI_REQUEST_OUTCOME_UNAVAILABLE => Err(ServiceError::Unavailable),
+                _ => Err(ServiceError::Failed(text(e.message).unwrap_or_default())),
+            });
+        }
         (_, answered) => answered.none(),
+    }
+}
+
+/// A path as the C API takes it: its bytes.
+fn path_bytes(path: &std::path::Path) -> CString {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        CString::new(path.as_os_str().as_bytes().to_vec()).unwrap_or_default()
+    }
+    #[cfg(not(unix))]
+    {
+        c(&path.to_string_lossy())
     }
 }
 
@@ -1234,14 +1266,49 @@ impl Operations for Calls {
         Box::pin(answer)
     }
 
-    fn set_clipboard_text(&self, _text: &str) -> Answer<Result<(), ServiceError>> {
-        self.gap("setting the clipboard's text as a future");
-        Box::pin(std::future::ready(Err(ServiceError::Unavailable)))
+    fn set_clipboard_text(&self, text: &str) -> Answer<Result<(), ServiceError>> {
+        let (reply, answer) = reply_future();
+        let text = c(text);
+        let mut request = sys::MimiRequest::NULL;
+        let made = unsafe {
+            (self.api.mimiSetClipboardText)(self.instance, text.as_ptr(), std::ptr::null_mut(), &mut request)
+        };
+        self.answered_by(made, request, Answered::Done(reply));
+        Box::pin(answer)
     }
 
-    fn alert(&self, _parent: Option<NodeId>, _alert: Alert) -> Answer<usize> {
-        self.gap("an alert as a future");
-        Box::pin(std::future::pending())
+    fn alert(&self, parent: Option<NodeId>, alert: Alert) -> Answer<usize> {
+        let (reply, answer) = reply_future();
+        let (title, message) = (c(&alert.title), alert.message.as_deref().map(c));
+        let titles: Vec<CString> = alert.buttons.iter().map(|b| c(b)).collect();
+        let buttons: Vec<sys::MimiAlertButton> = titles
+            .iter()
+            .enumerate()
+            .map(|(i, t)| sys::MimiAlertButton {
+                r#type: sys::MIMI_TYPE_ALERT_BUTTON,
+                title: t.as_ptr(),
+                destructive: flag(alert.destructive == Some(i)),
+                ..Default::default()
+            })
+            .collect();
+        let info = sys::MimiAlertInfo {
+            r#type: sys::MIMI_TYPE_ALERT_INFO,
+            window: parent.and_then(|p| self.window_of(p)).map_or(sys::MimiNode::NULL, node),
+            title: title.as_ptr(),
+            message: message.as_ref().map_or(std::ptr::null(), |m| m.as_ptr()),
+            style: match alert.style {
+                mitsuami_model::services::AlertStyle::Info => sys::MIMI_ALERT_STYLE_INFO,
+                mitsuami_model::services::AlertStyle::Warning => sys::MIMI_ALERT_STYLE_WARNING,
+                mitsuami_model::services::AlertStyle::Critical => sys::MIMI_ALERT_STYLE_CRITICAL,
+            },
+            buttonCount: u32::try_from(buttons.len()).unwrap_or(u32::MAX),
+            buttons: if buttons.is_empty() { std::ptr::null() } else { buttons.as_ptr() },
+            ..Default::default()
+        };
+        let mut request = sys::MimiRequest::NULL;
+        let made = unsafe { (self.api.mimiShowAlert)(self.instance, &info, &mut request) };
+        self.answered_by(made, request, Answered::Alert(reply));
+        Box::pin(answer)
     }
 
     fn open_file(&self, parent: Option<NodeId>, request: OpenFile) -> Answer<Option<Vec<std::path::PathBuf>>> {
@@ -1294,23 +1361,62 @@ impl Operations for Calls {
         Box::pin(answer)
     }
 
-    fn trash(&self, _parent: Option<NodeId>, _paths: Vec<std::path::PathBuf>) -> Answer<Result<(), ServiceError>> {
-        self.gap("the trash as a future");
-        Box::pin(std::future::ready(Err(ServiceError::Unavailable)))
+    fn trash(&self, parent: Option<NodeId>, paths: Vec<std::path::PathBuf>) -> Answer<Result<(), ServiceError>> {
+        let (reply, answer) = reply_future();
+        let paths: Vec<CString> = paths.iter().map(|p| path_bytes(p)).collect();
+        let pointers: Vec<_> = paths.iter().map(|p| p.as_ptr()).collect();
+        let info = sys::MimiTrashInfo {
+            r#type: sys::MIMI_TYPE_TRASH_INFO,
+            window: parent.and_then(|p| self.window_of(p)).map_or(sys::MimiNode::NULL, node),
+            pathCount: u32::try_from(pointers.len()).unwrap_or(u32::MAX),
+            paths: pointers.as_ptr(),
+            ..Default::default()
+        };
+        let mut request = sys::MimiRequest::NULL;
+        let made = unsafe { (self.api.mimiMoveToTrash)(self.instance, &info, &mut request) };
+        self.answered_by(made, request, Answered::Done(reply));
+        Box::pin(answer)
     }
 
-    fn launch(&self, _parent: Option<NodeId>, _target: Launch) -> Answer<Result<(), ServiceError>> {
-        self.gap("launching as a future");
-        Box::pin(std::future::ready(Err(ServiceError::Unavailable)))
+    fn launch(&self, parent: Option<NodeId>, target: Launch) -> Answer<Result<(), ServiceError>> {
+        let (reply, answer) = reply_future();
+        let (kind, target) = match &target {
+            Launch::Path(path) => (sys::MIMI_LAUNCH_TARGET_PATH, path_bytes(path)),
+            Launch::Url(url) => (sys::MIMI_LAUNCH_TARGET_URL, c(url)),
+        };
+        let info = sys::MimiLaunchInfo {
+            r#type: sys::MIMI_TYPE_LAUNCH_INFO,
+            window: parent.and_then(|p| self.window_of(p)).map_or(sys::MimiNode::NULL, node),
+            targetType: kind,
+            target: target.as_ptr(),
+            ..Default::default()
+        };
+        let mut request = sys::MimiRequest::NULL;
+        let made = unsafe { (self.api.mimiLaunch)(self.instance, &info, &mut request) };
+        self.answered_by(made, request, Answered::Done(reply));
+        Box::pin(answer)
     }
 
-    fn notify(&self, _notification: Notification) -> Answer<Result<(), ServiceError>> {
-        self.gap("a notification as a future");
-        Box::pin(std::future::ready(Err(ServiceError::Unavailable)))
+    fn notify(&self, notification: Notification) -> Answer<Result<(), ServiceError>> {
+        let (reply, answer) = reply_future();
+        let id = notification.id.as_deref().map(c);
+        let (title, body) = (c(&notification.title), notification.body.as_deref().map(c));
+        let info = sys::MimiNotificationInfo {
+            r#type: sys::MIMI_TYPE_NOTIFICATION_INFO,
+            id: id.as_ref().map_or(std::ptr::null(), |i| i.as_ptr()),
+            title: title.as_ptr(),
+            body: body.as_ref().map_or(std::ptr::null(), |b| b.as_ptr()),
+            ..Default::default()
+        };
+        let mut request = sys::MimiRequest::NULL;
+        let made = unsafe { (self.api.mimiShowNotification)(self.instance, &info, &mut request) };
+        self.answered_by(made, request, Answered::Done(reply));
+        Box::pin(answer)
     }
 
-    fn withdraw_notification(&self, _id: &str) {
-        self.gap("withdrawing a notification");
+    fn withdraw_notification(&self, id: &str) {
+        let id = c(id);
+        self.ok(unsafe { (self.api.mimiWithdrawNotification)(self.instance, id.as_ptr()) });
     }
 
     fn on_notification_activated(&self, _handler: Rc<dyn Fn(&str)>) {
@@ -1327,6 +1433,6 @@ impl Operations for Calls {
     }
 
     fn quit(&self) {
-        self.gap("quitting from a plug-in");
+        self.ok(unsafe { (self.api.mimiRequestExit)(self.instance) });
     }
 }

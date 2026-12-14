@@ -302,4 +302,55 @@ async fn a_list_built_on_the_calls(app: TestApp) {
     owner.dispose();
 }
 
+#[mitsuami_test::test]
+async fn every_service_on_the_calls(app: TestApp) {
+    use mitsuami::core::services::{Alert, Launch, Notification, ServiceError};
+    let plugin = Plugin::attach(&app);
+    type Got<T> = Rc<std::cell::RefCell<Option<T>>>;
+    fn wait<T: 'static>(ui: &Ui, future: impl std::future::Future<Output = T> + 'static) -> Got<T> {
+        let got: Got<T> = Rc::default();
+        let into = got.clone();
+        ui.spawn_local(async move { *into.borrow_mut() = Some(future.await) });
+        got
+    }
+    let ui = plugin.ui.clone();
+
+    let chosen = wait(&ui, ui.alert(None, Alert::new("Delete?").button("Keep").destructive_button("Delete")));
+    app.settle().await;
+    let asked = app.services().take_alert().expect("an alert");
+    assert_eq!(asked.request.title, "Delete?");
+    assert_eq!(asked.request.destructive, Some(1));
+    asked.respond(1);
+    app.settle().await;
+    assert_eq!(*chosen.borrow(), Some(1));
+
+    let trashed = wait(&ui, ui.trash(None, vec!["/tmp/old.txt".into()]));
+    app.settle().await;
+    let asked = app.services().take_trash().expect("the trash");
+    assert_eq!(asked.request, [std::path::PathBuf::from("/tmp/old.txt")]);
+    asked.respond(Err(ServiceError::Cancelled));
+    app.settle().await;
+    assert_eq!(*trashed.borrow(), Some(Err(ServiceError::Cancelled)));
+
+    let launched = wait(&ui, ui.launch(None, Launch::Url("https://example.com".into())));
+    app.settle().await;
+    let asked = app.services().take_launch().expect("a launch");
+    assert_eq!(asked.request, Launch::Url("https://example.com".into()));
+    asked.respond(Ok(()));
+    app.settle().await;
+    assert_eq!(*launched.borrow(), Some(Ok(())));
+
+    let copied = wait(&ui, ui.set_clipboard_text("copied"));
+    let shown = wait(&ui, ui.notify(Notification::new("Done").body("All saved").id("saved")));
+    app.settle().await;
+    assert_eq!(app.services().clipboard().as_deref(), Some("copied"));
+    assert_eq!(*copied.borrow(), Some(Ok(())));
+    assert_eq!(*shown.borrow(), Some(Ok(())));
+    assert_eq!(app.services().notifications().iter().map(|n| n.title.clone()).collect::<Vec<_>>(), ["Done"]);
+    ui.withdraw_notification("saved");
+    app.settle().await;
+    assert!(app.services().notifications().is_empty());
+    assert_eq!(plugin.gaps(), Vec::<String>::new());
+}
+
 mitsuami_test::main!();
