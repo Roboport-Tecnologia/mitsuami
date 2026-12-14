@@ -428,6 +428,46 @@ async fn a_windows_menus_on_the_calls(app: TestApp) {
     assert_eq!(plugin.gaps(), Vec::<String>::new());
 }
 
+/// The app's menus and the tray, declared from the calls, show and run
+/// their items' handlers, which the plug-in hears in the app's place
+/// (`mimiSetMenuListener`); they follow their reactive parts and go with
+/// their scope.
+#[mitsuami_test::test]
+async fn the_app_menus_and_tray_on_the_calls(app: TestApp) {
+    use mitsuami::core::services::TrayIcon;
+    let plugin = Plugin::attach(&app);
+    app.mount(|| Text::new("Window"));
+    app.settle().await;
+    let (ran, shown, title) = (signal(0), signal(0), signal("Counter".to_string()));
+    let owner = Owner::new_root();
+    owner.with(|| {
+        mitsuami::core::task::with_current(&plugin.ui, || {
+            plugin.ui.set_menu(
+                MenuBar::new()
+                    .menu(Menu::new("Tools").item(MenuItem::new("Count").on_select(move || ran.update(|n| *n += 1)))),
+            );
+            plugin.ui.set_tray(
+                TrayIcon::new(move || title.get())
+                    .menu(Menu::new("").item(MenuItem::new("Show").on_select(move || shown.update(|n| *n += 1)))),
+            );
+        })
+    });
+    app.settle().await;
+    assert!(app.services().choose_menu_item(&["Tools", "Count"]));
+    assert!(app.services().choose_tray_item(&["Show"]));
+    app.settle().await;
+    assert_eq!((ran.get_untracked(), shown.get_untracked()), (1, 1));
+    assert_eq!(plugin.ui.tray_shown().get_untracked(), app.ui().tray_shown().get_untracked());
+    title.set("Counting".to_string());
+    app.settle().await;
+    assert_eq!(app.services().tray().map(|t| t.title), Some("Counting".to_string()));
+    owner.dispose();
+    app.settle().await;
+    assert!(app.services().menu_item(&["Tools", "Count"]).is_none(), "gone with its scope");
+    assert!(app.services().tray().is_none(), "gone with its scope");
+    assert_eq!(plugin.gaps(), Vec::<String>::new());
+}
+
 #[mitsuami_test::test]
 async fn sizes_and_a_widgets_own_events_on_the_calls(app: TestApp) {
     use mitsuami::core::{AnyValue, Length, UiEvent};

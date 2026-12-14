@@ -397,6 +397,44 @@ pub unsafe extern "C" fn mimiSetMenuBar(
     })
 }
 
+/// Sends the choices of the app's menu bar (`MIMI_MENU_TARGET_MENU_BAR`)
+/// or of the tray's menu (`MIMI_MENU_TARGET_TRAY`) to `pfnListener` from
+/// now on, and no longer to the app's callback: for menus a plug-in set,
+/// whose items the app wouldn't know. A window's menu bar's choices are
+/// the window's, which its node listeners hear. `userData` is the
+/// listener's. NULL sends them to the app's callback again.
+///
+/// @errors VALIDATION_FAILURE HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID RUNTIME_FAILURE
+/// @param pfnListener optional
+/// @param userData optional
+#[unsafe(no_mangle)]
+pub extern "C" fn mimiSetMenuListener(
+    instance: MimiInstance,
+    menu: MimiMenuTarget,
+    pfnListener: PFN_mimiNodeListener,
+    userData: *mut c_void,
+) -> MimiResult {
+    api("mimiSetMenuListener", &[("instance", instance.0)], || {
+        nodes::instance_ui(instance)?;
+        if menu != MIMI_MENU_TARGET_MENU_BAR && menu != MIMI_MENU_TARGET_TRAY {
+            return Err(Error::of(
+                "menu",
+                "app-menu",
+                format!("menu is {menu}: MIMI_MENU_TARGET_MENU_BAR or MIMI_MENU_TARGET_TRAY"),
+            ));
+        }
+        STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            let s = s.as_mut().expect("checked");
+            match pfnListener {
+                Some(listener) => s.menu_listeners.insert(menu, (listener, userData as usize)),
+                None => s.menu_listeners.remove(&menu),
+            };
+        });
+        Ok(())
+    })
+}
+
 /// Shows the app's tray icon (a status item on macOS, an icon in the
 /// notification area elsewhere), or changes it. Choosing an item of its
 /// menu sends `MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN`.

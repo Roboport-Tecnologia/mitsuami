@@ -4632,6 +4632,10 @@ typedef MimiResult (*PFN_mimiSetMenu)(MimiNode node, MimiMenuTarget menu,
 typedef MimiResult (*PFN_mimiSetMenuBar)(MimiInstance instance, MimiNode window,
                                          uint32_t itemCount,
                                          const MimiMenuItem* items);
+typedef MimiResult (*PFN_mimiSetMenuListener)(MimiInstance instance,
+                                              MimiMenuTarget menu,
+                                              PFN_mimiNodeListener pfnListener,
+                                              void* userData);
 typedef MimiResult (*PFN_mimiSetTray)(MimiInstance instance,
                                       const MimiTrayInfo* trayInfo);
 typedef MimiResult (*PFN_mimiRemoveTray)(MimiInstance instance);
@@ -5412,6 +5416,19 @@ MIMI_API MimiResult mimiSetMenu(MimiNode node, MimiMenuTarget menu,
 MIMI_API MimiResult mimiSetMenuBar(MimiInstance instance, MimiNode window,
                                    uint32_t itemCount,
                                    const MimiMenuItem* items);
+
+/**
+ * Sends the choices of the app's menu bar (`MIMI_MENU_TARGET_MENU_BAR`)
+ * or of the tray's menu (`MIMI_MENU_TARGET_TRAY`) to `pfnListener` from
+ * now on, and no longer to the app's callback: for menus a plug-in set,
+ * whose items the app wouldn't know. A window's menu bar's choices are
+ * the window's, which its node listeners hear. `userData` is the
+ * listener's. NULL sends them to the app's callback again.
+ */
+MIMI_API MimiResult mimiSetMenuListener(MimiInstance instance,
+                                        MimiMenuTarget menu,
+                                        PFN_mimiNodeListener pfnListener,
+                                        void* userData);
 
 /**
  * Shows the app's tray icon (a status item on macOS, an icon in the

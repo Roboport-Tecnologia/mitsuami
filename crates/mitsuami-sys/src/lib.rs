@@ -4978,6 +4978,18 @@ pub struct Api {
         itemCount: u32,
         items: *const MimiMenuItem,
     ) -> MimiResult,
+    /// Sends the choices of the app's menu bar (`MIMI_MENU_TARGET_MENU_BAR`)
+    /// or of the tray's menu (`MIMI_MENU_TARGET_TRAY`) to `pfnListener` from
+    /// now on, and no longer to the app's callback: for menus a plug-in set,
+    /// whose items the app wouldn't know. A window's menu bar's choices are
+    /// the window's, which its node listeners hear. `userData` is the
+    /// listener's. NULL sends them to the app's callback again.
+    pub mimiSetMenuListener: unsafe extern "C" fn(
+        instance: MimiInstance,
+        menu: MimiMenuTarget,
+        pfnListener: PFN_mimiNodeListener,
+        userData: *mut c_void,
+    ) -> MimiResult,
     /// Names a node for the debug messenger's messages only: a message about it
     /// carries the name in `nodeName`, and stderr's say it. NULL or empty takes
     /// the name away. It goes with the node.
@@ -6154,6 +6166,17 @@ impl Api {
                         items: *const MimiMenuItem,
                     ) -> MimiResult,
                 >(find(c"mimiSetMenuBar")?)
+            },
+            mimiSetMenuListener: unsafe {
+                core::mem::transmute::<
+                    unsafe extern "C" fn(),
+                    unsafe extern "C" fn(
+                        instance: MimiInstance,
+                        menu: MimiMenuTarget,
+                        pfnListener: PFN_mimiNodeListener,
+                        userData: *mut c_void,
+                    ) -> MimiResult,
+                >(find(c"mimiSetMenuListener")?)
             },
             mimiSetNodeDebugName: unsafe {
                 core::mem::transmute::<

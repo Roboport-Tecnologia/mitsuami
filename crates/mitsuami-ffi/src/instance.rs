@@ -419,6 +419,7 @@ pub unsafe extern "C" fn mimiCreateInstance(
                 listeners: HashMap::new(),
                 request_listeners: HashMap::new(),
                 timer_listeners: HashMap::new(),
+                menu_listeners: HashMap::new(),
                 destroyed: VecDeque::new(),
                 waker: None,
                 tab_titles: HashMap::new(),

@@ -188,6 +188,9 @@ pub(crate) struct State {
     pub request_listeners: HashMap<u64, (events::Listener, usize)>,
     /// What hears a timer in the app's place (`mimiSetTimerListener`).
     pub timer_listeners: HashMap<u64, (events::Listener, usize)>,
+    /// What hears the app's menu bar's or the tray's choices in the app's
+    /// place, by its `MimiMenuTarget` (`mimiSetMenuListener`).
+    pub menu_listeners: HashMap<MimiMenuTarget, (events::Listener, usize)>,
     /// `NODE_DESTROYED` events waiting for the core's turn to end, and the
     /// task that delivers them.
     pub destroyed: VecDeque<u64>,

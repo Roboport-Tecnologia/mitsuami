@@ -2435,6 +2435,14 @@ Plug-ins stay loaded for the process (§10), so the functions `mimiGetInstancePr
 `items` points to `itemCount` items.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiSetMenuListener</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param><type>MimiMenuTarget</type> <name>menu</name></param>
+            <param optional="true"><type>PFN_mimiNodeListener</type> <name>pfnListener</name></param>
+            <param optional="true"><type>void</type>* <name>userData</name></param>
+            <comment>Sends the choices of the app's menu bar (`MIMI_MENU_TARGET_MENU_BAR`) or of the tray's menu (`MIMI_MENU_TARGET_TRAY`) to `pfnListener` from now on, and no longer to the app's callback: for menus a plug-in set, whose items the app wouldn't know. A window's menu bar's choices are the window's, which its node listeners hear. `userData` is the listener's. NULL sends them to the app's callback again.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetTray</name></proto>
             <param><type>MimiInstance</type> <name>instance</name></param>
             <param>const <type>MimiTrayInfo</type>* <name>trayInfo</name></param>
@@ -3551,6 +3559,7 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <command name="mimiRemoveRows"/>
             <command name="mimiSetMenu"/>
             <command name="mimiSetMenuBar"/>
+            <command name="mimiSetMenuListener"/>
             <command name="mimiSetTray"/>
             <command name="mimiRemoveTray"/>
             <command name="mimiGetTrayShown"/>

@@ -857,8 +857,9 @@ pub(crate) fn in_callback_do(f: impl FnOnce()) {
 }
 
 /// The listener that hears `event` in the app's place, if it's a request's
-/// answer or a timer's firing that one was set for
-/// (`mimiSetRequestListener`, `mimiSetTimerListener`). An answer is a
+/// answer, a timer's firing, or a choice of the app's menu bar's or the
+/// tray's, that one was set for (`mimiSetRequestListener`,
+/// `mimiSetTimerListener`, `mimiSetMenuListener`). An answer is a
 /// request's last event, so its listener goes with it.
 fn instead_of_the_app(event: *const MimiEventDataBaseHeader) -> Option<(Listener, usize)> {
     // SAFETY: every event starts with the base header, answers with the
@@ -870,6 +871,14 @@ fn instead_of_the_app(event: *const MimiEventDataBaseHeader) -> Option<(Listener
     } else if ty == MIMI_TYPE_EVENT_DATA_TIMER_FIRED {
         let timer = unsafe { (*event.cast::<MimiEventDataTimerFired>()).timer.0 };
         STATE.with(|s| s.borrow().as_ref()?.timer_listeners.get(&timer).copied())
+    } else if ty == MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN {
+        // A window's menu bar's choice is the window's, which its node
+        // listeners hear; the app's and the tray's are about no node.
+        let chosen = unsafe { &*event.cast::<MimiEventDataMenuItemChosen>() };
+        if chosen.node.0 != 0 {
+            return None;
+        }
+        STATE.with(|s| s.borrow().as_ref()?.menu_listeners.get(&chosen.menu).copied())
     } else {
         None
     }

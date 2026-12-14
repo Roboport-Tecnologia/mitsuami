@@ -1275,7 +1275,7 @@ and which bindings write in their own language over these calls.
 | The header and `examples/counter.c`, warnings as errors | | `cc`, `c++` | | Apple clang, C99 and C11 | MSVC: default C, C11, C17, C++17 |
 | Plug-ins: registering and the calls of §10 (`tests/plugins.rs`) | yes | yes | yes | yes | yes, unelevated |
 | Plug-ins: the loader and discovery | yes | yes | yes | yes | yes, unelevated |
-| The calls (`tests/parity.rs`) | yes, 15 tests | the first 8 | the first 8 | the first 8 | the first 8 |
+| The calls (`tests/parity.rs`) | yes, 16 tests | the first 8 | the first 8 | the first 8 | the first 8 |
 | `MIMI_ROP_extras` as a plug-in | yes | yes | yes | yes | yes |
 | `MIMI_BTV_editor` as a plug-in, drawing | yes | yes, on Wayland | | yes | yes, on Win32 |
 
@@ -1306,7 +1306,7 @@ models; it starts as soon as there's a release to compare with, and
 before that against a snapshot, so the rules are exercised.
 
 **2. The widgets' suites on the calls.** `tests/parity.rs` builds views
-on the calls and checks them, 15 tests, and sends every event C carries
+on the calls and checks them, 16 tests, and sends every event C carries
 through them. The design's full proof (below, "Proving it") runs the
 widgets' own suites a second time on the calls; that isn't started.
 
@@ -1502,8 +1502,10 @@ missing, each a value or a call §15 allows, and said by the calls'
 (`Vw`, `Vh`, `Vmin`, `Vmax`), a grid track of its least content, a
 wrapped flex's line alignment, block layout, taking a table's sort away,
 changing a scroll view's axes once it's made, and surface input C has no
-event for. Not a plug-in's, by design: the app's menu bar and the tray,
-whose choices are about no node and reach only the app's callback, and
+event for, and a tray icon given as bytes or with a dark variant. The
+app's menu bar and the tray send their choices about no node, so only
+the app's callback heard them: `mimiSetMenuListener` was added, so the
+plug-in that set them hears them instead. Not a plug-in's, by design:
 hearing a notification clicked or the app launched again.
 
 **Proving it.** The widgets' tests (`crates/mitsuami/tests`) build views
@@ -1559,9 +1561,10 @@ replaces the audit.
    sized by their content. A scroll view is the library's
    (`mimiCreateScrollView`), its content the view's own; a tree is
    `mimiCreateTree`'s, its rows given as top rows, each open row's
-   children and the open set; a window's own menus go through
-   `mimiSetMenuBar` and run their handlers when the window hears a
-   choice. What it can't carry it says to the debug messenger and lists in
+   children and the open set; a window's own menus, the app's menu bar
+   and the tray go through `mimiSetMenuBar` and `mimiSetTray`, and run
+   their handlers when the window, or for the app's, the listener
+   `mimiSetMenuListener` sets, hears a choice. What it can't carry it says to the debug messenger and lists in
    `Calls::gaps` ("What the API lacks", above). Every service is a future over its request
    (alerts, dialogs, the clipboard, the trash, launching, notifications),
    answered by the request's listener. A node's menus (a context menu,
@@ -1583,7 +1586,7 @@ replaces the audit.
    lookup a plug-in is handed (`host::proc_addr`): texts, buttons,
    checkboxes, switches, text fields, sliders, selects, progress bars,
    separators, flex and reversed layout, lists, tables, trees, scroll
-   views, menus, a window's menus, services, surfaces, props set by their
+   views, menus, a window's and the app's menus, the tray, services, surfaces, props set by their
    own calls, roles and window sizing pass with no gap, and every event C
    carries crosses and comes back as it left. The widgets' own suites
    don't run on it yet. Extras' plug-in, the first on it, asked for

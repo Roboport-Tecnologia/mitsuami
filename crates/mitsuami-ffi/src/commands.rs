@@ -119,6 +119,7 @@ pub(crate) static COMMANDS: &[(bool, Function)] = &[
     (false, crate::function!(mimiSetLocales)),
     (false, crate::function!(mimiSetMenu)),
     (false, crate::function!(mimiSetMenuBar)),
+    (false, crate::function!(mimiSetMenuListener)),
     (false, crate::function!(mimiSetNodeDebugName)),
     (false, crate::function!(mimiSetNodeUserData)),
     (false, crate::function!(mimiSetNumberProperty)),

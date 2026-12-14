@@ -263,6 +263,10 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
                 let e = cast!(MimiEventDataTextChanged);
                 format!("text {} {}", tag(e.nodeUserData), CStr::from_ptr(e.text).to_string_lossy())
             }
+            MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN => {
+                let e = cast!(MimiEventDataMenuItemChosen);
+                format!("app chose {} in menu {}", e.itemId, e.menu)
+            }
             plugin::MIMI_TYPE_EVENT_DATA_COUNTED_XTEST => {
                 let e = cast!(plugin::MimiEventDataCountedXTEST);
                 format!("counted {} {}", tag(e.nodeUserData), e.count)
@@ -683,6 +687,87 @@ async fn a_plug_ins_request_answers_once_like_the_cores(app: TestApp) {
     ended.retain(|h| h.starts_with("count answered"));
     assert_eq!(ended, ["count answered four outcome 1 count 0", "count answered five outcome 1 count 0"]);
     assert_eq!(seen().len(), 2);
+}
+
+thread_local! {
+    static CHOSEN: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
+unsafe extern "C" fn on_menu(event: *const MimiEventDataBaseHeader, user: *mut c_void) {
+    let e = unsafe { &*(event as *const MimiEventDataMenuItemChosen) };
+    let tag = unsafe { tag(user) };
+    CHOSEN.with(|c| c.borrow_mut().push(format!("{tag} chose {} in menu {}", e.itemId, e.menu)));
+}
+
+fn chosen() -> Vec<String> {
+    CHOSEN.with(|c| std::mem::take(&mut *c.borrow_mut()))
+}
+
+/// The app's menu bar and the tray a plug-in sets send their choices to its
+/// listener, not the app, whose callback wouldn't know their items; with
+/// none set, or set back to NULL, they go to the app's callback.
+#[mitsuami_test::test]
+async fn a_plug_in_hears_the_app_menus_it_sets(app: TestApp) {
+    let item = |kind, id, title: &'static CStr| MimiMenuItem {
+        r#type: MIMI_TYPE_MENU_ITEM,
+        next: std::ptr::null(),
+        kind,
+        id,
+        title: title.as_ptr(),
+        check: 0,
+        role: 0,
+        shortcut: MimiShortcut::default(),
+        disabled: MIMI_FALSE,
+    };
+    let bar = [
+        item(MIMI_MENU_ITEM_KIND_SUBMENU_BEGIN, 0, c"Tools"),
+        item(MIMI_MENU_ITEM_KIND_ITEM, 7, c"Count"),
+        item(MIMI_MENU_ITEM_KIND_SUBMENU_END, 0, c""),
+    ];
+    let tray_items = [item(MIMI_MENU_ITEM_KIND_ITEM, 9, c"Show")];
+    let instance = Instance::attach(app.ui(), &[]);
+    assert_eq!(unsafe { mimiSetMenuBar(instance.0, MimiNode::NULL, 3, bar.as_ptr()) }, MIMI_SUCCESS);
+    let tray = MimiTrayInfo {
+        r#type: MIMI_TYPE_TRAY_INFO,
+        next: std::ptr::null(),
+        flags: 0,
+        title: c"Counter".as_ptr(),
+        iconName: std::ptr::null(),
+        iconFile: std::ptr::null(),
+        tooltip: std::ptr::null(),
+        itemCount: 1,
+        items: tray_items.as_ptr(),
+    };
+    assert_eq!(unsafe { mimiSetTray(instance.0, &tray) }, MIMI_SUCCESS);
+    let tag = c"plug-in".as_ptr() as *mut c_void;
+    for menu in [MIMI_MENU_TARGET_MENU_BAR, MIMI_MENU_TARGET_TRAY] {
+        assert_eq!(mimiSetMenuListener(instance.0, menu, Some(on_menu), tag), MIMI_SUCCESS);
+    }
+    app.settle().await;
+    heard();
+
+    assert!(app.services().choose_menu_item(&["Tools", "Count"]));
+    assert!(app.services().choose_tray_item(&["Show"]));
+    app.settle().await;
+    assert_eq!(
+        chosen(),
+        [
+            format!("plug-in chose 7 in menu {MIMI_MENU_TARGET_MENU_BAR}"),
+            format!("plug-in chose 9 in menu {MIMI_MENU_TARGET_TRAY}")
+        ]
+    );
+    assert!(heard().is_empty(), "not the app's");
+
+    // NULL: the app's again.
+    assert_eq!(mimiSetMenuListener(instance.0, MIMI_MENU_TARGET_MENU_BAR, None, std::ptr::null_mut()), MIMI_SUCCESS);
+    assert!(app.services().choose_menu_item(&["Tools", "Count"]));
+    app.settle().await;
+    assert!(chosen().is_empty());
+    assert_eq!(heard(), [format!("app chose 7 in menu {MIMI_MENU_TARGET_MENU_BAR}")]);
+
+    // Only the app's menus: a node's are its listeners'.
+    let context = MIMI_MENU_TARGET_CONTEXT_MENU;
+    assert_eq!(mimiSetMenuListener(instance.0, context, Some(on_menu), tag), MIMI_ERROR_VALIDATION_FAILURE);
 }
 
 /// Requests still waiting when the instance goes without its run ending
