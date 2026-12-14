@@ -7,6 +7,7 @@ use crate::extend::Function;
 /// Each function, and whether it needs no instance (`@global`).
 pub(crate) static COMMANDS: &[(bool, Function)] = &[
     (false, crate::function!(mimiAcquireSurface)),
+    (false, crate::function!(mimiAddInstanceListener)),
     (false, crate::function!(mimiAddNodeListener)),
     (false, crate::function!(mimiAnswerRequest)),
     (false, crate::function!(mimiAppendChildren)),
@@ -92,6 +93,7 @@ pub(crate) static COMMANDS: &[(bool, Function)] = &[
     (false, crate::function!(mimiRedraw)),
     (true, crate::function!(mimiRegisterExtension)),
     (false, crate::function!(mimiReleaseSurface)),
+    (false, crate::function!(mimiRemoveInstanceListener)),
     (false, crate::function!(mimiRemoveRows)),
     (false, crate::function!(mimiRemoveTray)),
     (false, crate::function!(mimiRequestClipboardText)),

@@ -117,6 +117,24 @@ pub struct MimiNodeCreateInfo {
     pub text: *const c_char,
 }
 
+/// Lays a scroll view out along `axes`, as mitsuami-widgets' `ScrollView`
+/// does: it scrolls along them, and its content stretches across the one
+/// that doesn't scroll, flowing in a row for a horizontal one.
+pub(crate) fn scroll_axes(ui: &Ui, outer: NodeId, axes: ScrollAxes) {
+    let direction = if axes == ScrollAxes::Horizontal { FlexDirection::Row } else { FlexDirection::Column };
+    ui.update_style(outer, |s| {
+        s.scroll_x = axes.horizontal();
+        s.scroll_y = axes.vertical();
+        s.flex_direction = direction;
+    });
+    if let Some(content) = ui.children(outer).first().copied() {
+        ui.update_style(content, |s| {
+            s.flex_direction = direction;
+            s.align_self = (axes == ScrollAxes::Both).then_some(Align::Start);
+        });
+    }
+}
+
 /// Which way a scroll view scrolls.
 pub type MimiScrollAxes = i32;
 pub const MIMI_SCROLL_AXES_VERTICAL: MimiScrollAxes = 0;
@@ -321,20 +339,11 @@ pub unsafe extern "C" fn mimiCreateScrollView(
             }
         };
         let parent = new_parent(&ui, info.parent, WidgetKind::ScrollView)?;
-        let direction = if axes == ScrollAxes::Horizontal { FlexDirection::Row } else { FlexDirection::Column };
         let outer = ui.create(WidgetKind::ScrollView, vec![Prop::ScrollAxes(axes)]);
-        ui.update_style(outer, |s| {
-            s.scroll_x = axes.horizontal();
-            s.scroll_y = axes.vertical();
-            s.flex_direction = direction;
-        });
         let inner = ui.create(WidgetKind::Container, Vec::new());
-        ui.update_style(inner, |s| {
-            s.flex_shrink = 0.0;
-            s.flex_direction = direction;
-            s.align_self = (axes == ScrollAxes::Both).then_some(Align::Start);
-        });
+        ui.update_style(inner, |s| s.flex_shrink = 0.0);
         ui.append_child(outer, inner);
+        scroll_axes(&ui, outer, axes);
         events::watch(&ui, outer, info.userData);
         events::watch(&ui, inner, info.contentUserData);
         if let Some(parent) = parent {

@@ -45,6 +45,12 @@ pub struct Calls {
     menus: Rc<RefCell<HashMap<MenuKey, MenuHandlers>>>,
     /// Whether the tray icon shows, as the library last said.
     tray_shown: mitsuami_reactive::Signal<bool>,
+    /// What hears a notification clicked, and the app launched again, by
+    /// a token each, while their scopes live.
+    notified: RefCell<Vec<(u64, NotificationHandler)>>,
+    reopened: RefCell<Vec<(u64, ReopenHandler)>>,
+    /// Whether the instance listener that hears them is added.
+    hears_the_app: std::cell::Cell<bool>,
     /// The next menu item's id.
     next_menu_id: Rc<std::cell::Cell<u32>>,
     /// Scroll views the library made, which scroll by their axes, not
@@ -145,6 +151,9 @@ impl Calls {
             styles: RefCell::default(),
             menus: Rc::default(),
             tray_shown: mitsuami_reactive::signal(false),
+            notified: RefCell::default(),
+            reopened: RefCell::default(),
+            hears_the_app: std::cell::Cell::new(false),
             next_menu_id: Rc::new(std::cell::Cell::new(1)),
             scroll_views: RefCell::default(),
             a11y: RefCell::default(),
@@ -462,6 +471,11 @@ fn id(node: sys::MimiNode) -> NodeId {
     NodeId::from_raw(node.0)
 }
 
+/// What hears a notification clicked, by its id.
+type NotificationHandler = Rc<dyn Fn(&str)>;
+/// What hears the app launched again.
+type ReopenHandler = Rc<dyn Fn(&Reopen)>;
+
 /// A menu bar's items' handlers, by item id.
 type MenuHandlers = HashMap<u32, Rc<dyn Fn()>>;
 
@@ -492,6 +506,80 @@ thread_local! {
     /// The calls' side of each instance, which its app menus' listener
     /// finds by the instance in its `userData`.
     static APP_MENUS: RefCell<HashMap<u64, Weak<Calls>>> = RefCell::default();
+}
+
+/// An app's event about no node (`mimiAddInstanceListener`): a
+/// notification clicked, or the app launched again, to the views that hear
+/// them.
+unsafe extern "C" fn app_event(event: *const sys::MimiEventDataBaseHeader, user: *mut c_void) {
+    guard("app_event", || {
+        let Some(event) = (unsafe { event.as_ref() }) else { return };
+        let Some(calls) = APP_MENUS.with(|m| m.borrow().get(&(user as u64)).and_then(Weak::upgrade)) else { return };
+        let text = |p: *const std::ffi::c_char| {
+            if p.is_null() {
+                String::new()
+            } else {
+                unsafe { std::ffi::CStr::from_ptr(p) }.to_string_lossy().into_owned()
+            }
+        };
+        let list = |count: u32, items: *const *const std::ffi::c_char| -> Vec<*const std::ffi::c_char> {
+            if items.is_null() {
+                Vec::new()
+            } else {
+                unsafe { std::slice::from_raw_parts(items, count as usize) }.to_vec()
+            }
+        };
+        let ui = calls.ui();
+        match event.r#type {
+            sys::MIMI_TYPE_EVENT_DATA_NOTIFICATION_ACTIVATED => {
+                let e = unsafe { &*(event as *const _ as *const sys::MimiEventDataNotificationActivated) };
+                let id = text(e.id);
+                let handlers: Vec<_> = calls.notified.borrow().iter().map(|(_, h)| h.clone()).collect();
+                mitsuami_model::task::with_current(&ui, || handlers.iter().for_each(|h| h(&id)));
+            }
+            sys::MIMI_TYPE_EVENT_DATA_REOPENED => {
+                let e = unsafe { &*(event as *const _ as *const sys::MimiEventDataReopened) };
+                let args = list(e.argumentCount, e.arguments).into_iter().map(text).collect();
+                let files = list(e.fileCount, e.files).into_iter().filter_map(path).collect();
+                let reopen = Reopen::new(args, path(e.workingDirectory), files);
+                let handlers: Vec<_> = calls.reopened.borrow().iter().map(|(_, h)| h.clone()).collect();
+                mitsuami_model::task::with_current(&ui, || handlers.iter().for_each(|h| h(&reopen)));
+            }
+            _ => {}
+        }
+    });
+}
+
+/// A tray icon as `MimiTrayInfo` has it: a theme's name, an image's file
+/// or bytes, and those of one for dark backgrounds.
+#[derive(Default)]
+struct TrayIconParts {
+    name: Option<CString>,
+    file: Option<CString>,
+    data: Option<std::sync::Arc<[u8]>>,
+    dark_file: Option<CString>,
+    dark_data: Option<std::sync::Arc<[u8]>>,
+}
+
+impl TrayIconParts {
+    fn of(icon: &mitsuami_model::app_info::AppIcon) -> TrayIconParts {
+        use mitsuami_model::app_info::AppIcon;
+        let mut parts = TrayIconParts::default();
+        match icon {
+            AppIcon::File(path) => parts.file = Some(path_bytes(path)),
+            AppIcon::Bytes(bytes) => parts.data = Some(bytes.clone()),
+            AppIcon::Named { name, image } => {
+                parts = image.as_deref().map(TrayIconParts::of).unwrap_or_default();
+                parts.name = Some(c(name));
+            }
+            AppIcon::Themed { light, dark } => {
+                parts = TrayIconParts::of(light);
+                let dark = TrayIconParts::of(dark);
+                (parts.dark_file, parts.dark_data) = (dark.file, dark.data);
+            }
+        }
+        parts
+    }
 }
 
 /// The app's menu bar's or the tray's choice (`mimiSetMenuListener`): runs
@@ -798,7 +886,7 @@ impl Calls {
             }
             Carried::Call(_) if matches!(prop, Prop::Sort(_)) => {
                 if let Prop::Sort(None) = &prop {
-                    self.gap("a table's sort taken away (C sets one, and can't clear it)");
+                    self.ok(unsafe { (api.mimiSetTableSort)(n, 0, sys::MIMI_SORT_ORDER_NONE) });
                 }
                 if let Prop::Sort(Some(sort)) = &prop {
                     let order = match sort.order {
@@ -1011,31 +1099,15 @@ impl Calls {
         self.ok(unsafe { (self.api.mimiSetMenuListener)(self.instance, target, Some(app_menu_chosen), user) });
     }
 
-    /// An icon as `MimiTrayInfo` names it: a theme's name, an image file.
-    fn icon_names(&self, icon: &mitsuami_model::app_info::AppIcon) -> (Option<CString>, Option<CString>) {
-        use mitsuami_model::app_info::AppIcon;
-        match icon {
-            AppIcon::File(path) => (None, Some(path_bytes(path))),
-            AppIcon::Named { name, image } => {
-                let file = match image.as_deref() {
-                    Some(AppIcon::File(path)) => Some(path_bytes(path)),
-                    Some(_) => {
-                        self.gap("a tray icon's image given as bytes (C takes a file)");
-                        None
-                    }
-                    None => None,
-                };
-                (Some(c(name)), file)
-            }
-            AppIcon::Bytes(_) => {
-                self.gap("a tray icon given as bytes (C takes a name or a file)");
-                (None, None)
-            }
-            AppIcon::Themed { light, .. } => {
-                self.gap("a tray icon's image for dark backgrounds (C takes one)");
-                self.icon_names(light)
-            }
+    /// Hears the app's events about no node, a notification clicked and
+    /// the app launched again, as the app does (`mimiAddInstanceListener`).
+    fn hear_the_app(&self) {
+        if self.hears_the_app.replace(true) {
+            return;
         }
+        APP_MENUS.with(|m| m.borrow_mut().insert(self.instance.0, self.me.clone()));
+        let user = self.instance.0 as usize as *mut c_void;
+        self.ok(unsafe { (self.api.mimiAddInstanceListener)(self.instance, Some(app_event), user) });
     }
 
     /// Reads whether the tray icon shows.
@@ -1962,16 +2034,22 @@ impl Operations for Calls {
             calls.menus.borrow_mut().insert(MenuKey::Tray, scoped(handlers, scope));
             let items = crate::menus::Items::new(&entries);
             let (title, tooltip) = (c(&tray.title.get()), c(&tray.tooltip.get()));
-            let (name, file) = match tray.icon.as_ref().map(|icon| icon.get()) {
-                None => (None, None),
-                Some(icon) => calls.icon_names(&icon),
-            };
+            let icon = tray.icon.as_ref().map(|icon| TrayIconParts::of(&icon.get())).unwrap_or_default();
             let pointer = |text: &Option<CString>| text.as_ref().map_or(std::ptr::null(), |t| t.as_ptr());
+            let bytes = |data: &Option<std::sync::Arc<[u8]>>| {
+                data.as_ref().map_or((0, std::ptr::null()), |d| (d.len() as u32, d.as_ptr()))
+            };
+            let ((data_size, data), (dark_size, dark_data)) = (bytes(&icon.data), bytes(&icon.dark_data));
             let info = sys::MimiTrayInfo {
                 r#type: sys::MIMI_TYPE_TRAY_INFO,
                 title: title.as_ptr(),
-                iconName: pointer(&name),
-                iconFile: pointer(&file),
+                iconName: pointer(&icon.name),
+                iconFile: pointer(&icon.file),
+                iconDataSize: data_size,
+                iconData: data,
+                darkIconFile: pointer(&icon.dark_file),
+                darkIconDataSize: dark_size,
+                darkIconData: dark_data,
                 tooltip: tooltip.as_ptr(),
                 itemCount: items.count(),
                 items: items.as_ptr(),
@@ -2181,12 +2259,30 @@ impl Operations for Calls {
         self.ok(unsafe { (self.api.mimiWithdrawNotification)(self.instance, id.as_ptr()) });
     }
 
-    fn on_notification_activated(&self, _handler: Rc<dyn Fn(&str)>) {
-        self.gap("hearing a notification clicked");
+    fn on_notification_activated(&self, handler: Rc<dyn Fn(&str)>) {
+        self.hear_the_app();
+        let token = self.next_menu_id.get() as u64;
+        self.next_menu_id.set(self.next_menu_id.get() + 1);
+        self.notified.borrow_mut().push((token, handler));
+        let me = self.me.clone();
+        mitsuami_reactive::on_cleanup(move || {
+            if let Some(calls) = me.upgrade() {
+                calls.notified.borrow_mut().retain(|(t, _)| *t != token);
+            }
+        });
     }
 
-    fn on_reopen(&self, _handler: Rc<dyn Fn(&Reopen)>) {
-        self.gap("hearing the app launched again");
+    fn on_reopen(&self, handler: Rc<dyn Fn(&Reopen)>) {
+        self.hear_the_app();
+        let token = self.next_menu_id.get() as u64;
+        self.next_menu_id.set(self.next_menu_id.get() + 1);
+        self.reopened.borrow_mut().push((token, handler));
+        let me = self.me.clone();
+        mitsuami_reactive::on_cleanup(move || {
+            if let Some(calls) = me.upgrade() {
+                calls.reopened.borrow_mut().retain(|(t, _)| *t != token);
+            }
+        });
     }
 
     fn tray_shown(&self) -> mitsuami_reactive::Signal<bool> {

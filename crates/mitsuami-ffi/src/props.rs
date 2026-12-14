@@ -384,6 +384,12 @@ pub const MIMI_ENUM_PROPERTY_PLACEMENT: MimiEnumProperty = 17;
 ///
 /// @default MIMI_CURSOR_DEFAULT
 pub const MIMI_ENUM_PROPERTY_CURSOR: MimiEnumProperty = 18;
+/// Which way a scroll view scrolls: `MimiScrollAxes`, as it was made
+/// (`mimiCreateScrollView`) or set since.
+/// @enum MimiScrollAxes
+///
+/// @default MIMI_SCROLL_AXES_VERTICAL
+pub const MIMI_ENUM_PROPERTY_SCROLL_AXES: MimiEnumProperty = 19;
 
 /// A text's style, from the platform's type scale.
 pub type MimiTextStyle = i32;
@@ -939,7 +945,15 @@ pub extern "C" fn mimiSetEnumProperty(node: MimiNode, property: MimiEnumProperty
                 return Ok(());
             }
         };
+        let axes = match &prop {
+            Prop::ScrollAxes(axes) => Some(*axes),
+            _ => None,
+        };
         crate::set_prop(&ui, id, prop)?;
+        // A scroll view's layout follows its axes, as it's made.
+        if let Some(axes) = axes {
+            nodes::scroll_axes(&ui, id, axes);
+        }
         Ok(())
     })
 }

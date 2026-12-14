@@ -497,6 +497,72 @@ async fn every_style_crosses_the_calls(app: TestApp) {
     assert_eq!(plugin.gaps(), Vec::<String>::new());
 }
 
+/// What C took last, through the calls: a table's sort taken away, a
+/// scroll view's axes changed, a tray icon from an image's bytes with one
+/// for dark backgrounds, and the app's own events (a notification clicked,
+/// the app launched again), which views hear with the app.
+#[mitsuami_test::test]
+async fn the_last_gaps_on_the_calls(app: TestApp) {
+    use mitsuami::core::services::{Notification, Reopen, TrayIcon};
+    use mitsuami::core::{AppIcon, ColumnSort, Prop, ScrollAxes, SortOrder, WidgetKind};
+    let plugin = Plugin::attach(&app);
+    app.mount(|| Text::new("Window"));
+    app.settle().await;
+
+    // A table sorted, then not.
+    let table = plugin.ui.create(
+        WidgetKind::Table,
+        vec![Prop::Columns(vec![mitsuami::core::ColumnData {
+            title: "Name".into(),
+            width: None,
+            expand: false,
+            sortable: true,
+            fills_row: false,
+        }])],
+    );
+    let sorted = ColumnSort { column: 0, order: SortOrder::Descending };
+    plugin.ui.set_prop(table, Prop::Sort(Some(sorted)));
+    plugin.ui.set_prop(table, Prop::Sort(None));
+    app.settle().await;
+    assert!(app.ui().props(table).contains(&Prop::Sort(None)), "{:?}", app.ui().props(table));
+
+    // A scroll view's axes, changed: its layout follows.
+    let scroll = plugin.ui.create(WidgetKind::ScrollView, vec![Prop::ScrollAxes(ScrollAxes::Vertical)]);
+    plugin.ui.set_prop(scroll, Prop::ScrollAxes(ScrollAxes::Horizontal));
+    assert!(app.ui().props(scroll).contains(&Prop::ScrollAxes(ScrollAxes::Horizontal)));
+    let style = app.ui().style(scroll).expect("a style");
+    assert_eq!((style.scroll_x, style.scroll_y), (true, false));
+
+    // A tray icon from bytes, with a dark one; the app's events heard.
+    let (clicked, reopened) = (signal(String::new()), signal(None::<Reopen>));
+    let owner = Owner::new_root();
+    let icon = AppIcon::bytes(vec![1u8, 2, 3]).dark(AppIcon::file("/tmp/dark.png"));
+    owner.with(|| {
+        mitsuami::core::task::with_current(&plugin.ui, || {
+            plugin.ui.set_tray(TrayIcon::new("Tray").icon(icon.clone()));
+            plugin.ui.on_notification_activated(move |id: &str| clicked.set(id.to_string()));
+            plugin.ui.on_reopen(move |r: &Reopen| reopened.set(Some(r.clone())));
+            mitsuami::core::task::spawn_local({
+                let ui = plugin.ui.clone();
+                async move {
+                    let _ = ui.notify(Notification::new("Done").id("n1")).await;
+                }
+            });
+        })
+    });
+    app.settle().await;
+    assert_eq!(app.services().tray().and_then(|t| t.icon), Some(icon));
+    assert!(app.services().click_notification("n1"));
+    app.settle().await;
+    assert_eq!(clicked.get_untracked(), "n1");
+    let again = Reopen::new(vec!["--open".into()], Some("/tmp".into()), vec!["/tmp/a.txt".into()]);
+    app.ui().core().reopen(again.clone());
+    app.settle().await;
+    assert_eq!(reopened.get_untracked(), Some(again));
+    assert_eq!(plugin.gaps(), Vec::<String>::new());
+    owner.dispose();
+}
+
 #[mitsuami_test::test]
 async fn sizes_and_a_widgets_own_events_on_the_calls(app: TestApp) {
     use mitsuami::core::{AnyValue, Length, UiEvent};

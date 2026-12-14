@@ -14,8 +14,8 @@ use mitsuami_model::a11y::Role;
 use mitsuami_model::geometry::WindowSize;
 use mitsuami_model::widget::{
     ButtonRole, ButtonStyle, Cursor, DocumentTabsStyle, FileLookup, FontWeight, HeaderEdge, ImageFit, ImageSource,
-    InputPurpose, ListStyle, Orientation, Prop, SelectionMode, SystemCursor, TabsStyle, TextStyle, Truncation,
-    WidgetKind,
+    InputPurpose, ListStyle, Orientation, Prop, ScrollAxes, SelectionMode, SystemCursor, TabsStyle, TextStyle,
+    Truncation, WidgetKind,
 };
 use mitsuami_model::{Color, KeyCode, MouseButton, Placement};
 use mitsuami_sys as sys;
@@ -278,6 +278,11 @@ macro_rules! enum_map {
 }
 
 enum_map! {
+    scroll_axes / scroll_axes_value: ScrollAxes {
+        MIMI_SCROLL_AXES_VERTICAL => ScrollAxes::Vertical,
+        MIMI_SCROLL_AXES_HORIZONTAL => ScrollAxes::Horizontal,
+        MIMI_SCROLL_AXES_BOTH => ScrollAxes::Both,
+    }
     text_style / text_style_value: TextStyle {
         MIMI_TEXT_STYLE_BODY => TextStyle::Body,
         MIMI_TEXT_STYLE_LARGE_TITLE => TextStyle::LargeTitle,
@@ -625,6 +630,7 @@ pub fn enum_prop(property: sys::MimiEnumProperty, value: i32) -> Option<Result<P
         sys::MIMI_ENUM_PROPERTY_IMAGE_FIT => image_fit(value).map(Prop::ImageFit),
         sys::MIMI_ENUM_PROPERTY_CURSOR => cursor(value).map(Prop::Cursor),
         sys::MIMI_ENUM_PROPERTY_PLACEMENT => placement(value).map(Prop::Placement),
+        sys::MIMI_ENUM_PROPERTY_SCROLL_AXES => scroll_axes(value).map(Prop::ScrollAxes),
         _ => return None,
     };
     Some(got.ok_or(()))
@@ -716,6 +722,7 @@ pub fn carried(prop: &Prop) -> Carried {
         Prop::ImageFit(v) => Carried::Enum(MIMI_ENUM_PROPERTY_IMAGE_FIT, image_fit_value(v)),
         Prop::Cursor(v) => Carried::Enum(MIMI_ENUM_PROPERTY_CURSOR, cursor_value(v)),
         Prop::Placement(v) => Carried::Enum(MIMI_ENUM_PROPERTY_PLACEMENT, placement_value(v)),
+        Prop::ScrollAxes(v) => Carried::Enum(MIMI_ENUM_PROPERTY_SCROLL_AXES, scroll_axes_value(v)),
 
         // Colours and indexes with a rule of their own.
         Prop::ColorValue(color) => Carried::Color(MIMI_COLOR_PROPERTY_COLOR_WELL, *color),
@@ -745,7 +752,6 @@ pub fn carried(prop: &Prop) -> Carried {
         Prop::Keys(_) => Carried::Call("mimiSetKeys"),
 
         // Made with the node.
-        Prop::ScrollAxes(_) => Carried::Made("mimiCreateScrollView"),
         Prop::Columns(_) => Carried::Made("mimiCreateTable"),
         Prop::EstimatedRowHeight(_) | Prop::Row(_) | Prop::Cell(_) | Prop::RowMoves(_) => {
             Carried::Made("mimiCreateList's create info and row builder")

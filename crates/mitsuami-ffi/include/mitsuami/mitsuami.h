@@ -938,7 +938,12 @@ enum {
    * A GPU surface's cursor: `MimiCursor`. An image of the app's is
    * `mimiSetCursorImage`'s.
    */
-  MIMI_ENUM_PROPERTY_CURSOR = 18
+  MIMI_ENUM_PROPERTY_CURSOR = 18,
+  /**
+   * Which way a scroll view scrolls: `MimiScrollAxes`, as it was made
+   * (`mimiCreateScrollView`) or set since.
+   */
+  MIMI_ENUM_PROPERTY_SCROLL_AXES = 19
 };
 
 /**
@@ -1668,7 +1673,14 @@ enum {
  * Which way a table is sorted.
  */
 typedef int32_t MimiSortOrder;
-enum { MIMI_SORT_ORDER_ASCENDING = 0, MIMI_SORT_ORDER_DESCENDING = 1 };
+enum {
+  MIMI_SORT_ORDER_ASCENDING = 0,
+  MIMI_SORT_ORDER_DESCENDING = 1,
+  /**
+   * Unsorted, as a table starts: `mimiSetTableSort`'s column is passed over.
+   */
+  MIMI_SORT_ORDER_NONE = 2
+};
 
 /**
  * What a struct is: every struct the app and the library exchange starts
@@ -3229,6 +3241,11 @@ struct MimiEventDataReopened {
    * Unix their bytes, on Windows WTF-8.
    */
   const char* const* files;
+  /**
+   * The folder the new launch was started in, which relative files and
+   * arguments are from; NULL where the platform doesn't say.
+   */
+  const char* workingDirectory;
 };
 
 /**
@@ -3593,6 +3610,19 @@ struct MimiTrayInfo {
   const char* tooltip;
   uint32_t itemCount;
   const MimiMenuItem* items;
+  /**
+   * The bytes of an image file (PNG everywhere, others where the
+   * platform reads them), as the app embeds it, for `iconFile`'s place.
+   */
+  uint32_t iconDataSize;
+  const uint8_t* iconData;
+  /**
+   * An image for dark backgrounds, where the platform wants one (a
+   * file); `darkIconData` its bytes. Neither: the icon above everywhere.
+   */
+  const char* darkIconFile;
+  uint32_t darkIconDataSize;
+  const uint8_t* darkIconData;
 };
 
 /**
@@ -4600,6 +4630,10 @@ typedef MimiResult (*PFN_mimiGetEventRequest)(
 typedef MimiResult (*PFN_mimiGetNodeListenerData)(
     MimiNode node, PFN_mimiNodeListener pfnListener, MimiBool32* found,
     void** userData);
+typedef MimiResult (*PFN_mimiAddInstanceListener)(
+    MimiInstance instance, PFN_mimiNodeListener pfnListener, void* userData);
+typedef MimiResult (*PFN_mimiRemoveInstanceListener)(
+    MimiInstance instance, PFN_mimiNodeListener pfnListener, void* userData);
 typedef MimiResult (*PFN_mimiAddNodeListener)(MimiNode node,
                                               PFN_mimiNodeListener pfnListener,
                                               void* userData);
@@ -5026,6 +5060,28 @@ MIMI_API MimiResult mimiGetEventRequest(const MimiEventDataBaseHeader* event,
 MIMI_API MimiResult mimiGetNodeListenerData(MimiNode node,
                                             PFN_mimiNodeListener pfnListener,
                                             MimiBool32* found, void** userData);
+
+/**
+ * Calls `pfnListener` with each of the instance's events that's about no
+ * node (a notification clicked, the app launched again, its language
+ * changed), before the app's callback, which hears them too: for a
+ * plug-in, whose views hear what the app hears. Events a listener takes
+ * in the app's place (a request's answer, a timer's, the app's menus'
+ * choices with `mimiSetMenuListener`) aren't these. `userData` is the
+ * listener's; `mimiRemoveInstanceListener` takes it away.
+ */
+MIMI_API MimiResult mimiAddInstanceListener(MimiInstance instance,
+                                            PFN_mimiNodeListener pfnListener,
+                                            void* userData);
+
+/**
+ * Takes away an instance listener `mimiAddInstanceListener` added, by its
+ * function and `userData`; added twice, once. One that isn't there
+ * changes nothing.
+ */
+MIMI_API MimiResult mimiRemoveInstanceListener(MimiInstance instance,
+                                               PFN_mimiNodeListener pfnListener,
+                                               void* userData);
 
 /**
  * Calls `pfnListener` with each event about `node` from now on, before

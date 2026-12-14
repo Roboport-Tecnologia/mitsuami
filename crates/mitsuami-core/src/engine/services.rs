@@ -419,8 +419,27 @@ impl Core {
     /// window is open and the app doesn't run without them. Backends ask
     /// after each turn, and before running at all.
     pub fn should_end(&self) -> bool {
-        let inner = self.inner.borrow();
-        inner.quit_requested || (inner.windows.is_empty() && !inner.runs_without_windows)
+        let (end, handlers) = {
+            let mut inner = self.inner.borrow_mut();
+            let end = inner.quit_requested || (inner.windows.is_empty() && !inner.runs_without_windows);
+            let first = end && !inner.ending_told;
+            inner.ending_told |= end;
+            (end, if first { inner.ending_handlers.clone() } else { Vec::new() })
+        };
+        // Told before the backend takes the windows down, while every node
+        // is whole.
+        for handler in handlers {
+            handler();
+        }
+        end
+    }
+
+    /// Runs `handler` once, as the run loop is about to end (when
+    /// [`should_end`](Self::should_end) first says so), before the backend
+    /// takes the windows that are left down: for a host whose plug-ins let
+    /// go of what they keep while their nodes are whole.
+    pub fn on_ending(&self, handler: impl Fn() + 'static) {
+        self.inner.borrow_mut().ending_handlers.push(Rc::new(handler));
     }
 
     /// Quitting as the platform asks for it from outside the app's menus

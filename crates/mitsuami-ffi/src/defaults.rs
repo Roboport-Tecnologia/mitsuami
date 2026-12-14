@@ -75,6 +75,7 @@ pub(crate) static ENUMS: &[(MimiEnumProperty, MimiNodeKind, Option<i32>)] = &[
     (MIMI_ENUM_PROPERTY_IMAGE_FIT, 0, Some(MIMI_IMAGE_FIT_CONTAIN)),
     (MIMI_ENUM_PROPERTY_PLACEMENT, 0, Some(MIMI_PLACEMENT_SYSTEM)),
     (MIMI_ENUM_PROPERTY_CURSOR, 0, Some(MIMI_CURSOR_DEFAULT)),
+    (MIMI_ENUM_PROPERTY_SCROLL_AXES, 0, Some(MIMI_SCROLL_AXES_VERTICAL)),
 ];
 
 /// `MimiIndexProperty`'s: the property, the kind it's for (0: the others), and the value.

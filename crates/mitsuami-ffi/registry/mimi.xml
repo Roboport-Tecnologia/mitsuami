@@ -554,6 +554,7 @@
             <member len="argumentCount">const <type>char</type>* const* <name>arguments</name></member>
             <member><type>uint32_t</type> <name>fileCount</name></member>
             <member len="fileCount" path="true">const <type>char</type>* const* <name>files</name><comment>Paths in the platform's own encoding, not necessarily UTF-8: on Unix their bytes, on Windows WTF-8.</comment></member>
+            <member optional="true" len="null-terminated" path="true">const <type>char</type>* <name>workingDirectory</name><comment>The folder the new launch was started in, which relative files and arguments are from; NULL where the platform doesn't say.</comment></member>
         </type>
         <type category="struct" name="MimiImagePixels">
             <comment>Pixels in memory for `mimiSetImagePixels`: straight (not premultiplied) RGBA8, top row first.</comment>
@@ -722,6 +723,11 @@
             <member optional="true" len="null-terminated">const <type>char</type>* <name>tooltip</name></member>
             <member><type>uint32_t</type> <name>itemCount</name></member>
             <member len="itemCount" target="MIMI_MENU_TARGET_TRAY">const <type>MimiMenuItem</type>* <name>items</name></member>
+            <member optional="true"><type>uint32_t</type> <name>iconDataSize</name><comment>The bytes of an image file (PNG everywhere, others where the platform reads them), as the app embeds it, for `iconFile`'s place.</comment></member>
+            <member optional="true" len="iconDataSize">const <type>uint8_t</type>* <name>iconData</name></member>
+            <member optional="true" len="null-terminated">const <type>char</type>* <name>darkIconFile</name><comment>An image for dark backgrounds, where the platform wants one (a file); `darkIconData` its bytes. Neither: the icon above everywhere.</comment></member>
+            <member optional="true"><type>uint32_t</type> <name>darkIconDataSize</name></member>
+            <member optional="true" len="darkIconDataSize">const <type>uint8_t</type>* <name>darkIconData</name></member>
         </type>
         <type category="struct" name="MimiFileDropInfo">
             <comment>What a container takes dropped on it from the platform's file manager.</comment>
@@ -1411,6 +1417,7 @@
         <enum value="16" name="MIMI_ENUM_PROPERTY_IMAGE_FIT" default="MIMI_IMAGE_FIT_CONTAIN" kinds="MIMI_NODE_KIND_IMAGE" enum="MimiImageFit" comment="A `MimiImageFit`."/>
         <enum value="17" name="MIMI_ENUM_PROPERTY_PLACEMENT" default="MIMI_PLACEMENT_SYSTEM" kinds="MIMI_NODE_KIND_WINDOW" enum="MimiPlacement" comment="A `MimiPlacement`: windows only."/>
         <enum value="18" name="MIMI_ENUM_PROPERTY_CURSOR" default="MIMI_CURSOR_DEFAULT" kinds="MIMI_NODE_KIND_GPU_SURFACE" enum="MimiCursor" comment="A GPU surface's cursor: `MimiCursor`. An image of the app's is `mimiSetCursorImage`'s."/>
+        <enum value="19" name="MIMI_ENUM_PROPERTY_SCROLL_AXES" default="MIMI_SCROLL_AXES_VERTICAL" kinds="MIMI_NODE_KIND_SCROLL_VIEW" enum="MimiScrollAxes" comment="Which way a scroll view scrolls: `MimiScrollAxes`, as it was made (`mimiCreateScrollView`) or set since."/>
     </enums>
     <enums name="MimiTextStyle" type="enum" comment="A text's style, from the platform's type scale.">
         <enum value="0" name="MIMI_TEXT_STYLE_BODY" comment=""/>
@@ -1795,6 +1802,7 @@
     <enums name="MimiSortOrder" type="enum" comment="Which way a table is sorted.">
         <enum value="0" name="MIMI_SORT_ORDER_ASCENDING" comment=""/>
         <enum value="1" name="MIMI_SORT_ORDER_DESCENDING" comment=""/>
+        <enum value="2" name="MIMI_SORT_ORDER_NONE" comment="Unsorted, as a table starts: `mimiSetTableSort`'s column is passed over."/>
     </enums>
     <enums name="MimiStructureType" type="enum" comment="What a struct is: every struct the app and the library exchange starts with its type and a `next` pointer for structs chained on it.">
         <enum value="0" name="MIMI_TYPE_UNKNOWN" comment=""/>
@@ -2095,6 +2103,20 @@
             <comment>The `userData` a listener was added to `node` with: where what follows a node keeps its state, found again from the node alone, as the app finds its own in an event's `nodeUserData`. `pfnListener` is the key, so each finds only its own. `*found` says whether `node` has that listener; without it, or once the node is gone, it's false and `*userData` NULL, and nothing is said to the messenger, as `mimiIsNodeValid` says nothing: asking is how a control's functions tell their own nodes from others. Added twice, the first.
 
 `found` and `userData` are valid for writes.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiAddInstanceListener</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param><type>PFN_mimiNodeListener</type> <name>pfnListener</name></param>
+            <param optional="true"><type>void</type>* <name>userData</name></param>
+            <comment>Calls `pfnListener` with each of the instance's events that's about no node (a notification clicked, the app launched again, its language changed), before the app's callback, which hears them too: for a plug-in, whose views hear what the app hears. Events a listener takes in the app's place (a request's answer, a timer's, the app's menus' choices with `mimiSetMenuListener`) aren't these. `userData` is the listener's; `mimiRemoveInstanceListener` takes it away.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiRemoveInstanceListener</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param><type>PFN_mimiNodeListener</type> <name>pfnListener</name></param>
+            <param optional="true"><type>void</type>* <name>userData</name></param>
+            <comment>Takes away an instance listener `mimiAddInstanceListener` added, by its function and `userData`; added twice, once. One that isn't there changes nothing.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiAddNodeListener</name></proto>
@@ -3538,6 +3560,8 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <command name="mimiGetEventNode"/>
             <command name="mimiGetEventRequest"/>
             <command name="mimiGetNodeListenerData"/>
+            <command name="mimiAddInstanceListener"/>
+            <command name="mimiRemoveInstanceListener"/>
             <command name="mimiAddNodeListener"/>
             <command name="mimiGetTextProperty"/>
             <command name="mimiGetBoolProperty"/>

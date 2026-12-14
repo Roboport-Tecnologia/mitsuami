@@ -747,6 +747,11 @@ async fn a_plug_in_hears_the_app_menus_it_sets(app: TestApp) {
         tooltip: std::ptr::null(),
         itemCount: 1,
         items: tray_items.as_ptr(),
+        iconDataSize: 0,
+        iconData: std::ptr::null(),
+        darkIconFile: std::ptr::null(),
+        darkIconDataSize: 0,
+        darkIconData: std::ptr::null(),
     };
     assert_eq!(unsafe { mimiSetTray(instance.0, &tray) }, MIMI_SUCCESS);
     let tag = c"plug-in".as_ptr() as *mut c_void;
@@ -809,11 +814,60 @@ async fn a_plug_in_hears_its_instance_end_first(app: TestApp) {
         assert_eq!(at_end.first().map(String::as_str), Some("instance ending"), "{at_end:?}");
     }
     assert!(seen().iter().all(|s| s != "instance ending"), "told once");
+    // The app asked to end with its windows open, as mimiRequestExit asks:
+    // told as the run loop decides to end, before the platform takes the
+    // windows down and the nodes' listeners hear them end.
+    {
+        let instance = Instance::attach(app.ui(), &[plugin::NAME]);
+        let (column, _) = counted(&instance, c"shown", c"shown field");
+        app.mount(move || Adopt(column));
+        app.settle().await;
+        seen();
+        assert_eq!(mimiRequestExit(instance.0), MIMI_SUCCESS);
+        assert!(mitsuami::core::UiCore::core(app.ui()).should_end(), "as the backend asks after its turn");
+        assert_eq!(seen(), ["instance ending"], "before any node ends");
+        assert_eq!(host::detach(instance.0), MIMI_SUCCESS);
+        let at_end = seen();
+        assert!(at_end.iter().all(|s| s != "instance ending"), "told once: {at_end:?}");
+        assert!(at_end.iter().any(|s| s.starts_with("column destroyed")), "{at_end:?}");
+    }
     // An instance that didn't enable it isn't its to hear.
     {
         let _instance = Instance::attach(app.ui(), &[]);
     }
     assert!(seen().iter().all(|s| s != "instance ending"));
+}
+
+thread_local! {
+    static APP_HEARD: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
+unsafe extern "C" fn on_app_event(event: *const MimiEventDataBaseHeader, _user: *mut c_void) {
+    if unsafe { (*event).r#type } != MIMI_TYPE_EVENT_DATA_REOPENED {
+        return;
+    }
+    let e = unsafe { &*(event as *const MimiEventDataReopened) };
+    let cwd = unsafe { CStr::from_ptr(e.workingDirectory) }.to_string_lossy().into_owned();
+    APP_HEARD.with(|h| h.borrow_mut().push(format!("reopened in {cwd} with {} files", e.fileCount)));
+}
+
+/// An instance listener hears the instance's events about no node with the
+/// app (here the app launched again, with its working directory), until
+/// it's taken away.
+#[mitsuami_test::test]
+async fn an_instance_listener_hears_the_apps_events(app: TestApp) {
+    use mitsuami::core::services::Reopen;
+    let instance = Instance::attach(app.ui(), &[]);
+    assert_eq!(mimiAddInstanceListener(instance.0, Some(on_app_event), std::ptr::null_mut()), MIMI_SUCCESS);
+    let reopen = || Reopen::new(Vec::new(), Some("/tmp".into()), vec!["/tmp/a.txt".into()]);
+    mitsuami::core::UiCore::core(app.ui()).reopen(reopen());
+    app.settle().await;
+    assert_eq!(APP_HEARD.with(|h| std::mem::take(&mut *h.borrow_mut())), ["reopened in /tmp with 1 files"]);
+    assert_eq!(mimiRemoveInstanceListener(instance.0, Some(on_app_event), std::ptr::null_mut()), MIMI_SUCCESS);
+    mitsuami::core::UiCore::core(app.ui()).reopen(reopen());
+    app.settle().await;
+    assert!(APP_HEARD.with(|h| h.borrow().is_empty()), "taken away");
+    assert_eq!(mimiAddInstanceListener(instance.0, None, std::ptr::null_mut()), MIMI_ERROR_VALIDATION_FAILURE);
 }
 
 /// Requests still waiting when the instance goes without its run ending

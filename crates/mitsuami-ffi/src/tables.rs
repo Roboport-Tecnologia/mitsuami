@@ -13,6 +13,8 @@ use super::*;
 pub type MimiSortOrder = i32;
 pub const MIMI_SORT_ORDER_ASCENDING: MimiSortOrder = 0;
 pub const MIMI_SORT_ORDER_DESCENDING: MimiSortOrder = 1;
+/// Unsorted, as a table starts: `mimiSetTableSort`'s column is passed over.
+pub const MIMI_SORT_ORDER_NONE: MimiSortOrder = 2;
 
 /// What a table's column does.
 pub type MimiTableColumnFlags = MimiFlags64;
@@ -285,6 +287,14 @@ pub extern "C" fn mimiSetTableSort(table: MimiNode, column: u32, order: MimiSort
     api("mimiSetTableSort", &[("table", table.0)], || {
         kinds::node("mimiSetTableSort", "table", table)?;
         rows::not_building()?;
+        if order == MIMI_SORT_ORDER_NONE {
+            return with_table(table, |state| {
+                let unsorted = Sort::ascending(UNSORTED);
+                state.set.set(unsorted);
+                state.sort.set(unsorted);
+                Ok(())
+            });
+        }
         let order = match order {
             MIMI_SORT_ORDER_ASCENDING => SortOrder::Ascending,
             MIMI_SORT_ORDER_DESCENDING => SortOrder::Descending,

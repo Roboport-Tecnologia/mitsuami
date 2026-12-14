@@ -193,6 +193,9 @@ pub(crate) struct State {
     pub menu_listeners: HashMap<MimiMenuTarget, (events::Listener, usize)>,
     /// Whether its plug-ins were told it's ending (`pfnInstanceEnding`).
     pub ending_told: bool,
+    /// What hears the instance's events about no node with the app
+    /// (`mimiAddInstanceListener`), in the order added.
+    pub instance_listeners: Vec<(events::Listener, usize)>,
     /// `NODE_DESTROYED` events waiting for the core's turn to end, and the
     /// task that delivers them.
     pub destroyed: VecDeque<u64>,

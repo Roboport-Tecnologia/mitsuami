@@ -3444,6 +3444,11 @@ async fn menus_report_the_item_chosen(app: TestApp) {
         tooltip: c"Tests".as_ptr(),
         itemCount: 1,
         items: tray_items.as_ptr(),
+        iconDataSize: 0,
+        iconData: std::ptr::null(),
+        darkIconFile: std::ptr::null(),
+        darkIconDataSize: 0,
+        darkIconData: std::ptr::null(),
     };
     assert_eq!(unsafe { mimiSetTray(instance.0, &tray) }, MIMI_SUCCESS);
     app.settle().await;

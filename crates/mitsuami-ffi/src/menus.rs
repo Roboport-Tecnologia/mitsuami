@@ -93,6 +93,22 @@ pub struct MimiTrayInfo {
     /// @len itemCount
     /// @target MIMI_MENU_TARGET_TRAY
     pub items: *const MimiMenuItem,
+    /// The bytes of an image file (PNG everywhere, others where the
+    /// platform reads them), as the app embeds it, for `iconFile`'s place.
+    /// @optional
+    pub iconDataSize: u32,
+    /// @len iconDataSize
+    /// @optional
+    pub iconData: *const u8,
+    /// An image for dark backgrounds, where the platform wants one (a
+    /// file); `darkIconData` its bytes. Neither: the icon above everywhere.
+    /// @optional
+    pub darkIconFile: *const c_char,
+    /// @optional
+    pub darkIconDataSize: u32,
+    /// @len darkIconDataSize
+    /// @optional
+    pub darkIconData: *const u8,
 }
 
 /// What a node takes dropped on it.
@@ -456,12 +472,30 @@ pub unsafe extern "C" fn mimiSetTray(instance: MimiInstance, trayInfo: *const Mi
         let entries = unsafe { entries(info.items, info.itemCount)? };
         let menu = menu_of(MenuData { title: String::new(), entries }, TRAY_TARGET, None);
         let mut tray = mitsuami::core::services::TrayIcon::new(title).tooltip(tooltip).menu(menu);
-        let file = (!icon_file.is_empty()).then(|| mitsuami::core::AppIcon::file(icon_file));
-        match (icon_name.is_empty(), file) {
-            (false, Some(file)) => tray = tray.icon(mitsuami::core::AppIcon::named(icon_name).image(file)),
-            (false, None) => tray = tray.icon(mitsuami::core::AppIcon::named(icon_name)),
-            (true, Some(file)) => tray = tray.icon(file),
-            (true, None) => {}
+        use mitsuami::core::AppIcon;
+        // An image: its file, else its bytes.
+        let image = |file: String, data: *const u8, size: u32, what: &str| -> Result<Option<AppIcon>> {
+            if !file.is_empty() {
+                return Ok(Some(AppIcon::file(file)));
+            }
+            let bytes = unsafe { array(data, size, what)? };
+            Ok((!bytes.is_empty()).then(|| AppIcon::bytes(bytes.to_vec())))
+        };
+        let light = image(icon_file, info.iconData, info.iconDataSize, "trayInfo.iconData")?;
+        let dark_file = unsafe { text(info.darkIconFile, "trayInfo.darkIconFile")? };
+        let dark = image(dark_file, info.darkIconData, info.darkIconDataSize, "trayInfo.darkIconData")?;
+        let light = match (icon_name.is_empty(), light) {
+            (false, Some(image)) => Some(AppIcon::named(icon_name).image(image)),
+            (false, None) => Some(AppIcon::named(icon_name)),
+            (true, image) => image,
+        };
+        match (light, dark) {
+            (Some(light), Some(dark)) => tray = tray.icon(light.dark(dark)),
+            (Some(light), None) => tray = tray.icon(light),
+            (None, Some(_)) => {
+                return Err(Error::of("trayInfo.darkIconFile", "light", "a dark icon needs an icon to go with"));
+            }
+            (None, None) => {}
         }
         let owner = Owner::new_root();
         owner.with(|| ui.set_tray(tray));

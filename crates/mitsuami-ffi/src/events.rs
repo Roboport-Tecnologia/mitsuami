@@ -731,6 +731,12 @@ pub struct MimiEventDataReopened {
     /// @len fileCount
     /// @path
     pub files: *const *const c_char,
+    /// The folder the new launch was started in, which relative files and
+    /// arguments are from; NULL where the platform doesn't say.
+    ///
+    /// @path
+    /// @optional
+    pub workingDirectory: *const c_char,
 }
 
 /// Calls the instance's callback with `event`, a struct that starts with
@@ -765,6 +771,13 @@ pub(crate) fn emit_raw(event: *const MimiEventDataBaseHeader) {
     }
     for (listener, user) in listeners_of(event) {
         unsafe { listener(event, user as *mut c_void) };
+    }
+    // Events about no node: a plug-in's instance listeners hear them too.
+    if !is_node_event(unsafe { (*event).r#type }) {
+        let all = STATE.with(|s| s.borrow().as_ref().map(|s| s.instance_listeners.clone())).unwrap_or_default();
+        for (listener, user) in all {
+            unsafe { listener(event, user as *mut c_void) };
+        }
     }
     let callback = STATE.with(|s| s.borrow().as_ref().map(|s| (s.callback, s.user)));
     if let Some((Some(callback), user)) = callback {
@@ -894,6 +907,64 @@ fn listeners_of(event: *const MimiEventDataBaseHeader) -> Vec<(Listener, usize)>
     }
     let node = unsafe { (*event.cast::<MimiEventDataNodeHeader>()).node.0 };
     STATE.with(|s| s.borrow().as_ref().and_then(|s| s.listeners.get(&node).cloned())).unwrap_or_default()
+}
+
+/// Calls `pfnListener` with each of the instance's events that's about no
+/// node (a notification clicked, the app launched again, its language
+/// changed), before the app's callback, which hears them too: for a
+/// plug-in, whose views hear what the app hears. Events a listener takes
+/// in the app's place (a request's answer, a timer's, the app's menus'
+/// choices with `mimiSetMenuListener`) aren't these. `userData` is the
+/// listener's; `mimiRemoveInstanceListener` takes it away.
+///
+/// @errors VALIDATION_FAILURE HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID RUNTIME_FAILURE
+/// @param userData optional
+#[unsafe(no_mangle)]
+pub extern "C" fn mimiAddInstanceListener(
+    instance: MimiInstance,
+    pfnListener: PFN_mimiNodeListener,
+    userData: *mut c_void,
+) -> MimiResult {
+    api("mimiAddInstanceListener", &[("instance", instance.0)], || {
+        nodes::instance_ui(instance)?;
+        let listener = pfnListener.ok_or_else(|| Error::of("pfnListener", "null", "pfnListener is NULL"))?;
+        STATE.with(|s| {
+            if let Some(s) = s.borrow_mut().as_mut() {
+                s.instance_listeners.push((listener, userData as usize));
+            }
+        });
+        Ok(())
+    })
+}
+
+/// Takes away an instance listener `mimiAddInstanceListener` added, by its
+/// function and `userData`; added twice, once. One that isn't there
+/// changes nothing.
+///
+/// @errors VALIDATION_FAILURE HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID RUNTIME_FAILURE
+/// @param userData optional
+#[unsafe(no_mangle)]
+pub extern "C" fn mimiRemoveInstanceListener(
+    instance: MimiInstance,
+    pfnListener: PFN_mimiNodeListener,
+    userData: *mut c_void,
+) -> MimiResult {
+    api("mimiRemoveInstanceListener", &[("instance", instance.0)], || {
+        nodes::instance_ui(instance)?;
+        let listener = pfnListener.ok_or_else(|| Error::of("pfnListener", "null", "pfnListener is NULL"))?;
+        STATE.with(|s| {
+            if let Some(s) = s.borrow_mut().as_mut() {
+                let at = s
+                    .instance_listeners
+                    .iter()
+                    .position(|(l, u)| std::ptr::fn_addr_eq(*l, listener) && *u == userData as usize);
+                if let Some(at) = at {
+                    s.instance_listeners.remove(at);
+                }
+            }
+        });
+        Ok(())
+    })
 }
 
 /// A node's listener: `PFN_mimiNodeListener`, non-null.
@@ -1255,6 +1326,7 @@ pub(crate) fn listen(ui: &Ui) {
         ui.on_reopen(|reopen| {
             let args: Vec<std::ffi::CString> = reopen.args().iter().map(|a| c_string(a)).collect();
             let files: Vec<std::ffi::CString> = reopen.files().iter().map(|f| paths::c_path(f)).collect();
+            let cwd = reopen.cwd().map(paths::c_path);
             let args: Vec<*const c_char> = args.iter().map(|a| a.as_ptr()).collect();
             let files_ptrs: Vec<*const c_char> = files.iter().map(|f| f.as_ptr()).collect();
             emit(&MimiEventDataReopened {
@@ -1264,6 +1336,7 @@ pub(crate) fn listen(ui: &Ui) {
                 arguments: args.as_ptr(),
                 fileCount: files_ptrs.len() as u32,
                 files: files_ptrs.as_ptr(),
+                workingDirectory: cwd.as_ref().map_or(std::ptr::null(), |c| c.as_ptr()),
             });
         });
     });

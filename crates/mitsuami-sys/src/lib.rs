@@ -571,6 +571,9 @@ pub const MIMI_ENUM_PROPERTY_PLACEMENT: MimiEnumProperty = 17;
 /// A GPU surface's cursor: `MimiCursor`. An image of the app's is
 /// `mimiSetCursorImage`'s.
 pub const MIMI_ENUM_PROPERTY_CURSOR: MimiEnumProperty = 18;
+/// Which way a scroll view scrolls: `MimiScrollAxes`, as it was made
+/// (`mimiCreateScrollView`) or set since.
+pub const MIMI_ENUM_PROPERTY_SCROLL_AXES: MimiEnumProperty = 19;
 
 /// A text's style, from the platform's type scale.
 pub type MimiTextStyle = i32;
@@ -1062,6 +1065,8 @@ pub const MIMI_SCROLL_UNIT_POINTS: MimiScrollUnit = 2;
 pub type MimiSortOrder = i32;
 pub const MIMI_SORT_ORDER_ASCENDING: MimiSortOrder = 0;
 pub const MIMI_SORT_ORDER_DESCENDING: MimiSortOrder = 1;
+/// Unsorted, as a table starts: `mimiSetTableSort`'s column is passed over.
+pub const MIMI_SORT_ORDER_NONE: MimiSortOrder = 2;
 
 /// What a struct is: every struct the app and the library exchange starts
 /// with its type and a `next` pointer for structs chained on it.
@@ -2511,6 +2516,9 @@ pub struct MimiEventDataReopened {
     /// Paths in the platform's own encoding, not necessarily UTF-8: on
     /// Unix their bytes, on Windows WTF-8.
     pub files: *const *const c_char,
+    /// The folder the new launch was started in, which relative files and
+    /// arguments are from; NULL where the platform doesn't say.
+    pub workingDirectory: *const c_char,
 }
 
 impl Default for MimiEventDataReopened {
@@ -2888,6 +2896,15 @@ pub struct MimiTrayInfo {
     pub tooltip: *const c_char,
     pub itemCount: u32,
     pub items: *const MimiMenuItem,
+    /// The bytes of an image file (PNG everywhere, others where the
+    /// platform reads them), as the app embeds it, for `iconFile`'s place.
+    pub iconDataSize: u32,
+    pub iconData: *const u8,
+    /// An image for dark backgrounds, where the platform wants one (a
+    /// file); `darkIconData` its bytes. Neither: the icon above everywhere.
+    pub darkIconFile: *const c_char,
+    pub darkIconDataSize: u32,
+    pub darkIconData: *const u8,
 }
 
 impl Default for MimiTrayInfo {
@@ -4088,6 +4105,18 @@ pub struct Api {
     ///
     /// `surface` is valid for a write.
     pub mimiAcquireSurface: unsafe extern "C" fn(node: MimiNode, surface: *mut MimiSurface) -> MimiResult,
+    /// Calls `pfnListener` with each of the instance's events that's about no
+    /// node (a notification clicked, the app launched again, its language
+    /// changed), before the app's callback, which hears them too: for a
+    /// plug-in, whose views hear what the app hears. Events a listener takes
+    /// in the app's place (a request's answer, a timer's, the app's menus'
+    /// choices with `mimiSetMenuListener`) aren't these. `userData` is the
+    /// listener's; `mimiRemoveInstanceListener` takes it away.
+    pub mimiAddInstanceListener: unsafe extern "C" fn(
+        instance: MimiInstance,
+        pfnListener: PFN_mimiNodeListener,
+        userData: *mut c_void,
+    ) -> MimiResult,
     /// Calls `pfnListener` with each event about `node` from now on, before
     /// the app's callback gets it, `MIMI_TYPE_EVENT_DATA_NODE_DESTROYED`
     /// last: for extensions, whose controls are made of nodes the app hears
@@ -4863,6 +4892,14 @@ pub struct Api {
     /// it is gone: the native surface goes with its last holder. Any thread
     /// may call it. `MIMI_NULL_HANDLE` does nothing.
     pub mimiReleaseSurface: unsafe extern "C" fn(surface: MimiSurface) -> MimiResult,
+    /// Takes away an instance listener `mimiAddInstanceListener` added, by its
+    /// function and `userData`; added twice, once. One that isn't there
+    /// changes nothing.
+    pub mimiRemoveInstanceListener: unsafe extern "C" fn(
+        instance: MimiInstance,
+        pfnListener: PFN_mimiNodeListener,
+        userData: *mut c_void,
+    ) -> MimiResult,
     /// Removes the rows with these keys from a list or table, with their
     /// nodes, as `mimiSetRows` without them would. Each key is one of its rows.
     ///
@@ -5318,6 +5355,16 @@ impl Api {
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(node: MimiNode, surface: *mut MimiSurface) -> MimiResult,
                 >(find(c"mimiAcquireSurface")?)
+            },
+            mimiAddInstanceListener: unsafe {
+                core::mem::transmute::<
+                    unsafe extern "C" fn(),
+                    unsafe extern "C" fn(
+                        instance: MimiInstance,
+                        pfnListener: PFN_mimiNodeListener,
+                        userData: *mut c_void,
+                    ) -> MimiResult,
+                >(find(c"mimiAddInstanceListener")?)
             },
             mimiAddNodeListener: unsafe {
                 core::mem::transmute::<
@@ -6021,6 +6068,16 @@ impl Api {
                 core::mem::transmute::<unsafe extern "C" fn(), unsafe extern "C" fn(surface: MimiSurface) -> MimiResult>(
                     find(c"mimiReleaseSurface")?,
                 )
+            },
+            mimiRemoveInstanceListener: unsafe {
+                core::mem::transmute::<
+                    unsafe extern "C" fn(),
+                    unsafe extern "C" fn(
+                        instance: MimiInstance,
+                        pfnListener: PFN_mimiNodeListener,
+                        userData: *mut c_void,
+                    ) -> MimiResult,
+                >(find(c"mimiRemoveInstanceListener")?)
             },
             mimiRemoveRows: unsafe {
                 core::mem::transmute::<

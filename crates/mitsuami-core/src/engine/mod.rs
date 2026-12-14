@@ -214,6 +214,10 @@ struct Inner {
     runs_without_windows: bool,
     /// `quit` was called: the run loop ends after this turn.
     quit_requested: bool,
+    /// What hears the app is about to end ([`Core::on_ending`]), and
+    /// whether it has.
+    ending_handlers: Vec<Rc<dyn Fn()>>,
+    ending_told: bool,
     commit_scheduler: Option<Rc<dyn Fn()>>,
     commit_scheduled: bool,
     /// The app's language last given to the backend.
@@ -331,6 +335,8 @@ impl Core {
                 _signals: signals,
                 runs_without_windows: false,
                 quit_requested: false,
+                ending_handlers: Vec::new(),
+                ending_told: false,
                 commit_scheduler: None,
                 commit_scheduled: false,
                 language: None,

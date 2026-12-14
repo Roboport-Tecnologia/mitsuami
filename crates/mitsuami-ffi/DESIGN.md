@@ -1491,18 +1491,20 @@ core's side by what it is, and can't be a plug-in. A plug-in draws, or
 wraps a native view through its platform's extension, or composes. That
 is §10's limit, unchanged.
 
-**What the API lacks, that the calls found.** Reversed directions were
-added (`MIMI_LAYOUT_DIRECTION_ROW_REVERSE`, `…_COLUMN_REVERSE`). Still
-missing, each a value or a call §15 allows, and said by the calls'
-`Calls::gaps` when a view uses it: lengths that are shares of the window
-(`Vw`, `Vh`, `Vmin`, `Vmax`), a grid track of its least content, a
-wrapped flex's line alignment, block layout, taking a table's sort away,
-changing a scroll view's axes once it's made, and surface input C has no
-event for, and a tray icon given as bytes or with a dark variant. The
-app's menu bar and the tray send their choices about no node, so only
-the app's callback heard them: `mimiSetMenuListener` was added, so the
-plug-in that set them hears them instead. Not a plug-in's, by design:
-hearing a notification clicked or the app launched again.
+**What the API lacked, that the calls found.** All added: reversed
+directions, lengths that are shares of the window (`MIMI_LENGTH_UNIT_VW`,
+`VH`, `VMIN`, `VMAX`), a grid track of its least content
+(`MIN_CONTENT`), a layout's `display` (flex, grid, block) and
+`alignContent`, taking a table's sort away (`MIMI_SORT_ORDER_NONE`), a
+scroll view's axes after it's made (`MIMI_ENUM_PROPERTY_SCROLL_AXES`), a
+tray icon from an image's bytes or with one for dark backgrounds, a
+launch's working directory, the app's menus' choices heard by the
+plug-in that set them (`mimiSetMenuListener`), the app's events about
+no node heard by a plug-in with the app (`mimiAddInstanceListener`: a
+notification clicked, the app launched again), and its instance ending
+(`pfnInstanceEnding`). The calls say a gap only for what can't cross:
+surface input added to the model after the C API (it grows), and a
+style's own scrolling on a node that isn't a scroll view.
 
 **Proving it.** The widgets' tests (`crates/mitsuami/tests`) build views
 and check them through the test kit. Run a second time with the views

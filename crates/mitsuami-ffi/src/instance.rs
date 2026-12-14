@@ -421,6 +421,7 @@ pub unsafe extern "C" fn mimiCreateInstance(
                 timer_listeners: HashMap::new(),
                 menu_listeners: HashMap::new(),
                 ending_told: false,
+                instance_listeners: Vec::new(),
                 destroyed: VecDeque::new(),
                 waker: None,
                 tab_titles: HashMap::new(),
@@ -737,6 +738,10 @@ pub fn attach(instance: MimiInstance, ui: &Ui) -> MimiResult {
                 s.ran = true;
             }
         });
+        // A run's end tells the plug-ins before the platform takes the
+        // windows down (mitsuami-core's `on_ending`), so they hear it while
+        // every node is whole; `events::end` would be after.
+        mitsuami::core::UiCore::core(ui).on_ending(move || plugins::instance_ending(instance));
         ui.spawn_local(events::destroyed_task());
         ui.spawn_local(timers::posted_task(instance.0));
         events::listen(ui);
