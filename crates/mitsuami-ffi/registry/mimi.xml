@@ -1218,6 +1218,8 @@
     <enums name="MimiLayoutDirection" type="enum" comment="Which way a container lays out its children.">
         <enum value="0" name="MIMI_LAYOUT_DIRECTION_COLUMN" comment=""/>
         <enum value="1" name="MIMI_LAYOUT_DIRECTION_ROW" comment=""/>
+        <enum value="2" name="MIMI_LAYOUT_DIRECTION_ROW_REVERSE" comment="A row from its end: the first child at the end of the text's direction."/>
+        <enum value="3" name="MIMI_LAYOUT_DIRECTION_COLUMN_REVERSE" comment="A column from the bottom: the first child last."/>
     </enums>
     <enums name="MimiAlign" type="enum" comment="Where children go across a container (`alignItems`), or one child (`alignSelf`).">
         <enum value="0" name="MIMI_ALIGN_AUTO" comment="The container's own: stretch, for a child its container's."/>

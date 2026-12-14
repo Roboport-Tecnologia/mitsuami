@@ -362,6 +362,12 @@ async fn layout_keys_suggestions_and_roles_read_back(app: TestApp) {
     assert_eq!(unsafe { mimiSetLayout(label, &got) }, MIMI_SUCCESS);
     let copied = layout_of(label);
     assert_eq!((copied.direction, copied.grow, copied.hidden), (MIMI_LAYOUT_DIRECTION_ROW, 2.0, MIMI_TRUE));
+    // A reversed direction reads back as itself, not its axis.
+    for reversed in [MIMI_LAYOUT_DIRECTION_ROW_REVERSE, MIMI_LAYOUT_DIRECTION_COLUMN_REVERSE] {
+        let set = MimiLayoutInfo { mask: MIMI_LAYOUT_DIRECTION_BIT, direction: reversed, ..blank() };
+        assert_eq!(unsafe { mimiSetLayout(label, &set) }, MIMI_SUCCESS);
+        assert_eq!(layout_of(label).direction, reversed);
+    }
     // The struct is the app's, its type set.
     let mut untyped: MimiLayoutInfo = unsafe { std::mem::zeroed() };
     assert_eq!(unsafe { mimiGetLayout(column, &mut untyped) }, MIMI_ERROR_VALIDATION_FAILURE);

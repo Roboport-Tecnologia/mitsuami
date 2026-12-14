@@ -11,4 +11,5 @@ mod surface;
 pub mod table;
 pub mod ui;
 
+pub use mitsuami_sys as sys;
 pub use ui::Calls;

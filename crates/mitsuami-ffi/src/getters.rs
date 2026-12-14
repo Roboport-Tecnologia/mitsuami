@@ -10,11 +10,8 @@
 use std::ffi::c_char;
 
 use mitsuami::core::services::Shortcut;
-use mitsuami::core::style::{Edges, Position, TextDirection, Track};
-use mitsuami::core::{
-    Align, Color, FlexDirection, ImageSource, Justify, Key, Length, NodeId, Prop, Spacing, Suggestion, TextAlign, Ui,
-    find_prop,
-};
+use mitsuami::core::style::TextDirection;
+use mitsuami::core::{Color, ImageSource, Key, NodeId, Prop, Suggestion, TextAlign, Ui, find_prop};
 
 use super::*;
 use crate::props::{EnumTarget, bool_prop, color_prop, enum_target, number_prop, strings_prop, text_prop};
@@ -440,71 +437,6 @@ pub unsafe extern "C" fn mimiGetIndexProperty(
     })
 }
 
-/// A length as the API has it. One it has no unit for, which only a host
-/// that builds its nodes in Rust can have set (a share of the window),
-/// is given as auto.
-fn length_of(length: Length) -> MimiLength {
-    let of = |unit, value| MimiLength { unit, value };
-    match length {
-        Length::Auto => of(MIMI_LENGTH_UNIT_AUTO, 0.0),
-        Length::Px(v) => of(MIMI_LENGTH_UNIT_POINTS, v),
-        Length::Token(spacing) => of(
-            MIMI_LENGTH_UNIT_SPACING,
-            match spacing {
-                Spacing::None => MIMI_SPACING_NONE,
-                Spacing::Xs => MIMI_SPACING_XS,
-                Spacing::Sm => MIMI_SPACING_SM,
-                Spacing::Md => MIMI_SPACING_MD,
-                Spacing::Lg => MIMI_SPACING_LG,
-                Spacing::Xl => MIMI_SPACING_XL,
-                Spacing::Indent => MIMI_SPACING_INDENT,
-            } as f32,
-        ),
-        Length::Percent(v) => of(MIMI_LENGTH_UNIT_PERCENT, v),
-        Length::Em(v) => of(MIMI_LENGTH_UNIT_EM, v),
-        Length::Rem(v) => of(MIMI_LENGTH_UNIT_REM, v),
-        Length::MaxContent => of(MIMI_LENGTH_UNIT_MAX_CONTENT, 0.0),
-        Length::Fr(v) => of(MIMI_LENGTH_UNIT_FR, v),
-        Length::Vw(_) | Length::Vh(_) | Length::Vmin(_) | Length::Vmax(_) => of(MIMI_LENGTH_UNIT_AUTO, 0.0),
-    }
-}
-
-fn edges_of(edges: Edges) -> MimiEdges {
-    MimiEdges {
-        top: length_of(edges.top),
-        end: length_of(edges.end),
-        bottom: length_of(edges.bottom),
-        start: length_of(edges.start),
-    }
-}
-
-fn align_of(align: Option<Align>) -> MimiAlign {
-    match align {
-        None => MIMI_ALIGN_AUTO,
-        Some(Align::Start) => MIMI_ALIGN_START,
-        Some(Align::End) => MIMI_ALIGN_END,
-        Some(Align::Center) => MIMI_ALIGN_CENTER,
-        Some(Align::Stretch) => MIMI_ALIGN_STRETCH,
-        Some(Align::Baseline) => MIMI_ALIGN_BASELINE,
-    }
-}
-
-fn placement_of(at: mitsuami::core::style::GridPlacement) -> MimiGridPlacement {
-    MimiGridPlacement { start: at.start.map_or(0, i32::from), span: at.span.map_or(0, u32::from) }
-}
-
-/// A grid's track as the API has it: a size is its least and most.
-fn track_of(track: &Track) -> MimiTrack {
-    let both = |length| MimiTrack { min: length_of(length), max: length_of(length) };
-    match track {
-        Track::Size(length) => both(*length),
-        Track::MinMax(min, max) => MimiTrack { min: length_of(*min), max: length_of(*max) },
-        Track::MaxContent => both(Length::MaxContent),
-        // The API has no least-content length: its tracks' least is auto.
-        Track::MinContent => both(Length::Auto),
-    }
-}
-
 /// A node's layout, as `mimiSetLayout` set it and as it started: every
 /// field of `*layoutInfo` is filled, and its `mask` names them all but
 /// the grid's tracks, so the struct can be given back to `mimiSetLayout`
@@ -530,60 +462,19 @@ pub unsafe extern "C" fn mimiGetLayout(node: MimiNode, layoutInfo: *mut MimiLayo
             ));
         }
         let (ui, id) = crate::node(node)?;
-        let s = ui.style(id).unwrap_or_default();
-        let count = |tracks: &[Track]| u32::try_from(tracks.len()).unwrap_or(u32::MAX);
-        *out = MimiLayoutInfo {
-            r#type: MIMI_TYPE_LAYOUT_INFO,
-            next: out.next,
-            // Not `gap`, which is both gaps, nor the tracks, which aren't here.
-            mask: layout::ALL_BITS & !(MIMI_LAYOUT_GAP_BIT | MIMI_LAYOUT_GRID_ROWS_BIT | MIMI_LAYOUT_GRID_COLUMNS_BIT),
-            direction: match s.flex_direction {
-                // Reversed, which only a host's Rust can ask for, is its axis.
-                FlexDirection::Column | FlexDirection::ColumnReverse => MIMI_LAYOUT_DIRECTION_COLUMN,
-                FlexDirection::Row | FlexDirection::RowReverse => MIMI_LAYOUT_DIRECTION_ROW,
-            },
-            wrap: events::flag(s.flex_wrap),
-            gap: length_of(s.row_gap),
-            rowGap: length_of(s.row_gap),
-            columnGap: length_of(s.column_gap),
-            padding: edges_of(s.padding),
-            margin: edges_of(s.margin),
-            width: length_of(s.width),
-            height: length_of(s.height),
-            minWidth: length_of(s.min_width),
-            minHeight: length_of(s.min_height),
-            maxWidth: length_of(s.max_width),
-            maxHeight: length_of(s.max_height),
-            basis: length_of(s.flex_basis),
-            grow: s.flex_grow,
-            shrink: s.flex_shrink,
-            alignItems: align_of(s.align_items),
-            alignSelf: align_of(s.align_self),
-            justifyContent: match s.justify_content {
-                None => MIMI_JUSTIFY_AUTO,
-                Some(Justify::Start) => MIMI_JUSTIFY_START,
-                Some(Justify::End) => MIMI_JUSTIFY_END,
-                Some(Justify::Center) => MIMI_JUSTIFY_CENTER,
-                Some(Justify::Stretch) => MIMI_JUSTIFY_STRETCH,
-                Some(Justify::SpaceBetween) => MIMI_JUSTIFY_SPACE_BETWEEN,
-                Some(Justify::SpaceAround) => MIMI_JUSTIFY_SPACE_AROUND,
-                Some(Justify::SpaceEvenly) => MIMI_JUSTIFY_SPACE_EVENLY,
-            },
-            position: match s.position {
-                Position::Relative => MIMI_POSITION_RELATIVE,
-                Position::Absolute => MIMI_POSITION_ABSOLUTE,
-            },
-            inset: edges_of(s.inset),
-            gridRowCount: count(&s.grid_template_rows),
-            gridRows: std::ptr::null(),
-            gridColumnCount: count(&s.grid_template_columns),
-            gridColumns: std::ptr::null(),
-            hidden: events::flag(s.hidden),
-            gridRow: placement_of(s.grid_row),
-            gridColumn: placement_of(s.grid_column),
-            aspectRatio: s.aspect_ratio.unwrap_or(0.0),
-            justifySelf: align_of(s.justify_self),
-        };
+        let style = ui.style(id).unwrap_or_default();
+        // The table's way out (mitsuami-calls' `layout`), the same struct.
+        // A value C has no name for (a share of the window, which only a
+        // host's Rust can set) is given as auto.
+        let laid = mitsuami_calls::layout::laid(&style);
+        let mut info = unsafe { std::ptr::read((&raw const laid.info).cast::<MimiLayoutInfo>()) };
+        info.next = out.next;
+        // Not `gap`, which is both gaps, nor the tracks, which aren't here.
+        info.mask =
+            layout::ALL_BITS & !(MIMI_LAYOUT_GAP_BIT | MIMI_LAYOUT_GRID_ROWS_BIT | MIMI_LAYOUT_GRID_COLUMNS_BIT);
+        info.gridRows = std::ptr::null();
+        info.gridColumns = std::ptr::null();
+        *out = info;
         Ok(())
     })
 }
@@ -624,7 +515,15 @@ pub unsafe extern "C" fn mimiGetGridTracks(
                 ));
             }
         };
-        let all: Vec<MimiTrack> = of.iter().map(track_of).collect();
+        // The table's way out; a track C has no name for is auto.
+        let auto = MimiLength { unit: MIMI_LENGTH_UNIT_AUTO, value: 0.0 };
+        let all: Vec<MimiTrack> = of
+            .iter()
+            .map(|t| match mitsuami_calls::layout::track_value(t) {
+                Ok(t) => unsafe { std::ptr::read((&raw const t).cast::<MimiTrack>()) },
+                Err(_) => MimiTrack { min: auto, max: auto },
+            })
+            .collect();
         unsafe { write_array(&all, trackCapacityInput, trackCountOutput, tracks) }
     })
 }

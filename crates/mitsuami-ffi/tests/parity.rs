@@ -154,6 +154,22 @@ async fn choices_ranges_and_progress_built_on_the_calls(app: TestApp) {
     assert_eq!(plugin.gaps(), Vec::<String>::new());
 }
 
+/// A reversed row built on the calls lays its children out from the end,
+/// as on the core.
+#[mitsuami_test::test]
+async fn a_reversed_row_on_the_calls(app: TestApp) {
+    use mitsuami::core::style::FlexDirection;
+    let plugin = Plugin::attach(&app);
+    let row = plugin.build(
+        Container::new().flex_direction(FlexDirection::RowReverse).children((Text::new("First"), Text::new("Second"))),
+    );
+    app.mount(move || Adopt(row));
+    app.settle().await;
+    let x = |name: &str| app.get_by_text(name).frame().origin.x;
+    assert!(x("First") > x("Second"), "the first child goes at the end");
+    assert_eq!(plugin.gaps(), Vec::<String>::new());
+}
+
 #[mitsuami_test::test]
 async fn sizes_and_a_widgets_own_events_on_the_calls(app: TestApp) {
     use mitsuami::core::{AnyValue, Length, UiEvent};

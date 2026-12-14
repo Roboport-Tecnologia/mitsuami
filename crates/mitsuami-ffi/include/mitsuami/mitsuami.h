@@ -288,7 +288,19 @@ enum {
  * Which way a container lays out its children.
  */
 typedef int32_t MimiLayoutDirection;
-enum { MIMI_LAYOUT_DIRECTION_COLUMN = 0, MIMI_LAYOUT_DIRECTION_ROW = 1 };
+enum {
+  MIMI_LAYOUT_DIRECTION_COLUMN = 0,
+  MIMI_LAYOUT_DIRECTION_ROW = 1,
+  /**
+   * A row from its end: the first child at the end of the text's
+   * direction.
+   */
+  MIMI_LAYOUT_DIRECTION_ROW_REVERSE = 2,
+  /**
+   * A column from the bottom: the first child last.
+   */
+  MIMI_LAYOUT_DIRECTION_COLUMN_REVERSE = 3
+};
 
 /**
  * Where children go across a container (`alignItems`), or one child

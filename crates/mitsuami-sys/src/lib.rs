@@ -199,6 +199,11 @@ pub const MIMI_SPACING_INDENT: MimiSpacing = 6;
 pub type MimiLayoutDirection = i32;
 pub const MIMI_LAYOUT_DIRECTION_COLUMN: MimiLayoutDirection = 0;
 pub const MIMI_LAYOUT_DIRECTION_ROW: MimiLayoutDirection = 1;
+/// A row from its end: the first child at the end of the text's
+/// direction.
+pub const MIMI_LAYOUT_DIRECTION_ROW_REVERSE: MimiLayoutDirection = 2;
+/// A column from the bottom: the first child last.
+pub const MIMI_LAYOUT_DIRECTION_COLUMN_REVERSE: MimiLayoutDirection = 3;
 
 /// Where children go across a container (`alignItems`), or one child
 /// (`alignSelf`).

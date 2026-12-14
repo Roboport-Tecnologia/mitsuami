@@ -1,8 +1,5 @@
 //! Layout: a node's box, as flexbox and grid lay it out.
 
-use mitsuami::core::style::{Edges, Position, Track};
-use mitsuami::core::{Align, FlexDirection, Justify, Length, Spacing};
-
 use super::*;
 
 /// How a length is measured.
@@ -69,6 +66,11 @@ pub struct MimiTrack {
 pub type MimiLayoutDirection = i32;
 pub const MIMI_LAYOUT_DIRECTION_COLUMN: MimiLayoutDirection = 0;
 pub const MIMI_LAYOUT_DIRECTION_ROW: MimiLayoutDirection = 1;
+/// A row from its end: the first child at the end of the text's
+/// direction.
+pub const MIMI_LAYOUT_DIRECTION_ROW_REVERSE: MimiLayoutDirection = 2;
+/// A column from the bottom: the first child last.
+pub const MIMI_LAYOUT_DIRECTION_COLUMN_REVERSE: MimiLayoutDirection = 3;
 
 /// Where children go across a container (`alignItems`), or one child
 /// (`alignSelf`).
@@ -140,7 +142,7 @@ pub const MIMI_LAYOUT_GRID_COLUMN_BIT: MimiLayoutFlags = 0x1000000;
 pub const MIMI_LAYOUT_ASPECT_RATIO_BIT: MimiLayoutFlags = 0x2000000;
 /// `justifySelf`: where a grid's child sits across its cell.
 pub const MIMI_LAYOUT_JUSTIFY_SELF_BIT: MimiLayoutFlags = 0x4000000;
-pub(crate) const ALL_BITS: MimiLayoutFlags = 0x7ffffff;
+pub(crate) const ALL_BITS: MimiLayoutFlags = mitsuami_calls::layout::ALL_BITS;
 
 /// Where a grid's child goes along one of its axes, as CSS's `grid-row`
 /// and `grid-column`: from line `start` (1 is the first; a negative one
@@ -271,98 +273,8 @@ pub struct MimiLayoutInfo {
 
 in_structure!(MimiLayoutInfo = MIMI_TYPE_LAYOUT_INFO);
 
-fn grid_placement(at: MimiGridPlacement, what: &str) -> Result<mitsuami::core::style::GridPlacement> {
-    let start = match at.start {
-        0 => None,
-        line => Some(
-            i16::try_from(line)
-                .map_err(|_| Error::of(what, "range", format!("{what}.start is {line}: a grid has fewer lines")))?,
-        ),
-    };
-    let span = match at.span {
-        0 => None,
-        tracks => Some(
-            u16::try_from(tracks)
-                .map_err(|_| Error::of(what, "range", format!("{what}.span is {tracks}: a grid has fewer tracks")))?,
-        ),
-    };
-    Ok(mitsuami::core::style::GridPlacement { start, span })
-}
-
-fn length(l: MimiLength, what: &str) -> Result<Length> {
-    // NaN or an infinity would reach the layout, and every frame from it.
-    if !l.value.is_finite() {
-        return Err(Error::of(what, "finite", format!("{what} is {}: lengths are finite", l.value)));
-    }
-    Ok(match l.unit {
-        MIMI_LENGTH_UNIT_AUTO => Length::Auto,
-        MIMI_LENGTH_UNIT_POINTS => Length::Px(l.value),
-        MIMI_LENGTH_UNIT_SPACING => Length::Token(match l.value {
-            v if v == MIMI_SPACING_NONE as f32 => Spacing::None,
-            v if v == MIMI_SPACING_XS as f32 => Spacing::Xs,
-            v if v == MIMI_SPACING_SM as f32 => Spacing::Sm,
-            v if v == MIMI_SPACING_MD as f32 => Spacing::Md,
-            v if v == MIMI_SPACING_LG as f32 => Spacing::Lg,
-            v if v == MIMI_SPACING_XL as f32 => Spacing::Xl,
-            v if v == MIMI_SPACING_INDENT as f32 => Spacing::Indent,
-            v => {
-                return Err(Error::of(what, "enum", format!("{what} is a spacing of {v}, which isn't a MimiSpacing")));
-            }
-        }),
-        MIMI_LENGTH_UNIT_PERCENT => Length::Percent(l.value),
-        MIMI_LENGTH_UNIT_EM => Length::Em(l.value),
-        MIMI_LENGTH_UNIT_REM => Length::Rem(l.value),
-        MIMI_LENGTH_UNIT_MAX_CONTENT => Length::MaxContent,
-        MIMI_LENGTH_UNIT_FR => Length::Fr(l.value),
-        other => {
-            return Err(Error::of(
-                &format!("{what}.unit"),
-                "enum",
-                format!("{what}.unit is {other}, which isn't a MimiLengthUnit"),
-            ));
-        }
-    })
-}
-
-fn edges(e: MimiEdges, what: &str) -> Result<Edges> {
-    Ok(Edges {
-        top: length(e.top, &format!("{what}.top"))?,
-        end: length(e.end, &format!("{what}.end"))?,
-        bottom: length(e.bottom, &format!("{what}.bottom"))?,
-        start: length(e.start, &format!("{what}.start"))?,
-    })
-}
-
-fn align(value: MimiAlign, what: &str) -> Result<Option<Align>> {
-    Ok(Some(match value {
-        MIMI_ALIGN_AUTO => return Ok(None),
-        MIMI_ALIGN_START => Align::Start,
-        MIMI_ALIGN_END => Align::End,
-        MIMI_ALIGN_CENTER => Align::Center,
-        MIMI_ALIGN_STRETCH => Align::Stretch,
-        MIMI_ALIGN_BASELINE => Align::Baseline,
-        other => return Err(Error::of(what, "enum", format!("{what} is {other}, which isn't a MimiAlign"))),
-    }))
-}
-
-/// # Safety
-/// `tracks` points to `count` tracks.
-unsafe fn tracks(tracks: *const MimiTrack, count: u32, what: &str) -> Result<Vec<Track>> {
-    unsafe { array(tracks, count, what)? }
-        .iter()
-        .map(|t| {
-            Ok(match (length(t.min, what)?, length(t.max, what)?) {
-                // A fraction can't be a least size: `{fr, fr}` is CSS's
-                // plain `1fr`, which starts from its content's least size.
-                (Length::Fr(min), Length::Fr(max)) if min == max => Track::Size(Length::Fr(min)),
-                (min, max) => Track::MinMax(min, max),
-            })
-        })
-        .collect()
-}
-
 /// A change to a node's style.
-type Change = Box<dyn Fn(&mut mitsuami::core::style::Style)>;
+type Change = mitsuami_calls::layout::Change;
 
 /// A layout read and checked, to apply to a node.
 pub(crate) struct Layout(Vec<Change>);
@@ -377,175 +289,40 @@ impl Layout {
     }
 }
 
-/// Reads and checks a `MimiLayoutInfo`, changing nothing yet.
+// mitsuami-sys declares these from the header this crate generates: the
+// same layout, which the table reads.
+const _: () = {
+    use std::mem::{align_of, size_of};
+    assert!(size_of::<MimiLayoutInfo>() == size_of::<mitsuami_calls::sys::MimiLayoutInfo>());
+    assert!(align_of::<MimiLayoutInfo>() == align_of::<mitsuami_calls::sys::MimiLayoutInfo>());
+    assert!(size_of::<MimiTrack>() == size_of::<mitsuami_calls::sys::MimiTrack>());
+    assert!(align_of::<MimiTrack>() == align_of::<mitsuami_calls::sys::MimiTrack>());
+};
+
+/// Reads and checks a `MimiLayoutInfo`, changing nothing yet: by the
+/// table (mitsuami-calls' `layout`), which `mimiGetLayout` and a plug-in's
+/// views read the other way.
 ///
 /// # Safety
 /// `info` points to a valid `MimiLayoutInfo`.
 pub(crate) unsafe fn read(info: *const MimiLayoutInfo, what: &str) -> Result<Layout> {
     let (l, _) = unsafe { input(info, what, &[])? };
-    let mask = l.mask;
-    if mask & !ALL_BITS != 0 {
-        return Err(Error::of(
-            &format!("{what}.mask"),
-            "bits",
-            format!("{what}.mask has unknown bits {:#x}", mask & !ALL_BITS),
-        ));
-    }
-    let on = |bit: MimiLayoutFlags| mask & bit != 0;
-    let mut changes: Vec<Change> = Vec::new();
-    if on(MIMI_LAYOUT_DIRECTION_BIT) {
-        let direction = match l.direction {
-            MIMI_LAYOUT_DIRECTION_COLUMN => FlexDirection::Column,
-            MIMI_LAYOUT_DIRECTION_ROW => FlexDirection::Row,
-            other => {
-                return Err(Error::of(
-                    &format!("{what}.direction"),
-                    "enum",
-                    format!("{what}.direction is {other}, which isn't a MimiLayoutDirection"),
-                ));
+    let on = |bit: MimiLayoutFlags| l.mask & bit != 0;
+    let tracks =
+        |on: bool, ptr: *const MimiTrack, count: u32, field: &str| -> Result<&[mitsuami_calls::sys::MimiTrack]> {
+            if !on {
+                return Ok(&[]);
             }
+            let tracks = unsafe { array(ptr, count, &format!("{what}.{field}"))? };
+            // SAFETY: the same struct, checked above.
+            Ok(unsafe { std::slice::from_raw_parts(tracks.as_ptr().cast(), tracks.len()) })
         };
-        changes.push(Box::new(move |s| s.flex_direction = direction));
-    }
-    if on(MIMI_LAYOUT_WRAP_BIT) {
-        let wrap = boolean(l.wrap);
-        changes.push(Box::new(move |s| s.flex_wrap = wrap));
-    }
-    if on(MIMI_LAYOUT_GAP_BIT) {
-        let gap = length(l.gap, &format!("{what}.gap"))?;
-        changes.push(Box::new(move |s| (s.row_gap, s.column_gap) = (gap, gap)));
-    }
-    if on(MIMI_LAYOUT_ROW_GAP_BIT) {
-        let gap = length(l.rowGap, &format!("{what}.rowGap"))?;
-        changes.push(Box::new(move |s| s.row_gap = gap));
-    }
-    if on(MIMI_LAYOUT_COLUMN_GAP_BIT) {
-        let gap = length(l.columnGap, &format!("{what}.columnGap"))?;
-        changes.push(Box::new(move |s| s.column_gap = gap));
-    }
-    if on(MIMI_LAYOUT_PADDING_BIT) {
-        let padding = edges(l.padding, &format!("{what}.padding"))?;
-        changes.push(Box::new(move |s| s.padding = padding));
-    }
-    if on(MIMI_LAYOUT_MARGIN_BIT) {
-        let margin = edges(l.margin, &format!("{what}.margin"))?;
-        changes.push(Box::new(move |s| s.margin = margin));
-    }
-    macro_rules! size {
-        ($bit:ident, $field:ident, $style:ident) => {
-            if on($bit) {
-                let value = length(l.$field, &format!("{what}.{}", stringify!($field)))?;
-                changes.push(Box::new(move |s| s.$style = value));
-            }
-        };
-    }
-    size!(MIMI_LAYOUT_WIDTH_BIT, width, width);
-    size!(MIMI_LAYOUT_HEIGHT_BIT, height, height);
-    size!(MIMI_LAYOUT_MIN_WIDTH_BIT, minWidth, min_width);
-    size!(MIMI_LAYOUT_MIN_HEIGHT_BIT, minHeight, min_height);
-    size!(MIMI_LAYOUT_MAX_WIDTH_BIT, maxWidth, max_width);
-    size!(MIMI_LAYOUT_MAX_HEIGHT_BIT, maxHeight, max_height);
-    size!(MIMI_LAYOUT_BASIS_BIT, basis, flex_basis);
-    if on(MIMI_LAYOUT_GROW_BIT) {
-        finite(&format!("{what}.grow"), &[l.grow as f64])?;
-        let grow = l.grow.max(0.0);
-        changes.push(Box::new(move |s| s.flex_grow = grow));
-    }
-    if on(MIMI_LAYOUT_SHRINK_BIT) {
-        finite(&format!("{what}.shrink"), &[l.shrink as f64])?;
-        let shrink = l.shrink.max(0.0);
-        changes.push(Box::new(move |s| s.flex_shrink = shrink));
-    }
-    if on(MIMI_LAYOUT_ALIGN_ITEMS_BIT) {
-        let value = align(l.alignItems, &format!("{what}.alignItems"))?;
-        changes.push(Box::new(move |s| s.align_items = value));
-    }
-    if on(MIMI_LAYOUT_ALIGN_SELF_BIT) {
-        let value = align(l.alignSelf, &format!("{what}.alignSelf"))?;
-        changes.push(Box::new(move |s| s.align_self = value));
-    }
-    if on(MIMI_LAYOUT_JUSTIFY_CONTENT_BIT) {
-        let justify = match l.justifyContent {
-            MIMI_JUSTIFY_AUTO => None,
-            MIMI_JUSTIFY_START => Some(Justify::Start),
-            MIMI_JUSTIFY_END => Some(Justify::End),
-            MIMI_JUSTIFY_CENTER => Some(Justify::Center),
-            MIMI_JUSTIFY_STRETCH => Some(Justify::Stretch),
-            MIMI_JUSTIFY_SPACE_BETWEEN => Some(Justify::SpaceBetween),
-            MIMI_JUSTIFY_SPACE_AROUND => Some(Justify::SpaceAround),
-            MIMI_JUSTIFY_SPACE_EVENLY => Some(Justify::SpaceEvenly),
-            other => {
-                return Err(Error::of(
-                    &format!("{what}.justifyContent"),
-                    "enum",
-                    format!("{what}.justifyContent is {other}, which isn't a MimiJustify"),
-                ));
-            }
-        };
-        changes.push(Box::new(move |s| s.justify_content = justify));
-    }
-    if on(MIMI_LAYOUT_POSITION_BIT) {
-        let position = match l.position {
-            MIMI_POSITION_RELATIVE => Position::Relative,
-            MIMI_POSITION_ABSOLUTE => Position::Absolute,
-            other => {
-                return Err(Error::of(
-                    &format!("{what}.position"),
-                    "enum",
-                    format!("{what}.position is {other}, which isn't a MimiPosition"),
-                ));
-            }
-        };
-        let inset = edges(l.inset, &format!("{what}.inset"))?;
-        changes.push(Box::new(move |s| (s.position, s.inset) = (position, inset)));
-    }
-    if on(MIMI_LAYOUT_GRID_ROWS_BIT) {
-        let rows = unsafe { tracks(l.gridRows, l.gridRowCount, &format!("{what}.gridRows"))? };
-        changes.push(Box::new(move |s| {
-            s.display = mitsuami::core::style::Display::Grid;
-            s.grid_template_rows = rows.clone();
-            ungrid(s);
-        }));
-    }
-    if on(MIMI_LAYOUT_GRID_COLUMNS_BIT) {
-        let columns = unsafe { tracks(l.gridColumns, l.gridColumnCount, &format!("{what}.gridColumns"))? };
-        changes.push(Box::new(move |s| {
-            s.display = mitsuami::core::style::Display::Grid;
-            s.grid_template_columns = columns.clone();
-            ungrid(s);
-        }));
-    }
-    for (bit, at, field) in
-        [(MIMI_LAYOUT_GRID_ROW_BIT, l.gridRow, "gridRow"), (MIMI_LAYOUT_GRID_COLUMN_BIT, l.gridColumn, "gridColumn")]
-    {
-        if on(bit) {
-            let placement = grid_placement(at, &format!("{what}.{field}"))?;
-            match field {
-                "gridRow" => changes.push(Box::new(move |s| s.grid_row = placement)),
-                _ => changes.push(Box::new(move |s| s.grid_column = placement)),
-            }
-        }
-    }
-    if on(MIMI_LAYOUT_ASPECT_RATIO_BIT) {
-        finite(&format!("{what}.aspectRatio"), &[f64::from(l.aspectRatio)])?;
-        if l.aspectRatio < 0.0 {
-            return Err(Error::of(
-                &format!("{what}.aspectRatio"),
-                "negative",
-                format!("{what}.aspectRatio is negative: a width over a height, or 0 for none"),
-            ));
-        }
-        let ratio = (l.aspectRatio > 0.0).then_some(l.aspectRatio);
-        changes.push(Box::new(move |s| s.aspect_ratio = ratio));
-    }
-    if on(MIMI_LAYOUT_JUSTIFY_SELF_BIT) {
-        let value = align(l.justifySelf, &format!("{what}.justifySelf"))?;
-        changes.push(Box::new(move |s| s.justify_self = value));
-    }
-    if on(MIMI_LAYOUT_HIDDEN_BIT) {
-        let hidden = boolean(l.hidden);
-        changes.push(Box::new(move |s| s.hidden = hidden));
-    }
+    let rows = tracks(on(MIMI_LAYOUT_GRID_ROWS_BIT), l.gridRows, l.gridRowCount, "gridRows")?;
+    let columns = tracks(on(MIMI_LAYOUT_GRID_COLUMNS_BIT), l.gridColumns, l.gridColumnCount, "gridColumns")?;
+    // SAFETY: the same struct, checked above.
+    let info = unsafe { &*(l as *const MimiLayoutInfo).cast::<mitsuami_calls::sys::MimiLayoutInfo>() };
+    let changes = mitsuami_calls::layout::changes(info, rows, columns, what)
+        .map_err(|r| Error::of(&r.field, r.check, r.message))?;
     Ok(Layout(changes))
 }
 
@@ -586,12 +363,4 @@ pub unsafe extern "C" fn mimiGetNodeFrame(node: MimiNode, frame: *mut MimiRect2D
             .into();
         Ok(())
     })
-}
-
-/// A grid with no tracks left is a flex box again: C has no other way
-/// back from a grid, which a Rust style has (its `display`).
-fn ungrid(s: &mut mitsuami::core::style::Style) {
-    if s.grid_template_rows.is_empty() && s.grid_template_columns.is_empty() {
-        s.display = mitsuami::core::style::Display::Flex;
-    }
 }
