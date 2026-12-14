@@ -111,7 +111,7 @@ impl TestApp {
     }
 
     /// Launches a single-instance app again, as the backend hands the
-    /// launch over (`Ui::reopen`), then settles: the app's `on_reopen`
+    /// launch over (`Core::reopen`), then settles: the app's `on_reopen`
     /// handlers run. Bringing a window forward, which the backend does
     /// first, isn't simulated.
     pub async fn reopen(&self, reopen: mitsuami_core::services::Reopen) {
@@ -196,7 +196,7 @@ impl TestApp {
     }
 
     /// What a window shows of the app's id, name and icon, read from the
-    /// platform: what it took of [`Ui::set_app_info`]'s.
+    /// platform: what it took of [`Core::set_app_info`]'s.
     /// The files dragging a list's or table's row out would carry, through
     /// the backend's own drag source; see [`Locator::dragged_files`].
     pub(crate) fn dragged_files(&self, node: NodeId) -> Option<Vec<PathBuf>> {

@@ -5,6 +5,7 @@ use crate::style::{Align, Display, FlexDirection, GridPlacement, TextDirection, 
 use crate::units::{Length, ResolveContext, Resolved};
 use crate::widget::{HorizontalAlign, LayoutDirection, NodeId, Prop, TextAlign, WidgetKind};
 
+use super::taffy_style::ToTaffy;
 use super::{Fit, Inner};
 
 impl Inner {

@@ -1,6 +1,6 @@
 //! Colour wells.
 
-use mitsuami_core::{Color, Element, ElementBuilder, EventValue, NodeId, Prop, Tweak, Ui, UiEvent, View, WidgetKind};
+use mitsuami_model::{Color, Element, ElementBuilder, EventValue, NodeId, Prop, Tweak, Ui, UiEvent, View, WidgetKind};
 use mitsuami_reactive::{IntoValue, Signal};
 
 /// A colour well: a button showing a colour, which opens the platform's

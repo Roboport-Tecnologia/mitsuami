@@ -31,10 +31,10 @@ pub enum WindowSize {
     FitHeight(f32),
     /// This width, and the height of the content as it changes: the window
     /// grows and shrinks with it. The user resizes only its width (GTK has
-    /// no such window: there it isn't resizable). `Ui::set_window_size`
+    /// no such window: there it isn't resizable). `Core::set_window_size`
     /// sets its width.
     FollowHeight(f32),
-    /// Like `FollowHeight` until the user, or `Ui::set_window_size`,
+    /// Like `FollowHeight` until the user, or `Core::set_window_size`,
     /// changes its height: then it's an ordinary window.
     FollowHeightUntilResized(f32),
     /// These fractions (`0.0`–`1.0`) of the work area of the screen it

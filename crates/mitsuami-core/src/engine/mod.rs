@@ -2,19 +2,20 @@
 //!
 //! The core tree is the source of truth. Backends mirror its *native* part:
 //! every node except fragments, which are spliced into their nearest native
-//! ancestor. Changes queue [`Command`]s; [`Ui::commit`] resolves styles, syncs
+//! ancestor. Changes queue [`Command`]s; [`Core::commit`] resolves styles, syncs
 //! native children, applies the batch, runs layout and sends the new frames.
 
 mod accessibility;
 mod build;
 mod focus;
-mod handle;
 mod layout;
+mod ops;
 mod pipeline;
 mod queries;
 mod scroll;
 mod services;
 mod styles;
+mod taffy_style;
 mod tree;
 
 use std::cell::RefCell;
@@ -34,7 +35,8 @@ use crate::style::Style;
 use crate::task::{Clock, Executor, Sleep, TaskHandle};
 use crate::widget::{NodeId, Prop, RowKey, WidgetKind};
 
-pub use handle::{Operations, Ui, UiCore, WeakUi};
+pub use mitsuami_model::ui::{Operations, Ui, WeakUi};
+pub use ops::UiCore;
 
 /// A window's toolbar items and sidebar, and popovers, are the platform's
 /// to place, around its content or by their parent: they aren't in their
@@ -268,7 +270,8 @@ impl Drop for SignalRoot {
 }
 
 impl Core {
-    pub(crate) fn start(backend: impl Backend + 'static) -> Ui {
+    /// A `Ui` on a new core, over `backend`.
+    pub fn start(backend: impl Backend + 'static) -> Ui {
         let mut backend: Box<dyn Backend> = Box::new(backend);
         let events = EventSink::default();
         backend.init(events.clone());
@@ -343,21 +346,21 @@ impl Core {
                 core.changed();
             }
         });
-        Ui::from_core(core)
+        Ui::from_operations(core)
     }
 
     /// A handle to this core.
     pub(crate) fn ui(&self) -> Ui {
-        Ui::from_core(self.me.upgrade().expect("mitsuami: the Ui is gone"))
+        Ui::from_operations(self.me.upgrade().expect("mitsuami: the Ui is gone"))
     }
 
     pub(crate) fn downgrade(&self) -> WeakUi {
-        WeakUi::from_core(self.me.clone())
+        Ui::weak_from_operations(self.me.clone())
     }
 
     // ---------------------------------------------------------------- tasks
 
-    /// Runs `future` on the UI thread, polled from [`Ui::tick`]. Unlike the
+    /// Runs `future` on the UI thread, polled from [`Core::tick`]. Unlike the
     /// free [`spawn_local`](crate::task::spawn_local), it is not tied to a
     /// reactive scope; cancel it with the returned handle.
     pub fn spawn_local(&self, future: impl std::future::Future<Output = ()> + 'static) -> TaskHandle {
@@ -462,7 +465,7 @@ impl Core {
     }
 
     /// Native backends call this to learn when a commit is needed. The
-    /// callback should schedule [`Ui::commit`] on the run loop (e.g. before
+    /// callback should schedule [`Core::commit`] on the run loop (e.g. before
     /// the next frame). Without a scheduler, callers commit explicitly.
     pub fn set_commit_scheduler(&self, schedule: impl Fn() + 'static) {
         self.inner.borrow_mut().commit_scheduler = Some(Rc::new(schedule));

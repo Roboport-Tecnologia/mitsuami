@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use mitsuami_core::{Element, ElementBuilder, NodeId, Prop, Tweak, Ui, View, WidgetKind};
+use mitsuami_model::{Element, ElementBuilder, NodeId, Prop, Tweak, Ui, View, WidgetKind};
 use mitsuami_reactive::{IntoValue, Value};
 
 /// A progress bar, as the platform draws one: how far along a task is, from

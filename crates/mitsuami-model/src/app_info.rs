@@ -52,7 +52,7 @@ impl AppInfo {
 #[non_exhaustive]
 pub struct RunOptions {
     /// One process per app id and user session: a later launch hands its
-    /// arguments to the running one ([`Ui::reopen`](crate::Ui::reopen)) and
+    /// arguments to the running one ([`Core::reopen`](crate::Core::reopen)) and
     /// ends, without starting the app. Needs [`AppInfo::id`].
     pub single_instance: bool,
 }

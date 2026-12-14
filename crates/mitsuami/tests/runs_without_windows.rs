@@ -1,6 +1,6 @@
 //! An app that runs without windows (`App::runs_without_windows`): it
 //! doesn't end when no window is open, only when it quits. The backends
-//! end their run loops when `Ui::should_end` says so, after each turn.
+//! end their run loops when `Core::should_end` says so, after each turn.
 
 use mitsuami::core::UiCore;
 use mitsuami::prelude::*;

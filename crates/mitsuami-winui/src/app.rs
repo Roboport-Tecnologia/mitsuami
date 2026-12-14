@@ -8,7 +8,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use mitsuami_core::services::MenuBar;
-use mitsuami_core::{AppInfo, RunOptions, Ui};
+use mitsuami_core::{AppInfo, Core, RunOptions, Ui};
 use windows_core::Interface;
 
 use crate::backend::{
@@ -100,7 +100,7 @@ pub fn run_with(info: AppInfo, options: RunOptions, setup: impl FnOnce(&Ui)) {
         ..BackendOptions::default()
     });
     let handle = backend.handle();
-    let ui = Ui::new(backend);
+    let ui = Core::start(backend);
     // Before any window: the AppUserModelID must be set before the app
     // shows anything.
     ui.core().set_app_info(info);

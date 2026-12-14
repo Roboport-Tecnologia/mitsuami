@@ -1,6 +1,6 @@
 //! The session ending (signing out, shutting down): Windows asks each
 //! top-level window with `WM_QUERYENDSESSION`. The app decides, as for its
-//! own Quit (`Ui::request_quit`), once per session end. If it keeps a
+//! own Quit (`Core::request_quit`), once per session end. If it keeps a
 //! window, the answer is no, with a reason Windows shows on its "these
 //! apps are preventing shutdown" screen, as Notepad does with unsaved
 //! changes; the user can still end it anyway.

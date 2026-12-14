@@ -1,10 +1,9 @@
 //! The seam: what a view asks of a [`Ui`], as one list of operations.
 //!
 //! Views, the builders and the reactive layer only ever call these. Two
-//! things can carry them out: the [`Core`], with its tree, layout and
-//! backends, and (in a plug-in) the C API's calls into a host's core.
-//! Everything else (running a UI, testing it) is the core's alone, reached
-//! with [`UiCore::core`].
+//! things can carry them out: mitsuami-core's `Core`, with its tree, layout
+//! and backends, and (in a plug-in) the C API's calls into a host's core.
+//! Everything else (running a UI, testing it) is the core's alone.
 
 use std::any::Any;
 use std::future::Future;
@@ -21,8 +20,6 @@ use crate::style::Style;
 use crate::task::{Sleep, TaskHandle};
 use crate::widget::{NodeId, Prop, RowKey, WidgetKind};
 
-use super::Core;
-
 /// An event handler, as the operations take it.
 pub type Handler = Rc<dyn Fn(&UiEvent)>;
 
@@ -32,7 +29,7 @@ pub type LocalFuture = Pin<Box<dyn Future<Output = ()>>>;
 /// A service's answer, as the operations give it.
 pub type Answer<T> = Pin<Box<dyn Future<Output = T>>>;
 
-/// What a view can ask of a [`Ui`]. Implemented by the [`Core`]; a plug-in
+/// What a view can ask of a [`Ui`]. Implemented by mitsuami-core's `Core`; a plug-in
 /// implements it over the C API. Each operation is what the `Ui` method of
 /// the same name does, with closures and strings already made concrete.
 #[doc(hidden)]
@@ -133,7 +130,7 @@ pub trait Operations: Any {
 /// clones share the same state.
 ///
 /// What only the core does, running the UI (`tick`, `commit`) and testing
-/// it, is [`Core`]'s, reached with [`UiCore::core`].
+/// it, is mitsuami-core's `Core`'s, reached with its `UiCore::core`.
 #[derive(Clone)]
 pub struct Ui(Rc<dyn Operations>);
 
@@ -142,29 +139,22 @@ pub struct Ui(Rc<dyn Operations>);
 pub struct WeakUi(Weak<dyn Operations>);
 
 impl WeakUi {
-    pub(crate) fn from_core(core: Weak<Core>) -> WeakUi {
-        WeakUi(core)
-    }
-
     pub fn upgrade(&self) -> Option<Ui> {
         self.0.upgrade().map(Ui)
     }
 }
 
 impl Ui {
-    /// A `Ui` on a new core, over `backend`.
-    pub fn new(backend: impl crate::backend::Backend + 'static) -> Ui {
-        Core::start(backend)
-    }
-
     /// A `Ui` whose operations `ops` carries out.
     #[doc(hidden)]
     pub fn from_operations(ops: Rc<dyn Operations>) -> Ui {
         Ui(ops)
     }
 
-    pub(crate) fn from_core(core: Rc<Core>) -> Ui {
-        Ui(core)
+    /// A weak handle to the `Ui` whose operations `ops` carries out.
+    #[doc(hidden)]
+    pub fn weak_from_operations(ops: Weak<dyn Operations>) -> WeakUi {
+        WeakUi(ops)
     }
 
     /// What carries out this handle's operations, if it's a `T`: the
@@ -403,14 +393,14 @@ impl Ui {
     }
 
     /// Shows the app's icon in the platform's tray until the current scope
-    /// ends, replacing the one shown before. See [`Core::set_tray`].
+    /// ends, replacing the one shown before, as the core's `set_tray` says.
     pub fn set_tray(&self, tray: TrayIcon) {
         self.0.set_tray(tray);
     }
 
     // -------------------------------------------------------------- tasks
 
-    /// Runs `future` on the UI thread, polled from [`Core::tick`]. Unlike
+    /// Runs `future` on the UI thread, polled from the core's `tick`. Unlike
     /// the free [`spawn_local`](crate::task::spawn_local), it is not tied to
     /// a reactive scope; cancel it with the returned handle.
     pub fn spawn_local(&self, future: impl Future<Output = ()> + 'static) -> TaskHandle {
@@ -537,255 +527,5 @@ impl Ui {
     /// Ends the app once this turn is done, windows open or not.
     pub fn quit(&self) {
         self.0.quit();
-    }
-}
-
-impl Operations for Core {
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn create(&self, kind: WidgetKind, props: Vec<Prop>) -> NodeId {
-        Core::create(self, kind, props)
-    }
-
-    fn create_window(&self, title: String, size: WindowSize) -> NodeId {
-        Core::create_window(self, title, size)
-    }
-
-    fn set_prop(&self, id: NodeId, prop: Prop) {
-        Core::set_prop(self, id, prop);
-    }
-
-    fn set_style(&self, id: NodeId, style: Style) {
-        Core::set_style(self, id, style);
-    }
-
-    fn set_a11y(&self, id: NodeId, a11y: A11yProps) {
-        Core::set_a11y(self, id, a11y);
-    }
-
-    fn set_test_id(&self, id: NodeId, test_id: String) {
-        Core::set_test_id(self, id, test_id);
-    }
-
-    fn add_handler(&self, id: NodeId, handler: Handler) {
-        Core::add_handler(self, id, handler);
-    }
-
-    fn emit(&self, id: NodeId, event: UiEvent) {
-        Core::events(self).emit(id, event);
-    }
-
-    fn insert_child(&self, parent: NodeId, child: NodeId, index: Option<usize>) {
-        Core::insert_child(self, parent, child, index);
-    }
-
-    fn append_child(&self, parent: NodeId, child: NodeId) {
-        Core::append_child(self, parent, child);
-    }
-
-    fn set_children(&self, parent: NodeId, children: Vec<NodeId>) {
-        Core::set_children(self, parent, children);
-    }
-
-    fn destroy(&self, id: NodeId) {
-        Core::destroy(self, id);
-    }
-
-    fn exists(&self, id: NodeId) -> bool {
-        Core::exists(self, id)
-    }
-
-    fn kind(&self, id: NodeId) -> Option<WidgetKind> {
-        Core::kind(self, id)
-    }
-
-    fn props(&self, id: NodeId) -> Vec<Prop> {
-        Core::props(self, id)
-    }
-
-    fn style(&self, id: NodeId) -> Option<Style> {
-        Core::style(self, id)
-    }
-
-    fn a11y(&self, id: NodeId) -> Option<A11yProps> {
-        Core::a11y(self, id)
-    }
-
-    fn test_id(&self, id: NodeId) -> Option<String> {
-        Core::test_id(self, id)
-    }
-
-    fn parent(&self, id: NodeId) -> Option<NodeId> {
-        Core::parent(self, id)
-    }
-
-    fn children(&self, id: NodeId) -> Vec<NodeId> {
-        Core::children(self, id)
-    }
-
-    fn frame(&self, id: NodeId) -> Option<Rect> {
-        Core::frame(self, id)
-    }
-
-    fn visible_rect(&self, id: NodeId) -> Option<Rect> {
-        Core::visible_rect(self, id)
-    }
-
-    fn window_of(&self, id: NodeId) -> Option<NodeId> {
-        Core::window_of(self, id)
-    }
-
-    fn metrics(&self) -> PlatformMetrics {
-        Core::metrics(self)
-    }
-
-    fn focus(&self, id: NodeId) {
-        Core::focus(self, id);
-    }
-
-    fn focused(&self, window: NodeId) -> Option<NodeId> {
-        Core::focused(self, window)
-    }
-
-    fn set_tab_index(&self, id: NodeId, index: Option<u32>) {
-        Core::set_tab_index(self, id, index);
-    }
-
-    fn select_text(&self, id: NodeId, range: std::ops::Range<usize>) {
-        Core::select_text(self, id, range);
-    }
-
-    fn present(&self, id: NodeId) {
-        Core::present(self, id);
-    }
-
-    fn scroll_to(&self, id: NodeId, offset: Point) {
-        Core::scroll_to(self, id, offset);
-    }
-
-    fn scroll_into_view(&self, id: NodeId) {
-        Core::scroll_into_view(self, id);
-    }
-
-    fn scroll_to_row(&self, id: NodeId, row: RowKey) {
-        Core::scroll_to_row(self, id, row);
-    }
-
-    fn splice_rows(&self, id: NodeId, at: usize, remove: usize, insert: Vec<RowKey>) {
-        Core::splice_rows(self, id, at, remove, insert);
-    }
-
-    fn measured_size(&self, id: Option<NodeId>) -> Size {
-        Core::measured_size(self, id)
-    }
-
-    fn observe_size(&self, target: Box<dyn Fn() -> Option<NodeId>>, size: mitsuami_reactive::Signal<Size>) -> u64 {
-        Core::observe_size(self, target, size)
-    }
-
-    fn unobserve_size(&self, id: u64) {
-        Core::unobserve_size(self, id);
-    }
-
-    fn set_menu(&self, menu: MenuBar) {
-        Core::set_menu(self, menu);
-    }
-
-    fn set_window_menu(&self, window: NodeId, menu: MenuBar) {
-        Core::set_window_menu(self, window, menu);
-    }
-
-    fn set_tray(&self, tray: TrayIcon) {
-        Core::set_tray(self, tray);
-    }
-
-    fn spawn(&self, future: LocalFuture, owner: Option<mitsuami_reactive::Owner>) -> TaskHandle {
-        Core::spawn_in(self, future, owner)
-    }
-
-    fn now(&self) -> Duration {
-        Core::now(self)
-    }
-
-    fn sleep_until(&self, deadline: Duration) -> Sleep {
-        Core::sleep_until(self, deadline)
-    }
-
-    fn cancel_task(&self, task: u64) {
-        self.executor.cancel(task);
-    }
-
-    fn add_timer(&self, deadline: Duration, waker: std::task::Waker) -> u64 {
-        self.executor.add_timer(deadline, waker)
-    }
-
-    fn remove_timer(&self, deadline: Duration, timer: u64) {
-        self.executor.remove_timer(deadline, timer);
-    }
-
-    fn clipboard_text(&self) -> Answer<Option<String>> {
-        Box::pin(Core::clipboard_text(self))
-    }
-
-    fn set_clipboard_text(&self, text: &str) -> Answer<Result<(), ServiceError>> {
-        Box::pin(Core::set_clipboard_text(self, text))
-    }
-
-    fn alert(&self, parent: Option<NodeId>, alert: Alert) -> Answer<usize> {
-        Box::pin(Core::alert(self, parent, alert))
-    }
-
-    fn open_file(&self, parent: Option<NodeId>, request: OpenFile) -> Answer<Option<Vec<std::path::PathBuf>>> {
-        Box::pin(Core::open_file(self, parent, request))
-    }
-
-    fn save_file(&self, parent: Option<NodeId>, request: SaveFile) -> Answer<Option<std::path::PathBuf>> {
-        Box::pin(Core::save_file(self, parent, request))
-    }
-
-    fn trash(&self, parent: Option<NodeId>, paths: Vec<std::path::PathBuf>) -> Answer<Result<(), ServiceError>> {
-        Box::pin(Core::trash(self, parent, paths))
-    }
-
-    fn launch(&self, parent: Option<NodeId>, target: Launch) -> Answer<Result<(), ServiceError>> {
-        Box::pin(Core::launch(self, parent, target))
-    }
-
-    fn notify(&self, notification: Notification) -> Answer<Result<(), ServiceError>> {
-        Box::pin(Core::notify(self, notification))
-    }
-
-    fn withdraw_notification(&self, id: &str) {
-        Core::withdraw_notification(self, id);
-    }
-
-    fn on_notification_activated(&self, handler: Rc<dyn Fn(&str)>) {
-        Core::on_notification_activated(self, move |id| handler(id));
-    }
-
-    fn on_reopen(&self, handler: Rc<dyn Fn(&Reopen)>) {
-        Core::on_reopen(self, move |reopen| handler(reopen));
-    }
-
-    fn tray_shown(&self) -> mitsuami_reactive::Signal<bool> {
-        Core::tray_shown(self)
-    }
-
-    fn quit(&self) {
-        Core::quit(self);
-    }
-}
-
-/// The core behind a host's [`Ui`]: what runs it and tests it.
-pub trait UiCore {
-    /// The core. Panics on a `Ui` that isn't one (a plug-in's).
-    fn core(&self) -> &Core;
-}
-
-impl UiCore for Ui {
-    fn core(&self) -> &Core {
-        self.host::<Core>().expect("mitsuami: this runs on the core only, and this Ui is a plug-in's")
     }
 }

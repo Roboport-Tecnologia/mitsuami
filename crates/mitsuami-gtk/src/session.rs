@@ -1,5 +1,5 @@
 //! The session ending (logging out, shutting down), asked of the app as its
-//! Quit is: `Ui::request_quit`, and if windows are left, the session's end
+//! Quit is: `Core::request_quit`, and if windows are left, the session's end
 //! is held the way GNOME holds it for an app that asks first. The routes
 //! are the ones `GtkApplication` takes, without it: GNOME's session manager
 //! (a client registered on it, answering `QueryEndSession`), or in a

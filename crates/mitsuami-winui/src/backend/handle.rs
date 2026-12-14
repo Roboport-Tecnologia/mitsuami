@@ -16,7 +16,7 @@ use crate::bindings as w;
 use crate::runtime;
 
 impl WinUiHandle {
-    /// The app's id and icon, as `Ui::set_app_info` gave them.
+    /// The app's id and icon, as `Core::set_app_info` gave them.
     pub(crate) fn app_info(&self) -> mitsuami_core::AppInfo {
         self.state.borrow().app_info.clone()
     }

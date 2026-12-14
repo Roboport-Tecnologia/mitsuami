@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use mitsuami_core::{Appearance, Command, NativeAppInfo, NodeId, Size, TestHooks, Ui};
+use mitsuami_core::{Appearance, Command, Core, NativeAppInfo, NodeId, Size, TestHooks, Ui};
 use mitsuami_headless::{HeadlessBackend, HeadlessHandle};
 
 /// Which backend runs the test.
@@ -30,7 +30,7 @@ impl Driver {
                     ..mitsuami_headless::metrics()
                 });
                 let driver = Driver { hooks: Rc::new(handle.clone()), headless: Some(handle) };
-                (Ui::new(backend), driver)
+                (Core::start(backend), driver)
             }
             Mode::Native => {
                 let (ui, hooks) = native(appearance);
@@ -124,7 +124,7 @@ fn native(appearance: Appearance) -> (Ui, Box<dyn TestHooks>) {
         },
     );
     let hooks = backend.handle();
-    (Ui::new(backend), Box::new(hooks))
+    (Core::start(backend), Box::new(hooks))
 }
 
 /// Tests run on a private display unless MITSUAMI_SHOW_WINDOWS=1 (see
@@ -141,7 +141,7 @@ fn native(appearance: Appearance) -> (Ui, Box<dyn TestHooks>) {
         locale: Some(TEST_LOCALE.into()),
     });
     let hooks = backend.handle();
-    (Ui::new(backend), Box::new(hooks))
+    (Core::start(backend), Box::new(hooks))
 }
 
 /// Tests run on Qt's offscreen platform unless MITSUAMI_SHOW_WINDOWS=1 (see
@@ -157,7 +157,7 @@ fn native(appearance: Appearance) -> (Ui, Box<dyn TestHooks>) {
         locale: Some(TEST_LOCALE.into()),
     });
     let hooks = backend.handle();
-    (Ui::new(backend), Box::new(hooks))
+    (Core::start(backend), Box::new(hooks))
 }
 
 /// Test windows are alive but invisible (and click-through) unless
@@ -180,7 +180,7 @@ fn native(appearance: Appearance) -> (Ui, Box<dyn TestHooks>) {
         full_screen_menu_bar: FullScreenMenuBar::default(),
     });
     let hooks = backend.handle();
-    (Ui::new(backend), Box::new(hooks))
+    (Core::start(backend), Box::new(hooks))
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]

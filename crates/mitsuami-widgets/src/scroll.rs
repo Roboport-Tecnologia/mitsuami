@@ -1,7 +1,7 @@
 //! Scroll views.
 
 use crate::Container;
-use mitsuami_core::{
+use mitsuami_model::{
     Align, Children, Element, ElementBuilder, FlexDirection, NodeId, Point, Prop, ScrollAxes, Tweak, Ui, UiEvent, View,
     WidgetKind,
 };

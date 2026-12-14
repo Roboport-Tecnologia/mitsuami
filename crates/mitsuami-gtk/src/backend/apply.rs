@@ -528,7 +528,7 @@ pub(super) fn size_window(parts: &WindowParts, root: &WindowRoot, size: Size) {
     // size other than this one (an app that resizes the window
     // while building its content kept its first layout). After,
     // the allocation reports it (the app resizing it,
-    // `Ui::set_window_size`, hears only from that), and so does
+    // `Core::set_window_size`, hears only from that), and so does
     // one the minimum grows.
     if !parts.window.is_mapped() && root.size.replace(asked) != asked {
         root.events.emit(root.id, UiEvent::WindowResized(asked));

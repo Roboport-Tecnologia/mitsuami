@@ -409,7 +409,7 @@ impl Core {
 
     /// Ends the app once this turn of its run loop is done, with any
     /// windows still open, without asking them first (unlike
-    /// [`Ui::request_quit`]).
+    /// [`Core::request_quit`]).
     pub fn quit(&self) {
         self.inner.borrow_mut().quit_requested = true;
         self.changed();

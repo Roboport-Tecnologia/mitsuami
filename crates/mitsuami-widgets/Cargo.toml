@@ -10,7 +10,7 @@ repository.workspace = true
 homepage.workspace = true
 
 [dependencies]
-mitsuami-core.workspace = true
+mitsuami-model.workspace = true
 mitsuami-reactive.workspace = true
 
 [lints]

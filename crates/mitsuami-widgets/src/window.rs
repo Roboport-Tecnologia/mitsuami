@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use mitsuami_core::{
+use mitsuami_model::{
     AnyView, CurrentWindow, Modality, NodeId, NodeRef, Placement, Prop, Size, Ui, UiEvent, View, WidgetKind,
     WindowFrame, WindowSize,
 };
@@ -70,7 +70,7 @@ impl Window {
 }
 
 impl<T> Window<T> {
-    /// Its content size when it opens: a [`Size`](mitsuami_core::Size),
+    /// Its content size when it opens: a [`Size`](mitsuami_model::Size),
     /// [`WindowSize::FitHeight`] to fit the height to the content, or
     /// [`WindowSize::FollowHeight`] to follow it as it changes. Read each
     /// time it opens, as its modality is, so a change applies at the next
@@ -144,7 +144,7 @@ impl<T> Window<T> {
 
     /// Where it opens when its `frame` doesn't say: where the platform
     /// puts a new window (the default), or centred on its screen. Read each
-    /// time it opens. To centre it while it's open, `Ui::centre_window`.
+    /// time it opens. To centre it while it's open, `Core::centre_window`.
     pub fn placement(mut self, placement: impl IntoValue<Placement>) -> Window<T> {
         self.placement = Some(placement.into_value());
         self

@@ -1,8 +1,8 @@
 //! Push, toggle, menu and split buttons.
 
-use mitsuami_core::services::{Menu, MenuEntries, install_button_menu, install_button_menu_on_open};
+use mitsuami_model::services::{Menu, MenuEntries, install_button_menu, install_button_menu_on_open};
 
-use mitsuami_core::{
+use mitsuami_model::{
     ButtonRole, ButtonStyle, Color, Element, ElementBuilder, EventValue, NodeId, Prop, Tweak, Ui, UiEvent, VectorIcon,
     View, WidgetKind,
 };

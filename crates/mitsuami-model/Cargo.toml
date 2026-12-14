@@ -1,0 +1,23 @@
+[package]
+name = "mitsuami-model"
+description = "What mitsuami views are written with: nodes, props, styles, units, events, the Ui handle and its operations, the builders"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+mitsuami-reactive.workspace = true
+kurbo.workspace = true
+raw-window-handle.workspace = true
+unicode-segmentation.workspace = true
+fluent-bundle.workspace = true
+fluent-langneg.workspace = true
+unic-langid.workspace = true
+intl-memoizer.workspace = true
+
+[lints]
+workspace = true

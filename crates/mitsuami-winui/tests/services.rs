@@ -12,7 +12,7 @@ mod checks {
     use std::time::{Duration, Instant};
 
     use mitsuami_core::services::{Alert, Menu, MenuBar, MenuItem, OpenFile, Shortcut};
-    use mitsuami_core::{Modality, NodeId, Prop, Size, Ui, UiCore};
+    use mitsuami_core::{Core, Modality, NodeId, Prop, Size, Ui, UiCore};
     use mitsuami_reactive::signal;
     use mitsuami_winui::bindings as w;
     use mitsuami_winui::{BackendOptions, WinUiBackend, WinUiHandle};
@@ -28,7 +28,7 @@ mod checks {
         let options = BackendOptions { show_windows: false, private_clipboard: true, ..BackendOptions::default() };
         let backend = WinUiBackend::new(options);
         let handle = backend.handle();
-        Fixture { ui: Ui::new(backend), handle }
+        Fixture { ui: Core::start(backend), handle }
     }
 
     /// Lets XAML deliver completions, then ticks the UI, until `done`.

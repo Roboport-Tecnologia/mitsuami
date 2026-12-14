@@ -4191,7 +4191,10 @@ pub struct Api {
     /// `mimiGetInstanceProcAddr` gave stay callable, but hold no instance:
     /// called after this, they're `CALL_ORDER_INVALID` until another instance
     /// is made, and then this one's nodes are `HANDLE_INVALID` to them. Ask
-    /// the next instance for its own.
+    /// the next instance for its own. An instance attached to a host's `Ui`
+    /// doesn't own its tree: its nodes live on in the host's, and a later
+    /// instance attached to the same `Ui` reaches them, so a plug-in that
+    /// keeps nodes per instance checks its own record of them.
     pub mimiDestroyInstance: unsafe extern "C" fn(instance: MimiInstance) -> MimiResult,
     /// Destroys a node and everything in it. Each sends
     /// `MIMI_TYPE_EVENT_DATA_NODE_DESTROYED` once the call returns.

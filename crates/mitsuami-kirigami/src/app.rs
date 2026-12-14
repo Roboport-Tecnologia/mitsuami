@@ -10,7 +10,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use mitsuami_core::services::MenuBar;
-use mitsuami_core::{AppInfo, Embedded, RunOptions, Ui};
+use mitsuami_core::{AppInfo, Core, Embedded, RunOptions, Ui};
 
 use crate::backend::{BackendOptions, KirigamiBackend, KirigamiHandle};
 use crate::ffi;
@@ -154,7 +154,7 @@ thread_local! {
 fn start_ui(info: AppInfo, ended: Rc<dyn Fn()>) -> Started {
     let backend = KirigamiBackend::new(BackendOptions::default());
     let handle = backend.handle();
-    let ui = Ui::new(backend);
+    let ui = Core::start(backend);
     ui.core().set_app_info(info);
     // The standard menu (Quit), until the app installs its own.
     ui.set_menu(MenuBar::new());

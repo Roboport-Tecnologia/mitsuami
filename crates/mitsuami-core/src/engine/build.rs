@@ -110,7 +110,7 @@ impl Core {
     /// The work area of a window's screen (the screen less its bars and
     /// docks), as the content size of a window filling it, in points: what
     /// to size a window to a fraction of its screen with
-    /// [`Ui::set_window_size`]. With `None`, of the screen a new window opens
+    /// [`Core::set_window_size`]. With `None`, of the screen a new window opens
     /// on. `None` if the platform can't tell.
     pub fn work_area(&self, window: Option<NodeId>) -> Option<Size> {
         self.inner.borrow().backend.work_area(window)
@@ -301,7 +301,7 @@ impl Core {
 
     /// Adds an event handler, as it is: [`Ui::on_event`](super::Ui::on_event)
     /// puts it in its scope.
-    pub(crate) fn add_handler(&self, id: NodeId, handler: super::handle::Handler) {
+    pub(crate) fn add_handler(&self, id: NodeId, handler: mitsuami_model::ui::Handler) {
         if let Some(node) = self.inner.borrow_mut().nodes.get_mut(&id) {
             node.handlers.push(handler);
         }

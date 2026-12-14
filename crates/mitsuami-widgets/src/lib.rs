@@ -1,5 +1,5 @@
 //! Built-in widgets. Platform-free: each is an
-//! [`Element`](mitsuami_core::Element) with typed props, events and
+//! [`Element`](mitsuami_model::Element) with typed props, events and
 //! accessibility defaults. Backends decide how they look.
 
 macro_rules! widget {

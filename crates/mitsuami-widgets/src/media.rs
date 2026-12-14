@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use mitsuami_core::{
+use mitsuami_model::{
     Color, Cursor, Element, ElementBuilder, FileLookup, ImageFit, ImageSource, NodeId, Pixels, Prop, Rect,
     SurfaceHandle, SurfaceInput, SurfaceSize, Tweak, Ui, UiEvent, VectorIcon, View, WidgetKind,
 };

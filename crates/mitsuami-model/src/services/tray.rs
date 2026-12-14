@@ -31,10 +31,14 @@ use crate::app_info::AppIcon;
 /// its children are its menu's:
 /// `<TrayIcon title="Player" icon=icon><MenuItem @select=quit>"Quit"</MenuItem></TrayIcon>`.
 pub struct TrayIcon {
-    pub(crate) title: Value<String>,
-    pub(crate) icon: Option<Value<AppIcon>>,
-    pub(crate) tooltip: Value<String>,
-    pub(crate) menu: Menu,
+    #[doc(hidden)]
+    pub title: Value<String>,
+    #[doc(hidden)]
+    pub icon: Option<Value<AppIcon>>,
+    #[doc(hidden)]
+    pub tooltip: Value<String>,
+    #[doc(hidden)]
+    pub menu: Menu,
 }
 
 impl TrayIcon {

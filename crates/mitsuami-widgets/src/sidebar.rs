@@ -2,8 +2,8 @@
 
 use std::rc::Rc;
 
-use mitsuami_core::services::{ItemMenus, Menu, MenuEntries};
-use mitsuami_core::{
+use mitsuami_model::services::{ItemMenus, Menu, MenuEntries};
+use mitsuami_model::{
     CurrentWindow, Element, EventValue, NodeId, Prop, SidebarItemData, SidebarSectionData, Tweak, Ui, UiEvent, View,
     WidgetKind,
 };
@@ -273,7 +273,7 @@ impl<T: 'static> SidebarItem<T> {
 
     /// Its context menu, which the platform shows its own way on the item
     /// (a right-click, a long press, the menu key). Takes what
-    /// [`ElementBuilder::context_menu`](mitsuami_core::ElementBuilder::context_menu)
+    /// [`ElementBuilder::context_menu`](mitsuami_model::ElementBuilder::context_menu)
     /// takes, with the same reactive titles and states.
     pub fn context_menu(mut self, entries: impl MenuEntries) -> SidebarItem<T> {
         self.menu = Some(Menu::new(String::new()).children(entries));

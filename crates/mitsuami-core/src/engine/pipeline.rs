@@ -156,7 +156,7 @@ impl Core {
         self.tick();
     }
 
-    /// Whether a [`tick`](Ui::tick) now would do anything: events or
+    /// Whether a [`tick`](Core::tick) now would do anything: events or
     /// menu choices waiting, tasks ready, a timer due, or a change to
     /// commit. A loop turned from outside asks, to tell whether something
     /// came.

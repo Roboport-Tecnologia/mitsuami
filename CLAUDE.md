@@ -56,11 +56,18 @@ app can. A feature isn't done until it's in both, in the same change:
 
 - `crates/mitsuami-reactive`: signals, computed values, effects, owners,
   context.
-- `crates/mitsuami-core`: node tree, props (`widget.rs`), the `Command`
-  protocol, the `Ui` (`ui/`: layout with Taffy, accessibility tree),
-  localization (`l10n/`: Project Fluent; mitsuami's own strings, which
-  backends show with `l10n::tr`, are in `locales/en-US/mitsuami.ftl`).
-- `crates/mitsuami-widgets`: the built-in widgets' builder API.
+- `crates/mitsuami-model`: what views are written with, with no tree or
+  backend: props (`widget.rs`), styles and units, events, the `Ui` handle
+  and the `Operations` it asks for (`ui.rs`), views and the builders,
+  tasks, services' requests, localization (`l10n/`: Project Fluent;
+  mitsuami's own strings, which backends show with `l10n::tr`, are in
+  `locales/en-US/mitsuami.ftl`).
+- `crates/mitsuami-core`: the `Core` that carries the operations out: node
+  tree, the `Command` protocol, the backend contract, layout with Taffy
+  and the accessibility tree (`engine/`). It re-exports the model at the
+  same paths. Hosts reach a `Ui`'s core with `ui.core()` (`UiCore`).
+- `crates/mitsuami-widgets`: the built-in widgets' builder API, on the
+  model alone.
 - `crates/mitsuami-macros`: `view!`, `#[component]`, `locales!` and
   `#[derive(IntoValue)]`.
 - `crates/mitsuami-headless`: in-memory backend with fixed metrics; it
@@ -91,7 +98,7 @@ app can. A feature isn't done until it's in both, in the same change:
 
 ## Adding a widget
 
-Touch every layer: `WidgetKind` and its props in the core (`Prop`,
+Touch every layer: `WidgetKind` and its props in the model (`Prop`,
 `applies_to`, which the headless backend enforces, `affects_measure`, roles, a11y name and value, focus order, `absorb` for its
 `Changed` event); the widget in `mitsuami-widgets` (plus a `__tag()` for
 `view!`) and the prelude export in `mitsuami`; headless (measure, perform);

@@ -19,11 +19,8 @@ impl MenuBar {
     /// The bar as data, reading reactive values, and each item's handler.
     /// `ids` holds the id given to each item position, so ids stay the
     /// same while the structure does; `new_id` makes more.
-    pub(crate) fn collect(
-        &self,
-        ids: &mut Vec<u32>,
-        new_id: &mut dyn FnMut() -> u32,
-    ) -> (MenuBarData, Vec<(u32, Handler)>) {
+    #[doc(hidden)]
+    pub fn collect(&self, ids: &mut Vec<u32>, new_id: &mut dyn FnMut() -> u32) -> (MenuBarData, Vec<(u32, Handler)>) {
         let mut walk = Walk { ids, position: 0, new_id, handlers: Vec::new() };
         let menus = self.menus.iter().filter_map(|menu| walk.menu(menu)).collect();
         (MenuBarData { menus }, walk.handlers)
@@ -33,7 +30,8 @@ impl MenuBar {
 impl Menu {
     /// The menu's entries as data, for a context menu (whose title isn't
     /// shown), and each item's handler; see [`MenuBar::collect`].
-    pub(crate) fn collect_entries(
+    #[doc(hidden)]
+    pub fn collect_entries(
         &self,
         ids: &mut Vec<u32>,
         new_id: &mut dyn FnMut() -> u32,

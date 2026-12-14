@@ -14,7 +14,7 @@ mod checks {
     use mitsuami_core::services::{
         Alert, Menu, MenuBar, MenuItem, MenuRole, Notification, OpenFile, ServiceError, Shortcut,
     };
-    use mitsuami_core::{Key, Size, Ui, UiCore, View};
+    use mitsuami_core::{Core, Key, Size, Ui, UiCore, View};
     use objc2::rc::Retained;
     use objc2::runtime::AnyObject;
     use objc2_app_kit::{
@@ -34,7 +34,7 @@ mod checks {
         let options = BackendOptions { show_windows: false, private_clipboard: true, ..BackendOptions::default() };
         let backend = AppKitBackend::new(mtm, options);
         let handle = backend.handle();
-        Fixture { ui: Ui::new(backend), handle }
+        Fixture { ui: Core::start(backend), handle }
     }
 
     /// Lets AppKit deliver completion handlers, then ticks the UI.
@@ -372,7 +372,7 @@ mod checks {
         let options = BackendOptions { show_windows: true, private_clipboard: true, ..BackendOptions::default() };
         let backend = AppKitBackend::new(mtm, options);
         let handle = backend.handle();
-        let ui = Ui::new(backend);
+        let ui = Core::start(backend);
         let window = ui.create_window("asks at start", Size::new(600.0, 400.0));
         // Made, not yet shown: the app's run loop shows it after this tick.
         // With no native window the alert would be app-modal, waiting for a

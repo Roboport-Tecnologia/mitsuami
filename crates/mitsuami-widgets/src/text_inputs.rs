@@ -1,6 +1,6 @@
 //! Text fields: single-line, password, search and multi-line.
 
-use mitsuami_core::{
+use mitsuami_model::{
     Element, ElementBuilder, EventValue, InputPurpose, NodeId, Prop, Suggestion, TextStyle, Tweak, Ui, UiEvent, View,
     WidgetKind,
 };
@@ -87,7 +87,7 @@ impl TextInput {
     /// that moves through a list beside it.
     pub fn on_key(
         mut self,
-        key: impl Into<mitsuami_core::services::Shortcut>,
+        key: impl Into<mitsuami_model::services::Shortcut>,
         handler: impl Fn() + 'static,
     ) -> TextInput {
         self.0.on_key(key.into(), handler);
@@ -238,7 +238,7 @@ impl SearchInput {
     /// it's pressed in the field.
     pub fn on_key(
         mut self,
-        key: impl Into<mitsuami_core::services::Shortcut>,
+        key: impl Into<mitsuami_model::services::Shortcut>,
         handler: impl Fn() + 'static,
     ) -> SearchInput {
         self.0.on_key(key.into(), handler);

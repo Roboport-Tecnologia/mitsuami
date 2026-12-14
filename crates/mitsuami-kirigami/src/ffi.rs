@@ -671,7 +671,7 @@ pub(crate) fn claim_instance(
     }
 }
 
-/// Where later launches go: the app's `Ui::reopen`.
+/// Where later launches go: the app's `Core::reopen`.
 type Reopened = Box<dyn Fn(mitsuami_core::services::Reopen)>;
 
 thread_local! {

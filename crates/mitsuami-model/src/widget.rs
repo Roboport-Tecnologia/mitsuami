@@ -24,7 +24,8 @@ impl NodeId {
 
     /// A new id, unique in the process: not only in its `Ui`, so a node of
     /// a `Ui` that's gone never shares one with a node of the next.
-    pub(crate) fn next() -> NodeId {
+    #[doc(hidden)]
+    pub fn next() -> NodeId {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         NodeId(NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
     }

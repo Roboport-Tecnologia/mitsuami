@@ -1,6 +1,6 @@
 //! Single instance (`App::single_instance`): a later launch reaches the
 //! running app's `on_reopen` handlers, through the `single_instance`
-//! example. The backend hands the launch over with `Ui::reopen`, as
+//! example. The backend hands the launch over with `Core::reopen`, as
 //! `TestApp::reopen` does here; bringing the window forward is the
 //! backend's, before the handlers run, so it isn't checked headless.
 

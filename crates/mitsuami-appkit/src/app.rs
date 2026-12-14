@@ -6,7 +6,7 @@ use mitsuami_core::services::{MenuBar, Reopen};
 use std::cell::Cell;
 use std::rc::Rc;
 
-use mitsuami_core::{AppInfo, Embedded, RunOptions, Ui};
+use mitsuami_core::{AppInfo, Core, Embedded, RunOptions, Ui};
 use objc2::rc::Retained;
 use objc2::runtime::{NSObject, NSObjectProtocol, ProtocolObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
@@ -170,7 +170,7 @@ pub fn run_with(info: AppInfo, options: RunOptions, setup: impl FnOnce(&Ui)) {
 
     let backend = AppKitBackend::new(mtm, BackendOptions::default());
     let handle = backend.handle();
-    let ui = Ui::new(backend);
+    let ui = Core::start(backend);
     // Before the menus, which show the name.
     ui.core().set_app_info(info);
     // The standard app and Edit menus, until the app installs its own.
@@ -228,7 +228,7 @@ pub fn start(info: AppInfo, setup: impl FnOnce(&Ui), ended: impl Fn() + 'static)
     let mtm = main_thread();
     let backend = AppKitBackend::new(mtm, BackendOptions::default());
     let handle = backend.handle();
-    let ui = Ui::new(backend);
+    let ui = Core::start(backend);
     ui.core().set_app_info(info);
     ui.core().set_commit_scheduler(wake_main_run_loop);
     ui.core().set_waker(Arc::new(wake_main_run_loop));

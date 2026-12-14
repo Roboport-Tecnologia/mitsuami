@@ -12,7 +12,7 @@ mod checks {
     use std::time::{Duration, Instant};
 
     use mitsuami_core::services::{Alert, FileFilter, Menu, MenuBar, MenuItem, MenuRole, OpenFile, Shortcut};
-    use mitsuami_core::{Modality, Prop, Size, Ui, UiCore};
+    use mitsuami_core::{Core, Modality, Prop, Size, Ui, UiCore};
     use mitsuami_kirigami::{BackendOptions, KirigamiBackend, KirigamiHandle};
     use mitsuami_reactive::signal;
 
@@ -25,7 +25,7 @@ mod checks {
         mitsuami_kirigami::init_for_tests();
         let backend = KirigamiBackend::new(BackendOptions::default());
         let handle = backend.handle();
-        Fixture { ui: Ui::new(backend), handle }
+        Fixture { ui: Core::start(backend), handle }
     }
 
     /// Lets Qt deliver what it queued and ticks the UI, until `done`.

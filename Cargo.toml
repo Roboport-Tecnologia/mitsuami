@@ -14,6 +14,7 @@ homepage = "https://mitsuami.roboport.com.br"
 [workspace.dependencies]
 mitsuami = { path = "crates/mitsuami", version = "=3.0.0-alpha.1" }
 mitsuami-reactive = { path = "crates/mitsuami-reactive", version = "=3.0.0-alpha.1" }
+mitsuami-model = { path = "crates/mitsuami-model", version = "=3.0.0-alpha.1" }
 mitsuami-core = { path = "crates/mitsuami-core", version = "=3.0.0-alpha.1" }
 mitsuami-widgets = { path = "crates/mitsuami-widgets", version = "=3.0.0-alpha.1" }
 mitsuami-headless = { path = "crates/mitsuami-headless", version = "=3.0.0-alpha.1" }

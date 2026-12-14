@@ -8,7 +8,7 @@
 //!   [`NativeRender`] for custom widgets, [`NativeView`] for any GTK widget,
 //!   and a Cairo rasterizer for drawn custom widgets.
 //! - Signals become [`UiEvent`](mitsuami_core::UiEvent)s.
-//! - [`run`] drives the app: a GLib idle source calls [`Ui::tick`](mitsuami_core::Ui::tick)
+//! - [`run`] drives the app: a GLib idle source calls [`Core::tick`](mitsuami_core::Core::tick)
 //!   whenever there is work, ahead of GTK's own layout and drawing.
 //! - Services: the GDK clipboard, `AlertDialog`, `FileDialog`, and the app's
 //!   menus in a header bar menu button.

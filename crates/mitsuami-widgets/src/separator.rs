@@ -1,6 +1,6 @@
 //! Separator lines.
 
-use mitsuami_core::{Element, ElementBuilder, NodeId, Orientation, Prop, Tweak, Ui, View, WidgetKind};
+use mitsuami_model::{Element, ElementBuilder, NodeId, Orientation, Prop, Tweak, Ui, View, WidgetKind};
 use mitsuami_reactive::{IntoValue, Value};
 
 /// A line between groups of content, as the platform draws one: a

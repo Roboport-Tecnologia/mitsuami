@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use gtk::glib;
 use mitsuami_core::services::MenuBar;
-use mitsuami_core::{AppInfo, Embedded, RunOptions, Ui};
+use mitsuami_core::{AppInfo, Core, Embedded, RunOptions, Ui};
 
 use crate::backend::{BackendOptions, GtkBackend};
 
@@ -167,7 +167,7 @@ fn start_ui(info: AppInfo, ended: Rc<dyn Fn()>) -> (Ui, crate::GtkHandle) {
     init();
     let backend = GtkBackend::new(BackendOptions::default());
     let handle = backend.handle();
-    let ui = Ui::new(backend);
+    let ui = Core::start(backend);
     ui.core().set_app_info(info);
     // The standard menu (Quit), until the app installs its own.
     ui.set_menu(MenuBar::new());

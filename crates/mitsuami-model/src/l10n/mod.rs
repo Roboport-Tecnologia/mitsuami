@@ -297,7 +297,8 @@ pub fn set_locales(locales: Locales) {
 
 /// Tracks the language in the running effect, for code that builds text
 /// without [`tr`] (menus, which backends title).
-pub(crate) fn track() {
+#[doc(hidden)]
+pub fn track() {
     if let Some(l10n) = active() {
         let _ = l10n.version.get();
     }
@@ -313,7 +314,8 @@ pub fn parse_tag(tag: &str) -> Option<LanguageIdentifier> {
     tag.parse().ok()
 }
 
-pub(crate) fn is_rtl(language: &LanguageIdentifier) -> bool {
+#[doc(hidden)]
+pub fn is_rtl(language: &LanguageIdentifier) -> bool {
     language.character_direction() == CharacterDirection::RTL
 }
 
@@ -344,7 +346,8 @@ type OnChange = Rc<dyn Fn(&LanguageIdentifier, bool)>;
 
 /// A `Ui`'s localization: the app's translations, the languages chosen
 /// from them, and the bundles to format messages with.
-pub(crate) struct Localization {
+#[doc(hidden)]
+pub struct Localization {
     platform: Rc<dyn PlatformLocale>,
     state: RefCell<State>,
     /// Bumped when the language or the translations change: every message
@@ -369,7 +372,8 @@ pub(crate) struct State {
 }
 
 impl Localization {
-    pub(crate) fn new(platform: Rc<dyn PlatformLocale>) -> Rc<Localization> {
+    #[doc(hidden)]
+    pub fn new(platform: Rc<dyn PlatformLocale>) -> Rc<Localization> {
         let scope = Owner::new_root();
         let version = scope.with(|| signal(0));
         let mut state = State {
@@ -393,16 +397,19 @@ impl Localization {
         l10n
     }
 
-    pub(crate) fn set_on_change(&self, f: impl Fn(&LanguageIdentifier, bool) + 'static) {
+    #[doc(hidden)]
+    pub fn set_on_change(&self, f: impl Fn(&LanguageIdentifier, bool) + 'static) {
         *self.on_change.borrow_mut() = Some(Rc::new(f));
     }
 
-    pub(crate) fn language(&self) -> LanguageIdentifier {
+    #[doc(hidden)]
+    pub fn language(&self) -> LanguageIdentifier {
         self.state.borrow().chain[0].clone()
     }
 
     /// The language, tracked.
-    pub(crate) fn current(&self) -> LanguageIdentifier {
+    #[doc(hidden)]
+    pub fn current(&self) -> LanguageIdentifier {
         let _ = self.version.get();
         self.language()
     }
@@ -424,15 +431,18 @@ impl Localization {
         self.version.update(|v| *v += 1);
     }
 
-    pub(crate) fn set_locales(&self, locales: Locales) {
+    #[doc(hidden)]
+    pub fn set_locales(&self, locales: Locales) {
         self.update(|state| state.locales = locales);
     }
 
-    pub(crate) fn set_requested(&self, languages: Option<Vec<String>>) {
+    #[doc(hidden)]
+    pub fn set_requested(&self, languages: Option<Vec<String>>) {
         self.update(|state| state.requested = languages);
     }
 
-    pub(crate) fn take_errors(&self) -> Vec<String> {
+    #[doc(hidden)]
+    pub fn take_errors(&self) -> Vec<String> {
         std::mem::take(&mut self.state.borrow_mut().errors)
     }
 

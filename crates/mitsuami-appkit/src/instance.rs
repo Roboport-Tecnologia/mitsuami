@@ -31,7 +31,7 @@ use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSApplication, NSWindow};
 
-/// Where later launches go: the app's `Ui::reopen`.
+/// Where later launches go: the app's `Core::reopen`.
 type Reopened = Rc<dyn Fn(Reopen)>;
 
 thread_local! {

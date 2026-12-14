@@ -793,15 +793,10 @@ dependencies = [
 name = "mitsuami-core"
 version = "3.0.0-alpha.1"
 dependencies = [
- "fluent-bundle",
- "fluent-langneg",
- "intl-memoizer",
- "kurbo",
+ "mitsuami-model",
  "mitsuami-reactive",
  "raw-window-handle",
  "taffy",
- "unic-langid",
- "unicode-segmentation",
 ]
 
 [[package]]
@@ -896,6 +891,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "mitsuami-model"
+version = "3.0.0-alpha.1"
+dependencies = [
+ "fluent-bundle",
+ "fluent-langneg",
+ "intl-memoizer",
+ "kurbo",
+ "mitsuami-reactive",
+ "raw-window-handle",
+ "unic-langid",
+ "unicode-segmentation",
+]
+
+[[package]]
 name = "mitsuami-reactive"
 version = "3.0.0-alpha.1"
 dependencies = [
@@ -937,7 +946,7 @@ dependencies = [
 name = "mitsuami-widgets"
 version = "3.0.0-alpha.1"
 dependencies = [
- "mitsuami-core",
+ "mitsuami-model",
  "mitsuami-reactive",
 ]
 

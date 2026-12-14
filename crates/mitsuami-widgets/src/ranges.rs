@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use mitsuami_core::{
+use mitsuami_model::{
     Element, ElementBuilder, EventValue, NodeId, Orientation, Prop, Tweak, Ui, UiEvent, View, WidgetKind,
 };
 use mitsuami_reactive::{IntoValue, Signal, Value};

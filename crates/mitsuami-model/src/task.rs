@@ -1,4 +1,4 @@
-//! Async on the UI thread: a small executor driven by [`Ui::tick`], timers
+//! Async on the UI thread: a small executor driven by [`Core::tick`], timers
 //! on a swappable clock, and a bridge for work done on other threads.
 //!
 //! - [`spawn_local`] runs a future on the UI thread. It is owned by the
@@ -10,7 +10,7 @@
 //! - [`sleep`] waits on the `Ui`'s clock: real time in apps, a manual clock in
 //!   tests.
 //!
-//! [`Ui::tick`]: crate::Ui::tick
+//! [`Core::tick`]: crate::Core::tick
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashSet, VecDeque};
@@ -41,7 +41,8 @@ thread_local! {
 }
 
 /// Runs `f` with `ui` as the current Ui.
-pub(crate) fn with_current<R>(ui: &Ui, f: impl FnOnce() -> R) -> R {
+#[doc(hidden)]
+pub fn with_current<R>(ui: &Ui, f: impl FnOnce() -> R) -> R {
     /// Puts the previous Ui back even if `f` panics, so a caught panic in a
     /// handler doesn't leave this one current.
     struct Restore(Option<crate::ui::WeakUi>);
@@ -157,7 +158,8 @@ impl Wake for TaskWaker {
 }
 
 /// The executor owned by a [`Ui`].
-pub(crate) struct Executor {
+#[doc(hidden)]
+pub struct Executor {
     tasks: RefCell<BTreeMap<u64, Task>>,
     next_task: Cell<u64>,
     queue: Arc<ReadyQueue>,
@@ -196,7 +198,8 @@ impl Executor {
     /// Every poll of the task runs inside `owner`, the scope it was spawned
     /// from: `inject`, `sleep` and nested `spawn_local` work as in the
     /// component, and what the task creates belongs to it.
-    pub(crate) fn spawn(&self, future: LocalFuture, owner: Option<Owner>) -> u64 {
+    #[doc(hidden)]
+    pub fn spawn(&self, future: LocalFuture, owner: Option<Owner>) -> u64 {
         let id = self.next_task.get();
         self.next_task.set(id + 1);
         self.tasks.borrow_mut().insert(id, Task { future, owner });
@@ -204,7 +207,8 @@ impl Executor {
         id
     }
 
-    pub(crate) fn cancel(&self, id: u64) {
+    #[doc(hidden)]
+    pub fn cancel(&self, id: u64) {
         if self.polling.get() == Some(id) {
             self.cancelled_while_polled.set(true);
         }
@@ -213,37 +217,44 @@ impl Executor {
         drop(task);
     }
 
-    pub(crate) fn set_clock(&self, clock: Rc<dyn Clock>) {
+    #[doc(hidden)]
+    pub fn set_clock(&self, clock: Rc<dyn Clock>) {
         *self.clock.borrow_mut() = clock;
     }
 
-    pub(crate) fn now(&self) -> Duration {
+    #[doc(hidden)]
+    pub fn now(&self) -> Duration {
         self.clock.borrow().now()
     }
 
-    pub(crate) fn set_wake_ui(&self, wake: Arc<dyn Fn() + Send + Sync>) {
+    #[doc(hidden)]
+    pub fn set_wake_ui(&self, wake: Arc<dyn Fn() + Send + Sync>) {
         *self.queue.wake_ui.lock().unwrap() = Some(wake);
     }
 
-    pub(crate) fn add_timer(&self, deadline: Duration, waker: Waker) -> u64 {
+    #[doc(hidden)]
+    pub fn add_timer(&self, deadline: Duration, waker: Waker) -> u64 {
         let id = self.next_timer.get();
         self.next_timer.set(id + 1);
         self.timers.borrow_mut().insert((deadline, id), waker);
         id
     }
 
-    pub(crate) fn remove_timer(&self, deadline: Duration, id: u64) {
+    #[doc(hidden)]
+    pub fn remove_timer(&self, deadline: Duration, id: u64) {
         self.timers.borrow_mut().remove(&(deadline, id));
     }
 
     /// When the earliest timer fires, if any.
-    pub(crate) fn next_deadline(&self) -> Option<Duration> {
+    #[doc(hidden)]
+    pub fn next_deadline(&self) -> Option<Duration> {
         self.timers.borrow().keys().next().map(|(deadline, _)| *deadline)
     }
 
     /// Fires due timers and polls the tasks ready then; with `remote`,
     /// the tasks other threads woke first. Returns whether any task ran.
-    pub(crate) fn run_ready(&self, ui: &Ui, remote: bool) -> bool {
+    #[doc(hidden)]
+    pub fn run_ready(&self, ui: &Ui, remote: bool) -> bool {
         if remote {
             let woken = std::mem::take(&mut *self.queue.remote.lock().unwrap());
             let mut ready = self.queue.ready.lock().unwrap();
@@ -291,11 +302,13 @@ impl Executor {
         ran
     }
 
-    pub(crate) fn has_ready(&self) -> bool {
+    #[doc(hidden)]
+    pub fn has_ready(&self) -> bool {
         !self.queue.ready.lock().unwrap().order.is_empty()
     }
 
-    pub(crate) fn task_count(&self) -> usize {
+    #[doc(hidden)]
+    pub fn task_count(&self) -> usize {
         self.tasks.borrow().len()
     }
 }
@@ -308,7 +321,8 @@ pub struct TaskHandle {
 }
 
 impl TaskHandle {
-    pub(crate) fn new(id: u64, ui: crate::ui::WeakUi) -> TaskHandle {
+    #[doc(hidden)]
+    pub fn new(id: u64, ui: crate::ui::WeakUi) -> TaskHandle {
         TaskHandle { id, ui }
     }
 
@@ -404,13 +418,15 @@ pub struct Sleep {
 }
 
 impl Sleep {
-    pub(crate) fn new(ui: Ui, duration: Duration) -> Sleep {
+    #[doc(hidden)]
+    pub fn new(ui: Ui, duration: Duration) -> Sleep {
         // Saturating: `Duration::MAX`, sleeping for good, would overflow.
         let deadline = ui.now().saturating_add(duration);
         Sleep::until(ui, deadline)
     }
 
-    pub(crate) fn until(ui: Ui, deadline: Duration) -> Sleep {
+    #[doc(hidden)]
+    pub fn until(ui: Ui, deadline: Duration) -> Sleep {
         Sleep { ui, deadline, timer: None }
     }
 }

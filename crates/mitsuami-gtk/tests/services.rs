@@ -17,7 +17,7 @@ mod checks {
     use mitsuami_core::services::{
         Alert, FileFilter, Menu, MenuBar, MenuItem, MenuRole, Notification, OpenFile, ServiceError, Shortcut,
     };
-    use mitsuami_core::{Modality, Prop, Size, Ui, UiCore};
+    use mitsuami_core::{Core, Modality, Prop, Size, Ui, UiCore};
     use mitsuami_gtk::{BackendOptions, GtkBackend, GtkHandle};
     use mitsuami_reactive::signal;
 
@@ -30,7 +30,7 @@ mod checks {
         mitsuami_gtk::init_for_tests();
         let backend = GtkBackend::new(BackendOptions::default());
         let handle = backend.handle();
-        Fixture { ui: Ui::new(backend), handle }
+        Fixture { ui: Core::start(backend), handle }
     }
 
     /// Lets GTK deliver what it queued and ticks the UI, until `done`.

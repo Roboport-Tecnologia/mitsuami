@@ -1,6 +1,6 @@
 //! Static or reactive text.
 
-use mitsuami_core::{
+use mitsuami_model::{
     Color, Element, ElementBuilder, FontWeight, NodeId, Prop, TextAlign, TextStyle, Truncation, Tweak, Ui, View,
     WidgetKind,
 };

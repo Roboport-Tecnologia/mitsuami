@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use crate::{Column, Container};
-use mitsuami_core::{
+use mitsuami_model::{
     Children, Element, ElementBuilder, EventValue, Length, NodeId, Prop, TabsStyle, Ui, UiEvent, View, WidgetKind,
 };
 use mitsuami_reactive::{IntoValue, Signal, Value};

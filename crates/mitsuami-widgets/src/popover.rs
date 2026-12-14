@@ -1,6 +1,6 @@
 //! A popover: content the platform shows by a container, over the window.
 
-use mitsuami_core::{
+use mitsuami_model::{
     Children, Display, Element, ElementBuilder, FlexDirection, Length, NodeId, Prop, Ui, UiEvent, View, WidgetKind,
 };
 use mitsuami_reactive::{IntoValue, Signal};

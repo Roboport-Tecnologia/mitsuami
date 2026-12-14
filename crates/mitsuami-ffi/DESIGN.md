@@ -1342,9 +1342,10 @@ nodes would have to end first, and nothing asks for it.
 
 ### The seam: one Rust API, the core or the calls under it
 
-Step 1 of the order below is built: the operations are a trait,
-`Operations` (`mitsuami-core/src/ui/handle.rs`), and the `Ui` a view is
+Steps 1 and 2 of the order below are built: the operations are a trait,
+`Operations` (`mitsuami-model/src/ui.rs`), and the `Ui` a view is
 handed is a handle over one, with the `Core` its one implementation. The
+model is a crate of its own, `mitsuami-model`, apart from the core. The
 rest is the design.
 
 **The observation.** mitsuami's Rust API has three layers, and only the
@@ -1506,12 +1507,16 @@ replaces the audit.
    builders moved onto it. No behaviour changes; the headless and native
    suites say so.
    What isn't an operation (running the `Ui`, testing it, the backends'
-   calls) is the `Core`'s, which a `Ui` reaches by `Deref`: on the calls'
-   side that panics. The core's views, mitsuami-widgets and
-   mitsuami-macros build with the `Deref` taken away, which is how step 1
-   was checked: they use operations only. Only the headless suite has run
-   on it.
-2. The model apart from the core, as crates.
+   calls) is the `Core`'s, which a host reaches with `ui.core()`; on a
+   `Ui` over the calls that panics, and views can't name it, so they use
+   operations only.
+2. (Built.) The model apart from the core, as crates. `mitsuami-model`
+   has what views are written with and no tree; `mitsuami-core` has the
+   `Core`, the tree, layout, `Command` and the backend contract, and
+   re-exports the model at the same paths, so `mitsuami::core::Prop`
+   is where it was. mitsuami-widgets depends on the model alone. A
+   host reaches a `Ui`'s core with `ui.core()` (`UiCore`), and makes
+   one with `Core::start(backend)`.
 3. The table, with the setters, getters and events of mitsuami-ffi read
    from it. The header doesn't change; its test says so.
 4. The calls' side, and the widgets' tests run on it. The gaps it finds,

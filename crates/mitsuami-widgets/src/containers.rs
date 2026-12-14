@@ -4,8 +4,8 @@ use std::rc::Rc;
 
 use std::path::PathBuf;
 
-use mitsuami_core::services::Shortcut;
-use mitsuami_core::{
+use mitsuami_model::services::Shortcut;
+use mitsuami_model::{
     Align, Children, Display, Element, ElementBuilder, EventValue, FileDrop, FlexDirection, HeaderEdge, Justify,
     Length, NodeId, Orientation, Prop, Track, Tweak, Ui, UiEvent, View, WidgetKind,
 };

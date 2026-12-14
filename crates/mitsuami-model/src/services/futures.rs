@@ -17,7 +17,8 @@ struct OneShot<T> {
 }
 
 /// A reply callback and the future that resolves when it is called.
-pub(crate) fn reply_future<T: 'static>() -> (Reply<T>, impl Future<Output = T> + use<T>) {
+#[doc(hidden)]
+pub fn reply_future<T: 'static>() -> (Reply<T>, impl Future<Output = T> + use<T>) {
     let shared = Rc::new(RefCell::new(OneShot { value: None, waker: None }));
     let sender = shared.clone();
     let reply: Reply<T> = Box::new(move |value| {
@@ -93,7 +94,7 @@ pub fn notify(notification: Notification) -> impl Future<Output = Result<(), Ser
 }
 
 /// Ends the app once this turn is done, windows open or not; see
-/// [`Ui::quit`]. An app that [runs without windows](Ui::set_runs_without_windows)
+/// [`Ui::quit`]. An app that [runs without windows](Core::set_runs_without_windows)
 /// ends this way.
 pub fn quit() {
     ui().quit();

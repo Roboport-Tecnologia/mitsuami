@@ -1,6 +1,6 @@
 //! The window's toolbar.
 
-use mitsuami_core::{AnyView, Children, CurrentWindow, NodeId, Ui, View, WidgetKind};
+use mitsuami_model::{AnyView, Children, CurrentWindow, NodeId, Ui, View, WidgetKind};
 use mitsuami_reactive::{inject, on_cleanup};
 
 /// Items for the toolbar of the window it's declared in: the bar across

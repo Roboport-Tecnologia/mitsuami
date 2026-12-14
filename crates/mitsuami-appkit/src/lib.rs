@@ -8,7 +8,7 @@
 //!   [`NativeRender`] for custom widgets, [`NativeView`] for any `NSView`,
 //!   and a rasterizer for drawn custom widgets.
 //! - Control actions and delegate callbacks become [`UiEvent`](mitsuami_core::UiEvent)s.
-//! - [`run`] drives the app: a run-loop observer calls [`Ui::tick`](mitsuami_core::Ui::tick)
+//! - [`run`] drives the app: a run-loop observer calls [`Core::tick`](mitsuami_core::Core::tick)
 //!   before the loop sleeps, in all common modes (so live resize relayouts).
 
 #[cfg(target_os = "macos")]

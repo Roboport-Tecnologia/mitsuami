@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use mitsuami_core::{Element, ElementBuilder, EventValue, NodeId, Prop, Tweak, Ui, UiEvent, View, WidgetKind};
+use mitsuami_model::{Element, ElementBuilder, EventValue, NodeId, Prop, Tweak, Ui, UiEvent, View, WidgetKind};
 use mitsuami_reactive::{IntoValue, Signal, Value};
 
 /// A pop-up menu of text options to choose one from: `NSPopUpButton`,

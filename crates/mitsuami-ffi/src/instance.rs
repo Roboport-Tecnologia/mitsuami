@@ -779,7 +779,10 @@ pub extern "C" fn mimiRequestExit(instance: MimiInstance) -> MimiResult {
 /// `mimiGetInstanceProcAddr` gave stay callable, but hold no instance:
 /// called after this, they're `CALL_ORDER_INVALID` until another instance
 /// is made, and then this one's nodes are `HANDLE_INVALID` to them. Ask
-/// the next instance for its own.
+/// the next instance for its own. An instance attached to a host's `Ui`
+/// doesn't own its tree: its nodes live on in the host's, and a later
+/// instance attached to the same `Ui` reaches them, so a plug-in that
+/// keeps nodes per instance checks its own record of them.
 ///
 /// @errors HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID RUNTIME_FAILURE
 /// @param instance optional

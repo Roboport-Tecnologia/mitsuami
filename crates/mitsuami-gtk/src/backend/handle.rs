@@ -303,7 +303,7 @@ impl GtkHandle {
         windows
     }
 
-    /// The app's id, as `Ui::set_app_info` gave it.
+    /// The app's id, as `Core::set_app_info` gave it.
     pub(crate) fn app_id(&self) -> Option<String> {
         self.state.borrow().app_id.clone()
     }
