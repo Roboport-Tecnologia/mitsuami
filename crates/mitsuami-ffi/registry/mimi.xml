@@ -3290,6 +3290,44 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <set member="unit" value="MIMI_LENGTH_UNIT_FR"/>
             <set member="value" param="fraction"/>
         </helper>
+        <helper name="mimiLengthEm" returns="MimiLength" comment="A length in the node's font size.">
+            <param><type>float</type> <name>em</name></param>
+            <set member="unit" value="MIMI_LENGTH_UNIT_EM"/>
+            <set member="value" param="em"/>
+        </helper>
+        <helper name="mimiLengthRem" returns="MimiLength" comment="A length in the platform's body font size.">
+            <param><type>float</type> <name>rem</name></param>
+            <set member="unit" value="MIMI_LENGTH_UNIT_REM"/>
+            <set member="value" param="rem"/>
+        </helper>
+        <helper name="mimiLengthMaxContent" returns="MimiLength" comment="The node's natural size.">
+            <set member="unit" value="MIMI_LENGTH_UNIT_MAX_CONTENT"/>
+            <set member="value" value="0"/>
+        </helper>
+        <helper name="mimiLengthMinContent" returns="MimiLength" comment="Its content's least size: grid tracks only.">
+            <set member="unit" value="MIMI_LENGTH_UNIT_MIN_CONTENT"/>
+            <set member="value" value="0"/>
+        </helper>
+        <helper name="mimiLengthVw" returns="MimiLength" comment="A percentage of the window's content's width.">
+            <param><type>float</type> <name>percent</name></param>
+            <set member="unit" value="MIMI_LENGTH_UNIT_VW"/>
+            <set member="value" param="percent"/>
+        </helper>
+        <helper name="mimiLengthVh" returns="MimiLength" comment="A percentage of the window's content's height.">
+            <param><type>float</type> <name>percent</name></param>
+            <set member="unit" value="MIMI_LENGTH_UNIT_VH"/>
+            <set member="value" param="percent"/>
+        </helper>
+        <helper name="mimiLengthVmin" returns="MimiLength" comment="A percentage of the window's content's smaller side.">
+            <param><type>float</type> <name>percent</name></param>
+            <set member="unit" value="MIMI_LENGTH_UNIT_VMIN"/>
+            <set member="value" param="percent"/>
+        </helper>
+        <helper name="mimiLengthVmax" returns="MimiLength" comment="A percentage of the window's content's larger side.">
+            <param><type>float</type> <name>percent</name></param>
+            <set member="unit" value="MIMI_LENGTH_UNIT_VMAX"/>
+            <set member="value" param="percent"/>
+        </helper>
         <helper name="mimiEdgesAll" returns="MimiEdges" comment="The same length on every side.">
             <param><type>MimiLength</type> <name>length</name></param>
             <set member="top" param="length"/>

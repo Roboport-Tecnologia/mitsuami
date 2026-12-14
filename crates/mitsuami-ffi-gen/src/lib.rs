@@ -1934,13 +1934,14 @@ enum Set {
 }
 
 /// One of the header's small helpers, which are the header's, not the
-/// ABI's: a struct filled in from its one parameter. Described as data, so
-/// the registry lists them (`<helpers>`) for bindings to make their own.
+/// ABI's: a struct filled in from its one parameter, or from constants
+/// alone. Described as data, so the registry lists them (`<helpers>`) for
+/// bindings to make their own.
 struct Helper {
     name: &'static str,
     doc: &'static str,
     returns: &'static str,
-    param: (&'static str, &'static str),
+    param: Option<(&'static str, &'static str)>,
     sets: &'static [(&'static str, Set)],
 }
 
@@ -1949,42 +1950,98 @@ const HELPERS: &[Helper] = &[
         name: "mimiLengthPoints",
         doc: "A length in points.",
         returns: "MimiLength",
-        param: ("float", "points"),
+        param: Some(("float", "points")),
         sets: &[("unit", Set::Constant("MIMI_LENGTH_UNIT_POINTS")), ("value", Set::Param)],
     },
     Helper {
         name: "mimiLengthSpacing",
         doc: "One of the platform's spacings.",
         returns: "MimiLength",
-        param: ("MimiSpacing", "spacing"),
+        param: Some(("MimiSpacing", "spacing")),
         sets: &[("unit", Set::Constant("MIMI_LENGTH_UNIT_SPACING")), ("value", Set::Param)],
     },
     Helper {
         name: "mimiLengthPercent",
         doc: "A percentage of the container's length.",
         returns: "MimiLength",
-        param: ("float", "percent"),
+        param: Some(("float", "percent")),
         sets: &[("unit", Set::Constant("MIMI_LENGTH_UNIT_PERCENT")), ("value", Set::Param)],
     },
     Helper {
         name: "mimiLengthFr",
         doc: "A fraction of a grid's free space.",
         returns: "MimiLength",
-        param: ("float", "fraction"),
+        param: Some(("float", "fraction")),
         sets: &[("unit", Set::Constant("MIMI_LENGTH_UNIT_FR")), ("value", Set::Param)],
+    },
+    Helper {
+        name: "mimiLengthEm",
+        doc: "A length in the node's font size.",
+        returns: "MimiLength",
+        param: Some(("float", "em")),
+        sets: &[("unit", Set::Constant("MIMI_LENGTH_UNIT_EM")), ("value", Set::Param)],
+    },
+    Helper {
+        name: "mimiLengthRem",
+        doc: "A length in the platform's body font size.",
+        returns: "MimiLength",
+        param: Some(("float", "rem")),
+        sets: &[("unit", Set::Constant("MIMI_LENGTH_UNIT_REM")), ("value", Set::Param)],
+    },
+    Helper {
+        name: "mimiLengthMaxContent",
+        doc: "The node's natural size.",
+        returns: "MimiLength",
+        param: None,
+        sets: &[("unit", Set::Constant("MIMI_LENGTH_UNIT_MAX_CONTENT")), ("value", Set::Constant("0"))],
+    },
+    Helper {
+        name: "mimiLengthMinContent",
+        doc: "Its content's least size: grid tracks only.",
+        returns: "MimiLength",
+        param: None,
+        sets: &[("unit", Set::Constant("MIMI_LENGTH_UNIT_MIN_CONTENT")), ("value", Set::Constant("0"))],
+    },
+    Helper {
+        name: "mimiLengthVw",
+        doc: "A percentage of the window's content's width.",
+        returns: "MimiLength",
+        param: Some(("float", "percent")),
+        sets: &[("unit", Set::Constant("MIMI_LENGTH_UNIT_VW")), ("value", Set::Param)],
+    },
+    Helper {
+        name: "mimiLengthVh",
+        doc: "A percentage of the window's content's height.",
+        returns: "MimiLength",
+        param: Some(("float", "percent")),
+        sets: &[("unit", Set::Constant("MIMI_LENGTH_UNIT_VH")), ("value", Set::Param)],
+    },
+    Helper {
+        name: "mimiLengthVmin",
+        doc: "A percentage of the window's content's smaller side.",
+        returns: "MimiLength",
+        param: Some(("float", "percent")),
+        sets: &[("unit", Set::Constant("MIMI_LENGTH_UNIT_VMIN")), ("value", Set::Param)],
+    },
+    Helper {
+        name: "mimiLengthVmax",
+        doc: "A percentage of the window's content's larger side.",
+        returns: "MimiLength",
+        param: Some(("float", "percent")),
+        sets: &[("unit", Set::Constant("MIMI_LENGTH_UNIT_VMAX")), ("value", Set::Param)],
     },
     Helper {
         name: "mimiEdgesAll",
         doc: "The same length on every side.",
         returns: "MimiEdges",
-        param: ("MimiLength", "length"),
+        param: Some(("MimiLength", "length")),
         sets: &[("top", Set::Param), ("end", Set::Param), ("bottom", Set::Param), ("start", Set::Param)],
     },
     Helper {
         name: "mimiColorSemantic",
         doc: "One of the platform's own colours.",
         returns: "MimiColor",
-        param: ("MimiSemanticColor", "semantic"),
+        param: Some(("MimiSemanticColor", "semantic")),
         sets: &[
             ("semantic", Set::Param),
             ("r", Set::Constant("0")),
@@ -2002,11 +2059,12 @@ fn helpers_c() -> String {
         "#if defined(__cplusplus)\n#define MIMI_INLINE inline\n#else\n#define MIMI_INLINE static inline\n#endif\n",
     );
     for h in HELPERS {
-        let (ty, param) = h.param;
+        let (ty, param) = h.param.unwrap_or(("void", ""));
+        let params = if param.is_empty() { ty.to_string() } else { format!("{ty} {param}") };
         let var = h.returns.trim_start_matches("Mimi").to_lowercase();
         let _ = write!(
             c,
-            "\n/** {} */\nMIMI_INLINE {} {}({ty} {param})\n{{\n    {} {var};\n",
+            "\n/** {} */\nMIMI_INLINE {} {}({params})\n{{\n    {} {var};\n",
             h.doc, h.returns, h.name, h.returns
         );
         for (member, set) in h.sets {
@@ -2065,10 +2123,11 @@ fn helpers_xml(x: &mut String) {
             .iter()
             .map(|(m, set)| match set {
                 Set::Constant(v) => (*m, v.to_string(), false),
-                Set::Param => (*m, h.param.1.to_string(), true),
+                Set::Param => (*m, h.param.map_or("", |p| p.1).to_string(), true),
             })
             .collect();
-        write(h.name, h.doc, h.returns, &[h.param], &sets);
+        let params: Vec<(&str, &str)> = h.param.into_iter().collect();
+        write(h.name, h.doc, h.returns, &params, &sets);
         if h.name == "mimiEdgesAll" {
             let sets: Vec<(&str, String, bool)> =
                 std::iter::once(("semantic", "MIMI_SEMANTIC_COLOR_NONE".to_string(), false))

@@ -6598,6 +6598,70 @@ MIMI_INLINE MimiLength mimiLengthFr(float fraction) {
   return length;
 }
 
+/** A length in the node's font size. */
+MIMI_INLINE MimiLength mimiLengthEm(float em) {
+  MimiLength length;
+  length.unit = MIMI_LENGTH_UNIT_EM;
+  length.value = em;
+  return length;
+}
+
+/** A length in the platform's body font size. */
+MIMI_INLINE MimiLength mimiLengthRem(float rem) {
+  MimiLength length;
+  length.unit = MIMI_LENGTH_UNIT_REM;
+  length.value = rem;
+  return length;
+}
+
+/** The node's natural size. */
+MIMI_INLINE MimiLength mimiLengthMaxContent(void) {
+  MimiLength length;
+  length.unit = MIMI_LENGTH_UNIT_MAX_CONTENT;
+  length.value = 0;
+  return length;
+}
+
+/** Its content's least size: grid tracks only. */
+MIMI_INLINE MimiLength mimiLengthMinContent(void) {
+  MimiLength length;
+  length.unit = MIMI_LENGTH_UNIT_MIN_CONTENT;
+  length.value = 0;
+  return length;
+}
+
+/** A percentage of the window's content's width. */
+MIMI_INLINE MimiLength mimiLengthVw(float percent) {
+  MimiLength length;
+  length.unit = MIMI_LENGTH_UNIT_VW;
+  length.value = percent;
+  return length;
+}
+
+/** A percentage of the window's content's height. */
+MIMI_INLINE MimiLength mimiLengthVh(float percent) {
+  MimiLength length;
+  length.unit = MIMI_LENGTH_UNIT_VH;
+  length.value = percent;
+  return length;
+}
+
+/** A percentage of the window's content's smaller side. */
+MIMI_INLINE MimiLength mimiLengthVmin(float percent) {
+  MimiLength length;
+  length.unit = MIMI_LENGTH_UNIT_VMIN;
+  length.value = percent;
+  return length;
+}
+
+/** A percentage of the window's content's larger side. */
+MIMI_INLINE MimiLength mimiLengthVmax(float percent) {
+  MimiLength length;
+  length.unit = MIMI_LENGTH_UNIT_VMAX;
+  length.value = percent;
+  return length;
+}
+
 /** The same length on every side. */
 MIMI_INLINE MimiEdges mimiEdgesAll(MimiLength length) {
   MimiEdges edges;
