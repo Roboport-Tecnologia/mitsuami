@@ -5,9 +5,9 @@ use crate::geometry::{Insets, Point, Rect, Size};
 use crate::services::reply_future;
 use crate::widget::{NodeId, Prop, WidgetKind};
 
-use super::{Inner, Node, NodeInfo, Ui, in_chrome};
+use super::{Core, Inner, Node, NodeInfo, in_chrome};
 
-impl Ui {
+impl Core {
     pub fn windows(&self) -> Vec<NodeId> {
         self.inner.borrow().windows.clone()
     }

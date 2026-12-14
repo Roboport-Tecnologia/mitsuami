@@ -1,17 +1,16 @@
 //! Creating nodes and setting their props, styles and handlers.
 
 use std::collections::BTreeMap;
-use std::rc::Rc;
 
 use crate::a11y::A11yProps;
-use crate::command::{Command, UiEvent};
+use crate::command::Command;
 use crate::geometry::{Insets, Point, Rect, Size, WindowSize};
 use crate::style::Style;
 use crate::widget::{NodeId, Prop, WidgetKind};
 
-use super::{Fit, Node, Ui};
+use super::{Core, Fit, Node};
 
-impl Ui {
+impl Core {
     pub fn create(&self, kind: WidgetKind, props: Vec<Prop>) -> NodeId {
         let id = {
             let mut inner = self.inner.borrow_mut();
@@ -300,43 +299,11 @@ impl Ui {
         }
     }
 
-    /// The current owner, or, with none, a scope of its own that goes when
-    /// node `id` is destroyed, so what a view built straight on a `Ui` (a
-    /// `For`, a `List`) hangs off it is freed with its node.
-    pub(crate) fn owner_or_node_scope(&self, id: NodeId) -> mitsuami_reactive::Owner {
-        use mitsuami_reactive::Owner;
-        if let Some(owner) = Owner::current() {
-            return owner;
-        }
-        struct DisposeOnDrop(Owner);
-        impl Drop for DisposeOnDrop {
-            fn drop(&mut self) {
-                self.0.dispose();
-            }
-        }
-        let scope = Owner::new_root();
-        let guard = DisposeOnDrop(scope);
-        // Kept by a handler that does nothing: the node drops its handlers
-        // when it's destroyed (after the tree's borrow, `destroy`).
+    /// Adds an event handler, as it is: [`Ui::on_event`](super::Ui::on_event)
+    /// puts it in its scope.
+    pub(crate) fn add_handler(&self, id: NodeId, handler: super::handle::Handler) {
         if let Some(node) = self.inner.borrow_mut().nodes.get_mut(&id) {
-            node.handlers.push(Rc::new(move |_: &UiEvent| {
-                let _ = &guard;
-            }));
-        }
-        scope
-    }
-
-    /// Adds an event handler. It runs in the reactive scope that is current
-    /// now (usually the component being built), so `inject`, `spawn_local`
-    /// and friends work inside it.
-    pub fn on_event(&self, id: NodeId, handler: impl Fn(&UiEvent) + 'static) {
-        let owner = mitsuami_reactive::Owner::current();
-        let handler = move |event: &UiEvent| match owner {
-            Some(owner) if owner.is_alive() => owner.with(|| handler(event)),
-            _ => handler(event),
-        };
-        if let Some(node) = self.inner.borrow_mut().nodes.get_mut(&id) {
-            node.handlers.push(Rc::new(handler));
+            node.handlers.push(handler);
         }
     }
 }

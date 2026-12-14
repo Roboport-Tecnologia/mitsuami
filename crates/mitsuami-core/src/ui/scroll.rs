@@ -4,9 +4,9 @@ use crate::command::Command;
 use crate::geometry::{Point, Size};
 use crate::widget::{NodeId, Prop, RowKey, WidgetKind};
 
-use super::{Inner, Ui};
+use super::{Core, Inner};
 
-impl Ui {
+impl Core {
     /// Current scroll offset of a `ScrollView`, `List` or `Table`.
     pub fn scroll_offset(&self, id: NodeId) -> Option<Point> {
         let inner = self.inner.borrow();

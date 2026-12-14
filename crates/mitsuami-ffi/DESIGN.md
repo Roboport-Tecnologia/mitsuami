@@ -1342,7 +1342,10 @@ nodes would have to end first, and nothing asks for it.
 
 ### The seam: one Rust API, the core or the calls under it
 
-Not built. This is the design for it.
+Step 1 of the order below is built: the operations are a trait,
+`Operations` (`mitsuami-core/src/ui/handle.rs`), and the `Ui` a view is
+handed is a handle over one, with the `Core` its one implementation. The
+rest is the design.
 
 **The observation.** mitsuami's Rust API has three layers, and only the
 bottom one knows a platform:
@@ -1395,7 +1398,11 @@ today, which is a small part of what a `Ui` has:
 | Moves focus and scrolls | `focus`, `focused`, `set_tab_index`, `select_text`, `present`, `scroll_to`, `scroll_into_view`, `scroll_to_row` | `mimiFocusNode`, `mimiGetFocusedNode`, `mimiSetTabIndex`, `mimiSelectText`, `mimiPresentWindow`, `mimiScrollTo`, `mimiScrollIntoView`, `mimiScrollToRow` |
 | Asks a service | `alert`, `open_file`, `save_file`, `clipboard_text`, `set_clipboard_text`, `trash`, `launch`, `notify` | the request, with `mimiSetRequestListener`: its future resolves at the answer |
 | Sets menus | `set_menu`, `set_window_menu`, `set_tray` | `mimiSetMenu`, `mimiSetMenuBar`, `mimiSetTray` |
-| Runs later | `spawn_local`, `sleep`, `now` | a task polled from `mimiPostCallback`; a one-shot timer with `mimiSetTimerListener` |
+| Runs later | `spawn_local`, `sleep`, `now`, a task's cancelling, a timer's waking | a task polled from `mimiPostCallback`; a one-shot timer with `mimiSetTimerListener` |
+| Watches a size | `observe_size`, `unobserve_size`, `measured_size` (`use_size`, `use_viewport`) | a node listener's layout event and `mimiGetNodeFrame` |
+| Shows rows | `scroll_to_row`, `splice_rows` | the list's and table's row calls |
+| Sends a composed widget's event | `emit` | `mimiEmitEvent` |
+| Hears the app | `on_notification_activated`, `on_reopen`, `tray_shown`, `quit`, `withdraw_notification` | their listeners and calls, or "not on the calls" where a plug-in can't |
 
 The rest of a `Ui` isn't the seam's, and stays the core's alone:
 
@@ -1495,9 +1502,15 @@ replaces the audit.
 
 **In order.**
 
-1. The operations, as a trait the core's `Ui` implements, with the
+1. (Built.) The operations, as a trait the core's `Ui` implements, with the
    builders moved onto it. No behaviour changes; the headless and native
    suites say so.
+   What isn't an operation (running the `Ui`, testing it, the backends'
+   calls) is the `Core`'s, which a `Ui` reaches by `Deref`: on the calls'
+   side that panics. The core's views, mitsuami-widgets and
+   mitsuami-macros build with the `Deref` taken away, which is how step 1
+   was checked: they use operations only. Only the headless suite has run
+   on it.
 2. The model apart from the core, as crates.
 3. The table, with the setters, getters and events of mitsuami-ffi read
    from it. The header doesn't change; its test says so.

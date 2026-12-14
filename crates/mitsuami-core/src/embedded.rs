@@ -53,7 +53,10 @@ impl Embedded {
 
 impl Drop for Embedded {
     fn drop(&mut self) {
-        self.ui.close_windows();
+        // An embedded Ui is a host's, always the core.
+        if let Some(core) = self.ui.core() {
+            core.close_windows();
+        }
         for on_drop in std::mem::take(&mut self.on_drop) {
             on_drop();
         }

@@ -3,9 +3,9 @@
 use crate::command::Command;
 use crate::widget::{NodeId, WidgetKind};
 
-use super::{Inner, Ui};
+use super::{Core, Inner};
 
-impl Ui {
+impl Core {
     /// Moves a control ahead in the Tab order: controls with a tab index
     /// come first, lowest index first, then everything else in tree order.
     pub fn set_tab_index(&self, id: NodeId, index: Option<u32>) {

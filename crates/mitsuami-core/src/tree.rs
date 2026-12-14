@@ -261,7 +261,7 @@ impl<T, K: Eq + Hash + Clone> Delayed<T, K> {
         }
         // Walked again when a timer is due.
         self.due.get();
-        let now = self.ui.executor().now();
+        let now = self.ui.now();
         let mut since = self.since.borrow_mut();
         let walk = self.walk.get();
         let entry = since.entry((self.key)(item)).or_insert_with(|| {

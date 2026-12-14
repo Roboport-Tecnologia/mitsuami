@@ -6,9 +6,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use crate::command::Command;
 use crate::widget::{NodeId, Prop, RowKey, WidgetKind};
 
-use super::{Inner, Ui, in_chrome};
+use super::{Core, Inner, in_chrome};
 
-impl Ui {
+impl Core {
     /// Inserts `child` under `parent` at `index` (or at the end), detaching it
     /// from its previous parent first.
     pub fn insert_child(&self, parent: NodeId, child: NodeId, index: Option<usize>) {

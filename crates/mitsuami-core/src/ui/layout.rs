@@ -6,9 +6,9 @@ use crate::command::Command;
 use crate::geometry::{Point, Rect, Size};
 use crate::widget::{NodeId, Prop, RowKey, WidgetKind};
 
-use super::{Fit, Inner, Observer, Ui};
+use super::{Core, Fit, Inner, Observer};
 
-impl Ui {
+impl Core {
     /// A node's laid-out size; zero for none.
     pub(crate) fn measured_size(&self, id: Option<NodeId>) -> Size {
         let inner = self.inner.borrow();
@@ -54,7 +54,7 @@ impl Ui {
         if changed.is_empty() {
             return false;
         }
-        crate::task::with_current(self, || {
+        crate::task::with_current(&self.ui(), || {
             mitsuami_reactive::batch(|| {
                 for (signal, size) in changed {
                     if signal.is_alive() {

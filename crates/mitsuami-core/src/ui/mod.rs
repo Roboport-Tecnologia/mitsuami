@@ -8,6 +8,7 @@
 mod accessibility;
 mod build;
 mod focus;
+mod handle;
 mod layout;
 mod pipeline;
 mod queries;
@@ -32,6 +33,8 @@ use crate::services::Services;
 use crate::style::Style;
 use crate::task::{Clock, Executor, Sleep, TaskHandle};
 use crate::widget::{NodeId, Prop, RowKey, WidgetKind};
+
+pub use handle::{Operations, Ui, WeakUi};
 
 /// A window's toolbar items and sidebar, and popovers, are the platform's
 /// to place, around its content or by their parent: they aren't in their
@@ -227,38 +230,18 @@ struct Observer {
     last: Size,
 }
 
-/// Handle to a UI instance: one backend, its windows and their node trees.
-/// Cheap to clone; all clones share the same state.
-#[derive(Clone)]
-pub struct Ui {
-    inner: Rc<RefCell<Inner>>,
-    /// Kept apart from `inner`: tasks run while the tree is free to borrow.
-    executor: Rc<Executor>,
-    /// Kept apart too: replies may arrive at any time.
-    services: Rc<RefCell<Box<dyn Services>>>,
-    /// Kept apart too: messages are formatted while the tree is borrowed
-    /// (backends title menus in `apply`).
+/// The core: the node tree, layout and the backend, which carries out a
+/// [`Ui`]'s operations for real. Shared behind the `Ui` handles that point
+/// to it; a `Ui` reaches it with `Deref`.
+pub struct Core {
+    /// Itself, for the handles it hands out (a task's, a timer's).
+    me: Weak<Core>,
+    inner: RefCell<Inner>,
+    executor: Executor,
+    services: RefCell<Box<dyn Services>>,
+    /// Kept apart from `inner`: messages are formatted while the tree is
+    /// borrowed (backends title menus in `apply`).
     l10n: Rc<crate::l10n::Localization>,
-}
-
-/// Non-owning [`Ui`] handle, for closures stored inside the tree itself.
-#[derive(Clone)]
-pub struct WeakUi {
-    inner: Weak<RefCell<Inner>>,
-    executor: Weak<Executor>,
-    services: Weak<RefCell<Box<dyn Services>>>,
-    l10n: Weak<crate::l10n::Localization>,
-}
-
-impl WeakUi {
-    pub fn upgrade(&self) -> Option<Ui> {
-        Some(Ui {
-            inner: self.inner.upgrade()?,
-            executor: self.executor.upgrade()?,
-            services: self.services.upgrade()?,
-            l10n: self.l10n.upgrade()?,
-        })
-    }
 }
 
 /// Snapshot of one native node, for inspection tools and tests.
@@ -284,22 +267,23 @@ impl Drop for SignalRoot {
     }
 }
 
-impl Ui {
-    pub fn new(backend: impl Backend + 'static) -> Ui {
+impl Core {
+    pub(crate) fn start(backend: impl Backend + 'static) -> Ui {
         let mut backend: Box<dyn Backend> = Box::new(backend);
         let events = EventSink::default();
         backend.init(events.clone());
         let metrics = backend.metrics();
-        let services = Rc::new(RefCell::new(backend.services()));
+        let services = RefCell::new(backend.services());
         let l10n = crate::l10n::Localization::new(backend.locale());
         // In a root of their own: they live as long as the Ui, whatever
         // scope makes it.
         let signals = SignalRoot(mitsuami_reactive::Owner::new_root());
-        let ui = Ui {
-            executor: Rc::default(),
+        let core = Rc::new_cyclic(|me| Core {
+            me: me.clone(),
+            executor: Executor::default(),
             services,
             l10n,
-            inner: Rc::new(RefCell::new(Inner {
+            inner: RefCell::new(Inner {
                 backend,
                 events,
                 metrics,
@@ -350,32 +334,28 @@ impl Ui {
                 rtl: false,
                 observers: BTreeMap::new(),
                 next_observer: 1,
-            })),
-        };
+            }),
+        });
         // The next commit gives the backend the new language.
-        let weak = ui.downgrade();
-        ui.l10n.set_on_change(move |_, _| {
-            if let Some(ui) = weak.upgrade() {
-                ui.changed();
+        let weak = Rc::downgrade(&core);
+        core.l10n.set_on_change(move |_, _| {
+            if let Some(core) = weak.upgrade() {
+                core.changed();
             }
         });
-        ui
+        Ui::from_core(core)
     }
 
-    pub fn downgrade(&self) -> WeakUi {
-        WeakUi {
-            inner: Rc::downgrade(&self.inner),
-            executor: Rc::downgrade(&self.executor),
-            services: Rc::downgrade(&self.services),
-            l10n: Rc::downgrade(&self.l10n),
-        }
+    /// A handle to this core.
+    pub(crate) fn ui(&self) -> Ui {
+        Ui::from_core(self.me.upgrade().expect("mitsuami: the Ui is gone"))
+    }
+
+    pub(crate) fn downgrade(&self) -> WeakUi {
+        WeakUi::from_core(self.me.clone())
     }
 
     // ---------------------------------------------------------------- tasks
-
-    pub(crate) fn executor(&self) -> &Executor {
-        &self.executor
-    }
 
     /// Runs `future` on the UI thread, polled from [`Ui::tick`]. Unlike the
     /// free [`spawn_local`](crate::task::spawn_local), it is not tied to a
@@ -396,7 +376,7 @@ impl Ui {
 
     /// A future that completes after `duration` on this `Ui`'s clock.
     pub fn sleep(&self, duration: std::time::Duration) -> Sleep {
-        Sleep::new(self.clone(), duration)
+        Sleep::new(self.ui(), duration)
     }
 
     /// The time on this `Ui`'s clock, from an arbitrary start: what
@@ -409,7 +389,7 @@ impl Ui {
     /// (see [`now`](Self::now)): a schedule that doesn't drift, as each
     /// wait doesn't start late with the wake that ended the last.
     pub fn sleep_until(&self, deadline: std::time::Duration) -> Sleep {
-        Sleep::until(self.clone(), deadline)
+        Sleep::until(self.ui(), deadline)
     }
 
     /// Replaces the clock timers use (tests install a [`ManualClock`](crate::task::ManualClock)).

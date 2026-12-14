@@ -225,14 +225,14 @@ impl Executor {
         *self.queue.wake_ui.lock().unwrap() = Some(wake);
     }
 
-    fn add_timer(&self, deadline: Duration, waker: Waker) -> u64 {
+    pub(crate) fn add_timer(&self, deadline: Duration, waker: Waker) -> u64 {
         let id = self.next_timer.get();
         self.next_timer.set(id + 1);
         self.timers.borrow_mut().insert((deadline, id), waker);
         id
     }
 
-    fn remove_timer(&self, deadline: Duration, id: u64) {
+    pub(crate) fn remove_timer(&self, deadline: Duration, id: u64) {
         self.timers.borrow_mut().remove(&(deadline, id));
     }
 
@@ -315,7 +315,7 @@ impl TaskHandle {
     /// Stops the task: its future is dropped and never polled again.
     pub fn cancel(&self) {
         if let Some(ui) = self.ui.upgrade() {
-            ui.executor().cancel(self.id);
+            ui.cancel_task(self.id);
         }
     }
 }
@@ -406,7 +406,7 @@ pub struct Sleep {
 impl Sleep {
     pub(crate) fn new(ui: Ui, duration: Duration) -> Sleep {
         // Saturating: `Duration::MAX`, sleeping for good, would overflow.
-        let deadline = ui.executor().now().saturating_add(duration);
+        let deadline = ui.now().saturating_add(duration);
         Sleep::until(ui, deadline)
     }
 
@@ -420,14 +420,13 @@ impl Future for Sleep {
 
     fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
         let this = &mut *self;
-        let executor = this.ui.executor();
         if let Some(id) = this.timer.take() {
-            executor.remove_timer(this.deadline, id);
+            this.ui.remove_timer(this.deadline, id);
         }
-        if executor.now() >= this.deadline {
+        if this.ui.now() >= this.deadline {
             return Poll::Ready(());
         }
-        this.timer = Some(executor.add_timer(this.deadline, cx.waker().clone()));
+        this.timer = Some(this.ui.add_timer(this.deadline, cx.waker().clone()));
         Poll::Pending
     }
 }
@@ -435,7 +434,7 @@ impl Future for Sleep {
 impl Drop for Sleep {
     fn drop(&mut self) {
         if let Some(id) = self.timer.take() {
-            self.ui.executor().remove_timer(self.deadline, id);
+            self.ui.remove_timer(self.deadline, id);
         }
     }
 }

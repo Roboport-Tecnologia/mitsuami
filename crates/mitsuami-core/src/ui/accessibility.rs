@@ -4,9 +4,9 @@ use crate::a11y::{A11yNode, Role};
 use crate::geometry::{Point, Rect};
 use crate::widget::{NodeId, Prop, RowKey, WidgetKind};
 
-use super::{Inner, Ui};
+use super::{Core, Inner};
 
-impl Ui {
+impl Core {
     /// The computed accessibility tree of a window.
     pub fn a11y_tree(&self, window: NodeId) -> Option<A11yNode> {
         let inner = self.inner.borrow();

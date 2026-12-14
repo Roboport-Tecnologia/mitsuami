@@ -2,7 +2,6 @@
 //! launching, notifications, later launches, menus, the tray icon and
 //! quitting.
 
-use std::cell::RefCell;
 use std::future::Future;
 use std::pin::Pin;
 use std::rc::{Rc, Weak};
@@ -15,9 +14,9 @@ use crate::services::{
 };
 use crate::widget::NodeId;
 
-use super::{Handler0, NotificationHandler, ReopenHandler, Ui};
+use super::{Core, Handler0, NotificationHandler, ReopenHandler};
 
-impl Ui {
+impl Core {
     /// Replaces the platform services (tests install a scripted fake).
     pub fn set_services(&self, services: Box<dyn Services>) {
         *self.services.borrow_mut() = services;
@@ -76,7 +75,7 @@ impl Ui {
     }
 
     fn dismissing<F: Future + Unpin>(&self, dialog: DialogId, answer: F) -> Dismissing<F> {
-        Dismissing { answer, dialog, services: Rc::downgrade(&self.services), answered: false }
+        Dismissing { answer, dialog, core: self.me.clone(), answered: false }
     }
 
     /// Moves files and folders to the trash; see [`Services::trash`].
@@ -140,7 +139,7 @@ impl Ui {
             inner.notification_handlers.insert(token, handler);
             token
         };
-        let ui = self.downgrade();
+        let ui = self.me.clone();
         mitsuami_reactive::on_cleanup(move || {
             if let Some(ui) = ui.upgrade() {
                 ui.inner.borrow_mut().notification_handlers.remove(&token);
@@ -150,7 +149,7 @@ impl Ui {
 
     /// What platforms call with the id of the notification clicked.
     fn notification_activated(&self) -> Rc<dyn Fn(String)> {
-        let weak = self.downgrade();
+        let weak = self.me.clone();
         Rc::new(move |id| {
             if let Some(ui) = weak.upgrade() {
                 ui.inner.borrow_mut().notification_queue.push_back(id);
@@ -179,7 +178,7 @@ impl Ui {
             inner.reopen_handlers.insert(token, handler);
             token
         };
-        let ui = self.downgrade();
+        let ui = self.me.clone();
         mitsuami_reactive::on_cleanup(move || {
             if let Some(ui) = ui.upgrade() {
                 ui.inner.borrow_mut().reopen_handlers.remove(&token);
@@ -207,7 +206,7 @@ impl Ui {
     /// current scope ends. A [`MenuBar`] in the window's content does this.
     pub fn set_window_menu(&self, window: NodeId, menu: MenuBar) {
         let install = self.install_menu(Some(window), menu);
-        let ui = self.downgrade();
+        let ui = self.me.clone();
         mitsuami_reactive::on_cleanup(move || {
             if let Some(ui) = ui.upgrade() {
                 ui.remove_menu(Some(window), install);
@@ -224,7 +223,7 @@ impl Ui {
         let activate = self.menu_activate();
         // Weak: menus installed outside any scope (a C caller's) keep their
         // effect, which mustn't keep the `Ui` and the platform alive.
-        let weak = self.downgrade();
+        let weak = self.me.clone();
         let mut ids = Vec::new();
         let effect = mitsuami_reactive::effect(move || {
             // Backends title some items themselves (AppKit's Quit, GNOME's
@@ -299,7 +298,7 @@ impl Ui {
         let scope = mitsuami_reactive::Owner::current();
         let activate = self.menu_activate();
         let shown = self.tray_shown_reporter();
-        let weak = self.downgrade();
+        let weak = self.me.clone();
         let mut ids = Vec::new();
         // What the platform shows, so a change that leaves it the same
         // (a hidden item's title) isn't sent again; with the app info's
@@ -349,7 +348,7 @@ impl Ui {
         if let Some((_, replaced)) = self.inner.borrow_mut().tray_effect.replace((token, effect)) {
             replaced.dispose();
         }
-        let ui = self.downgrade();
+        let ui = self.me.clone();
         mitsuami_reactive::on_cleanup(move || {
             if let Some(ui) = ui.upgrade() {
                 ui.remove_tray(token);
@@ -387,7 +386,7 @@ impl Ui {
 
     /// What platforms call when the icon starts or stops showing.
     fn tray_shown_reporter(&self) -> Rc<dyn Fn(bool)> {
-        let weak = self.downgrade();
+        let weak = self.me.clone();
         Rc::new(move |shown| {
             if let Some(ui) = weak.upgrade() {
                 let signal = ui.inner.borrow().tray_shown;
@@ -465,7 +464,7 @@ impl Ui {
 
     /// What platforms call with the id of the item chosen.
     fn menu_activate(&self) -> Rc<dyn Fn(u32)> {
-        let weak = self.downgrade();
+        let weak = self.me.clone();
         let queue = self.inner.borrow().menu_queue.clone();
         Rc::new(move |id| {
             queue.borrow_mut().push_back(id);
@@ -485,7 +484,7 @@ impl Ui {
 struct Dismissing<F> {
     answer: F,
     dialog: DialogId,
-    services: Weak<RefCell<Box<dyn Services>>>,
+    core: Weak<Core>,
     answered: bool,
 }
 
@@ -506,8 +505,8 @@ impl<F> Drop for Dismissing<F> {
         if self.answered {
             return;
         }
-        if let Some(services) = self.services.upgrade() {
-            services.borrow_mut().dismiss(self.dialog);
+        if let Some(core) = self.core.upgrade() {
+            core.services.borrow_mut().dismiss(self.dialog);
         }
     }
 }

@@ -422,7 +422,7 @@ fn build_composed<W: CustomWidget>(
     let (target, weak) = (node.clone(), ui.downgrade());
     let emit = Rc::new(move |event: W::Event| {
         if let (Some(id), Some(ui)) = (target.get(), weak.upgrade()) {
-            ui.events().emit(id, UiEvent::Custom(AnyValue::new(event)));
+            ui.emit(id, UiEvent::Custom(AnyValue::new(event)));
         }
     });
     element.add_children(compose(Composed { props, emit, label }));

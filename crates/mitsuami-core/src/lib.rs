@@ -61,7 +61,7 @@ pub use surface::{NativeSurface, SurfaceHandle, SurfaceSize};
 pub use table::{Sort, Table, TableColumn, TableWithoutEach, TableWithoutKey};
 pub use tree::Tree;
 pub use tweak::Tweak;
-pub use ui::{NodeInfo, Ui, WeakUi};
+pub use ui::{Core, NodeInfo, Operations, Ui, WeakUi};
 pub use units::{Length, LengthExt, Spacing};
 pub use vector_icon::{PathStep, VectorIcon};
 pub use view::{AnyView, Callback, Children, Slot, View};

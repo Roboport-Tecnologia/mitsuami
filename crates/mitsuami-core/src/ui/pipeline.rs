@@ -6,13 +6,13 @@ use crate::a11y::{A11yAction, ActionError};
 use crate::command::{Command, EventValue, UiEvent};
 use crate::widget::{NodeId, Prop, WidgetKind};
 
-use super::{Fit, Inner, Ui};
+use super::{Core, Fit, Inner};
 
-impl Ui {
+impl Core {
     /// Drains native events and dispatches them to handlers. Handlers run in
     /// one reactive batch per event.
     pub fn process_events(&self) {
-        crate::task::with_current(self, || self.dispatch_events());
+        crate::task::with_current(&self.ui(), || self.dispatch_events());
     }
 
     fn dispatch_events(&self) {
@@ -182,7 +182,7 @@ impl Ui {
         for turn in 0..MAX_TURNS {
             // Tasks other threads woke run on the first turn only; one they
             // wake again meanwhile waits for the next tick (`task.rs`).
-            self.executor.run_ready(self, turn == 0);
+            self.executor.run_ready(&self.ui(), turn == 0);
             self.process_events();
             self.commit();
             // Views change with their sizes before anything is shown.
