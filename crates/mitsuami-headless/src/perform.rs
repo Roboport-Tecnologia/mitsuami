@@ -266,6 +266,14 @@ impl HeadlessBackend {
                 | WidgetKind::Tabs
                 | WidgetKind::DocumentTabs,
             ) => state.focus(id),
+            // A surface takes focus as a control does when it takes input,
+            // and the platforms' generic focus takes it then.
+            (A11yAction::Focus, WidgetKind::GpuSurface) => {
+                if find_prop!(state.nodes[&id].props, TakesInput) != Some(true) {
+                    return Err(ActionError::Unsupported);
+                }
+                state.focus(id);
+            }
             // A header sorts by its column: the same one the other way
             // round, another one ascending, as native tables do.
             (A11yAction::PressHeader(column), WidgetKind::Table) => {

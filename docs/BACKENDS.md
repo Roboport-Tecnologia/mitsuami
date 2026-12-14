@@ -275,7 +275,7 @@ A prop goes only on the kinds the tables below give it, which the core says as d
 
 | Prop | Notes |
 |---|---|
-| `TakesInput` | It takes focus (a click, Tab) and reports its keys and pointer as `SurfaceInput`. Report it back. |
+| `TakesInput` | It takes focus (a click, Tab, and assistive technology's `Focus` action, as a control does) and reports its keys and pointer as `SurfaceInput`. Report it back. |
 | `PointerLock` | Hide and hold the cursor, reporting its moves. Report what's in effect: `false` after the platform ended it. |
 | `KeyboardGrab` | Focus the surface and give it every key, the system's shortcuts too as far as the platform lets an app. Report what's in effect. |
 | `Cursor` | The cursor over it: the platform's own, none, an image at its scale with its hotspot in points, or a platform cursor by meaning (`System`; the arrow where the platform has none). Keep it on the node if the platform can't give it back. |

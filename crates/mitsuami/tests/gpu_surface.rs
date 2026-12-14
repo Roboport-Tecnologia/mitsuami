@@ -10,7 +10,7 @@ use mitsuami::core::UiCore;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use mitsuami::core::{Prop, WidgetKind};
+use mitsuami::core::{ActionError, Prop, WidgetKind};
 use mitsuami::prelude::*;
 use mitsuami::raw_window_handle::{HandleError, HasDisplayHandle, HasWindowHandle};
 use mitsuami_test::prelude::*;
@@ -407,6 +407,21 @@ async fn takes_no_focus_without_input(app: TestApp) {
     app.mount(|| Column::new().children((TextInput::new().a11y_label("Before"), surface_only())));
     app.settle().await;
     assert_eq!(app.ui().core().focus_order(app.window()), [app.get_by_label("Before").id()]);
+}
+
+/// Assistive technology focuses it when it takes input, as it focuses a
+/// control, and can't without.
+#[mitsuami_test::test]
+async fn takes_focus_from_assistive_technology(app: TestApp) {
+    let (_log, on_input) = input_log();
+    app.mount(move || Column::new().children((taking_input(on_input), surface_only().label("Plain"))));
+    app.settle().await;
+
+    app.get(screen()).focus().await;
+    app.expect(screen()).to_be_focused().await;
+
+    let plain = app.get_by_label("Plain").id();
+    assert_eq!(app.ui().core().perform(plain, &A11yAction::Focus), Err(ActionError::Unsupported));
 }
 
 fn surface_only() -> GpuSurface {
