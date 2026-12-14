@@ -264,6 +264,14 @@ pub fn layout_default(member: &str) -> Option<String> {
             None => "MIMI_JUSTIFY_AUTO".to_string(),
             Some(j) => panic!("a starting justification C's default doesn't name: {j:?}"),
         },
+        "alignContent" => match s.align_content {
+            None => "MIMI_JUSTIFY_AUTO".to_string(),
+            Some(j) => panic!("a starting line alignment C's default doesn't name: {j:?}"),
+        },
+        "display" => match s.display {
+            mitsuami::core::style::Display::Flex => "MIMI_DISPLAY_FLEX".to_string(),
+            other => panic!("a starting display C's default doesn't name: {other:?}"),
+        },
         "position" => match s.position {
             Position::Relative => "MIMI_POSITION_RELATIVE",
             Position::Absolute => "MIMI_POSITION_ABSOLUTE",

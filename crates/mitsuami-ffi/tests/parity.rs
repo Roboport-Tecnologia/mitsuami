@@ -468,6 +468,35 @@ async fn the_app_menus_and_tray_on_the_calls(app: TestApp) {
     assert_eq!(plugin.gaps(), Vec::<String>::new());
 }
 
+/// Styles with what C took last: lengths that are shares of the window,
+/// a track of its least content and one of its most, a wrapped flex's
+/// line alignment, block layout and a grid with no tracks. Set through the
+/// calls, the core has them as they were.
+#[mitsuami_test::test]
+async fn every_style_crosses_the_calls(app: TestApp) {
+    use mitsuami::core::style::{Display, Style, Track};
+    use mitsuami::core::{Justify, Length, WidgetKind};
+    let plugin = Plugin::attach(&app);
+    let styles = [
+        Style { width: Length::Vw(50.0), height: Length::Vh(20.0), ..Style::default() },
+        Style { min_width: Length::Vmin(10.0), max_width: Length::Vmax(90.0), ..Style::default() },
+        Style {
+            display: Display::Grid,
+            grid_template_columns: vec![Track::MinContent, Track::MaxContent, Track::Size(Length::Fr(1.0))],
+            ..Style::default()
+        },
+        Style { display: Display::Grid, ..Style::default() },
+        Style { flex_wrap: true, align_content: Some(Justify::SpaceBetween), ..Style::default() },
+        Style { display: Display::Block, ..Style::default() },
+    ];
+    for style in styles {
+        let node = plugin.ui.create(WidgetKind::Container, Vec::new());
+        plugin.ui.set_style(node, style.clone());
+        assert_eq!(app.ui().style(node), Some(style));
+    }
+    assert_eq!(plugin.gaps(), Vec::<String>::new());
+}
+
 #[mitsuami_test::test]
 async fn sizes_and_a_widgets_own_events_on_the_calls(app: TestApp) {
     use mitsuami::core::{AnyValue, Length, UiEvent};

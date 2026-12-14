@@ -588,6 +588,8 @@ fn layout(mask: MimiLayoutFlags) -> MimiLayoutInfo {
         gridColumn: MimiGridPlacement::default(),
         aspectRatio: 0.0,
         justifySelf: MIMI_ALIGN_AUTO,
+        display: MIMI_DISPLAY_FLEX,
+        alignContent: MIMI_JUSTIFY_AUTO,
     }
 }
 

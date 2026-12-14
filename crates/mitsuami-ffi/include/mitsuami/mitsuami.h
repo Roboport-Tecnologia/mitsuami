@@ -263,7 +263,28 @@ enum {
   /**
    * A fraction of a grid's free space: grid tracks only.
    */
-  MIMI_LENGTH_UNIT_FR = 7
+  MIMI_LENGTH_UNIT_FR = 7,
+  /**
+   * A percentage of the window's content's width.
+   */
+  MIMI_LENGTH_UNIT_VW = 8,
+  /**
+   * A percentage of the window's content's height.
+   */
+  MIMI_LENGTH_UNIT_VH = 9,
+  /**
+   * A percentage of the window's content's smaller side.
+   */
+  MIMI_LENGTH_UNIT_VMIN = 10,
+  /**
+   * A percentage of the window's content's larger side.
+   */
+  MIMI_LENGTH_UNIT_VMAX = 11,
+  /**
+   * Its content's least size: grid tracks only, as both a track's least and
+   * its most.
+   */
+  MIMI_LENGTH_UNIT_MIN_CONTENT = 12
 };
 
 /**
@@ -335,6 +356,26 @@ enum {
   MIMI_JUSTIFY_SPACE_BETWEEN = 5,
   MIMI_JUSTIFY_SPACE_AROUND = 6,
   MIMI_JUSTIFY_SPACE_EVENLY = 7
+};
+
+/**
+ * How a container lays out its children.
+ */
+typedef int32_t MimiDisplay;
+enum {
+  /**
+   * In a row or a column (`direction`).
+   */
+  MIMI_DISPLAY_FLEX = 0,
+  /**
+   * In a grid's tracks (`gridRows`, `gridColumns`).
+   */
+  MIMI_DISPLAY_GRID = 1,
+  /**
+   * One below the other, each as wide as the container, as a page's
+   * paragraphs.
+   */
+  MIMI_DISPLAY_BLOCK = 2
 };
 
 /**
@@ -1905,6 +1946,14 @@ typedef MimiFlags64 MimiLayoutFlags;
  * `justifySelf`: where a grid's child sits across its cell.
  */
 #define MIMI_LAYOUT_JUSTIFY_SELF_BIT ((MimiLayoutFlags)0x4000000)
+/**
+ * `display`: a flex box, a grid or a block.
+ */
+#define MIMI_LAYOUT_DISPLAY_BIT ((MimiLayoutFlags)0x8000000)
+/**
+ * `alignContent`: where a wrapped flex box's lines go across it.
+ */
+#define MIMI_LAYOUT_ALIGN_CONTENT_BIT ((MimiLayoutFlags)0x10000000)
 
 /**
  * `MimiTrayInfo`'s flags: none yet.
@@ -3435,6 +3484,16 @@ struct MimiLayoutInfo {
    * along the column).
    */
   MimiAlign justifySelf;
+  /**
+   * How it lays out its children. Setting a grid's tracks makes it a
+   * grid too, and none left a flex box again.
+   */
+  MimiDisplay display;
+  /**
+   * Where a wrapped flex box's lines go across it, and the room between
+   * them.
+   */
+  MimiJustify alignContent;
 };
 
 /**

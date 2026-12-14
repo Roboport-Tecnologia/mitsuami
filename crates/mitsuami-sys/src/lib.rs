@@ -182,6 +182,17 @@ pub const MIMI_LENGTH_UNIT_REM: MimiLengthUnit = 5;
 pub const MIMI_LENGTH_UNIT_MAX_CONTENT: MimiLengthUnit = 6;
 /// A fraction of a grid's free space: grid tracks only.
 pub const MIMI_LENGTH_UNIT_FR: MimiLengthUnit = 7;
+/// A percentage of the window's content's width.
+pub const MIMI_LENGTH_UNIT_VW: MimiLengthUnit = 8;
+/// A percentage of the window's content's height.
+pub const MIMI_LENGTH_UNIT_VH: MimiLengthUnit = 9;
+/// A percentage of the window's content's smaller side.
+pub const MIMI_LENGTH_UNIT_VMIN: MimiLengthUnit = 10;
+/// A percentage of the window's content's larger side.
+pub const MIMI_LENGTH_UNIT_VMAX: MimiLengthUnit = 11;
+/// Its content's least size: grid tracks only, as both a track's least and
+/// its most.
+pub const MIMI_LENGTH_UNIT_MIN_CONTENT: MimiLengthUnit = 12;
 
 /// The platform's own spacings, which follow its design: a length's
 /// `value` with `MIMI_LENGTH_UNIT_SPACING`.
@@ -227,6 +238,16 @@ pub const MIMI_JUSTIFY_STRETCH: MimiJustify = 4;
 pub const MIMI_JUSTIFY_SPACE_BETWEEN: MimiJustify = 5;
 pub const MIMI_JUSTIFY_SPACE_AROUND: MimiJustify = 6;
 pub const MIMI_JUSTIFY_SPACE_EVENLY: MimiJustify = 7;
+
+/// How a container lays out its children.
+pub type MimiDisplay = i32;
+/// In a row or a column (`direction`).
+pub const MIMI_DISPLAY_FLEX: MimiDisplay = 0;
+/// In a grid's tracks (`gridRows`, `gridColumns`).
+pub const MIMI_DISPLAY_GRID: MimiDisplay = 1;
+/// One below the other, each as wide as the container, as a page's
+/// paragraphs.
+pub const MIMI_DISPLAY_BLOCK: MimiDisplay = 2;
 
 /// How a node is placed.
 pub type MimiPosition = i32;
@@ -1245,6 +1266,10 @@ pub const MIMI_LAYOUT_GRID_COLUMN_BIT: MimiLayoutFlags = 0x1000000;
 pub const MIMI_LAYOUT_ASPECT_RATIO_BIT: MimiLayoutFlags = 0x2000000;
 /// `justifySelf`: where a grid's child sits across its cell.
 pub const MIMI_LAYOUT_JUSTIFY_SELF_BIT: MimiLayoutFlags = 0x4000000;
+/// `display`: a flex box, a grid or a block.
+pub const MIMI_LAYOUT_DISPLAY_BIT: MimiLayoutFlags = 0x8000000;
+/// `alignContent`: where a wrapped flex box's lines go across it.
+pub const MIMI_LAYOUT_ALIGN_CONTENT_BIT: MimiLayoutFlags = 0x10000000;
 
 /// `MimiTrayInfo`'s flags: none yet.
 pub type MimiTrayFlags = MimiFlags64;
@@ -2776,6 +2801,12 @@ pub struct MimiLayoutInfo {
     /// In a grid's cell, where it sits along the row (`alignSelf` is
     /// along the column).
     pub justifySelf: MimiAlign,
+    /// How it lays out its children. Setting a grid's tracks makes it a
+    /// grid too, and none left a flex box again.
+    pub display: MimiDisplay,
+    /// Where a wrapped flex box's lines go across it, and the room between
+    /// them.
+    pub alignContent: MimiJustify,
 }
 
 impl Default for MimiLayoutInfo {

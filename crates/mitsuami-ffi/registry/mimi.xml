@@ -77,6 +77,7 @@
         <type name="MimiLayoutDirection" category="enum"/>
         <type name="MimiAlign" category="enum"/>
         <type name="MimiJustify" category="enum"/>
+        <type name="MimiDisplay" category="enum"/>
         <type name="MimiPosition" category="enum"/>
         <type name="MimiMenuItemKind" category="enum"/>
         <type name="MimiMenuCheck" category="enum"/>
@@ -678,6 +679,8 @@
             <member mask="MIMI_LAYOUT_GRID_COLUMN_BIT" default="0,0"><type>MimiGridPlacement</type> <name>gridColumn</name></member>
             <member mask="MIMI_LAYOUT_ASPECT_RATIO_BIT" default="0"><type>float</type> <name>aspectRatio</name><comment>Its width over its height (16/9: 1.78), which a side the layout leaves free follows; 0: none.</comment></member>
             <member mask="MIMI_LAYOUT_JUSTIFY_SELF_BIT" default="MIMI_ALIGN_AUTO"><type>MimiAlign</type> <name>justifySelf</name><comment>In a grid's cell, where it sits along the row (`alignSelf` is along the column).</comment></member>
+            <member mask="MIMI_LAYOUT_DISPLAY_BIT" default="MIMI_DISPLAY_FLEX"><type>MimiDisplay</type> <name>display</name><comment>How it lays out its children. Setting a grid's tracks makes it a grid too, and none left a flex box again.</comment></member>
+            <member mask="MIMI_LAYOUT_ALIGN_CONTENT_BIT" default="MIMI_JUSTIFY_AUTO"><type>MimiJustify</type> <name>alignContent</name><comment>Where a wrapped flex box's lines go across it, and the room between them.</comment></member>
         </type>
         <type category="struct" name="MimiListCreateInfo">
             <comment>What `mimiCreateList` makes. Chain a `MimiLayoutInfo` on `next` to lay it out from the start.</comment>
@@ -1207,6 +1210,11 @@
         <enum value="5" name="MIMI_LENGTH_UNIT_REM" comment="The platform's body font size."/>
         <enum value="6" name="MIMI_LENGTH_UNIT_MAX_CONTENT" comment="The node's natural size: a list's least or most size, as high as its rows."/>
         <enum value="7" name="MIMI_LENGTH_UNIT_FR" comment="A fraction of a grid's free space: grid tracks only."/>
+        <enum value="8" name="MIMI_LENGTH_UNIT_VW" comment="A percentage of the window's content's width."/>
+        <enum value="9" name="MIMI_LENGTH_UNIT_VH" comment="A percentage of the window's content's height."/>
+        <enum value="10" name="MIMI_LENGTH_UNIT_VMIN" comment="A percentage of the window's content's smaller side."/>
+        <enum value="11" name="MIMI_LENGTH_UNIT_VMAX" comment="A percentage of the window's content's larger side."/>
+        <enum value="12" name="MIMI_LENGTH_UNIT_MIN_CONTENT" comment="Its content's least size: grid tracks only, as both a track's least and its most."/>
     </enums>
     <enums name="MimiSpacing" type="enum" comment="The platform's own spacings, which follow its design: a length's `value` with `MIMI_LENGTH_UNIT_SPACING`.">
         <enum value="0" name="MIMI_SPACING_NONE" comment=""/>
@@ -1240,6 +1248,11 @@
         <enum value="5" name="MIMI_JUSTIFY_SPACE_BETWEEN" comment=""/>
         <enum value="6" name="MIMI_JUSTIFY_SPACE_AROUND" comment=""/>
         <enum value="7" name="MIMI_JUSTIFY_SPACE_EVENLY" comment=""/>
+    </enums>
+    <enums name="MimiDisplay" type="enum" comment="How a container lays out its children.">
+        <enum value="0" name="MIMI_DISPLAY_FLEX" comment="In a row or a column (`direction`)."/>
+        <enum value="1" name="MIMI_DISPLAY_GRID" comment="In a grid's tracks (`gridRows`, `gridColumns`)."/>
+        <enum value="2" name="MIMI_DISPLAY_BLOCK" comment="One below the other, each as wide as the container, as a page's paragraphs."/>
     </enums>
     <enums name="MimiPosition" type="enum" comment="How a node is placed.">
         <enum value="0" name="MIMI_POSITION_RELATIVE" comment="In the flow, moved by `inset`."/>
@@ -1941,6 +1954,8 @@
         <enum value="0x1000000" name="MIMI_LAYOUT_GRID_COLUMN_BIT" comment="`gridColumn`: the grid columns a child of a grid takes."/>
         <enum value="0x2000000" name="MIMI_LAYOUT_ASPECT_RATIO_BIT" comment="`aspectRatio`: its width over its height, kept as it's laid out."/>
         <enum value="0x4000000" name="MIMI_LAYOUT_JUSTIFY_SELF_BIT" comment="`justifySelf`: where a grid's child sits across its cell."/>
+        <enum value="0x8000000" name="MIMI_LAYOUT_DISPLAY_BIT" comment="`display`: a flex box, a grid or a block."/>
+        <enum value="0x10000000" name="MIMI_LAYOUT_ALIGN_CONTENT_BIT" comment="`alignContent`: where a wrapped flex box's lines go across it."/>
     </enums>
     <enums name="MimiTrayFlagBits" type="bitmask">
     </enums>
@@ -3328,6 +3343,7 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <type name="MimiLayoutDirection"/>
             <type name="MimiAlign"/>
             <type name="MimiJustify"/>
+            <type name="MimiDisplay"/>
             <type name="MimiPosition"/>
             <type name="MimiMenuItemKind"/>
             <type name="MimiMenuCheck"/>

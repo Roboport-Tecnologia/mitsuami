@@ -6,9 +6,8 @@
 //! a plug-in's views through the calls). Each enum's values are matched
 //! both ways here, the model's side with no `_` arm, so a value the model
 //! gains doesn't build until the C API has it, or this table says it's a
-//! gap. What the C API has no value for is said in [`Laid::gaps`]: lengths
-//! that are shares of the window, a track of its least content, a wrapped
-//! flex's line alignment, block layout.
+//! gap. What the C API has no value for is said in [`Laid::gaps`]: a
+//! style's own scrolling, which C gives a scroll view.
 
 use mitsuami_model::style::{Align, Display, Edges, FlexDirection, GridPlacement, Justify, Position, Style, Track};
 use mitsuami_model::units::{Length, Spacing};
@@ -56,7 +55,9 @@ pub const ALL_BITS: sys::MimiLayoutFlags = sys::MIMI_LAYOUT_DIRECTION_BIT
     | sys::MIMI_LAYOUT_GRID_ROW_BIT
     | sys::MIMI_LAYOUT_GRID_COLUMN_BIT
     | sys::MIMI_LAYOUT_ASPECT_RATIO_BIT
-    | sys::MIMI_LAYOUT_JUSTIFY_SELF_BIT;
+    | sys::MIMI_LAYOUT_JUSTIFY_SELF_BIT
+    | sys::MIMI_LAYOUT_DISPLAY_BIT
+    | sys::MIMI_LAYOUT_ALIGN_CONTENT_BIT;
 
 // Each enum both ways. The model's side matches with no `_` arm.
 
@@ -137,6 +138,23 @@ fn position(value: sys::MimiPosition, what: &str) -> Result<Position, Refusal> {
         .ok_or_else(|| Refusal::of(what, "enum", format!("{what} is {value}, which isn't a MimiPosition")))
 }
 
+/// How a container lays out its children, as C has it: `None` is a flex
+/// box's display, hidden (`hidden`).
+fn display_value(display: Display) -> sys::MimiDisplay {
+    match display {
+        Display::Flex | Display::None => sys::MIMI_DISPLAY_FLEX,
+        Display::Grid => sys::MIMI_DISPLAY_GRID,
+        Display::Block => sys::MIMI_DISPLAY_BLOCK,
+    }
+}
+
+fn display(value: sys::MimiDisplay, what: &str) -> Result<Display, Refusal> {
+    [Display::Flex, Display::Grid, Display::Block]
+        .into_iter()
+        .find(|d| display_value(*d) == value)
+        .ok_or_else(|| Refusal::of(what, "enum", format!("{what} is {value}, which isn't a MimiDisplay")))
+}
+
 fn spacing_value(spacing: Spacing) -> sys::MimiSpacing {
     match spacing {
         Spacing::None => sys::MIMI_SPACING_NONE,
@@ -164,9 +182,10 @@ pub fn length_value(length: Length) -> Result<sys::MimiLength, &'static str> {
         Length::Rem(v) => of(sys::MIMI_LENGTH_UNIT_REM, v),
         Length::MaxContent => of(sys::MIMI_LENGTH_UNIT_MAX_CONTENT, 0.0),
         Length::Fr(v) => of(sys::MIMI_LENGTH_UNIT_FR, v),
-        Length::Vw(_) | Length::Vh(_) | Length::Vmin(_) | Length::Vmax(_) => {
-            Err("a length that's a share of the window")
-        }
+        Length::Vw(v) => of(sys::MIMI_LENGTH_UNIT_VW, v),
+        Length::Vh(v) => of(sys::MIMI_LENGTH_UNIT_VH, v),
+        Length::Vmin(v) => of(sys::MIMI_LENGTH_UNIT_VMIN, v),
+        Length::Vmax(v) => of(sys::MIMI_LENGTH_UNIT_VMAX, v),
     }
 }
 
@@ -189,6 +208,17 @@ pub fn length(l: sys::MimiLength, what: &str) -> Result<Length, Refusal> {
         sys::MIMI_LENGTH_UNIT_REM => Length::Rem(l.value),
         sys::MIMI_LENGTH_UNIT_MAX_CONTENT => Length::MaxContent,
         sys::MIMI_LENGTH_UNIT_FR => Length::Fr(l.value),
+        sys::MIMI_LENGTH_UNIT_VW => Length::Vw(l.value),
+        sys::MIMI_LENGTH_UNIT_VH => Length::Vh(l.value),
+        sys::MIMI_LENGTH_UNIT_VMIN => Length::Vmin(l.value),
+        sys::MIMI_LENGTH_UNIT_VMAX => Length::Vmax(l.value),
+        sys::MIMI_LENGTH_UNIT_MIN_CONTENT => {
+            return Err(Refusal::of(
+                &format!("{what}.unit"),
+                "min-content",
+                format!("{what}.unit is MIMI_LENGTH_UNIT_MIN_CONTENT, which only a grid track takes"),
+            ));
+        }
         other => {
             return Err(Refusal::of(
                 &format!("{what}.unit"),
@@ -237,12 +267,30 @@ pub fn track_value(track: &Track) -> Result<sys::MimiTrack, &'static str> {
         Track::Size(length) => (*length, *length),
         Track::MinMax(min, max) => (*min, *max),
         Track::MaxContent => (Length::MaxContent, Length::MaxContent),
-        Track::MinContent => return Err("a track of its least content"),
+        Track::MinContent => {
+            let least = sys::MimiLength { unit: sys::MIMI_LENGTH_UNIT_MIN_CONTENT, value: 0.0 };
+            return Ok(sys::MimiTrack { min: least, max: least });
+        }
     };
     Ok(sys::MimiTrack { min: length_value(min)?, max: length_value(max)? })
 }
 
 fn track(t: &sys::MimiTrack, what: &str) -> Result<Track, Refusal> {
+    let least = sys::MIMI_LENGTH_UNIT_MIN_CONTENT;
+    match (t.min.unit, t.max.unit) {
+        (a, b) if a == least && b == least => return Ok(Track::MinContent),
+        (a, b) if a == least || b == least => {
+            return Err(Refusal::of(
+                what,
+                "min-content",
+                format!(
+                    "{what} has MIMI_LENGTH_UNIT_MIN_CONTENT at one end: a track of its least content has it at both"
+                ),
+            ));
+        }
+        (sys::MIMI_LENGTH_UNIT_MAX_CONTENT, sys::MIMI_LENGTH_UNIT_MAX_CONTENT) => return Ok(Track::MaxContent),
+        _ => {}
+    }
     Ok(match (length(t.min, what)?, length(t.max, what)?) {
         // A fraction can't be a least size: `{fr, fr}` is CSS's plain
         // `1fr`, which starts from its content's least size.
@@ -398,6 +446,15 @@ pub fn changes(
         let hidden = l.hidden != sys::MIMI_FALSE;
         changes.push(Box::new(move |s| s.hidden = hidden));
     }
+    if on(sys::MIMI_LAYOUT_ALIGN_CONTENT_BIT) {
+        let value = justify(l.alignContent, &field("alignContent"))?;
+        changes.push(Box::new(move |s| s.align_content = value));
+    }
+    // After the tracks, which make it a grid or a flex box: said, it wins.
+    if on(sys::MIMI_LAYOUT_DISPLAY_BIT) {
+        let display = display(l.display, &field("display"))?;
+        changes.push(Box::new(move |s| s.display = display));
+    }
     Ok(changes)
 }
 
@@ -477,6 +534,8 @@ pub fn laid(style: &Style) -> Laid {
         gridColumn: placement_value(s.grid_column),
         aspectRatio: s.aspect_ratio.unwrap_or(0.0),
         justifySelf: align_value(s.justify_self),
+        display: display_value(s.display),
+        alignContent: justify_value(s.align_content),
         ..Default::default()
     };
     let mut tracks = |all: &[Track]| -> Vec<sys::MimiTrack> {
@@ -494,15 +553,6 @@ pub fn laid(style: &Style) -> Laid {
     let columns = tracks(&s.grid_template_columns);
     info.gridRowCount = u32::try_from(rows.len()).unwrap_or(u32::MAX);
     info.gridColumnCount = u32::try_from(columns.len()).unwrap_or(u32::MAX);
-    if s.display == Display::Grid && rows.is_empty() && columns.is_empty() {
-        gaps.push("a grid with no tracks of its own");
-    }
-    if s.align_content.is_some() {
-        gaps.push("a wrapped flex's line alignment (align-content)");
-    }
-    if s.display == Display::Block {
-        gaps.push("block layout");
-    }
     if s.scroll_x || s.scroll_y {
         gaps.push("a style's scrolling (a scroll view's, in C)");
     }
