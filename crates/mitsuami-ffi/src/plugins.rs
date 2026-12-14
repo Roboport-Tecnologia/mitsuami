@@ -509,7 +509,9 @@ fn load(path: &Path) -> Result<()> {
 /// which extensions it has: those in `MIMI_EXTENSION_PATH`'s folders, then
 /// those in `mitsuami/extensions` beside the library (or the program, if
 /// the API is linked into it), where an installed plug-in goes. Only
-/// absolute folders: never one that depends on the current folder. One that
+/// absolute folders, never one that depends on the current folder; and on
+/// Unix only folders and libraries that are the user's or root's and that
+/// no one else can write. One that
 /// doesn't load is said on stderr (there's no messenger yet) and left out,
 /// as is one whose extension an earlier one registered.
 pub(crate) fn discover() {
@@ -533,12 +535,21 @@ pub(crate) fn discover() {
                 continue;
             }
             let Ok(entries) = std::fs::read_dir(&folder) else { continue };
+            // Nor one that others can put a library in.
+            if let Err(why) = platform::only_ours(&folder) {
+                eprintln!("mitsuami: {}: {why}: its plug-ins aren't loaded", folder.display());
+                continue;
+            }
             let mut files: Vec<PathBuf> = entries
                 .filter_map(|e| e.ok().map(|e| e.path()))
                 .filter(|p| p.extension().is_some_and(|e| e == std::env::consts::DLL_EXTENSION))
                 .collect();
             files.sort();
             for file in files {
+                if let Err(why) = platform::only_ours(&file) {
+                    eprintln!("mitsuami: {}: {why}: it isn't loaded", file.display());
+                    continue;
+                }
                 if let Err(error) = load(&file) {
                     eprintln!("mitsuami: {}: {}", folder.display(), error.message);
                 }
@@ -572,6 +583,23 @@ mod platform {
         // started. A library named so can't be placed, and has no folder.
         let program = std::env::current_exe().ok()?;
         (program.is_absolute() && program.file_name() == path.file_name()).then_some(program)
+    }
+
+    /// An error unless `path` (a folder of plug-ins, or one) is the
+    /// user's or root's, and only its owner can write it: what the
+    /// library loads on its own is what the user or the system put there,
+    /// not what another account could.
+    pub fn only_ours(path: &Path) -> std::result::Result<(), String> {
+        use std::os::unix::fs::MetadataExt;
+        let meta = std::fs::metadata(path).map_err(|e| e.to_string())?;
+        let user = unsafe { libc::geteuid() };
+        if meta.uid() != 0 && meta.uid() != user {
+            return Err(format!("it's another user's (uid {})", meta.uid()));
+        }
+        if meta.mode() & 0o022 != 0 {
+            return Err(format!("others can write it (mode {:o})", meta.mode() & 0o7777));
+        }
+        Ok(())
     }
 
     /// The `mimiExtensionMain` of the library at `path`, loaded for good.
@@ -622,6 +650,13 @@ mod platform {
         fn GetProcAddress(module: *mut c_void, name: *const c_char) -> *mut c_void;
         fn GetModuleHandleExW(flags: u32, address: *const u16, module: *mut *mut c_void) -> i32;
         fn GetModuleFileNameW(module: *mut c_void, name: *mut u16, size: u32) -> u32;
+    }
+
+    /// Windows' folders are guarded by their access lists, which aren't
+    /// read here: where the library is installed is the installer's to
+    /// protect, as it is for the DLLs beside it.
+    pub fn only_ours(_: &Path) -> std::result::Result<(), String> {
+        Ok(())
     }
 
     /// The `mimiExtensionMain` of the library at `path`, loaded for good.

@@ -543,7 +543,11 @@ has; an app loads one it ships elsewhere with
 `mimiLoadExtensionLibrary(path)`. A plug-in's code runs, so the folders
 are absolute ones: a relative entry of `MIMI_EXTENSION_PATH` is passed
 over, and the library's own place comes from the system, never from the
-folder the app was started in. So installing an extension is putting a
+folder the app was started in. On Unix a folder, and each library in it,
+is the user's or root's and writable by its owner alone, or it's passed
+over, with why on stderr; on Windows that's left to the folder's access
+list. What an app loads itself, by path, is the app's to vouch for. So
+installing an extension is putting a
 file in a folder, and an app that needs one finds out as it always did:
 it asks which there are and enables them, or fails cleanly with
 `MIMI_ERROR_EXTENSION_NOT_PRESENT`.
