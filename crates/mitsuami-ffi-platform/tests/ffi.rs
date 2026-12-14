@@ -874,6 +874,13 @@ async fn a_test_chooses_in_menus_and_among_options(app: TestApp) {
     assert_eq!(perform(sidebar, MIMI_A11Y_ACTION_SIDEBAR_ITEM_MENU_ITEM_ROP, 9, None), MIMI_SUCCESS);
     app.settle().await;
     assert_eq!(heard(), [format!("menu {MIMI_MENU_TARGET_SIDEBAR_ITEM} item 9")]);
+    // Also with the sidebar folded away in a narrow window: Kirigami's
+    // read as disabled.
+    assert_eq!(mimiSetWindowSize(window, MimiExtent2Df { width: 300.0, height: 500.0 }), MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(perform(sidebar, MIMI_A11Y_ACTION_SIDEBAR_ITEM_MENU_ITEM_ROP, 9, None), MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(heard(), [format!("menu {MIMI_MENU_TARGET_SIDEBAR_ITEM} item 9")]);
 }
 
 /// A row: a text, "Item <key>".

@@ -250,7 +250,11 @@ impl KirigamiBackend {
         let action = {
             let state = self.state.borrow();
             let node = state.nodes.get(&id).ok_or(ActionError::UnknownNode)?;
-            if !node.widget.item().bool("enabled") {
+            // A sidebar folded away in a narrow window reads as disabled,
+            // though nothing disabled it: its items' menus still choose,
+            // as GTK's do.
+            let folded_sidebar = of == MenuOf::SidebarItem && matches!(node.widget, Widget::Sidebar { .. });
+            if !folded_sidebar && !node.widget.item().bool("enabled") {
                 return Err(ActionError::Disabled);
             }
             match (&node.widget, of) {
