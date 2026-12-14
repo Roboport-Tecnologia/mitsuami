@@ -7,7 +7,7 @@ use std::cell::Cell;
 use std::ffi::c_char;
 use std::rc::Rc;
 
-use mitsuami::core::{NodeId, Ui, View};
+use mitsuami::core::{NodeId, Ui, UiCore, View};
 use mitsuami::prelude::*;
 use mitsuami_calls::Calls;
 use mitsuami_ffi::*;
@@ -192,6 +192,71 @@ async fn sizes_and_a_widgets_own_events_on_the_calls(app: TestApp) {
     assert_eq!(got.get(), 7);
     assert_eq!(plugin.gaps(), Vec::<String>::new());
     owner.dispose();
+}
+
+#[mitsuami_test::test]
+async fn a_surface_and_services_on_the_calls(app: TestApp) {
+    use mitsuami::core::{KeyCode, MouseButton, Rect, SurfaceInput, UiEvent};
+    let plugin = Plugin::attach(&app);
+    // One Ui per instance, however often a plug-in asks.
+    let again = Calls::start(api(), mitsuami_sys::MimiInstance(plugin.instance.0));
+    assert!(std::ptr::eq(again.host::<Calls>().unwrap(), plugin.ui.host::<Calls>().unwrap()));
+
+    // A GPU surface hears keys, clicks and its window going inactive.
+    let input = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let active = Rc::new(Cell::new(None));
+    let (heard, seen_active) = (input.clone(), active.clone());
+    let surface = plugin.build(
+        GpuSurface::new()
+            .label("Screen")
+            .size(200.px(), 100.px())
+            .on_input(move |i| heard.borrow_mut().push(i))
+            .on_window_active(move |a| seen_active.set(Some(a))),
+    );
+    plugin.ui.set_prop(surface, mitsuami::core::Prop::TextCursor(Some(Rect::new(4.0, 6.0, 1.0, 16.0))));
+    app.mount(move || Adopt(surface));
+    app.settle().await;
+    let screen = app.get_by_role(Role::Image, "Screen");
+    screen.click_at(30.0, 40.0).await;
+    screen.press(Key::Char('a')).await;
+    let keys: Vec<(KeyCode, bool)> = input
+        .borrow()
+        .iter()
+        .filter_map(|i| match i {
+            SurfaceInput::Key { code, pressed, .. } => Some((*code, *pressed)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(keys, [(KeyCode::KeyA, true), (KeyCode::KeyA, false)]);
+    assert!(input.borrow().iter().any(|i| matches!(i, SurfaceInput::Button { button: MouseButton::Primary, .. })));
+    app.ui().core().events().emit(app.window(), UiEvent::WindowActiveChanged(false));
+    app.settle().await;
+    assert_eq!(active.get(), Some(false));
+
+    // An open dialog and the clipboard answer the plug-in's futures.
+    let opened = Rc::new(std::cell::RefCell::new(None));
+    let got = opened.clone();
+    let ui = plugin.ui.clone();
+    plugin.ui.spawn_local(async move {
+        *got.borrow_mut() = Some(ui.open_file(None, OpenFile::new()).await);
+    });
+    app.settle().await;
+    let asked = app.services().take_open_file().expect("an open dialog");
+    asked.respond(Some(vec!["/tmp/a.txt".into()]));
+    app.settle().await;
+    assert_eq!(*opened.borrow(), Some(Some(vec![std::path::PathBuf::from("/tmp/a.txt")])));
+    app.services().set_clipboard("pasted");
+    let pasted = Rc::new(std::cell::RefCell::new(None));
+    let got = pasted.clone();
+    let ui = plugin.ui.clone();
+    plugin.ui.spawn_local(async move {
+        *got.borrow_mut() = Some(ui.clipboard_text().await);
+    });
+    app.settle().await;
+    assert_eq!(*pasted.borrow(), Some(Some("pasted".to_owned())));
+    // This test's library has no platform extension to give a surface's
+    // handles: the one gap, which a host's library hasn't.
+    assert_eq!(plugin.gaps(), ["a GPU surface's handles, which the instance's surface extension gives"]);
 }
 
 mitsuami_test::main!();

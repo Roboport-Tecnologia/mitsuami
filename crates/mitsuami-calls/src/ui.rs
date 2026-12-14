@@ -18,10 +18,12 @@ use mitsuami_model::backend::{FontSizes, PlatformMetrics, Toolkit};
 use mitsuami_model::command::{EventValue, UiEvent};
 use mitsuami_model::draw::Color;
 use mitsuami_model::geometry::{Insets, Point, Rect, Size, WindowSize};
+use mitsuami_model::input::{KeyCode, Modifiers, MouseButton, ScrollDelta, SurfaceInput};
 use mitsuami_model::services::{
-    Alert, Launch, MenuBar, Notification, OpenFile, Reopen, SaveFile, ServiceError, TrayIcon,
+    Alert, Launch, MenuBar, Notification, OpenFile, Reopen, Reply, SaveFile, ServiceError, TrayIcon, reply_future,
 };
 use mitsuami_model::style::Style;
+use mitsuami_model::surface::SurfaceSize;
 use mitsuami_model::task::{Executor, Sleep, TaskHandle};
 use mitsuami_model::ui::{Answer, Handler, LocalFuture, Operations, Ui};
 use mitsuami_model::units::SpacingScale;
@@ -53,6 +55,10 @@ pub struct Calls {
     next_observer: std::cell::Cell<u64>,
     reporting: RefCell<std::collections::HashSet<NodeId>>,
     sizes: RefCell<HashMap<NodeId, Size>>,
+    /// GPU surfaces, which hear their window go active and inactive, as on
+    /// the core, and the windows listened to for them.
+    surfaces: RefCell<Vec<NodeId>>,
+    windows_heard: RefCell<std::collections::HashSet<NodeId>>,
 }
 
 /// A size a view watches: the node its target gives now, and the signal.
@@ -70,8 +76,27 @@ struct Listener {
 }
 
 impl Calls {
-    /// A `Ui` over `api`'s calls into `instance`, whose run has started.
+    /// The `Ui` over `api`'s calls into `instance`, whose run has started:
+    /// one per instance, made by the first call and given again by the
+    /// others while it lives.
     pub fn start(api: &'static sys::Api, instance: sys::MimiInstance) -> Ui {
+        thread_local! {
+            static STARTED: RefCell<HashMap<u64, Weak<Calls>>> = RefCell::default();
+        }
+        if let Some(calls) = STARTED.with(|s| s.borrow().get(&instance.0).and_then(Weak::upgrade)) {
+            return Ui::from_operations(calls);
+        }
+        let ui = Calls::make(api, instance);
+        let calls = ui.host::<Calls>().expect("just made").me.clone();
+        STARTED.with(|s| {
+            let mut started = s.borrow_mut();
+            started.retain(|_, c| c.strong_count() > 0);
+            started.insert(instance.0, calls);
+        });
+        ui
+    }
+
+    fn make(api: &'static sys::Api, instance: sys::MimiInstance) -> Ui {
         let calls = Rc::new_cyclic(|me| Calls {
             api,
             instance,
@@ -88,6 +113,8 @@ impl Calls {
             next_observer: std::cell::Cell::new(1),
             reporting: RefCell::default(),
             sizes: RefCell::default(),
+            surfaces: RefCell::default(),
+            windows_heard: RefCell::default(),
         });
         // A task woken (by another thread too) is polled from a posted
         // callback, on the instance's thread.
@@ -153,7 +180,39 @@ impl Calls {
         }
         self.executor.run_ready(&ui, true);
         self.watch_sizes();
+        self.watch_windows();
         self.arm_timer();
+    }
+
+    /// Listens to each GPU surface's window, once the surface is in one:
+    /// its going active or inactive goes to the surface's handlers too.
+    fn watch_windows(&self) {
+        let surfaces = self.surfaces.borrow().clone();
+        for surface in surfaces {
+            let Some(window) = self.window_of(surface) else { continue };
+            if !self.windows_heard.borrow_mut().insert(window) {
+                continue;
+            }
+            let me = self.me.clone();
+            let forward: Handler = Rc::new(move |event: &UiEvent| {
+                let Some(calls) = me.upgrade() else { return };
+                if !matches!(event, UiEvent::WindowActiveChanged(_)) {
+                    return;
+                }
+                let surfaces = calls.surfaces.borrow().clone();
+                for surface in surfaces {
+                    if calls.window_of(surface) == Some(window) {
+                        let handlers = calls.handlers.borrow().get(&surface).cloned().unwrap_or_default();
+                        handlers.iter().for_each(|h| h(event));
+                    }
+                }
+            });
+            let listener = Box::into_raw(Box::new(Listener { calls: self.me.clone(), id: window, handler: forward }))
+                as *mut c_void;
+            if unsafe { (self.api.mimiAddNodeListener)(node(window), Some(listen), listener) } != sys::MIMI_SUCCESS {
+                drop(unsafe { Box::from_raw(listener as *mut Listener) });
+            }
+        }
     }
 
     /// Asks the C API for posted work: tasks, emitted events.
@@ -204,6 +263,8 @@ impl Calls {
 
     /// A node is gone: what's kept about it goes.
     fn forget(&self, id: NodeId) {
+        self.surfaces.borrow_mut().retain(|s| *s != id);
+        self.windows_heard.borrow_mut().remove(&id);
         self.handlers.borrow_mut().remove(&id);
         self.reporting.borrow_mut().remove(&id);
         self.sizes.borrow_mut().remove(&id);
@@ -334,13 +395,127 @@ unsafe fn decode(event: &sys::MimiEventDataBaseHeader) -> Option<Option<UiEvent>
             UiEvent::Hover(as_!(sys::MimiEventDataHoverChanged).hovered != sys::MIMI_FALSE)
         }
         sys::MIMI_TYPE_EVENT_DATA_WINDOW_CLOSE_REQUESTED => UiEvent::WindowCloseRequested,
+        sys::MIMI_TYPE_EVENT_DATA_WINDOW_RESIZED => {
+            let size = as_!(sys::MimiEventDataWindowResized).size;
+            UiEvent::WindowResized(Size::new(size.width, size.height))
+        }
+        sys::MIMI_TYPE_EVENT_DATA_WINDOW_FRAME_CHANGED => {
+            let e = as_!(sys::MimiEventDataWindowFrameChanged);
+            UiEvent::FrameChanged(mitsuami_model::geometry::WindowFrame {
+                position: (e.hasPosition != sys::MIMI_FALSE).then(|| Point::new(e.frame.offset.x, e.frame.offset.y)),
+                size: Size::new(e.frame.extent.width, e.frame.extent.height),
+            })
+        }
+        sys::MIMI_TYPE_EVENT_DATA_WINDOW_ACTIVE_CHANGED => {
+            UiEvent::WindowActiveChanged(as_!(sys::MimiEventDataWindowActiveChanged).active != sys::MIMI_FALSE)
+        }
+        sys::MIMI_TYPE_EVENT_DATA_SURFACE_RESIZED => {
+            let s = as_!(sys::MimiEventDataSurfaceResized).size;
+            UiEvent::SurfaceResized(SurfaceSize { width: s.width, height: s.height, scale: s.scale })
+        }
+        sys::MIMI_TYPE_EVENT_DATA_POINTER_LOCK_ENDED => UiEvent::PointerLockEnded,
+        sys::MIMI_TYPE_EVENT_DATA_KEYBOARD_GRAB_ENDED => UiEvent::KeyboardGrabEnded,
+        sys::MIMI_TYPE_EVENT_DATA_SURFACE_KEY => {
+            let k = as_!(sys::MimiEventDataSurfaceKey);
+            UiEvent::SurfaceInput(SurfaceInput::Key {
+                code: table::key_code(k.keyCode).unwrap_or(KeyCode::Unidentified),
+                native: k.nativeCode,
+                pressed: k.pressed != sys::MIMI_FALSE,
+                repeat: k.repeat != sys::MIMI_FALSE,
+                modifiers: modifiers(k.modifiers),
+                text: (!k.text.is_null()).then(|| text(k.text)),
+                unmodified: char::from_u32(k.unmodified).filter(|c| *c != '\0'),
+            })
+        }
+        sys::MIMI_TYPE_EVENT_DATA_SURFACE_TEXT => {
+            UiEvent::SurfaceInput(SurfaceInput::Text(text(as_!(sys::MimiEventDataSurfaceText).text)))
+        }
+        sys::MIMI_TYPE_EVENT_DATA_SURFACE_PREEDIT => {
+            let p = as_!(sys::MimiEventDataSurfacePreedit);
+            UiEvent::SurfaceInput(SurfaceInput::Preedit { text: text(p.text), cursor: usize::try_from(p.cursor).ok() })
+        }
+        sys::MIMI_TYPE_EVENT_DATA_SURFACE_DELETE_SURROUNDING => {
+            let d = as_!(sys::MimiEventDataSurfaceDeleteSurrounding);
+            UiEvent::SurfaceInput(SurfaceInput::DeleteSurrounding {
+                before: d.before as usize,
+                after: d.after as usize,
+            })
+        }
+        sys::MIMI_TYPE_EVENT_DATA_SURFACE_POINTER_MOVED => {
+            let m = as_!(sys::MimiEventDataSurfacePointerMoved);
+            UiEvent::SurfaceInput(SurfaceInput::PointerMoved {
+                position: Point::new(m.position.x, m.position.y),
+                modifiers: modifiers(m.modifiers),
+            })
+        }
+        sys::MIMI_TYPE_EVENT_DATA_SURFACE_POINTER_LEFT => UiEvent::SurfaceInput(SurfaceInput::PointerLeft),
+        sys::MIMI_TYPE_EVENT_DATA_SURFACE_BUTTON => {
+            let b = as_!(sys::MimiEventDataSurfaceButton);
+            let button = match b.button {
+                sys::MIMI_MOUSE_BUTTON_OTHER => MouseButton::Other(u16::try_from(b.otherButton).unwrap_or(u16::MAX)),
+                other => table::mouse_button(other)?,
+            };
+            UiEvent::SurfaceInput(SurfaceInput::Button {
+                button,
+                pressed: b.pressed != sys::MIMI_FALSE,
+                position: Point::new(b.position.x, b.position.y),
+                modifiers: modifiers(b.modifiers),
+            })
+        }
+        sys::MIMI_TYPE_EVENT_DATA_SURFACE_SCROLL => {
+            let s = as_!(sys::MimiEventDataSurfaceScroll);
+            let (x, y) = (s.delta.x, s.delta.y);
+            let delta = if s.unit == sys::MIMI_SCROLL_UNIT_LINES {
+                ScrollDelta::Lines { x, y }
+            } else {
+                ScrollDelta::Points { x, y }
+            };
+            UiEvent::SurfaceInput(SurfaceInput::Scroll { delta, modifiers: modifiers(s.modifiers) })
+        }
+        sys::MIMI_TYPE_EVENT_DATA_SURFACE_MOTION => {
+            let m = as_!(sys::MimiEventDataSurfaceMotion);
+            UiEvent::SurfaceInput(SurfaceInput::Motion { dx: m.delta.x, dy: m.delta.y })
+        }
+        sys::MIMI_TYPE_EVENT_DATA_SURFACE_RAW_MOTION => {
+            let m = as_!(sys::MimiEventDataSurfaceRawMotion);
+            UiEvent::SurfaceInput(SurfaceInput::RawMotion { dx: m.delta.x, dy: m.delta.y })
+        }
         _ => return None,
     }))
+}
+
+/// The keys held, as the model has them.
+fn modifiers(flags: sys::MimiKeyModifierFlags) -> Modifiers {
+    Modifiers {
+        shift: flags & sys::MIMI_KEY_MODIFIER_SHIFT_BIT != 0,
+        control: flags & sys::MIMI_KEY_MODIFIER_CONTROL_BIT != 0,
+        alt: flags & sys::MIMI_KEY_MODIFIER_ALT_BIT != 0,
+        meta: flags & sys::MIMI_KEY_MODIFIER_META_BIT != 0,
+    }
 }
 
 unsafe extern "C" fn listen(event: *const sys::MimiEventDataBaseHeader, user_data: *mut c_void) {
     let Some(event) = (unsafe { event.as_ref() }) else { return };
     let listener = user_data as *mut Listener;
+    // A surface is ready: acquired through the calls, with its handles.
+    if event.r#type == sys::MIMI_TYPE_EVENT_DATA_SURFACE_READY {
+        let ready = unsafe { &*(event as *const _ as *const sys::MimiEventDataSurfaceReady) };
+        let listener = unsafe { &*listener };
+        let Some(calls) = listener.calls.upgrade() else { return };
+        let Some(surface) = crate::surface::acquire(calls.api, calls.instance, node(listener.id)) else {
+            calls.gap("a GPU surface's handles, which the instance's surface extension gives");
+            return;
+        };
+        let s = ready.size;
+        surface.set_size(SurfaceSize { width: s.width, height: s.height, scale: s.scale });
+        let ui = calls.ui();
+        let event = UiEvent::SurfaceReady(surface);
+        mitsuami_model::task::with_current(&ui, || {
+            mitsuami_model::reactive::batch(|| (listener.handler)(&event));
+        });
+        calls.run_tasks();
+        return;
+    }
     if event.r#type == sys::MIMI_TYPE_EVENT_DATA_NODE_RESIZED {
         let resized = unsafe { &*(event as *const _ as *const sys::MimiEventDataNodeResized) };
         let listener = unsafe { &*listener };
@@ -366,7 +541,12 @@ unsafe extern "C" fn listen(event: *const sys::MimiEventDataBaseHeader, user_dat
             });
             calls.run_tasks();
         }
-        None => {}
+        None => {
+            let listener = unsafe { &*listener };
+            if let Some(calls) = listener.calls.upgrade() {
+                calls.gap(format!("a node's event of type {}", event.r#type));
+            }
+        }
     }
 }
 
@@ -409,6 +589,15 @@ impl Calls {
                 }
                 self.ok(unsafe { (api.mimiSetNumberRange)(n, min, max, step) });
             }
+            Carried::Call(_) if matches!(prop, Prop::TextCursor(_)) => {
+                let Prop::TextCursor(rect) = &prop else { unreachable!() };
+                let rect = rect.map(|r| sys::MimiRect2Df {
+                    offset: sys::MimiOffset2Df { x: r.origin.x, y: r.origin.y },
+                    extent: sys::MimiExtent2Df { width: r.size.width, height: r.size.height },
+                });
+                let at = rect.as_ref().map_or(std::ptr::null(), |r| r as *const _);
+                self.ok(unsafe { (api.mimiSetTextCursor)(n, at) });
+            }
             Carried::Call(call) => self.gap(format!("{} by {call}", prop_name(&prop))),
             Carried::Made(how) => self.gap(format!("{} as {how} sets it", prop_name(&prop))),
             Carried::Elsewhere(why) => self.gap(format!("{}: {why}", prop_name(&prop))),
@@ -418,6 +607,123 @@ impl Calls {
         let held = props.entry(id).or_default();
         held.retain(|p| p.key() != prop.key());
         held.push(prop);
+    }
+}
+
+/// What waits for a request's answer.
+enum Answered {
+    Clipboard(Reply<Option<String>>),
+    Open(Reply<Option<Vec<std::path::PathBuf>>>),
+    Save(Reply<Option<std::path::PathBuf>>),
+}
+
+impl Answered {
+    /// The answer when the request couldn't be made, or was cancelled.
+    fn none(self) {
+        match self {
+            Answered::Clipboard(reply) => reply(None),
+            Answered::Open(reply) => reply(None),
+            Answered::Save(reply) => reply(None),
+        }
+    }
+}
+
+impl Calls {
+    /// Waits for `request`'s answer, which goes to `answered`; made
+    /// `false`, it's answered now, with nothing.
+    fn answered_by(&self, made: sys::MimiResult, request: sys::MimiRequest, answered: Answered) {
+        if made != sys::MIMI_SUCCESS {
+            return answered.none();
+        }
+        let data = Box::into_raw(Box::new(answered)) as *mut c_void;
+        if unsafe { (self.api.mimiSetRequestListener)(request, Some(answer), data) } != sys::MIMI_SUCCESS {
+            unsafe { Box::from_raw(data as *mut Answered) }.none();
+        }
+    }
+}
+
+/// A request's answer: once, after which its listener's data goes.
+unsafe extern "C" fn answer(event: *const sys::MimiEventDataBaseHeader, data: *mut c_void) {
+    let Some(event) = (unsafe { event.as_ref() }) else { return };
+    let answered = unsafe { Box::from_raw(data as *mut Answered) };
+    let text = |p: *const std::ffi::c_char| {
+        (!p.is_null()).then(|| unsafe { std::ffi::CStr::from_ptr(p) }.to_string_lossy().into_owned())
+    };
+    match (event.r#type, *answered) {
+        (sys::MIMI_TYPE_EVENT_DATA_CLIPBOARD_TEXT_RECEIVED, Answered::Clipboard(reply)) => {
+            let e = unsafe { &*(event as *const _ as *const sys::MimiEventDataClipboardTextReceived) };
+            reply((e.outcome == sys::MIMI_REQUEST_OUTCOME_COMPLETED).then(|| text(e.text)).flatten());
+        }
+        (sys::MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED, answered) => {
+            let e = unsafe { &*(event as *const _ as *const sys::MimiEventDataFileDialogAnswered) };
+            let paths: Vec<std::path::PathBuf> =
+                if e.outcome == sys::MIMI_REQUEST_OUTCOME_COMPLETED && !e.paths.is_null() {
+                    (0..e.pathCount as usize).filter_map(|i| path(unsafe { *e.paths.add(i) })).collect()
+                } else {
+                    Vec::new()
+                };
+            match answered {
+                Answered::Open(reply) => reply((!paths.is_empty()).then_some(paths)),
+                Answered::Save(reply) => reply(paths.into_iter().next()),
+                other => other.none(),
+            }
+        }
+        (_, answered) => answered.none(),
+    }
+}
+
+/// A path's bytes, as the C API gives them.
+fn path(bytes: *const std::ffi::c_char) -> Option<std::path::PathBuf> {
+    if bytes.is_null() {
+        return None;
+    }
+    let bytes = unsafe { std::ffi::CStr::from_ptr(bytes) }.to_bytes();
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        Some(std::path::PathBuf::from(std::ffi::OsStr::from_bytes(bytes)))
+    }
+    #[cfg(not(unix))]
+    {
+        Some(std::path::PathBuf::from(String::from_utf8_lossy(bytes).into_owned()))
+    }
+}
+
+/// A dialog's filters as the C API takes them, alive as long as this is.
+struct Filters {
+    _names: Vec<CString>,
+    _extensions: Vec<Vec<CString>>,
+    _pointers: Vec<Vec<*const std::ffi::c_char>>,
+    filters: Vec<sys::MimiFileFilter>,
+}
+
+impl Filters {
+    fn new(filters: &[mitsuami_model::services::FileFilter]) -> Filters {
+        let names: Vec<CString> = filters.iter().map(|f| c(&f.name)).collect();
+        let extensions: Vec<Vec<CString>> =
+            filters.iter().map(|f| f.extensions.iter().map(|e| c(e)).collect()).collect();
+        let pointers: Vec<Vec<*const std::ffi::c_char>> =
+            extensions.iter().map(|e| e.iter().map(|e| e.as_ptr()).collect()).collect();
+        let filters = names
+            .iter()
+            .zip(&pointers)
+            .map(|(name, extensions)| sys::MimiFileFilter {
+                r#type: sys::MIMI_TYPE_FILE_FILTER,
+                name: name.as_ptr(),
+                extensionCount: u32::try_from(extensions.len()).unwrap_or(u32::MAX),
+                extensions: extensions.as_ptr(),
+                ..Default::default()
+            })
+            .collect();
+        Filters { _names: names, _extensions: extensions, _pointers: pointers, filters }
+    }
+
+    fn count(&self) -> u32 {
+        u32::try_from(self.filters.len()).unwrap_or(u32::MAX)
+    }
+
+    fn as_ptr(&self) -> *const sys::MimiFileFilter {
+        if self.filters.is_empty() { std::ptr::null() } else { self.filters.as_ptr() }
     }
 }
 
@@ -526,6 +832,10 @@ impl Operations for Calls {
     }
 
     fn add_handler(&self, id: NodeId, handler: Handler) {
+        if self.kind(id) == Some(WidgetKind::GpuSurface) && !self.surfaces.borrow().contains(&id) {
+            self.surfaces.borrow_mut().push(id);
+            self.post();
+        }
         self.handlers.borrow_mut().entry(id).or_default().push(handler.clone());
         let listener = Box::into_raw(Box::new(Listener { calls: self.me.clone(), id, handler })) as *mut c_void;
         let result = unsafe { (self.api.mimiAddNodeListener)(node(id), Some(listen), listener) };
@@ -792,8 +1102,11 @@ impl Operations for Calls {
     }
 
     fn clipboard_text(&self) -> Answer<Option<String>> {
-        self.gap("the clipboard's text as a future");
-        Box::pin(std::future::ready(None))
+        let (reply, answer) = reply_future::<Option<String>>();
+        let mut request = sys::MimiRequest::NULL;
+        let made = unsafe { (self.api.mimiRequestClipboardText)(self.instance, std::ptr::null_mut(), &mut request) };
+        self.answered_by(made, request, Answered::Clipboard(reply));
+        Box::pin(answer)
     }
 
     fn set_clipboard_text(&self, _text: &str) -> Answer<Result<(), ServiceError>> {
@@ -806,14 +1119,54 @@ impl Operations for Calls {
         Box::pin(std::future::pending())
     }
 
-    fn open_file(&self, _parent: Option<NodeId>, _request: OpenFile) -> Answer<Option<Vec<std::path::PathBuf>>> {
-        self.gap("an open dialog as a future");
-        Box::pin(std::future::ready(None))
+    fn open_file(&self, parent: Option<NodeId>, request: OpenFile) -> Answer<Option<Vec<std::path::PathBuf>>> {
+        let (reply, answer) = reply_future::<Option<Vec<std::path::PathBuf>>>();
+        let filters = Filters::new(&request.filters);
+        let (title, start) =
+            (request.title.as_deref().map(c), request.start_folder.as_ref().map(|p| c(&p.to_string_lossy())));
+        let mut flags = 0;
+        if request.multiple {
+            flags |= sys::MIMI_OPEN_FILE_DIALOG_MULTIPLE_BIT;
+        }
+        if request.directories {
+            flags |= sys::MIMI_OPEN_FILE_DIALOG_FOLDERS_BIT;
+        }
+        let info = sys::MimiOpenFileDialogInfo {
+            r#type: sys::MIMI_TYPE_OPEN_FILE_DIALOG_INFO,
+            window: parent.and_then(|p| self.window_of(p)).map_or(sys::MimiNode::NULL, node),
+            flags,
+            title: title.as_ref().map_or(std::ptr::null(), |t| t.as_ptr()),
+            startFolder: start.as_ref().map_or(std::ptr::null(), |t| t.as_ptr()),
+            filterCount: filters.count(),
+            filters: filters.as_ptr(),
+            ..Default::default()
+        };
+        let mut handle = sys::MimiRequest::NULL;
+        let made = unsafe { (self.api.mimiShowOpenFileDialog)(self.instance, &info, &mut handle) };
+        self.answered_by(made, handle, Answered::Open(reply));
+        Box::pin(answer)
     }
 
-    fn save_file(&self, _parent: Option<NodeId>, _request: SaveFile) -> Answer<Option<std::path::PathBuf>> {
-        self.gap("a save dialog as a future");
-        Box::pin(std::future::ready(None))
+    fn save_file(&self, parent: Option<NodeId>, request: SaveFile) -> Answer<Option<std::path::PathBuf>> {
+        let (reply, answer) = reply_future::<Option<std::path::PathBuf>>();
+        let filters = Filters::new(&request.filters);
+        let title = request.title.as_deref().map(c);
+        let name = request.default_name.as_deref().map(c);
+        let start = request.start_folder.as_ref().map(|p| c(&p.to_string_lossy()));
+        let info = sys::MimiSaveFileDialogInfo {
+            r#type: sys::MIMI_TYPE_SAVE_FILE_DIALOG_INFO,
+            window: parent.and_then(|p| self.window_of(p)).map_or(sys::MimiNode::NULL, node),
+            title: title.as_ref().map_or(std::ptr::null(), |t| t.as_ptr()),
+            name: name.as_ref().map_or(std::ptr::null(), |t| t.as_ptr()),
+            startFolder: start.as_ref().map_or(std::ptr::null(), |t| t.as_ptr()),
+            filterCount: filters.count(),
+            filters: filters.as_ptr(),
+            ..Default::default()
+        };
+        let mut handle = sys::MimiRequest::NULL;
+        let made = unsafe { (self.api.mimiShowSaveFileDialog)(self.instance, &info, &mut handle) };
+        self.answered_by(made, handle, Answered::Save(reply));
+        Box::pin(answer)
     }
 
     fn trash(&self, _parent: Option<NodeId>, _paths: Vec<std::path::PathBuf>) -> Answer<Result<(), ServiceError>> {
