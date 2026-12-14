@@ -1273,24 +1273,22 @@ and which bindings write in their own language over these calls.
 | The platform extensions and `MIMI_ROP_testing` | yes | yes | yes | lists, enables and acquires a surface; calls none of their functions | yes, tweaks, native views and the app-wide choices too |
 | Embedded mode (`tests/embedded.rs`) | yes | yes | yes | yes | refused, as designed (§6) |
 | The header and `examples/counter.c`, warnings as errors | | `cc`, `c++` | | Apple clang, C99 and C11 | MSVC: default C, C11, C17, C++17 |
-| Plug-ins: registering and the calls of §10 (`tests/plugins.rs`) | yes | | | | |
-| Plug-ins: the loader and discovery | yes | yes | | type-checks | type-checks |
-| `MIMI_ROP_extras` as a plug-in | yes | yes, through libmitsuami's wrappers | | | |
-| `MIMI_BTV_editor` as a plug-in | yes | yes, on Wayland, where it draws | | | |
+| Plug-ins: registering and the calls of §10 (`tests/plugins.rs`) | yes | yes | yes | yes | yes, unelevated |
+| Plug-ins: the loader and discovery | yes | yes | yes | yes | yes, unelevated |
+| The calls (`tests/parity.rs`) | yes, 15 tests | the first 8 | the first 8 | the first 8 | the first 8 |
+| `MIMI_ROP_extras` as a plug-in | yes | yes | yes | yes | yes |
+| `MIMI_BTV_editor` as a plug-in, drawing | yes | yes, on Wayland | | yes | yes, on Win32 |
 
 Empty is not run. libmitsuami's packaging test builds and runs C and C++
-apps on the core on Linux, macOS and Windows; with plug-ins, on Linux
-only. As extensions built into the library, extras and the editor passed
-on AppKit and WinUI before they were plug-ins: what's untried there is
-the loader, not them.
+apps on the core, with extras' plug-in installed and without, on Linux,
+macOS and Windows.
 
 Known to be missing where it hasn't run:
 
-- On Windows, a program CMake builds against a copy of the DLL has no
-  `mitsuami/extensions` beside that copy (`cmake/mitsuamiHelpers.cmake`
-  in libmitsuami copies the DLL alone).
-- The editor's X11, AppKit and Win32 surface handles are untried: it has
-  drawn on Wayland only.
+- An elevated process on Windows, which takes no folders from its
+  environment (§10): checked by hand only, unelevated.
+- The editor's X11 surface handles are untried: on Linux it has drawn on
+  Wayland only.
 - GTK's private test display (Broadway) has no GPU surface, so a plug-in
   that draws on one is tested there without its renderer, as headless.
   Drawing is tested with `MITSUAMI_SHOW_WINDOWS=1`, on a compositor.
@@ -1299,14 +1297,7 @@ Known to be missing where it hasn't run:
 
 In the order it's needed.
 
-**1. Run the loader everywhere.** Native runs of `tests/plugins.rs`'s
-calls and of a loaded plug-in on AppKit, WinUI and Kirigami, with
-libmitsuami's packaging test installing extras' plug-in on macOS and
-Windows. The CMake helper copies `mitsuami/extensions` with the DLL. On
-Windows, decide whether discovery reads the folder's access list, as on
-Unix it reads owners and modes (§10).
-
-**2. A test for §15.** The registry is the contract once 1.0 is out, and
+**1. A test for §15.** The registry is the contract once 1.0 is out, and
 nothing checks it. A test that compares the generated `mimi.xml` with
 the last released one and fails on what §15 forbids: a command's
 parameters, a struct's members, a value's number, a removed name. Each
@@ -1314,30 +1305,36 @@ extension's fragment the same. It's the generator's, as it has both
 models; it starts as soon as there's a release to compare with, and
 before that against a snapshot, so the rules are exercised.
 
+**2. The widgets' suites on the calls.** `tests/parity.rs` builds views
+on the calls and checks them, 15 tests, and sends every event C carries
+through them. The design's full proof (below, "Proving it") runs the
+widgets' own suites a second time on the calls; that isn't started.
+
 **3. Publishing.** mitsuami-ffi, mitsuami-sys and mitsuami-ffi-gen go to
 crates.io with mitsuami 3.0, the generator installable (`cargo install
-mitsuami-ffi-gen`). It holds the core's registry and header by
+mitsuami-ffi-gen`), and mitsuami-model, mitsuami-widgets and
+mitsuami-calls with them. It holds the core's registry and header by
 `include_str!` from mitsuami-ffi's folder, which a published crate
 hasn't: the header test writes copies into the generator's own crate,
-checked stale as the rest is. Until then the three come from git, and a
+checked stale as the rest is. Until then they come from git, and a
 plug-in's manifest names the branch.
 
-**4. Requests when an instance goes without its run ending.** A host that
-drives the `Ui` itself and destroys the instance tells node listeners
-(§10) but not the requests a plug-in made: their `pfnCancelled` isn't
-called. The run's end does both. Destroying should too, to the plug-in
-alone, as the listeners are told: the app's nodes live on in the host.
+**4. A plug-in hearing its instance end.** A plug-in that keeps state per
+instance (extras keeps a `Calls` each) isn't told when the instance
+goes. Handles aren't reused, so it's a small leak, not a stale handle.
+Proposed: a callback in the registration, called before the library
+answers what waits and tells listeners their nodes ended, at a run's end
+and from `mimiDestroyInstance`.
 
-**5. One Rust API on both sides of the calls.** Extras' two widgets are
-built twice, on mitsuami's builders and on the C calls, and bemtvi's
-editor has two hosts. The answer isn't a second Rust API over `mimi*`,
-which would be every builder written again and kept alike by hand. It's
-the one there is, with the `Ui` it builds on able to be the calls: "The
-seam", below. It's the large piece, and nothing above waits for it.
-
-**6. Unloading.** Not designed, and not planned: a registered extension
+**5. Unloading.** Not designed, and not planned: a registered extension
 lives as long as the process. Its listeners and the app's handles to its
 nodes would have to end first, and nothing asks for it.
+
+Done since: the loader runs everywhere (Windows discovery leaves a
+folder's protection to the installer, §10); destroying an instance
+whose run didn't end answers what waits, cancelled, before its
+listeners hear their nodes end; one Rust API on both sides of the calls
+(the seam, below).
 
 **On hold:**
 
@@ -1447,7 +1444,11 @@ two places. The calls' side needs both again, the other way round. They
 become one description per property, event and layout field, from which
 each direction comes, in a crate both sides have: what the setters, the
 getters, the events the library sends and the calls' side all read. The
-generator's `@default`s (§12a) are already read this way.
+generator's `@default`s (§12a) are already read this way. Built in
+mitsuami-calls: `table` (properties, node kinds, colours, roles, window
+sizing), `layout` (a `MimiLayoutInfo`, field by field) and `events`
+(which C event carries each `UiEvent`, a sample of each, and the decoding
+back), each matching the model's values with no `_` arm.
 
 **The crates.** A plug-in must have the types and the handle, and must
 not have the tree, layout and the backends, or it's a second core. So
@@ -1494,13 +1495,16 @@ core's side by what it is, and can't be a plug-in. A plug-in draws, or
 wraps a native view through its platform's extension, or composes. That
 is §10's limit, unchanged.
 
-**What the API lacks today, that the seam will ask for.** Known before
-it's written: lengths that are shares of the window (`Vw`, `Vh`, `Vmin`,
-`Vmax`), reversed directions (`RowReverse`, `ColumnReverse`), a grid
-track of its least content, all of which a Rust view can set and C
-can't; `set_children`, which C does as appends; a view's `window_of`,
-which C does by walking parents. Writing the calls' side finds the rest,
-and each is a call or a value added (§15 allows them all).
+**What the API lacks, that the calls found.** Reversed directions were
+added (`MIMI_LAYOUT_DIRECTION_ROW_REVERSE`, `…_COLUMN_REVERSE`). Still
+missing, each a value or a call §15 allows, and said by the calls'
+`Calls::gaps` when a view uses it: lengths that are shares of the window
+(`Vw`, `Vh`, `Vmin`, `Vmax`), a grid track of its least content, a
+wrapped flex's line alignment, block layout, taking a table's sort away,
+changing a scroll view's axes once it's made, and surface input C has no
+event for. Not a plug-in's, by design: the app's menu bar and the tray,
+whose choices are about no node and reach only the app's callback, and
+hearing a notification clicked or the app launched again.
 
 **Proving it.** The widgets' tests (`crates/mitsuami/tests`) build views
 and check them through the test kit. Run a second time with the views
@@ -1527,7 +1531,7 @@ replaces the audit.
    is where it was. mitsuami-widgets depends on the model alone. A
    host reaches a `Ui`'s core with `ui.core()` (`UiCore`), and makes
    one with `Core::start(backend)`.
-3. (Built for properties.) The table, with the setters, getters and
+3. (Built.) The table, with the setters, getters and
    events of mitsuami-ffi read from it. The header doesn't change; its
    test says so. It's `mitsuami-calls`' `table`: a two-way map per C
    property (texts, flags, numbers, colours, strings, every choice's
@@ -1536,9 +1540,10 @@ replaces the audit.
    property or call that sets it, or why none does: made with its node,
    a platform's extension's, the core's own from the style (a text's
    alignment, a node's direction, a split's panes), or a gap. It names
-   no gap today. Events and the layout follow
-   with step 4, which reads them the other way.
-4. (Started.) The calls' side, and the widgets' tests run on it. The
+   no gap today. `layout` and `events` are the layout's and the events'
+   tables, both ways: `mimiSetLayout` and `mimiGetLayout`, the library's
+   events and the calls' decoding read them.
+4. (Built, but for the widgets' suites.) The calls' side, and the widgets' tests run on it. The
    gaps it finds, closed. `mitsuami-calls`' `Calls` is an `Operations`
    over mitsuami-sys's `Api`: `Calls::start(api, instance)` gives a
    plug-in its `Ui`. It makes nodes and windows, sets props through the
@@ -1546,12 +1551,18 @@ replaces the audit.
    through `mitsuami-calls`' `layout`, accessibility and test ids, builds
    the tree, asks about nodes, focuses and scrolls, hears a node's
    clicks, changes, submits, searches, focus and hover through a listener
-   (freed at `NODE_DESTROYED`), and runs tasks and timers from
-   `mimiPostCallback` and C timers. What it can't carry yet it says to the
-   debug messenger and lists in `Calls::gaps`: trees (made by a call of
-   their own, with a row builder), the app's and windows' menus
-   and the tray from Rust's `MenuBar`, hearing a notification clicked or the app
-   launched again (which only the app's callback hears),. Every service is a future over its request
+   (freed at `NODE_DESTROYED`), and every other event C carries, and runs
+   tasks and timers from `mimiPostCallback` and C timers. Props with a
+   call of their own go through it (keys, file drops, suggestions, vector
+   icons, image pixels, sidebar sections, row files, windows' frame,
+   least size and modality), as do roles, labelling nodes and windows
+   sized by their content. A scroll view is the library's
+   (`mimiCreateScrollView`), its content the view's own; a tree is
+   `mimiCreateTree`'s, its rows given as top rows, each open row's
+   children and the open set; a window's own menus go through
+   `mimiSetMenuBar` and run their handlers when the window hears a
+   choice. What it can't carry it says to the debug messenger and lists in
+   `Calls::gaps` ("What the API lacks", above). Every service is a future over its request
    (alerts, dialogs, the clipboard, the trash, launching, notifications),
    answered by the request's listener. A node's menus (a context menu,
    a menu button's) go through `mimiSetMenu`; one built as it opens is
@@ -1571,7 +1582,10 @@ replaces the audit.
    on it over the headless core in the test's process, through the
    lookup a plug-in is handed (`host::proc_addr`): texts, buttons,
    checkboxes, switches, text fields, sliders, selects, progress bars,
-   separators and flex layout pass with no gap. The widgets' own suites
+   separators, flex and reversed layout, lists, tables, trees, scroll
+   views, menus, a window's menus, services, surfaces, props set by their
+   own calls, roles and window sizing pass with no gap, and every event C
+   carries crosses and comes back as it left. The widgets' own suites
    don't run on it yet. Extras' plug-in, the first on it, asked for
    three things the API now has: `mimiSetNodeUserData`, so a node a
    Rust view made carries the `userData` its C function promised;
