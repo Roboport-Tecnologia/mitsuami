@@ -498,6 +498,23 @@ async fn a_plug_in_registers_and_is_listed_enabled_and_found(app: TestApp) {
         unsafe { mimiIsExtensionEnabled(MimiInstance(0), plugin::NAME.as_ptr(), &mut on) },
         MIMI_ERROR_HANDLE_INVALID
     );
+
+    // A function's name is its tag's and no longer tag's: XE's
+    // mimiDrawXXE would read as XXE's, whichever registers first. An
+    // acronym before the tag is the name's own.
+    let named =
+        |name: &'static CStr| [MimiExtensionFunction { name: name.as_ptr(), pfnFunction: functions[0].pfnFunction }];
+    let longer = named(c"mimiCreateChartXXE");
+    assert_eq!(
+        unsafe { mimiRegisterExtension(&plugin::registration(c"MIMI_XXE_charts", 12002, &longer)) },
+        MIMI_SUCCESS
+    );
+    let shorter = named(c"mimiDrawXXE");
+    let info = plugin::registration(c"MIMI_XE_draws", 12003, &shorter);
+    assert_eq!(unsafe { mimiRegisterExtension(&info) }, MIMI_ERROR_LIMIT_REACHED);
+    let acronym = named(c"mimiGetURLXE");
+    let info = plugin::registration(c"MIMI_XE_draws", 12003, &acronym);
+    assert_eq!(unsafe { mimiRegisterExtension(&info) }, MIMI_SUCCESS);
 }
 
 #[mitsuami_test::test]

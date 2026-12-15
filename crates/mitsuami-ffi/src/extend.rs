@@ -158,10 +158,21 @@ pub(crate) fn register(
     let mut registered = REGISTERED.lock().unwrap_or_else(|e| e.into_inner());
     let shares_a_function =
         |e: &Extension| e.functions.iter().any(|f| extension.functions.iter().any(|g| g.name == f.name));
-    if let Some(taken) = listed()
-        .chain(registered.iter().copied())
-        .find(|e| e.name == extension.name || e.number == extension.number || shares_a_function(e))
-    {
+    // A function's name ends in its extension's tag, and in no other's
+    // longer one: tag CME's mimiCreateChartACME would read as ACME's. Which
+    // of the two registered first, the second is refused.
+    let tag = |e: &Extension| e.name.strip_prefix("MIMI_").and_then(|rest| rest.split_once('_')).map(|(t, _)| t);
+    let longer = |name: &str, mine: Option<&str>, theirs: Option<&str>| match (mine, theirs) {
+        (Some(mine), Some(theirs)) => theirs.len() > mine.len() && theirs.ends_with(mine) && name.ends_with(theirs),
+        _ => false,
+    };
+    let reads_as_theirs = |e: &Extension| {
+        extension.functions.iter().any(|f| longer(f.name, tag(&extension), tag(e)))
+            || e.functions.iter().any(|f| longer(f.name, tag(e), tag(&extension)))
+    };
+    if let Some(taken) = listed().chain(registered.iter().copied()).find(|e| {
+        e.name == extension.name || e.number == extension.number || shares_a_function(e) || reads_as_theirs(e)
+    }) {
         return Err(taken);
     }
     USES.lock().unwrap_or_else(|e| e.into_inner()).push((extension.name, uses));

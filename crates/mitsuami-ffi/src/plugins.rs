@@ -211,16 +211,9 @@ pub unsafe extern "C" fn mimiRegisterExtension(registrationInfo: *const MimiExte
         for (i, function) in listed.iter().enumerate() {
             let what = format!("registrationInfo.functions[{i}]");
             let function_name = unsafe { text(function.name, &format!("{what}.name"))? };
-            // Its tag's, so it can't be taken for the core's or another's:
-            // tag CME can't claim mimiCreateChartACME while there's an
-            // ACME, whose tag is the longer end of that name. An acronym
-            // before the tag is the name's own (mimiGetURLACME).
-            let stem = function_name.strip_suffix(tag).filter(|stem| stem.len() > "mimi".len());
-            let longer = extend::all()
-                .into_iter()
-                .filter_map(|e| tag_of(e.name))
-                .any(|other| other.len() > tag.len() && other.ends_with(tag) && function_name.ends_with(other));
-            let whole_tag = stem.is_some() && !longer;
+            // Its tag's, so it can't be taken for the core's; that it reads
+            // as no other extension's is checked as it's registered.
+            let whole_tag = function_name.strip_suffix(tag).is_some_and(|stem| stem.len() > "mimi".len());
             if !function_name.starts_with("mimi") || !whole_tag {
                 return Err(Error::of(
                     &format!("{what}.name"),
@@ -264,6 +257,8 @@ pub unsafe extern "C" fn mimiRegisterExtension(registrationInfo: *const MimiExte
                     format!("this library has {name} already: it's registered once")
                 } else if taken.number == number {
                     format!("{name}'s number, {number}, is {}'s here: one of the two picks another", taken.name)
+                } else if !functions.iter().any(|f| taken.functions.iter().any(|g| g.name == f.name)) {
+                    format!("{name}'s functions read as {}'s, whose tag ends theirs, or its as {name}'s: one of the two picks another tag", taken.name)
                 } else {
                     let shared = functions
                         .iter()
@@ -527,6 +522,33 @@ static LOADED: std::sync::Mutex<Vec<(PathBuf, Load)>> = std::sync::Mutex::new(Ve
 /// Told each time a load ends, for another thread loading the same file.
 static LOAD_ENDED: std::sync::Condvar = std::sync::Condvar::new();
 
+/// Which file each thread waiting on another's load waits for.
+static WAITING: std::sync::Mutex<Vec<(std::thread::ThreadId, PathBuf)>> = std::sync::Mutex::new(Vec::new());
+
+/// Whether `owner`, the thread loading a file, waits (through the loads
+/// it waits on) for `me`: then `me` waiting for it would wait for good.
+/// Called with `LOADED` locked; `WAITING` is only ever locked after it.
+fn waits_on(loaded: &[(PathBuf, Load)], owner: std::thread::ThreadId, me: std::thread::ThreadId) -> bool {
+    let waiting = WAITING.lock().unwrap_or_else(|e| e.into_inner());
+    let mut at = owner;
+    for _ in 0..=waiting.len() {
+        if at == me {
+            return true;
+        }
+        let Some((_, file)) = waiting.iter().find(|(t, _)| *t == at) else { return false };
+        match loaded.iter().find(|(p, _)| p == file) {
+            Some((_, Load::Running(next))) => at = *next,
+            _ => return false,
+        }
+    }
+    false
+}
+
+/// A thread is running the discovery: another that's inside a plug-in's
+/// main returns from it rather than wait on it, as the discovering thread
+/// may be waiting on that main's load.
+static DISCOVERY_RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 thread_local! {
     /// This thread is discovering: a plug-in's main that lists the
     /// extensions would call `discover` again, inside its `call_once`.
@@ -585,10 +607,13 @@ fn real(path: &Path) -> std::io::Result<PathBuf> {
         #[cfg(windows)]
         Ok(real) => {
             let Some(text) = real.to_str() else { return Ok(real) };
-            Ok(match text.strip_prefix(r"\\?\UNC\") {
+            let plain = match text.strip_prefix(r"\\?\UNC\") {
                 Some(share) => PathBuf::from(format!(r"\\{share}")),
                 None => text.strip_prefix(r"\\?\").map_or_else(|| real.clone(), PathBuf::from),
-            })
+            };
+            // A path past MAX_PATH loads only as `\\?\`, unless the app opted
+            // into long paths: it keeps the prefix.
+            Ok(if plain.as_os_str().len() < 260 { plain } else { real })
         }
         #[cfg(not(windows))]
         Ok(real) => Ok(real),
@@ -616,15 +641,16 @@ fn load(path: &Path) -> Result<()> {
                 Some(Load::Done) => return Ok(()),
                 // This thread's own main, loading it again.
                 Some(Load::Running(thread)) if *thread == me => return Ok(()),
-                // A thread that's inside a load or the discovery itself
-                // doesn't wait: the loading thread may be waiting on it (a
-                // main listing the extensions waits for the discovery; two
-                // plug-ins' mains may load each other). The load goes on
-                // there, as it did before another thread could wait.
-                Some(Load::Running(_)) if DISCOVERING.with(|d| d.get()) || LOADING.with(|l| !l.borrow().is_empty()) => {
-                    return Ok(());
+                // Waiting would close a cycle (the thread loading it waits,
+                // through other loads, on this one: two mains loading each
+                // other): this thread's own main goes on, and so does the
+                // other's once it has.
+                Some(Load::Running(owner)) if waits_on(&loaded, *owner, me) => return Ok(()),
+                Some(Load::Running(_)) => {
+                    WAITING.lock().unwrap_or_else(|e| e.into_inner()).push((me, known.clone()));
+                    loaded = LOAD_ENDED.wait(loaded).unwrap_or_else(|e| e.into_inner());
+                    WAITING.lock().unwrap_or_else(|e| e.into_inner()).retain(|(t, _)| *t != me);
                 }
-                Some(Load::Running(_)) => loaded = LOAD_ENDED.wait(loaded).unwrap_or_else(|e| e.into_inner()),
                 None => break,
             }
         }
@@ -685,7 +711,12 @@ pub(crate) fn discover() {
     if DISCOVERING.with(|d| d.get()) {
         return;
     }
+    let in_a_main = LOADING.with(|l| !l.borrow().is_empty());
+    if in_a_main && DISCOVERY_RUNNING.load(std::sync::atomic::Ordering::Acquire) {
+        return;
+    }
     ONCE.call_once(|| {
+        DISCOVERY_RUNNING.store(true, std::sync::atomic::Ordering::Release);
         DISCOVERING.with(|d| d.set(true));
         // A process running with more rights than who started it (setuid,
         // setgid) takes no folders from its environment, as the dynamic
@@ -762,6 +793,7 @@ pub(crate) fn discover() {
             }
         }
         DISCOVERING.with(|d| d.set(false));
+        DISCOVERY_RUNNING.store(false, std::sync::atomic::Ordering::Release);
     });
 }
 
