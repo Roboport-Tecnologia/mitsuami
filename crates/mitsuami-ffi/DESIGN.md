@@ -1291,6 +1291,10 @@ macOS and Windows.
 
 Known to be missing where it hasn't run:
 
+- Embedded mode's second instance in one process: an instance made after
+  another was destroyed inside a pump (GTK keeps its tick scheduler only
+  while it's still its own) runs headless in the tests, never natively.
+
 - The editor's X11 surface handles are untried: on Linux it has drawn on
   Wayland only.
 - GTK's private test display (Broadway) has no GPU surface, so a plug-in

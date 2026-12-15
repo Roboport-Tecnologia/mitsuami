@@ -123,13 +123,74 @@ fn parse(data: &str) -> Result<(BezPath, bool), String> {
         Some("F1") => (&data[2..], false),
         _ => (data, false),
     };
+    // Before parsing: an arc's radius sets how many curves it becomes,
+    // with no cap (1e50 would be hundreds of millions).
+    if let Some(large) = numbers(data).find(|n| n.abs() > MAX_NUMBER) {
+        return Err(format!("bad path data: {large} is too large: at most {MAX_NUMBER} either way"));
+    }
     let path = BezPath::from_svg(data).map_err(|e| format!("bad path data: {e}"))?;
-    // SVG's numbers take exponents: `1e999` parses, as infinity, which no
-    // platform can draw.
-    if !path.is_empty() && !path.bounding_box().is_finite() {
-        return Err("bad path data: a number is too large".to_string());
+    // Bounds are kept as f32s: they must be one.
+    let b = path.bounding_box();
+    if !path.is_empty() && ![b.x0, b.y0, b.width(), b.height()].iter().all(|v| (*v as f32).is_finite()) {
+        return Err("bad path data: it's too large".to_string());
     }
     Ok((path, even_odd))
+}
+
+/// The largest number path data may have: no icon is drawn on a grid near
+/// it.
+const MAX_NUMBER: f64 = 1e6;
+
+/// The numbers in path data, as SVG writes them (`-1.5e3`, `.5.5` is two),
+/// with whatever isn't one skipped: the parser says what's wrong with that.
+fn numbers(data: &str) -> impl Iterator<Item = f64> + '_ {
+    let bytes = data.as_bytes();
+    let mut at = 0;
+    std::iter::from_fn(move || {
+        let digit = |i: usize| bytes.get(i).is_some_and(u8::is_ascii_digit);
+        loop {
+            while at < bytes.len() && !matches!(bytes[at], b'0'..=b'9' | b'.' | b'+' | b'-') {
+                at += 1;
+            }
+            if at >= bytes.len() {
+                return None;
+            }
+            let start = at;
+            if matches!(bytes[at], b'+' | b'-') {
+                at += 1;
+            }
+            let whole = at;
+            while digit(at) {
+                at += 1;
+            }
+            let mut any = at > whole;
+            if bytes.get(at) == Some(&b'.') {
+                at += 1;
+                let fraction = at;
+                while digit(at) {
+                    at += 1;
+                }
+                any |= at > fraction;
+            }
+            if !any {
+                at = at.max(start + 1);
+                continue;
+            }
+            if matches!(bytes.get(at), Some(b'e' | b'E')) {
+                let mut end = at + 1;
+                if matches!(bytes.get(end), Some(b'+' | b'-')) {
+                    end += 1;
+                }
+                if digit(end) {
+                    while digit(end) {
+                        end += 1;
+                    }
+                    at = end;
+                }
+            }
+            return Some(data[start..at].parse().unwrap_or(f64::INFINITY));
+        }
+    })
 }
 
 impl PartialEq for VectorIcon {

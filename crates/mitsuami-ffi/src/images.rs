@@ -111,6 +111,16 @@ pub(crate) unsafe fn pixels_of(pixels: *const MimiImagePixels, what: &str) -> Re
     if !(scale.is_finite() && scale > 0.0) {
         return Err(Error::of(&field("scale"), "range", format!("{} is {scale}: above 0", field("scale"))));
     }
+    // Its size in points is its pixels over the scale: a tiny scale makes
+    // one no layout can hold.
+    let natural = [f64::from(info.width) / f64::from(scale), f64::from(info.height) / f64::from(scale)];
+    if natural.iter().any(|v| *v > MAX_POINTS) {
+        return Err(Error::of(
+            &field("scale"),
+            "range",
+            format!("{} is {scale}, which makes {width}×{height} pixels more than {MAX_POINTS} points", field("scale")),
+        ));
+    }
     if info.data.is_null() {
         return Err(Error::of(&field("data"), "null", format!("{} is NULL", field("data"))));
     }

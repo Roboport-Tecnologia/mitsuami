@@ -18,6 +18,7 @@ use std::collections::{HashMap, VecDeque};
 use std::ffi::{CStr, c_char, c_void};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::task::Waker;
 use std::thread::ThreadId;
 
@@ -156,6 +157,19 @@ pub(crate) struct Shared {
 
 pub(crate) static SHARED: Mutex<Option<Shared>> = Mutex::new(None);
 
+/// The live instance's handle (0: none) and its messenger's severities
+/// (0: none), as `SHARED` has them: read on every call, event and drawing,
+/// which shouldn't take its lock to find there's no messenger.
+static LIVE: AtomicU64 = AtomicU64::new(0);
+static HEARS: AtomicU64 = AtomicU64::new(0);
+
+/// Notes the live instance and what its messenger hears, as `SHARED` is
+/// set; 0 when it's let go of.
+pub(crate) fn set_live(instance: u64, messenger: Option<Messenger>) {
+    HEARS.store(messenger.map_or(0, |m| m.severities), Ordering::Release);
+    LIVE.store(instance, Ordering::Release);
+}
+
 /// The app's debug messenger.
 #[derive(Clone, Copy)]
 pub(crate) struct Messenger {
@@ -213,6 +227,8 @@ pub(crate) struct State {
     /// shown once it has, as the core keeps a choice for pages to come.
     pub tab_wanted: HashMap<u64, usize>,
     pub ran: bool,
+    /// Whether it was attached to a `Ui` (`attach`): once.
+    pub attached: bool,
     /// Requests not answered yet, by id.
     pub requests: HashMap<u64, requests::Pending>,
     /// Each timer's task, and the `userData` it was made with.
@@ -365,8 +381,12 @@ pub(crate) fn api_to(
 ) -> MimiResult {
     let outer = ABOUT.replace(None);
     let result = catch_unwind(AssertUnwindSafe(|| {
-        drawn::may_call(name)?;
-        not_mid_turn()?;
+        // Posting only queues, under its own lock: a draw callback or a
+        // tweak may post what it can't do now.
+        if !matches!(name, "mimiPostEvent" | "mimiPostCallback") {
+            drawn::may_call(name)?;
+            not_mid_turn()?;
+        }
         f()
     }));
     let about = ABOUT.replace(outer);
@@ -416,10 +436,16 @@ pub(crate) fn current_messenger() -> Option<Messenger> {
 /// for them, or stderr, which hears warnings and errors when there's none.
 /// A check that only warns runs only then.
 pub(crate) fn heard(severity: MimiDebugMessageSeverityFlags) -> bool {
-    match current_messenger() {
-        Some(m) => m.severities & severity != 0,
-        None => severity >= MIMI_DEBUG_MESSAGE_SEVERITY_WARNING_BIT,
+    match HEARS.load(Ordering::Acquire) {
+        0 => severity >= MIMI_DEBUG_MESSAGE_SEVERITY_WARNING_BIT,
+        hears => hears & severity != 0,
     }
+}
+
+/// Whether the messenger hears VERBOSE, read without `SHARED`'s lock:
+/// calls and events are traced only then.
+pub(crate) fn tracing() -> bool {
+    HEARS.load(Ordering::Acquire) & MIMI_DEBUG_MESSAGE_SEVERITY_VERBOSE_BIT != 0
 }
 
 /// What the library says: about a call to `function`, its id
@@ -477,6 +503,9 @@ pub(crate) fn report(messenger: Option<Messenger>, severity: MimiDebugMessageSev
 /// At VERBOSE: a call, its handles and its result, as a binding's author
 /// wants to see when a wrapper misbehaves.
 fn trace_call(messenger: Option<Messenger>, name: &str, handles: Handles, code: MimiResult, about: Option<u64>) {
+    if messenger.is_none() && !tracing() {
+        return;
+    }
     let messenger = messenger.or_else(current_messenger);
     if messenger.is_none_or(|m| m.severities & MIMI_DEBUG_MESSAGE_SEVERITY_VERBOSE_BIT == 0) {
         return;
@@ -651,6 +680,21 @@ pub(crate) fn finite(what: &str, values: &[f64]) -> Result<()> {
     }
 }
 
+/// How far from 0 a length or position the app gives may be, in points:
+/// past it, the layout's sums would reach infinity in f32s. No screen
+/// comes near it.
+pub(crate) const MAX_POINTS: f64 = 1e7;
+
+/// [`finite`], and each within [`MAX_POINTS`] of 0: a size or position
+/// in points.
+pub(crate) fn points(what: &str, values: &[f64]) -> Result<()> {
+    finite(what, values)?;
+    match values.iter().find(|v| v.abs() > MAX_POINTS) {
+        Some(v) => Err(Error::of(what, "range", format!("{what} is at most {MAX_POINTS} points either way, not {v}"))),
+        None => Ok(()),
+    }
+}
+
 /// A struct the app passes in, starting with `type` and `next`: what
 /// [`extend::input`] checks. `mimi_structure!` implements it.
 #[doc(hidden)]
@@ -787,7 +831,7 @@ pub(crate) unsafe fn out_ref<'a, T>(ptr: *mut T, what: &str) -> Result<&'a mut T
 /// the platform still holds of an instance after it's destroyed never
 /// reaches the app, whose `userData` may be gone.
 pub(crate) fn is_live(instance: u64) -> bool {
-    instance != 0 && SHARED.lock().ok().and_then(|s| s.as_ref().map(|s| s.instance)) == Some(instance)
+    instance != 0 && LIVE.load(Ordering::Acquire) == instance
 }
 
 /// For the tests, and for hosts that run their own `Ui`.

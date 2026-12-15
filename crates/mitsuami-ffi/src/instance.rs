@@ -411,6 +411,7 @@ pub unsafe extern "C" fn mimiCreateInstance(
         keep_settings(info)?;
         let handle = NEXT_INSTANCE.fetch_add(1, Ordering::Relaxed);
         *shared = Some(Shared { instance: handle, thread: std::thread::current().id(), messenger, enabled });
+        crate::set_live(handle, messenger);
         drop(shared);
         STATE.with(|s| {
             *s.borrow_mut() = Some(State {
@@ -431,6 +432,7 @@ pub unsafe extern "C" fn mimiCreateInstance(
                 tab_titles: HashMap::new(),
                 tab_wanted: HashMap::new(),
                 ran: false,
+                attached: false,
                 requests: HashMap::new(),
                 timers: HashMap::new(),
                 observers: Vec::new(),
@@ -456,6 +458,11 @@ pub unsafe extern "C" fn mimiCreateInstance(
 /// ready, and says so, on the loop's first turn.
 fn start_embedded(instance: MimiInstance) -> Result<()> {
     let ended = move || {
+        // A destroyed instance's app can still end, its last turn queued:
+        // that's no end of the instance made since.
+        if !crate::is_live(instance.0) {
+            return;
+        }
         events::end();
         let ending = events::Ending::new();
         events::emit(&MimiEventDataInstanceEnded {
@@ -466,10 +473,13 @@ fn start_embedded(instance: MimiInstance) -> Result<()> {
         drop(ending);
     };
     let app = app_of_settings().setup(move |ui| {
-        let at_first_turn = ui.clone();
+        // Weakly: an instance destroyed before its first turn leaves its
+        // `Ui` to go, and its turn attaches nothing.
+        let at_first_turn = ui.downgrade();
         ui.spawn_local(async move {
-            if attach(instance, &at_first_turn) != MIMI_SUCCESS {
-                at_first_turn.quit();
+            let Some(ui) = at_first_turn.upgrade() else { return };
+            if crate::is_live(instance.0) && attach(instance, &ui) != MIMI_SUCCESS {
+                ui.quit();
             }
         });
     });
@@ -514,8 +524,8 @@ fn app_of_settings() -> App {
 
 /// Turns an embedded instance's platform loop from the host's own: what's
 /// ready, after waiting up to `timeoutNs` nanoseconds for something to be
-/// (0: not at all; negative: as long as it takes), calling the event
-/// callback from inside. `MIMI_TIMEOUT_EXPIRED` if nothing came. A
+/// (0: not at all; negative: as long as it takes; in whole milliseconds,
+/// rounded up), calling the event callback from inside. `MIMI_TIMEOUT_EXPIRED` if nothing came. A
 /// platform's nested loop (a menu tracked, a live resize on macOS) keeps
 /// it from returning until that ends, the callback called meanwhile.
 /// `MIMI_ERROR_FEATURE_UNSUPPORTED` where the platform's loop can only be
@@ -551,10 +561,13 @@ pub extern "C" fn mimiPumpEvents(instance: MimiInstance, timeoutNs: i64) -> Mimi
             }
         }
         let _pumping = Pumping;
+        // In whole milliseconds, rounded up, and at most what a u32 of
+        // them holds: GLib's timeouts take that, and a wait shorter than
+        // one isn't none.
         let wait = match timeoutNs {
             ..0 => None,
             0 => Some(std::time::Duration::ZERO),
-            ns => Some(std::time::Duration::from_nanos(ns as u64)),
+            ns => Some(std::time::Duration::from_millis((ns as u64).div_ceil(1_000_000).min(u64::from(u32::MAX)))),
         };
         handled = embedded.pump(wait).ok_or_else(|| {
             Error::new(
@@ -738,18 +751,30 @@ fn keep_settings(info: &MimiInstanceCreateInfo) -> Result<()> {
 pub fn attach(instance: MimiInstance, ui: &Ui) -> MimiResult {
     api("attach", &[("instance", instance.0)], || {
         check(instance)?;
-        STATE.with(|s| {
-            if let Some(s) = s.borrow_mut().as_mut() {
-                s.ui = Some(ui.downgrade());
-                s.ran = true;
+        // Twice, its tasks and listeners would run twice, and the app hear
+        // each event twice.
+        let again = STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            let s = s.as_mut().expect("checked");
+            if s.attached {
+                return true;
             }
+            (s.ui, s.ran, s.attached) = (Some(ui.downgrade()), true, true);
+            false
         });
+        if again {
+            return Err(Error::new(
+                MIMI_ERROR_CALL_ORDER_INVALID,
+                "attached",
+                "the instance is attached already: an instance drives one Ui, once",
+            ));
+        }
         // A run's end tells the plug-ins before the platform takes the
         // windows down (mitsuami-core's `on_ending`), so they hear it while
         // every node is whole; `events::end` would be after.
         mitsuami::core::UiCore::core(ui).on_ending(move || plugins::instance_ending(instance));
         // The instance's own, for its life: no app waits for them.
-        mitsuami::core::UiCore::core(ui).spawn_background(events::destroyed_task());
+        mitsuami::core::UiCore::core(ui).spawn_background(events::destroyed_task(instance.0));
         mitsuami::core::UiCore::core(ui).spawn_background(timers::posted_task(instance.0));
         events::listen(ui);
         events::emit(&MimiEventDataInstanceReady {
@@ -867,6 +892,8 @@ fn forget() {
     // detach) tells them now, while its calls still work. The app isn't
     // told: its nodes are the host's `Ui`'s, and live on.
     events::end_listeners();
+    // What those listeners asked for gets its answer too.
+    requests::cancel_all();
     let state = STATE.with(|s| s.borrow_mut().take());
     if let Some(state) = state {
         let menu_bars = state.menu_bars.into_values().map(|(owner, _)| owner);
@@ -881,9 +908,13 @@ fn forget() {
     drawn::forget_all();
     events::dispose_all_owned();
     surfaces::forget_all();
+    requests::forget_all();
+    // Its task's waker would take the next instance's posts.
+    timers::forget_waker();
     SETTINGS.with(|s| *s.borrow_mut() = None);
     if let Ok(mut shared) = SHARED.lock() {
         *shared = None;
+        crate::set_live(0, None);
     }
 }
 

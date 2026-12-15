@@ -258,6 +258,19 @@ pub unsafe extern "C" fn mimiRemoveRows(node: MimiNode, rowCount: u32, rows: *co
                 }
             });
             at.sort_unstable();
+            // Scattered through the list, each run's splice would move the
+            // rest of it, here and natively: the rows kept are set at once
+            // instead, as mimiSetRows does, the rows staying keeping their
+            // nodes.
+            let runs = 1 + at.windows(2).filter(|pair| pair[1] != pair[0] + 1).count();
+            if runs > 8 {
+                let mut gone = at.into_iter().peekable();
+                let kept: Vec<u64> = keys.with_untracked(|keys| {
+                    keys.iter().enumerate().filter(|(i, _)| gone.next_if_eq(i).is_none()).map(|(_, k)| *k).collect()
+                });
+                rows::app_change(|| keys.set(kept));
+                return Ok(());
+            }
             rows::app_change(|| {
                 while let Some(&last) = at.last() {
                     let mut first = last;

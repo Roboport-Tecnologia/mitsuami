@@ -217,6 +217,13 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
                 let mut theirs = MimiInstance(0);
                 assert_ne!(mimiGetNodeInstance(e.node, &mut theirs), MIMI_SUCCESS);
                 DESTROYED_IN.with(|d| d.set(e.instance));
+                // A test's instance destroyed as this node goes.
+                if let Some((on, instance)) = DESTROY_INSTANCE_ON.get()
+                    && on == e.node
+                {
+                    DESTROY_INSTANCE_ON.set(None);
+                    assert_eq!(mimiDestroyInstance(instance), MIMI_SUCCESS);
+                }
                 format!("destroyed {}", tag(e.nodeUserData))
             }
             MIMI_TYPE_EVENT_DATA_CLICKED => format!("click {}", tag(cast!(MimiEventDataClicked).nodeUserData)),
@@ -1989,6 +1996,8 @@ async fn images_take_pixels_files_and_vector_icons(app: TestApp) {
         ((2, 2, 4, 1.0), "MIMI-SetImagePixels-pixels-rowPitch-range"),
         ((0, 2, 0, 1.0), "MIMI-SetImagePixels-pixels-empty"),
         ((2, 2, 0, -1.0), "MIMI-SetImagePixels-pixels-scale-range"),
+        // So small its size in points is past any layout.
+        ((2, 2, 0, 1e-38), "MIMI-SetImagePixels-pixels-scale-range"),
     ] {
         (pixels.width, pixels.height, pixels.rowPitch, pixels.scale) = change;
         assert_eq!(unsafe { mimiSetImagePixels(image, &pixels) }, MIMI_ERROR_VALIDATION_FAILURE);
@@ -2023,6 +2032,16 @@ async fn images_take_pixels_files_and_vector_icons(app: TestApp) {
     assert_eq!(
         unsafe { mimiSetVectorIcon(icon, c"M0 0L1e999 0Z".as_ptr(), std::ptr::null()) },
         MIMI_ERROR_VALIDATION_FAILURE
+    );
+    // And an arc so large it would become hundreds of millions of curves,
+    // or a number past an f32.
+    for data in [c"M0 0 A1e50 1e50 0 1 0 1 0", c"M0 0L1e39 0Z", c"M0 0h-2000000"] {
+        assert_eq!(unsafe { mimiSetVectorIcon(icon, data.as_ptr(), std::ptr::null()) }, MIMI_ERROR_VALIDATION_FAILURE);
+        assert!(last_message().contains("[MIMI-SetVectorIcon-pathData-syntax]"));
+    }
+    assert_eq!(
+        unsafe { mimiSetVectorIcon(icon, c"M0 0A1e6 1e6 0 0 1 .5.5z".as_ptr(), std::ptr::null()) },
+        MIMI_SUCCESS
     );
     // So is a size that's infinite as the f32 it becomes.
     assert_eq!(mimiSetNumberProperty(icon, MIMI_NUMBER_PROPERTY_ICON_SIZE, 1e39), MIMI_ERROR_VALIDATION_FAILURE);
@@ -2114,6 +2133,20 @@ async fn rows_the_app_removes_leave_the_selection_unreported(app: TestApp) {
     let mut count = 0;
     assert_eq!(unsafe { mimiGetRowSelection(list, 0, &mut count, std::ptr::null_mut()) }, MIMI_SUCCESS);
     assert_eq!(count, 0);
+
+    // Scattered through many rows, they go at once, the rest kept.
+    let many: Vec<u64> = (10..40).collect();
+    assert_eq!(unsafe { mimiSetRows(list, many.len() as u32, many.as_ptr()) }, MIMI_SUCCESS);
+    let odd: Vec<u64> = (10..40).filter(|k| k % 2 == 1).collect();
+    assert_eq!(unsafe { mimiRemoveRows(list, odd.len() as u32, odd.as_ptr()) }, MIMI_SUCCESS);
+    app.settle().await;
+    assert!(shown(10) && shown(12) && !shown(11) && !shown(13));
+    assert_eq!(unsafe { mimiRemoveRows(list, 1, odd.as_ptr()) }, MIMI_ERROR_VALIDATION_FAILURE);
+    let even: Vec<u64> = (10..40).filter(|k| k % 2 == 0).collect();
+    assert_eq!(unsafe { mimiInsertRows(list, 15, 1, odd.as_ptr()) }, MIMI_SUCCESS);
+    let mut all = even.clone();
+    all.push(odd[0]);
+    assert_eq!(unsafe { mimiSetRows(list, all.len() as u32, all.as_ptr()) }, MIMI_SUCCESS);
 }
 
 /// A window's menu bar replaced while a row is activated stays. The bar
@@ -2549,6 +2582,32 @@ async fn a_tree_nests_rows_read_as_they_open(app: TestApp) {
     app.settle().await;
     assert_eq!(names(), ["Item 2"]);
     assert_eq!(unsafe { mimiSetTreeChildren(tree, 10, 1, moved.as_ptr()) }, MIMI_ERROR_VALIDATION_FAILURE);
+    // Rows gone aren't open any more.
+    let open_rows = || {
+        let mut count = 0;
+        assert_eq!(unsafe { mimiGetTreeExpanded(tree, 0, &mut count, std::ptr::null_mut()) }, MIMI_SUCCESS);
+        let mut open = vec![0u64; count as usize];
+        assert_eq!(unsafe { mimiGetTreeExpanded(tree, count, &mut count, open.as_mut_ptr()) }, MIMI_SUCCESS);
+        open
+    };
+    assert_eq!(open_rows(), Vec::<u64>::new());
+    // A row that no longer opens loses what was under it.
+    let folder = [tree_item(1, true), tree_item(2, false)];
+    assert_eq!(unsafe { mimiSetTreeRoots(tree, 2, folder.as_ptr()) }, MIMI_SUCCESS);
+    let inside = [tree_item(10, true)];
+    assert_eq!(unsafe { mimiSetTreeChildren(tree, 1, 1, inside.as_ptr()) }, MIMI_SUCCESS);
+    let open = [1u64, 10];
+    assert_eq!(unsafe { mimiSetTreeExpanded(tree, 2, open.as_ptr()) }, MIMI_SUCCESS);
+    // The same rows again change nothing.
+    assert_eq!(unsafe { mimiSetTreeChildren(tree, 1, 1, inside.as_ptr()) }, MIMI_SUCCESS);
+    assert_eq!(open_rows(), [1, 10]);
+    let file = [tree_item(1, false), tree_item(2, false)];
+    assert_eq!(unsafe { mimiSetTreeRoots(tree, 2, file.as_ptr()) }, MIMI_SUCCESS);
+    assert_eq!(unsafe { mimiSetTreeChildren(tree, 10, 1, moved.as_ptr()) }, MIMI_ERROR_VALIDATION_FAILURE);
+    assert!(last_message().contains("[MIMI-SetTreeChildren-parent-unknown]"));
+    assert_eq!(open_rows(), [1]);
+    app.settle().await;
+    assert!(!heard().iter().any(|e| e.starts_with("expanded")));
     // Trees take tree rows, not a list's.
     assert_eq!(unsafe { mimiSetRows(tree, 1, open.as_ptr()) }, MIMI_ERROR_VALIDATION_FAILURE);
     heard();
@@ -3376,6 +3435,36 @@ async fn translations_follow_the_language(app: TestApp) {
         assert_eq!(result, MIMI_ERROR_VALIDATION_FAILURE, "{number}");
     }
     assert_eq!(unsafe { mimiSetLanguage(instance.0, std::ptr::null()) }, MIMI_SUCCESS);
+
+    // Text that isn't Fluent, nests past any translation (which would
+    // overflow the parser's stack), or a fallback that isn't a tag: refused,
+    // and what was set stays.
+    let deep = CString::new(format!("deep = {}\n", "{".repeat(100_000))).unwrap();
+    let calls = CString::new(format!("calls = {{ {}\n", "F(".repeat(100_000))).unwrap();
+    for (source, check) in [
+        (c"broken = { $x\n".as_ptr(), "[MIMI-SetLocales-locales-source-fluent]"),
+        (deep.as_ptr(), "[MIMI-SetLocales-locales-source-fluent]"),
+        (calls.as_ptr(), "[MIMI-SetLocales-locales-source-fluent]"),
+    ] {
+        let bad = [locales[0], MimiLocale { language: c"fr".as_ptr(), source }];
+        assert_eq!(
+            unsafe { mimiSetLocales(instance.0, 2, bad.as_ptr(), std::ptr::null()) },
+            MIMI_ERROR_VALIDATION_FAILURE
+        );
+        assert!(last_message().contains(check), "{check}");
+    }
+    assert_eq!(
+        unsafe { mimiSetLocales(instance.0, 2, locales.as_ptr(), c"not a tag!".as_ptr()) },
+        MIMI_ERROR_VALIDATION_FAILURE
+    );
+    assert!(last_message().contains("[MIMI-SetLocales-fallbackLanguage-tag]"));
+    assert_eq!(get(c"greeting", &name).replace(['\u{2068}', '\u{2069}'], ""), "Hello, Ana!");
+    // Braces as Fluent writes them in text, and in comments, aren't nesting.
+    let literal = CString::new(format!("# {}\nbraces = {}\n", "{".repeat(100), "{\"{\"}".repeat(100))).unwrap();
+    let braces = [MimiLocale { language: c"en-US".as_ptr(), source: literal.as_ptr() }];
+    assert_eq!(unsafe { mimiSetLocales(instance.0, 1, braces.as_ptr(), std::ptr::null()) }, MIMI_SUCCESS);
+    assert_eq!(get(c"braces", &[]), "{".repeat(100));
+    warnings();
 }
 
 #[mitsuami_test::test]
@@ -3827,9 +3916,13 @@ async fn tab_titles_follow_pages_detached_and_tabs_moved(app: TestApp) {
     };
     assert_eq!(first(docs), (3, "B".to_string()));
 
-    // The backend is only ever asked for a tab there is.
+    // The backend is only ever asked for a tab there is; the app reads
+    // back what it chose, as a tab view's.
     assert_eq!(mimiSetIndexProperty(docs, MIMI_INDEX_PROPERTY_SELECTED, 5), MIMI_SUCCESS);
     assert!(app.ui().props(docs.id()).iter().any(|p| matches!(p, Prop::SelectedIndex(Some(i)) if *i < 3)));
+    let (mut set, mut index) = (MIMI_FALSE, -1);
+    assert_eq!(unsafe { mimiGetIndexProperty(docs, MIMI_INDEX_PROPERTY_SELECTED, &mut set, &mut index) }, MIMI_SUCCESS);
+    assert_eq!((set, index), (MIMI_TRUE, 5));
     app.settle().await;
     let six = [c"1".as_ptr(), c"2".as_ptr(), c"3".as_ptr(), c"4".as_ptr(), c"5".as_ptr(), c"6".as_ptr()];
     assert_eq!(
@@ -3912,6 +4005,172 @@ async fn posts_are_delivered_as_the_instance_ends_and_start_nothing(app: TestApp
     drop(instance);
     assert_eq!(TIMER_MADE.get(), Some(MIMI_ERROR_CALL_ORDER_INVALID));
     messages();
+}
+
+/// An instance attached to a `Ui` another was destroyed on gets its own
+/// posts: the one before's task doesn't take them.
+#[mitsuami_test::test]
+async fn an_instance_after_another_on_its_ui_hears_its_own_posts(app: TestApp) {
+    let first = Instance::attach(app.ui());
+    app.settle().await;
+    drop(first);
+    let instance = Instance::attach(app.ui());
+    assert_eq!(mimiPostEvent(instance.0, c"second".as_ptr() as *mut c_void), MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(heard(), ["posted second"]);
+    // Attached once: twice, it would hear each event twice.
+    assert_eq!(host::attach(instance.0, app.ui()), MIMI_ERROR_CALL_ORDER_INVALID);
+    assert!(last_message().contains("[MIMI-attach-attached]"));
+    assert_eq!(mimiPostEvent(instance.0, c"once".as_ptr() as *mut c_void), MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(heard(), ["posted once"]);
+}
+
+thread_local! {
+    /// The instance a drawing posts to, what posting returned, and how
+    /// many drawings came.
+    static DRAWN_IN: std::cell::Cell<MimiInstance> = const { std::cell::Cell::new(MimiInstance(0)) };
+    static POSTED_FROM_DRAWING: std::cell::Cell<MimiResult> = const { std::cell::Cell::new(MIMI_SUCCESS) };
+    static DRAWINGS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// Draws nothing, and posts what it can't do while drawing.
+unsafe extern "C" fn draw_and_post(_node: MimiNode, _canvas: MimiCanvas, _size: MimiExtent2Df, _user: *mut c_void) {
+    DRAWINGS.set(DRAWINGS.get() + 1);
+    POSTED_FROM_DRAWING.set(mimiPostEvent(DRAWN_IN.get(), c"from a drawing".as_ptr() as *mut c_void));
+}
+
+/// A draw callback may post, which only queues; and once its node is gone
+/// to the app (the run ended), it isn't called, though the platform
+/// still shows the node.
+#[mitsuami_test::test]
+async fn a_drawing_may_post_and_isnt_asked_for_once_its_node_is_gone(app: TestApp) {
+    use mitsuami::core::Length;
+    let instance = Instance::attach(app.ui());
+    DRAWN_IN.set(instance.0);
+    let info = MimiDrawnCreateInfo {
+        r#type: MIMI_TYPE_DRAWN_CREATE_INFO,
+        next: std::ptr::null(),
+        flags: 0,
+        parent: MimiNode::NULL,
+        userData: c"drawn".as_ptr() as *mut c_void,
+        size: MimiExtent2Df { width: 100.0, height: 20.0 },
+        actionFlags: 0,
+        pfnDraw: Some(draw_and_post),
+    };
+    let mut drawn = MimiNode::NULL;
+    assert_eq!(unsafe { mimiCreateDrawn(instance.0, &info, &mut drawn) }, MIMI_SUCCESS);
+    let column = make(&instance, MIMI_NODE_KIND_CONTAINER, c"", c"column");
+    let mut row = layout(MIMI_LAYOUT_DIRECTION_BIT);
+    row.direction = MIMI_LAYOUT_DIRECTION_ROW;
+    assert_eq!(unsafe { mimiSetLayout(column, &row) }, MIMI_SUCCESS);
+    assert_eq!(append(column, &[drawn]), MIMI_SUCCESS);
+    DRAWINGS.set(0);
+    POSTED_FROM_DRAWING.set(MIMI_ERROR_RUNTIME_FAILURE);
+    app.mount(move || Adopt(column));
+    app.settle().await;
+    assert!(DRAWINGS.get() > 0);
+    assert_eq!(POSTED_FROM_DRAWING.get(), MIMI_SUCCESS, "{:?}", messages());
+    app.settle().await;
+    assert!(heard().contains(&"posted from a drawing".to_string()));
+
+    // A new size draws it again, while it's the app's.
+    let drawings = DRAWINGS.get();
+    app.ui().update_style(drawn.id(), |s| s.width = Length::Px(80.0));
+    app.settle().await;
+    assert!(DRAWINGS.get() > drawings);
+
+    // Not once the run has ended and its NODE_DESTROYED came.
+    assert_eq!(host::detach(instance.0), MIMI_SUCCESS);
+    assert!(heard().contains(&"destroyed drawn".to_string()));
+    let drawings = DRAWINGS.get();
+    app.ui().update_style(drawn.id(), |s| s.width = Length::Px(60.0));
+    app.settle().await;
+    assert_eq!(DRAWINGS.get(), drawings);
+    messages();
+}
+
+thread_local! {
+    /// A node whose NODE_DESTROYED destroys the instance in the app's
+    /// callback, and the nodes a listener heard NODE_DESTROYED for.
+    static DESTROY_INSTANCE_ON: std::cell::Cell<Option<(MimiNode, MimiInstance)>> =
+        const { std::cell::Cell::new(None) };
+    static LISTENED_GONE: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
+}
+
+unsafe extern "C" fn note_gone(event: *const MimiEventDataBaseHeader, _user: *mut c_void) {
+    if unsafe { (*event).r#type } == MIMI_TYPE_EVENT_DATA_NODE_DESTROYED {
+        let node = unsafe { (*(event as *const MimiEventDataNodeDestroyed)).node };
+        LISTENED_GONE.with(|l| l.borrow_mut().push(node.0));
+    }
+}
+
+/// An attached instance destroyed from a node's NODE_DESTROYED: that
+/// node's listener heard it once, and the others hear their nodes' end.
+#[mitsuami_test::test]
+async fn an_instance_destroyed_from_node_destroyed_tells_each_listener_once(app: TestApp) {
+    let messenger = messenger();
+    let info = create_info(&messenger);
+    let mut handle = MimiInstance(0);
+    assert_eq!(unsafe { mimiCreateInstance(&info, &mut handle) }, MIMI_SUCCESS);
+    assert_eq!(host::attach(handle, app.ui()), MIMI_SUCCESS);
+    // Destroyed by the test's callback, not by a drop.
+    let instance = std::mem::ManuallyDrop::new(Instance(handle));
+    let first = make(&instance, MIMI_NODE_KIND_TEXT, c"a", c"first");
+    let second = make(&instance, MIMI_NODE_KIND_TEXT, c"b", c"second");
+    for node in [first, second] {
+        assert_eq!(mimiAddNodeListener(node, Some(note_gone), std::ptr::null_mut()), MIMI_SUCCESS);
+    }
+    LISTENED_GONE.with(|l| l.borrow_mut().clear());
+    DESTROY_INSTANCE_ON.set(Some((first, handle)));
+    assert_eq!(mimiDestroyNode(first), MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(DESTROY_INSTANCE_ON.get(), None);
+    assert_eq!(LISTENED_GONE.with(|l| l.take()), [first.0, second.0]);
+    heard();
+    messages();
+}
+
+/// A window's size is a size: a screen's fraction has both sides, and no
+/// length is past what a layout holds.
+#[mitsuami_test::test]
+async fn window_and_drawn_sizes_are_sizes(app: TestApp) {
+    let instance = Instance::attach(app.ui());
+    let mut info = MimiWindowCreateInfo {
+        r#type: MIMI_TYPE_WINDOW_CREATE_INFO,
+        next: std::ptr::null(),
+        flags: 0,
+        userData: std::ptr::null_mut(),
+        title: c"Sized".as_ptr(),
+        size: MimiExtent2Df { width: 0.5, height: 0.0 },
+        sizing: MIMI_WINDOW_SIZING_SCREEN_FRACTION,
+    };
+    let mut window = MimiNode::NULL;
+    assert_eq!(unsafe { mimiCreateWindow(instance.0, &info, &mut window) }, MIMI_ERROR_VALIDATION_FAILURE);
+    assert!(last_message().contains("[MIMI-CreateWindow-createInfo-size-empty]"));
+    (info.size, info.sizing) = (MimiExtent2Df { width: 3e38, height: 200.0 }, MIMI_WINDOW_SIZING_FIXED);
+    assert_eq!(unsafe { mimiCreateWindow(instance.0, &info, &mut window) }, MIMI_ERROR_VALIDATION_FAILURE);
+    assert!(last_message().contains("[MIMI-CreateWindow-createInfo-size-range]"));
+    info.size = MimiExtent2Df { width: 0.5, height: 0.5 };
+    info.sizing = MIMI_WINDOW_SIZING_SCREEN_FRACTION;
+    assert_eq!(unsafe { mimiCreateWindow(instance.0, &info, &mut window) }, MIMI_SUCCESS);
+    let huge = MimiExtent2Df { width: 1e8, height: 100.0 };
+    assert_eq!(mimiSetWindowSize(window, huge), MIMI_ERROR_VALIDATION_FAILURE);
+    assert_eq!(mimiSetWindowMinSize(window, huge), MIMI_ERROR_VALIDATION_FAILURE);
+    let drawn = MimiDrawnCreateInfo {
+        r#type: MIMI_TYPE_DRAWN_CREATE_INFO,
+        next: std::ptr::null(),
+        flags: 0,
+        parent: MimiNode::NULL,
+        userData: std::ptr::null_mut(),
+        size: huge,
+        actionFlags: 0,
+        pfnDraw: Some(draw_and_post),
+    };
+    let mut node = MimiNode::NULL;
+    assert_eq!(unsafe { mimiCreateDrawn(instance.0, &drawn, &mut node) }, MIMI_ERROR_VALIDATION_FAILURE);
+    assert!(last_message().contains("[MIMI-CreateDrawn-createInfo-size-range]"));
+    heard();
 }
 
 mitsuami_test::main!();

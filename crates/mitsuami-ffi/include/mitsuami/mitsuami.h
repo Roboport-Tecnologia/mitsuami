@@ -1819,7 +1819,8 @@ enum {
    */
   MIMI_WINDOW_SIZING_FOLLOW_CONTENT_HEIGHT_UNTIL_RESIZED = 3,
   /**
-   * `size` is a fraction (0 to 1) of the screen's work area.
+   * `size` is a fraction of the screen's work area, each side above 0 and
+   * at most 1.
    */
   MIMI_WINDOW_SIZING_SCREEN_FRACTION = 4
 };
@@ -5376,12 +5377,12 @@ MIMI_API MimiResult mimiCreateInstance(const MimiInstanceCreateInfo* createInfo,
 /**
  * Turns an embedded instance's platform loop from the host's own: what's
  * ready, after waiting up to `timeoutNs` nanoseconds for something to be
- * (0: not at all; negative: as long as it takes), calling the event
- * callback from inside. `MIMI_TIMEOUT_EXPIRED` if nothing came. A
- * platform's nested loop (a menu tracked, a live resize on macOS) keeps
- * it from returning until that ends, the callback called meanwhile.
- * `MIMI_ERROR_FEATURE_UNSUPPORTED` where the platform's loop can only be
- * its own app's: a host that runs that loop calls nothing.
+ * (0: not at all; negative: as long as it takes; in whole milliseconds,
+ * rounded up), calling the event callback from inside. `MIMI_TIMEOUT_EXPIRED`
+ * if nothing came. A platform's nested loop (a menu tracked, a live resize on
+ * macOS) keeps it from returning until that ends, the callback called
+ * meanwhile. `MIMI_ERROR_FEATURE_UNSUPPORTED` where the platform's loop can
+ * only be its own app's: a host that runs that loop calls nothing.
  */
 MIMI_API MimiResult mimiPumpEvents(MimiInstance instance, int64_t timeoutNs);
 

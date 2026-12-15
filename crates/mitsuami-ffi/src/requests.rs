@@ -252,11 +252,14 @@ pub(crate) struct Pending {
     task: Option<TaskHandle>,
     /// An extension's request: what sends its cancelled answer.
     cancelled_answer: Option<Box<dyn FnOnce(MimiRequest, *mut c_void)>>,
+    /// The node whose end cancels it, if any ([`cancel_with`]).
+    node: Option<u64>,
 }
 
 impl Pending {
     /// Sends request `id`'s answer, cancelled.
     fn answer_cancelled(self, id: u64) {
+        unlink(self.node, id);
         match self.cancelled_answer {
             Some(answer) => answer(MimiRequest(id), self.user as *mut c_void),
             None => answer(self.answer, id, self.user as *mut c_void, MIMI_REQUEST_OUTCOME_CANCELLED, ""),
@@ -277,8 +280,10 @@ fn record(user: *mut c_void, answer: Answer) -> u64 {
     STATE.with(|s| {
         let mut s = s.borrow_mut();
         let s = s.as_mut().expect("on the instance's thread");
-        s.requests
-            .insert(id, Pending { user: user as usize, answer, cancelled: false, task: None, cancelled_answer: None });
+        s.requests.insert(
+            id,
+            Pending { user: user as usize, answer, cancelled: false, task: None, cancelled_answer: None, node: None },
+        );
     });
     id
 }
@@ -298,14 +303,67 @@ fn wait(ui: &Ui, id: u64, waiting: impl Future<Output = ()> + 'static) {
 /// answered already (cancelled by the app, or as the instance ended): then
 /// the platform's late answer goes nowhere.
 fn finish(id: u64) -> Option<*mut c_void> {
-    STATE.with(|s| {
+    let pending = STATE.with(|s| {
         let mut s = s.borrow_mut();
         let requests = &mut s.as_mut()?.requests;
         if requests.get(&id)?.cancelled {
             return None;
         }
-        requests.remove(&id).map(|p| p.user as *mut c_void)
-    })
+        requests.remove(&id)
+    })?;
+    unlink(pending.node, id);
+    Some(pending.user as *mut c_void)
+}
+
+thread_local! {
+    /// The requests each node's end cancels, by node, until they're
+    /// answered.
+    static OF_NODE: RefCell<HashMap<u64, Vec<u64>>> = RefCell::new(HashMap::new());
+    /// Whether requests made now are answered at once ([`cancel_all`]'s
+    /// last round).
+    static REFUSING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Cancels request `id` when `node` goes, as the app's cancelling would.
+fn cancel_with(node: NodeId, id: u64) {
+    let linked = STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        let pending = s.as_mut()?.requests.get_mut(&id)?;
+        pending.node = Some(node.raw());
+        Some(())
+    });
+    if linked.is_some() {
+        OF_NODE.with(|o| o.borrow_mut().entry(node.raw()).or_default().push(id));
+    }
+}
+
+/// Request `id` is answered: its node's end no longer cancels it.
+fn unlink(node: Option<u64>, id: u64) {
+    let Some(node) = node else { return };
+    OF_NODE.with(|o| {
+        let mut o = o.borrow_mut();
+        if let Some(ids) = o.get_mut(&node) {
+            ids.retain(|r| *r != id);
+            if ids.is_empty() {
+                o.remove(&node);
+            }
+        }
+    });
+}
+
+/// Node `node` is gone: what was asked about it is cancelled.
+pub(crate) fn node_gone(node: u64) {
+    let Some(ids) = OF_NODE.with(|o| o.borrow_mut().remove(&node)) else { return };
+    // Once the run has ended there's no `Ui`, and `cancel_all` answers them.
+    let Ok(ui) = crate::ui() else { return };
+    for id in ids {
+        cancel(&ui, id);
+    }
+}
+
+/// Lets go of what's kept for nodes' requests: the instance is gone.
+pub(crate) fn forget_all() {
+    OF_NODE.with(|o| o.borrow_mut().clear());
 }
 
 /// Answers every request still pending, cancelled, and takes down what
@@ -315,8 +373,19 @@ pub(crate) fn cancel_all() {
     // A cancelled answer may start another request (an extension's can't
     // be refused as the instance ends): those are cancelled too, but only
     // for so many rounds, so one that always starts another can't keep
-    // the run from ending.
-    for _ in 0..16 {
+    // the run from ending. In the last, what's made is answered at once,
+    // so none is left without its answer.
+    struct Last(bool);
+    impl Drop for Last {
+        fn drop(&mut self) {
+            REFUSING.set(self.0);
+        }
+    }
+    let _last = Last(REFUSING.get());
+    for round in 0..=16 {
+        if round == 16 {
+            REFUSING.set(true);
+        }
         let mut pending: Vec<(u64, Pending)> =
             STATE.with(|s| s.borrow_mut().as_mut().map(|s| s.requests.drain().collect()).unwrap_or_default());
         if pending.is_empty() {
@@ -591,6 +660,14 @@ pub(crate) fn extension_request<T: 'static>(
     answer: impl FnOnce(MimiRequest, *mut c_void, MimiRequestOutcome, Option<T>) + 'static,
 ) {
     type Answer<T> = Box<dyn FnOnce(MimiRequest, *mut c_void, MimiRequestOutcome, Option<T>)>;
+    // Made by the instance's end's last answers: answered now, cancelled,
+    // inside the call that makes it, rather than never.
+    if REFUSING.get() {
+        let id = next_handle();
+        give(request, id);
+        answer(MimiRequest(id), user, MIMI_REQUEST_OUTCOME_CANCELLED, None);
+        return;
+    }
     let answer: Rc<RefCell<Option<Answer<T>>>> = Rc::new(RefCell::new(Some(Box::new(answer))));
     // It can't be refused (`extend::request` gives no error for it): one
     // made as the instance ends is answered by the end's last
@@ -617,16 +694,7 @@ pub(crate) fn extension_request<T: 'static>(
     });
     // Its node going ends it, as the app's cancelling would.
     if let Some(node) = node {
-        let owner = mitsuami::reactive::Owner::new_root();
-        let ending = ui.downgrade();
-        owner.with(|| {
-            mitsuami::reactive::on_cleanup(move || {
-                if let Some(ui) = ending.upgrade() {
-                    cancel(&ui, id);
-                }
-            })
-        });
-        events::dispose_with(node, owner);
+        cancel_with(node, id);
     }
 }
 
@@ -1141,7 +1209,7 @@ pub unsafe extern "C" fn mimiCreateRequest(
         let out = unsafe { out_ref(request, "request")? };
         *out = MimiRequest(0);
         crate::instance::check(instance)?;
-        let ui = ui()?;
+        ui()?;
         crate::not_ending()?;
         let (info, _) = unsafe { input(createInfo, "createInfo", &[])? };
         reserved_flags(info.flags, "createInfo.flags")?;
@@ -1199,25 +1267,11 @@ pub unsafe extern "C" fn mimiCreateRequest(
             }
         });
         if let Some(node) = node {
-            cancel_with(&ui, node, id);
+            cancel_with(node, id);
         }
         *out = MimiRequest(id);
         Ok(())
     })
-}
-
-/// Cancels request `id` when `node` goes, as the app's cancelling would.
-fn cancel_with(ui: &Ui, node: NodeId, id: u64) {
-    let owner = mitsuami::reactive::Owner::new_root();
-    let ending = ui.downgrade();
-    owner.with(|| {
-        mitsuami::reactive::on_cleanup(move || {
-            if let Some(ui) = ending.upgrade() {
-                cancel(&ui, id);
-            }
-        })
-    });
-    events::dispose_with(node, owner);
 }
 
 /// Answers a request `mimiCreateRequest` made: sends `answer`, an event

@@ -64,10 +64,20 @@ pub unsafe extern "C" fn mimiSetLocales(
                     format!("locales[{i}].language {language:?} isn't a language tag"),
                 ));
             }
-            all = all.add(&language, source);
+            // Refused, as Rust's `locales!` refuses it as it compiles.
+            all = all.try_add(&language, source).map_err(|why| {
+                Error::of("locales.source", "fluent", format!("locales[{i}].source ({language}): {why}"))
+            })?;
         }
         let fallback = unsafe { text(fallbackLanguage, "fallbackLanguage")? };
         if !fallback.is_empty() {
+            if mitsuami::core::l10n::parse_tag(&fallback).is_none() {
+                return Err(Error::of(
+                    "fallbackLanguage",
+                    "tag",
+                    format!("fallbackLanguage {fallback:?} isn't a language tag"),
+                ));
+            }
             all = all.fallback(&fallback);
         }
         mitsuami::core::l10n::set_locales(all);

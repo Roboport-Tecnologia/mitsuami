@@ -719,8 +719,7 @@ pub extern "C" fn mimiDetachNode(node: MimiNode) -> MimiResult {
                 "node is a row's or cell's own container, which the library takes out as it lets it go",
             ));
         }
-        let rest = ui.children(parent).into_iter().filter(|c| *c != id).collect();
-        ui.set_children(parent, rest);
+        ui.core().remove_child(id);
         // A page gone from a tab view takes its title with it.
         props::sync_tabs(&ui, parent);
         Ok(())

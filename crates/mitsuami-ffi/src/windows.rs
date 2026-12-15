@@ -24,7 +24,8 @@ pub const MIMI_WINDOW_SIZING_FIXED: MimiWindowSizing = 1;
 pub const MIMI_WINDOW_SIZING_FOLLOW_CONTENT_HEIGHT: MimiWindowSizing = 2;
 /// As `FOLLOW_CONTENT_HEIGHT` until the user resizes it.
 pub const MIMI_WINDOW_SIZING_FOLLOW_CONTENT_HEIGHT_UNTIL_RESIZED: MimiWindowSizing = 3;
-/// `size` is a fraction (0 to 1) of the screen's work area.
+/// `size` is a fraction of the screen's work area, each side above 0 and
+/// at most 1.
 pub const MIMI_WINDOW_SIZING_SCREEN_FRACTION: MimiWindowSizing = 4;
 
 /// What `mimiCreateWindow` makes. It shows at the end of the turn it's
@@ -119,7 +120,7 @@ pub unsafe extern "C" fn mimiCreateWindow(
             ));
         }
         let (width, height) = (info.size.width, info.size.height);
-        finite("createInfo.size", &[width as f64, height as f64])?;
+        points("createInfo.size", &[width as f64, height as f64])?;
         // A width left out is Rust's default; a fraction of the screen has
         // none.
         let width = if width == 0.0 && info.sizing != MIMI_WINDOW_SIZING_SCREEN_FRACTION {
@@ -144,9 +145,11 @@ pub unsafe extern "C" fn mimiCreateWindow(
                 "createInfo.size is a screen fraction: each from 0 to 1",
             ));
         }
-        let fixed = info.sizing == MIMI_WINDOW_SIZING_FIXED;
+        // A fixed size has both sides, and a screen's fraction too: none
+        // of the work area's height is no window.
+        let both = matches!(size, WindowSize::Fixed(_) | WindowSize::Screen { .. });
         // Finite, checked above: no NaN to compare.
-        if width <= 0.0 || (fixed && height <= 0.0) {
+        if width <= 0.0 || (both && height <= 0.0) {
             return Err(Error::of(
                 "createInfo.size",
                 "empty",
@@ -175,7 +178,7 @@ pub extern "C" fn mimiSetWindowSize(window: MimiNode, size: MimiExtent2Df) -> Mi
     api("mimiSetWindowSize", &[("window", window.0)], || {
         kinds::node("mimiSetWindowSize", "window", window)?;
         let (ui, id) = self::window(window, "window")?;
-        finite("size", &[size.width as f64, size.height as f64])?;
+        points("size", &[size.width as f64, size.height as f64])?;
         if !(size.width > 0.0 && size.height > 0.0) {
             return Err(Error::of("size", "range", format!("size is {}×{}", size.width, size.height)));
         }
@@ -214,7 +217,7 @@ pub extern "C" fn mimiSetWindowMinSize(window: MimiNode, minSize: MimiExtent2Df)
     api("mimiSetWindowMinSize", &[("window", window.0)], || {
         kinds::node("mimiSetWindowMinSize", "window", window)?;
         let (ui, id) = self::window(window, "window")?;
-        finite("minSize", &[minSize.width as f64, minSize.height as f64])?;
+        points("minSize", &[minSize.width as f64, minSize.height as f64])?;
         if !(minSize.width >= 0.0 && minSize.height >= 0.0) {
             return Err(Error::of("minSize", "range", format!("minSize is {}×{}", minSize.width, minSize.height)));
         }
@@ -236,7 +239,7 @@ pub extern "C" fn mimiSetWindowFrame(window: MimiNode, frame: MimiRect2Df, hasPo
         let (ui, id) = self::window(window, "window")?;
         let has_position = boolean(hasPosition);
         let (at, size) = (frame.offset, frame.extent);
-        finite("frame", &[at.x as f64, at.y as f64, size.width as f64, size.height as f64])?;
+        points("frame", &[at.x as f64, at.y as f64, size.width as f64, size.height as f64])?;
         if !(size.width > 0.0 && size.height > 0.0) {
             return Err(Error::of("frame.size", "range", format!("frame's size is {}×{}", size.width, size.height)));
         }

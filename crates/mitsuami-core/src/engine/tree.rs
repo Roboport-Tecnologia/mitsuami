@@ -76,6 +76,22 @@ impl Core {
         self.changed();
     }
 
+    /// Takes `child` out of its parent, as `set_children` without it
+    /// would, without copying the parent's other children.
+    pub fn remove_child(&self, child: NodeId) {
+        {
+            let mut inner = self.inner.borrow_mut();
+            if inner.nodes.get(&child).and_then(|n| n.parent).is_none() {
+                return;
+            }
+            inner.detach(child);
+            let roots = inner.native_roots(child);
+            inner.detach_native_all(&roots);
+            inner.styles_dirty = true;
+        }
+        self.changed();
+    }
+
     /// Removes a node and its whole subtree, natively too.
     pub fn destroy(&self, id: NodeId) {
         // Dropped after the borrow: a handler's drop may dispose a scope

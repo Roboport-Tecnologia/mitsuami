@@ -755,6 +755,12 @@ pub(crate) fn emit_raw(event: *const MimiEventDataBaseHeader) {
     if about_a_destroyed_node(event) {
         return;
     }
+    emit_to(event, None);
+}
+
+/// [`emit_raw`], to `listeners` rather than the node's as they are now
+/// (`NODE_DESTROYED`'s, taken from the node first).
+fn emit_to(event: *const MimiEventDataBaseHeader, listeners: Option<Vec<(Listener, usize)>>) {
     trace_event(event);
     struct Inside;
     impl Drop for Inside {
@@ -769,7 +775,10 @@ pub(crate) fn emit_raw(event: *const MimiEventDataBaseHeader) {
         unsafe { listener(event, user as *mut c_void) };
         return;
     }
-    for (listener, user) in listeners_of(event) {
+    // The app's, read first: a listener may destroy the instance (as
+    // INSTANCE_ENDED's may), and the app still hears the event.
+    let callback = STATE.with(|s| s.borrow().as_ref().map(|s| (s.callback, s.user)));
+    for (listener, user) in listeners.unwrap_or_else(|| listeners_of(event)) {
         unsafe { listener(event, user as *mut c_void) };
     }
     // Events about no node: a plug-in's instance listeners hear them too.
@@ -779,7 +788,6 @@ pub(crate) fn emit_raw(event: *const MimiEventDataBaseHeader) {
             unsafe { listener(event, user as *mut c_void) };
         }
     }
-    let callback = STATE.with(|s| s.borrow().as_ref().map(|s| (s.callback, s.user)));
     if let Some((Some(callback), user)) = callback {
         unsafe { callback(event, user as *mut c_void) };
     }
@@ -1057,6 +1065,9 @@ pub(crate) fn in_callback() -> bool {
 
 /// At VERBOSE: an event about to be delivered, with the node it's about.
 fn trace_event(event: *const MimiEventDataBaseHeader) {
+    if !crate::tracing() {
+        return;
+    }
     let messenger = current_messenger();
     if messenger.is_none_or(|m| m.severities & MIMI_DEBUG_MESSAGE_SEVERITY_VERBOSE_BIT == 0) {
         return;
@@ -1152,22 +1163,27 @@ pub(crate) fn deliver_destroyed() {
             if let Some(owner) = s.sizes.remove(&id) {
                 owner.dispose();
             }
-            Some((id, s.nodes.remove(&id).unwrap_or(0)))
+            // Its listeners hear it once: taken now, as an instance
+            // destroyed from this event tells the listeners left theirs.
+            let listeners = s.listeners.remove(&id).unwrap_or_default();
+            Some((id, s.nodes.remove(&id).unwrap_or(0), listeners))
         });
-        let Some((id, user)) = next else { break };
+        let Some((id, user, listeners)) = next else { break };
         windows::forget(id);
         rows::forget(id);
         drawn::forget(id);
         dispose_owned(id);
+        requests::node_gone(id);
         surfaces::forget(id);
         let instance = SHARED.lock().ok().and_then(|s| s.as_ref().map(|s| s.instance)).unwrap_or(0);
-        emit(&MimiEventDataNodeDestroyed {
+        let event = MimiEventDataNodeDestroyed {
             r#type: MIMI_TYPE_EVENT_DATA_NODE_DESTROYED,
             next: std::ptr::null(),
             node: MimiNode(id),
             nodeUserData: user as *mut c_void,
             instance: MimiInstance(instance),
-        });
+        };
+        emit_to((&raw const event).cast(), Some(listeners));
         // Its name lasts until its last event, for messages about it.
         STATE.with(|s| {
             if let Some(s) = s.borrow_mut().as_mut() {
@@ -1213,6 +1229,9 @@ pub(crate) fn end() {
         }
     });
     deliver_destroyed();
+    // What a node's listener asked for as it heard its end: answered
+    // before INSTANCE_ENDED, not after it, or never.
+    requests::cancel_all();
 }
 
 /// Warns about the nodes the app made that were in no window when the run
@@ -1368,8 +1387,12 @@ pub(crate) fn listen(ui: &Ui) {
 
 /// A task on the `Ui` that delivers `NODE_DESTROYED` events when the turn
 /// that destroyed their nodes is over. It ends with the instance.
-pub(crate) async fn destroyed_task() {
+pub(crate) async fn destroyed_task(instance: u64) {
     std::future::poll_fn(|cx| {
+        // A host's `Ui` outlives the instance: the next one has its own.
+        if !crate::is_live(instance) {
+            return Poll::Ready(());
+        }
         let alive = STATE.with(|s| match s.borrow_mut().as_mut() {
             Some(s) => {
                 s.waker = Some(cx.waker().clone());

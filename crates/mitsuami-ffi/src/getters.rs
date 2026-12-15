@@ -438,8 +438,14 @@ pub unsafe extern "C" fn mimiGetIndexProperty(
             return Err(unknown("property", property, "MimiIndexProperty"));
         }
         check_prop(&ui, id, &Prop::SelectedIndex(None))?;
-        let has = with_props(&ui, id, |props| find_prop!(props, SelectedIndex))
-            .map(|i| i.and_then(|i| i32::try_from(i).ok()).unwrap_or(-1));
+        // A tab view's page chosen before it had that many is the app's
+        // choice until it has: document tabs show one they have meanwhile.
+        let wanted = STATE.with(|s| s.borrow().as_ref().and_then(|s| s.tab_wanted.get(&id.raw()).copied()));
+        let has = match wanted {
+            Some(i) => Some(i32::try_from(i).unwrap_or(-1)),
+            None => with_props(&ui, id, |props| find_prop!(props, SelectedIndex))
+                .map(|i| i.and_then(|i| i32::try_from(i).ok()).unwrap_or(-1)),
+        };
         *out = has.or_else(|| default_of(defaults::INDEXES, property, &ui, id)).unwrap_or(-1);
         unsafe { say_set(set, has.is_some()) };
         Ok(())

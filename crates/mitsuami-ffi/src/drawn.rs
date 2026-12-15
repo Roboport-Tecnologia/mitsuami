@@ -195,6 +195,19 @@ impl Drawn for FfiDrawn {
         if !crate::is_live(props.draw.instance) {
             return;
         }
+        // Nor once it's gone to the app (its NODE_DESTROYED sent, the run
+        // ended), though the platform may show it still. Asked without a
+        // panic: a drawing comes from the platform.
+        let node = props.draw.node.get();
+        let gone = STATE
+            .try_with(|s| {
+                s.try_borrow().ok().and_then(|s| s.as_ref().map(|s| s.ui.is_none() || !s.nodes.contains_key(&node)))
+            })
+            .ok()
+            .flatten();
+        if gone == Some(true) {
+            return;
+        }
         let size = canvas.size();
         let handle = next_handle();
         // The canvas lives as long as this call; its handle, as long as the
@@ -265,7 +278,7 @@ pub(crate) fn forget_all() {
 }
 
 fn size_of(size: MimiExtent2Df, what: &str) -> Result<Size> {
-    finite(what, &[f64::from(size.width), f64::from(size.height)])?;
+    points(what, &[f64::from(size.width), f64::from(size.height)])?;
     if size.width < 0.0 || size.height < 0.0 {
         return Err(Error::of(what, "range", format!("{what} is {}×{}: 0 or more", size.width, size.height)));
     }

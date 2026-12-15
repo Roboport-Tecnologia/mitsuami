@@ -238,6 +238,13 @@ fn post(instance: MimiInstance, user: *mut c_void, callback: usize) -> Result<()
     Ok(())
 }
 
+/// Lets go of the instance's task's waker: the instance is gone.
+pub(crate) fn forget_waker() {
+    if let Ok(mut waker) = WAKER.lock() {
+        *waker = None;
+    }
+}
+
 /// The instance whose run has ended, if one has: posts to it are refused.
 static ENDED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
@@ -276,10 +283,11 @@ pub(crate) fn deliver_posted(instance: u64) {
 }
 
 /// A task on the `Ui` that delivers posts as they come. It ends with the
-/// instance.
+/// instance: a host's `Ui` outlives it, and the next instance's posts are
+/// its own task's.
 pub(crate) async fn posted_task(instance: u64) {
     std::future::poll_fn(|cx| {
-        if STATE.with(|s| s.borrow().is_none()) {
+        if !crate::is_live(instance) {
             return Poll::Ready(());
         }
         *WAKER.lock().unwrap() = Some(cx.waker().clone());

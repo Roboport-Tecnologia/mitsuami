@@ -127,7 +127,20 @@ pub fn start(info: AppInfo, setup: impl FnOnce(&Ui), ended: impl Fn() + 'static)
     setup(&ui);
     // The first turn is the host loop's.
     schedule_tick();
-    Embedded::new(ui, Some(Box::new(pump)), || SCHEDULE_TICK.with(|s| _ = s.borrow_mut().take()))
+    // Let go of as it's dropped, unless another app started since took
+    // the thread's: a host may start the next before this one goes.
+    let ours = SCHEDULE_TICK.with(|s| s.borrow().as_ref().map(Rc::downgrade));
+    Embedded::new(ui, Some(Box::new(pump)), move || {
+        SCHEDULE_TICK.with(|s| {
+            let mut s = s.borrow_mut();
+            if s.as_ref()
+                .zip(ours.as_ref())
+                .is_some_and(|(now, ours)| std::ptr::addr_eq(Rc::as_ptr(now), ours.as_ptr()))
+            {
+                s.take();
+            }
+        })
+    })
 }
 
 /// Most turns' worth of what's ready that a pump handles: GTK's frame clock

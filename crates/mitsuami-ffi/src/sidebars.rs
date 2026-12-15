@@ -78,7 +78,7 @@ pub unsafe extern "C" fn mimiSetSidebarSections(
                     title: unsafe { text(item.title, &format!("{what}.title"))? },
                     icon: optional(unsafe { text(item.icon, &format!("{what}.icon"))? }),
                     subtitle: optional(unsafe { text(item.subtitle, &format!("{what}.subtitle"))? }),
-                    menu: unsafe { menus::entries(item.menuItems, item.menuItemCount)? },
+                    menu: unsafe { menus::entries(item.menuItems, item.menuItemCount, &format!("{what}.menuItems"))? },
                 });
             }
             data.push(SidebarSectionData {

@@ -142,15 +142,16 @@ in_structure!(
 /// platforms, and no menu a person reads goes deeper.
 const MAX_SUBMENU_DEPTH: usize = 16;
 
-/// A flat list of items as the core's menu entries.
+/// A flat list of items as the core's menu entries; `field` names them in
+/// errors (`items`, `trayInfo.items`).
 ///
 /// # Safety
 /// `items` points to `count` items.
-pub(crate) unsafe fn entries(items: *const MimiMenuItem, count: u32) -> Result<Vec<MenuEntry>> {
+pub(crate) unsafe fn entries(items: *const MimiMenuItem, count: u32, field: &str) -> Result<Vec<MenuEntry>> {
     // Each open submenu: its title and entries so far.
     let mut stack: Vec<(String, Vec<MenuEntry>)> = vec![(String::new(), Vec::new())];
-    for (i, item) in unsafe { array(items, count, "items")? }.iter().enumerate() {
-        let what = format!("items[{i}]");
+    for (i, item) in unsafe { array(items, count, field)? }.iter().enumerate() {
+        let what = format!("{field}[{i}]");
         unsafe { input(item, &what, &[])? };
         let title = unsafe { text(item.title, &format!("{what}.title"))? };
         match item.kind {
@@ -194,7 +195,7 @@ pub(crate) unsafe fn entries(items: *const MimiMenuItem, count: u32) -> Result<V
             MIMI_MENU_ITEM_KIND_SEPARATOR => stack.last_mut().expect("the top").1.push(MenuEntry::Separator),
             MIMI_MENU_ITEM_KIND_SUBMENU_BEGIN if stack.len() > MAX_SUBMENU_DEPTH => {
                 return Err(Error::of(
-                    "items",
+                    field,
                     "submenu-depth",
                     format!("{what} begins a submenu more than {MAX_SUBMENU_DEPTH} deep"),
                 ));
@@ -205,7 +206,7 @@ pub(crate) unsafe fn entries(items: *const MimiMenuItem, count: u32) -> Result<V
                 stack.last_mut().expect("the top").1.push(MenuEntry::Submenu(MenuData { title, entries }));
             }
             MIMI_MENU_ITEM_KIND_SUBMENU_END => {
-                return Err(Error::of("items", "submenu-end", format!("{what} ends a submenu that didn't begin")));
+                return Err(Error::of(field, "submenu-end", format!("{what} ends a submenu that didn't begin")));
             }
             other => {
                 return Err(Error::of(
@@ -218,9 +219,9 @@ pub(crate) unsafe fn entries(items: *const MimiMenuItem, count: u32) -> Result<V
     }
     if stack.len() != 1 {
         return Err(Error::of(
-            "items",
+            field,
             "submenu-begin",
-            "a submenu doesn't end: SUBMENU_BEGIN without its SUBMENU_END",
+            format!("a submenu in {field} doesn't end: SUBMENU_BEGIN without its SUBMENU_END"),
         ));
     }
     Ok(stack.pop().expect("the top").1)
@@ -281,7 +282,7 @@ pub unsafe extern "C" fn mimiSetMenu(
     api("mimiSetMenu", &[("node", node.0)], || {
         kinds::node("mimiSetMenu", "node", node)?;
         let (ui, id) = crate::node(node)?;
-        let entries = unsafe { entries(items, itemCount)? };
+        let entries = unsafe { entries(items, itemCount, "items")? };
         let prop = match target_prop(menu, entries) {
             Some(prop @ Prop::Menu(_)) => {
                 if !ui.kind(id).is_some_and(|kind| prop.applies_to(kind)) {
@@ -389,7 +390,7 @@ pub unsafe extern "C" fn mimiSetMenuBar(
         let ui = nodes::instance_ui(instance)?;
         let owner = if window.0 == 0 { None } else { Some(windows::window(window, "window")?.1) };
         let mut menus = Vec::new();
-        for entry in unsafe { entries(items, itemCount)? } {
+        for entry in unsafe { entries(items, itemCount, "items")? } {
             let MenuEntry::Submenu(menu) = entry else {
                 return Err(Error::of(
                     "items",
@@ -502,7 +503,7 @@ pub unsafe extern "C" fn mimiSetTray(instance: MimiInstance, trayInfo: *const Mi
         let icon_name = unsafe { text(info.iconName, "trayInfo.iconName")? };
         let icon_file = unsafe { paths::path(info.iconFile, "trayInfo.iconFile")? };
         let tooltip = unsafe { text(info.tooltip, "trayInfo.tooltip")? };
-        let entries = unsafe { entries(info.items, info.itemCount)? };
+        let entries = unsafe { entries(info.items, info.itemCount, "trayInfo.items")? };
         let menu = menu_of(MenuData { title: String::new(), entries }, TRAY_TARGET, None);
         let mut tray = mitsuami::core::services::TrayIcon::new(title).tooltip(tooltip).menu(menu);
         use mitsuami::core::AppIcon;

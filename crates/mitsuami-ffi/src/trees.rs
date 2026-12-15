@@ -81,14 +81,24 @@ impl TreeData {
         self.opens.contains(&row).then(|| self.children.get(&Some(row)).cloned().unwrap_or_default())
     }
 
+    /// Whether `items` are `parent`'s children already, as they open:
+    /// setting them would change nothing.
+    fn has(&self, parent: Option<u64>, items: &[(u64, bool)]) -> bool {
+        let Some(children) = self.children.get(&parent) else { return items.is_empty() };
+        children.len() == items.len()
+            && children.iter().zip(items).all(|(key, (new, opens))| key == new && self.opens.contains(key) == *opens)
+    }
+
     /// Makes `items` the children of `parent`: a key that was another
     /// parent's moves here. Rows no longer anyone's child are forgotten,
-    /// with everything under them.
-    fn set(&mut self, parent: Option<u64>, items: &[(u64, bool)]) {
+    /// with everything under them, as is what was under a row that no
+    /// longer opens. Returns the rows forgotten.
+    fn set(&mut self, parent: Option<u64>, items: &[(u64, bool)]) -> Vec<u64> {
         let new: Vec<u64> = items.iter().map(|(key, _)| *key).collect();
         let keys: HashSet<u64> = new.iter().copied().collect();
         // The other parents rows move from: each loses them in one pass.
         let mut moved_from: HashSet<Option<u64>> = HashSet::new();
+        let mut closed = Vec::new();
         for (key, opens) in items {
             if let Some(old) = self.parent.insert(*key, parent)
                 && old != parent
@@ -97,8 +107,8 @@ impl TreeData {
             }
             if *opens {
                 self.opens.insert(*key);
-            } else {
-                self.opens.remove(key);
+            } else if self.opens.remove(key) {
+                closed.push(*key);
             }
         }
         for old in moved_from {
@@ -109,11 +119,20 @@ impl TreeData {
         let old = self.children.insert(parent, new).unwrap_or_default();
         let mut gone: Vec<u64> =
             old.into_iter().filter(|k| !keys.contains(k) && self.parent.get(k) == Some(&parent)).collect();
+        // A row that no longer opens has no children: theirs go, but for
+        // those that moved among `items`.
+        for key in closed {
+            let children = self.children.remove(&Some(key)).unwrap_or_default();
+            gone.extend(children.into_iter().filter(|k| self.parent.get(k) == Some(&Some(key))));
+        }
+        let mut forgotten = Vec::new();
         while let Some(key) = gone.pop() {
             self.parent.remove(&key);
             self.opens.remove(&key);
+            forgotten.push(key);
             gone.extend(self.children.remove(&Some(key)).unwrap_or_default());
         }
+        forgotten
     }
 
     /// Whether `row` is `ancestor` or under it.
@@ -313,8 +332,28 @@ fn set_children(tree: MimiNode, parent: Option<u64>, items: Vec<(u64, bool)>) ->
     with_tree(tree, |state| {
         // Checked, then changed in place: copying every row to change one
         // parent's would make a big tree slow to fill as it opens.
-        state.data.with_untracked(|data| check_children(data, parent, &items))?;
-        rows::app_change(|| state.data.update(|data| data.set(parent, &items)));
+        let same =
+            state.data.with_untracked(|data| check_children(data, parent, &items).map(|_| data.has(parent, &items)))?;
+        // The same rows again (an app that sets them whenever it reads
+        // them) would have the core lay out every open row again for none.
+        // Any change still does: the core flattens the open rows whole.
+        if same {
+            return Ok(());
+        }
+        let mut forgotten = Vec::new();
+        rows::app_change(|| state.data.update(|data| forgotten = data.set(parent, &items)));
+        // A row gone isn't open: kept, it would come back from
+        // mimiGetTreeExpanded, and open again if a row came back with its key.
+        if !forgotten.is_empty() {
+            let forgotten: HashSet<u64> = forgotten.into_iter().collect();
+            let open = state.expanded.get_untracked();
+            if open.iter().any(|k| forgotten.contains(k)) {
+                let open: Vec<u64> = open.into_iter().filter(|k| !forgotten.contains(k)).collect();
+                // As the app's: not reported back.
+                *state.set.borrow_mut() = open.clone();
+                state.expanded.set(open);
+            }
+        }
         Ok(())
     })
 }
@@ -425,8 +464,12 @@ pub unsafe extern "C" fn mimiGetTreeExpanded(
 ) -> MimiResult {
     api("mimiGetTreeExpanded", &[("tree", tree.0)], || {
         kinds::node("mimiGetTreeExpanded", "tree", tree)?;
-        with_tree(tree, |state| unsafe {
-            write_array(&state.expanded.get_untracked(), rowCapacityInput, rowCountOutput, rows)
+        with_tree(tree, |state| {
+            // Only the tree's rows: a key set before its row came isn't one.
+            let open: Vec<u64> = state.data.with_untracked(|data| {
+                state.expanded.get_untracked().into_iter().filter(|k| data.parent.contains_key(k)).collect()
+            });
+            unsafe { write_array(&open, rowCapacityInput, rowCountOutput, rows) }
         })
     })
 }

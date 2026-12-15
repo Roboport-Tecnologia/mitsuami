@@ -91,13 +91,20 @@ impl Locales {
     }
 
     /// [`add`](Locales::add), naming the file in errors.
-    pub fn add_file(mut self, language: &str, file: &str, source: impl Into<String>) -> Locales {
-        let tag = parse_tag(language).unwrap_or_else(|| panic!("mitsuami: {language:?} isn't a language tag"));
-        let resource = FluentResource::try_new(source.into()).unwrap_or_else(|(_, errors)| {
-            panic!("mitsuami: {file} ({language}) isn't valid Fluent: {errors:?}");
-        });
+    pub fn add_file(self, language: &str, file: &str, source: impl Into<String>) -> Locales {
+        self.try_add(language, source).unwrap_or_else(|why| panic!("mitsuami: {file} ({language}): {why}"))
+    }
+
+    /// [`add`](Locales::add), with what's wrong as an error rather than a
+    /// panic: for text the app is handed at run time (the C API's).
+    pub fn try_add(mut self, language: &str, source: impl Into<String>) -> Result<Locales, String> {
+        let tag = parse_tag(language).ok_or_else(|| format!("{language:?} isn't a language tag"))?;
+        let source = source.into();
+        check_nesting(&source)?;
+        let resource =
+            FluentResource::try_new(source).map_err(|(_, errors)| format!("it isn't valid Fluent: {errors:?}"))?;
         self.resources.push((tag, Rc::new(resource)));
-        self
+        Ok(self)
     }
 
     /// The languages it has, in the order they were added.
@@ -110,6 +117,74 @@ impl Locales {
         }
         languages
     }
+}
+
+/// How deep placeables and calls may nest in a Fluent file. Fluent's parser
+/// recurses for each level, so a deep one would overflow the stack,
+/// which can't be caught; no translation nests more than a few.
+const MAX_NESTING: usize = 64;
+
+/// An error if `source` nests placeables (`{ { … } }`), selectors' variants
+/// or calls (`F(G(…))`) past [`MAX_NESTING`], as Fluent's grammar reads
+/// them: braces in comments and string literals don't nest, nor do
+/// parentheses in text. Where a broken file leaves the two reading it
+/// differently, this one counts more, never fewer: what a string literal
+/// holds counts while it lasts.
+fn check_nesting(source: &str) -> Result<(), String> {
+    #[derive(Clone, Copy, PartialEq)]
+    enum In {
+        /// A placeable's expression.
+        Expression,
+        /// A call's arguments.
+        Call,
+        /// A selector's variants: text, as a message's is.
+        Variants,
+    }
+    let mut stack: Vec<In> = Vec::new();
+    // A string literal's openers so far: it ends at its quote or its line.
+    let mut literal: Option<usize> = None;
+    let (mut escaped, mut comment, mut line_start, mut previous) = (false, false, true, '\n');
+    let deep = |depth: usize| {
+        (depth > MAX_NESTING).then(|| format!("it nests placeables or calls more than {MAX_NESTING} deep"))
+    };
+    for c in source.chars() {
+        let starts = std::mem::replace(&mut line_start, c == '\n');
+        let before = std::mem::replace(&mut previous, c);
+        if comment {
+            comment = c != '\n';
+            continue;
+        }
+        if let Some(openers) = literal.as_mut() {
+            match c {
+                '\n' => literal = None,
+                _ if escaped => escaped = false,
+                '\\' => escaped = true,
+                '"' => literal = None,
+                '{' | '(' => {
+                    *openers += 1;
+                    if let Some(why) = deep(stack.len() + *openers) {
+                        return Err(why);
+                    }
+                }
+                _ => {}
+            }
+            continue;
+        }
+        let top = stack.last().copied();
+        match (top, c) {
+            (None, '#') if starts => comment = true,
+            (Some(In::Expression | In::Call), '"') => literal = Some(0),
+            (_, '{') => stack.push(In::Expression),
+            (Some(In::Expression | In::Call), '(') => stack.push(In::Call),
+            (Some(In::Call), ')') | (Some(In::Expression | In::Variants), '}') => _ = stack.pop(),
+            (Some(In::Expression), '>') if before == '-' => *stack.last_mut().expect("the top") = In::Variants,
+            _ => {}
+        }
+        if let Some(why) = deep(stack.len()) {
+            return Err(why);
+        }
+    }
+    Ok(())
 }
 
 /// A value passed to a message: a string, a number (which selects plural

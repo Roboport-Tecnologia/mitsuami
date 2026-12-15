@@ -1910,7 +1910,7 @@
         <enum value="1" name="MIMI_WINDOW_SIZING_FIXED" comment="`size` is its content's size; the user may resize it."/>
         <enum value="2" name="MIMI_WINDOW_SIZING_FOLLOW_CONTENT_HEIGHT" comment="`size.width` wide, and as tall as its content, always, as a dialog."/>
         <enum value="3" name="MIMI_WINDOW_SIZING_FOLLOW_CONTENT_HEIGHT_UNTIL_RESIZED" comment="As `FOLLOW_CONTENT_HEIGHT` until the user resizes it."/>
-        <enum value="4" name="MIMI_WINDOW_SIZING_SCREEN_FRACTION" comment="`size` is a fraction (0 to 1) of the screen's work area."/>
+        <enum value="4" name="MIMI_WINDOW_SIZING_SCREEN_FRACTION" comment="`size` is a fraction of the screen's work area, each side above 0 and at most 1."/>
     </enums>
     <enums name="MimiModality" type="enum" comment="Whom a modal window blocks.">
         <enum value="0" name="MIMI_MODALITY_OWNER" comment="The owner window: a sheet on macOS. Without an owner, the app."/>
@@ -2341,7 +2341,7 @@
             <proto><type>MimiResult</type> <name>mimiPumpEvents</name></proto>
             <param><type>MimiInstance</type> <name>instance</name></param>
             <param><type>int64_t</type> <name>timeoutNs</name></param>
-            <comment>Turns an embedded instance's platform loop from the host's own: what's ready, after waiting up to `timeoutNs` nanoseconds for something to be (0: not at all; negative: as long as it takes), calling the event callback from inside. `MIMI_TIMEOUT_EXPIRED` if nothing came. A platform's nested loop (a menu tracked, a live resize on macOS) keeps it from returning until that ends, the callback called meanwhile. `MIMI_ERROR_FEATURE_UNSUPPORTED` where the platform's loop can only be its own app's: a host that runs that loop calls nothing.</comment>
+            <comment>Turns an embedded instance's platform loop from the host's own: what's ready, after waiting up to `timeoutNs` nanoseconds for something to be (0: not at all; negative: as long as it takes; in whole milliseconds, rounded up), calling the event callback from inside. `MIMI_TIMEOUT_EXPIRED` if nothing came. A platform's nested loop (a menu tracked, a live resize on macOS) keeps it from returning until that ends, the callback called meanwhile. `MIMI_ERROR_FEATURE_UNSUPPORTED` where the platform's loop can only be its own app's: a host that runs that loop calls nothing.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiRunInstance</name></proto>
