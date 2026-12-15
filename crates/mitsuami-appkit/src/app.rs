@@ -12,7 +12,7 @@ use objc2::runtime::{NSObject, NSObjectProtocol, ProtocolObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
     NSAlert, NSAlertStyle, NSApplication, NSApplicationActivationPolicy, NSApplicationDelegate,
-    NSApplicationTerminateReply, NSEvent, NSEventMask, NSEventModifierFlags, NSEventType,
+    NSApplicationTerminateReply, NSEvent, NSEventMask, NSEventModifierFlags, NSEventType, NSRunningApplication,
 };
 use std::sync::Arc;
 
@@ -207,7 +207,10 @@ pub fn run_with(info: AppInfo, options: RunOptions, setup: impl FnOnce(&Ui)) {
     app.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
     crate::notifications::listen();
 
-    let _hook = Hook::new(&ui, &handle, Rc::new(|| stop(&NSApplication::sharedApplication(main_thread()))));
+    // Every tick while the app should end: `stop:` sent while a modal loop
+    // runs (an app-modal window or alert) ends that loop, not `NSApp.run`.
+    let _hook =
+        Hook::new(&ui, &handle, Ends::EveryTick, Rc::new(|| stop(&NSApplication::sharedApplication(main_thread()))));
 
     // An app that starts with no window (one that runs in the background,
     // perhaps started at login) doesn't take the focus.
@@ -221,7 +224,9 @@ pub fn run_with(info: AppInfo, options: RunOptions, setup: impl FnOnce(&Ui)) {
 /// Starts the app on the main run loop as the host turns it: `NSApp.run`
 /// in a Cocoa app that hosts mitsuami's windows (its activation policy,
 /// delegate, menu bar and notifications stay its own), or the host's code
-/// through [`Embedded::pump`]. `setup` creates the windows, which show on
+/// through [`Embedded::pump`]. A host that calls `NSApp.run` mustn't pump
+/// before it: the pump launches the app, and `NSApp.run` launches it again
+/// (`applicationWillFinishLaunching:` is sent twice). `setup` creates the windows, which show on
 /// the loop's first turn; `ended` is called once the app is done (its last
 /// window closed, or [`Ui::quit`]), for the host to drop it.
 pub fn start(info: AppInfo, setup: impl FnOnce(&Ui), ended: impl Fn() + 'static) -> Embedded {
@@ -233,14 +238,18 @@ pub fn start(info: AppInfo, setup: impl FnOnce(&Ui), ended: impl Fn() + 'static)
     ui.core().set_commit_scheduler(wake_main_run_loop);
     ui.core().set_waker(Arc::new(wake_main_run_loop));
     setup(&ui);
-    let once = Cell::new(false);
+    let ended = Rc::new(ended);
+    // On the loop's next turn, not inside the observer's callout: the host
+    // may drop the instance, and this hook with it, from `ended`.
     let hook = Hook::new(
         &ui,
         &handle,
+        Ends::Once,
         Rc::new(move || {
-            if !once.replace(true) {
-                ended();
-            }
+            crate::services::later({
+                let ended = ended.clone();
+                move || ended()
+            })
         }),
     );
     // The first turn is the host loop's.
@@ -265,8 +274,13 @@ thread_local! {
 /// observers (the tick among them) with them.
 fn pump(mtm: MainThreadMarker, tick: &Rc<dyn Fn()>, wait: Option<std::time::Duration>) -> bool {
     let app = NSApplication::sharedApplication(mtm);
-    // No `NSApp.run`: what it does first.
-    if !app.isRunning() && !LAUNCHED.with(|l| l.replace(true)) {
+    // No `NSApp.run`: what it does first, unless the app has launched: by
+    // an earlier pump (AppKit says so only some turns later), or by a host
+    // whose `NSApp.run` has returned.
+    if !app.isRunning()
+        && !LAUNCHED.with(|l| l.replace(true))
+        && !NSRunningApplication::currentApplication().isFinishedLaunching()
+    {
         app.finishLaunching();
     }
     let until = match wait {
@@ -324,16 +338,25 @@ fn end_pump_wait(mtm: MainThreadMarker) {
 /// The UI's tick on the main run loop, as it's about to wait, in every
 /// common mode (event tracking among them, so a live resize relayouts
 /// too), with one timer re-armed after each tick for the next `sleep`
-/// deadline. `ended` is called once the app is done; the ticks stop then,
-/// and when this goes.
+/// deadline. `ended` is called once the app is done, or on every tick
+/// while it is (`Ends`); the ticks stop when this goes.
 struct Hook {
     observer: Option<objc2_core_foundation::CFRetained<CFRunLoopObserver>>,
     timer: objc2_core_foundation::CFRetained<CFRunLoopTimer>,
     tick: Rc<dyn Fn()>,
 }
 
+/// How often a hook calls `ended`.
+#[derive(Clone, Copy, PartialEq)]
+enum Ends {
+    /// Once, and the ticks stop with it.
+    Once,
+    /// On every tick while the app should end, which keeps ticking.
+    EveryTick,
+}
+
 impl Hook {
-    fn new(ui: &Ui, handle: &AppKitHandle, ended: Rc<dyn Fn()>) -> Hook {
+    fn new(ui: &Ui, handle: &AppKitHandle, ends: Ends, ended: Rc<dyn Fn()>) -> Hook {
         let run_loop = CFRunLoop::main().expect("main run loop");
         let common = unsafe { kCFRunLoopCommonModes };
         // Firing just makes the loop turn; the observer does the work.
@@ -361,7 +384,7 @@ impl Hook {
                     end_pump_wait(main_thread());
                 }
                 if ui.core().should_end() {
-                    running.set(false);
+                    running.set(ends == Ends::EveryTick);
                     ended();
                 }
             })

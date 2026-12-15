@@ -181,7 +181,7 @@ pub(super) fn soon(run: Box<dyn FnOnce()>) {
 }
 
 /// An empty event, which wakes the app's event loop.
-pub(super) fn post_empty_event(app: &NSApplication) {
+pub(crate) fn post_empty_event(app: &NSApplication) {
     let event = NSEvent::otherEventWithType_location_modifierFlags_timestamp_windowNumber_context_subtype_data1_data2(
         NSEventType::ApplicationDefined,
         NSPoint::new(0.0, 0.0),

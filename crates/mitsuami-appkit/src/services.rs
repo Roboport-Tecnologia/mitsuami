@@ -257,7 +257,7 @@ fn no_panel(kind: &str) {
 }
 
 /// Runs `f` on the main run loop soon, outside whatever is calling us now.
-fn later(f: impl Fn() + 'static) {
+pub(crate) fn later(f: impl Fn() + 'static) {
     let block = RcBlock::new(f);
     if let Some(run_loop) = CFRunLoop::main() {
         unsafe { run_loop.perform_block(kCFRunLoopCommonModes.map(|m| &**m), Some(&block)) };
@@ -454,10 +454,15 @@ impl Services for AppKitServices {
             button.setHasDestructiveAction(alert.destructive == Some(i));
         }
         let reply = once(reply);
-        let answer =
-            Rc::new(move |response: NSModalResponse| reply((response - NSAlertFirstButtonReturn).max(0) as usize));
         // The last button is the cancel one, as Escape chooses.
-        let cancel = NSAlertFirstButtonReturn + buttons.len() as NSModalResponse - 1;
+        let last = buttons.len().saturating_sub(1);
+        let cancel = NSAlertFirstButtonReturn + last as NSModalResponse;
+        // A response that's no button's (`NSModalResponseStop` when the app
+        // quits during an app-modal alert, which stops its loop) cancels.
+        let answer = Rc::new(move |response: NSModalResponse| {
+            let button = usize::try_from(response - NSAlertFirstButtonReturn).ok().filter(|&b| b <= last);
+            reply(button.unwrap_or(last))
+        });
         let cancelled = {
             let answer = answer.clone();
             move || answer(cancel)
@@ -482,7 +487,13 @@ impl Services for AppKitServices {
                     dialogs.track(id, None, move || {
                         let app = NSApplication::sharedApplication(mtm);
                         match app.modalWindow() {
-                            Some(modal) if std::ptr::eq(&*modal, &*ours) => app.stopModalWithCode(cancel),
+                            // `stopModal` only works from an event handler,
+                            // and this runs in a tick: the empty event makes
+                            // the loop notice.
+                            Some(modal) if std::ptr::eq(&*modal, &*ours) => {
+                                app.stopModalWithCode(cancel);
+                                crate::backend::post_empty_event(&app);
+                            }
                             _ => skip.set(true),
                         }
                     })

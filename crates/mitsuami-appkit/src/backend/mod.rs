@@ -53,6 +53,7 @@ use fonts::metrics;
 use group::group_probe_like;
 pub(crate) use images::ns_image;
 pub(crate) use split_button::is_press as is_split_button_press;
+pub(crate) use windows::post_empty_event;
 
 /// How the backend behaves; apps and tests want different things.
 #[derive(Clone, Debug)]
