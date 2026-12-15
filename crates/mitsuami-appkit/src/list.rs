@@ -2058,8 +2058,16 @@ impl List {
 
     /// Where the table put a row, in its content's coordinates.
     pub(crate) fn row_rect(&self, key: RowKey) -> Option<Rect> {
-        let index = *self.data.borrow().index.get(&key)?;
+        let (index, height) = {
+            let data = self.data.borrow();
+            (*data.index.get(&key)?, data.heights.get(&key).copied())
+        };
         let mut r = self.table.rectOfRow(index as NSInteger);
+        // AppKit makes a row at least a point high (`tableView:heightOfRow:`);
+        // a row laid out shorter is as high as the core made it.
+        if let Some(height) = height.filter(|&h| h < r.size.height && h < 1.0) {
+            r.size.height = height;
+        }
         // A tree's row is its outline cell, in by its indent.
         if self.outline.is_some() {
             let cell = self.table.frameOfCellAtColumn_row(0, index as NSInteger);
