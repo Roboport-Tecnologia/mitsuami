@@ -48,4 +48,23 @@ async fn open_windows_take_it_too(app: TestApp) {
     assert_eq!(app.native_app_info(app.window()), expected(&app));
 }
 
+/// A new id replaces the one the app gave before: GTK's program name and
+/// icon too, which only a host's stay.
+#[mitsuami_test::test]
+async fn a_new_id_replaces_the_old(app: TestApp) {
+    const OTHER: &str = "br.com.roboport.mitsuami.OtherTests";
+    app.ui().core().set_app_info(AppInfo::new().id(ID).name(NAME));
+    app.mount(|| Text::new("Hello"));
+    app.ui().core().set_app_info(AppInfo::new().id(OTHER).name(NAME));
+    app.settle().await;
+    let shown = app.native_app_info(app.window());
+    // The id is the bundle's on macOS, and tests run from none.
+    if app.backend_name() != "appkit" {
+        assert_eq!(shown.id.as_deref(), Some(OTHER));
+    }
+    if app.backend_name() == "gtk" {
+        assert_eq!(shown.icon, Some(NativeIcon::Named(OTHER.to_owned())));
+    }
+}
+
 mitsuami_test::main!();

@@ -428,6 +428,23 @@ pub(crate) struct State {
     /// The activation token of a launch that found no window to bring
     /// forward, for the window its handler opens: the next presented.
     pub(crate) activation_token: Option<String>,
+    /// Started on a host's loop (`start`): the process and its
+    /// application are the host's.
+    pub(crate) embedded: bool,
+}
+
+thread_local! {
+    /// The program name, default icon name and application name mitsuami
+    /// set, which a later `set_app_info` replaces. The process's, as they
+    /// are, for every backend it starts.
+    static NAMED: RefCell<Named> = RefCell::default();
+}
+
+#[derive(Default)]
+struct Named {
+    prgname: Option<String>,
+    icon: Option<String>,
+    name: bool,
 }
 
 impl Drop for State {
@@ -538,6 +555,7 @@ impl GtkBackend {
             app_id: None,
             last_active: Rc::default(),
             activation_token: None,
+            embedded: false,
         }));
         state.borrow_mut().menus.backend = Rc::downgrade(&state);
         GtkBackend { state }
@@ -545,6 +563,11 @@ impl GtkBackend {
 
     pub fn handle(&self) -> GtkHandle {
         GtkHandle { state: self.state.clone() }
+    }
+
+    /// For an app started on a host's loop.
+    pub(crate) fn set_embedded(&self) {
+        self.state.borrow_mut().embedded = true;
     }
 }
 
@@ -637,24 +660,18 @@ impl Backend for GtkBackend {
     /// starts (X11 reads it then). GTK 4 windows show only themed icons,
     /// and GNOME apps install theirs named after their id, so windows show
     /// the icon of that name; the app's image is for the other platforms.
+    ///
+    /// They're the process's: what a host set (an embedded start's, or
+    /// GTK app's) stays, and what mitsuami set goes for a new id.
+    /// GLib keeps the first application name it's given, so that one
+    /// stays.
     fn set_app_info(&mut self, info: &AppInfo) {
-        self.state.borrow_mut().app_id = info.id.clone();
-        // The process's, which an app that hosts mitsuami's windows (an
-        // embedded start) has set already, and keeps.
-        if let Some(id) = &info.id {
-            if glib::prgname().is_none_or(|name| name == id.as_str()) {
-                glib::set_prgname(Some(id.as_str()));
-            }
-            if gtk::Window::default_icon_name().is_none() {
-                gtk::Window::set_default_icon_name(id);
-            }
-        }
-        // GLib gives the program's name for an application name never set.
-        if let Some(name) = &info.name
-            && glib::application_name().is_none_or(|set| Some(&set) == glib::prgname().as_ref())
-        {
-            glib::set_application_name(name);
-        }
+        let embedded = {
+            let mut state = self.state.borrow_mut();
+            state.app_id = info.id.clone();
+            state.embedded
+        };
+        NAMED.with_borrow_mut(|named| set_names(named, info, embedded));
     }
 
     /// Only what GTK has drawn can be captured: this replies from the frame
@@ -662,6 +679,33 @@ impl Backend for GtkBackend {
     /// layout (so changes made before the call are included).
     fn capture(&mut self, id: NodeId, reply: Reply<Result<Image, CaptureError>>) {
         self.capture_node(id, reply);
+    }
+}
+
+/// `set_app_info`'s names: unset ones, and those mitsuami set unless the
+/// app is embedded.
+fn set_names(named: &mut Named, info: &AppInfo, embedded: bool) {
+    if let Some(id) = &info.id {
+        // `run` sets the program name before GTK starts.
+        let ours = |shown: Option<&str>, set: &Option<String>| {
+            shown.is_none() || !embedded && (shown == Some(id.as_str()) || shown == set.as_deref())
+        };
+        if ours(glib::prgname().as_deref(), &named.prgname) {
+            glib::set_prgname(Some(id.as_str()));
+            named.prgname = Some(id.clone());
+        }
+        if ours(gtk::Window::default_icon_name().as_deref(), &named.icon) {
+            gtk::Window::set_default_icon_name(id);
+            named.icon = Some(id.clone());
+        }
+    }
+    // GLib gives the program's name for an application name never set.
+    if let Some(name) = &info.name
+        && !named.name
+        && glib::application_name().is_none_or(|set| Some(&set) == glib::prgname().as_ref())
+    {
+        glib::set_application_name(name);
+        named.name = true;
     }
 }
 

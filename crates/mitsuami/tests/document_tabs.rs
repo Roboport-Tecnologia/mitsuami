@@ -129,6 +129,34 @@ async fn the_tab_in_a_closed_ones_place_is_chosen(app: TestApp) {
 
 /// The strip shows a moved tab in its new place, still chosen, and the app
 /// hears where it went.
+/// Another tab closing leaves the focus where it is.
+#[mitsuami_test::test]
+async fn closing_another_tab_keeps_the_focus(app: TestApp) {
+    let (docs, current) = (docs(&["a.txt", "b.txt", "c.txt"]), signal(1));
+    app.mount(move || tabs(docs, current).test_id("tabs"));
+    let strip = app.get(by_test_id("tabs"));
+    strip.focus().await;
+    assert!(strip.is_focused());
+
+    docs.update(|d| d.retain(|d| d.name != "c.txt"));
+    app.settle().await;
+    assert!(strip.is_focused());
+}
+
+/// The focused tab closing leaves the focus on the tabs, on the one
+/// chosen next.
+#[mitsuami_test::test]
+async fn closing_the_focused_tab_keeps_the_focus_on_the_tabs(app: TestApp) {
+    let (docs, current) = (docs(&["a.txt", "b.txt", "c.txt"]), signal(1));
+    app.mount(move || tabs(docs, current).test_id("tabs"));
+    let strip = app.get(by_test_id("tabs"));
+    strip.focus().await;
+
+    docs.update(|d| d.retain(|d| d.name != "a.txt"));
+    app.settle().await;
+    assert!(strip.is_focused());
+}
+
 #[mitsuami_test::test]
 async fn a_moved_tab_stays_chosen(app: TestApp) {
     let (docs, current) = (docs(&["a.txt", "b.txt", "c.txt"]), signal(1));

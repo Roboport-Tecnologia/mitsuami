@@ -308,6 +308,12 @@ impl GtkHandle {
         self.state.borrow().app_id.clone()
     }
 
+    /// Whether the app was started on a host's loop, whose application
+    /// is the app's.
+    pub(crate) fn embedded(&self) -> bool {
+        self.state.borrow().embedded
+    }
+
     /// The window the app comes forward with: the one active last, as
     /// `GtkApplication` keeps them, or the first if none was.
     pub(crate) fn last_active_window(&self) -> Option<gtk::Window> {

@@ -37,7 +37,7 @@ pub(crate) struct Tabs {
     /// Pages taken out during a view stack's transition, with their page
     /// objects: unmapping the view (its node destroyed) ends the transition,
     /// which reads them, and freed they crashed. Let go once none runs.
-    removed: RefCell<Vec<glib::Object>>,
+    removed: Rc<RefCell<Vec<glib::Object>>>,
 }
 
 impl Tabs {
@@ -49,6 +49,8 @@ impl Tabs {
         let view = View::new(Kind::of(TabsStyle::Automatic), changed.clone());
         let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
         root.append(view.root());
+        let removed = Rc::default();
+        view.release_after_transitions(&removed);
         Tabs {
             root,
             view: RefCell::new(view),
@@ -59,7 +61,7 @@ impl Tabs {
             icons: RefCell::default(),
             selected: Cell::new(None),
             origins: RefCell::default(),
-            removed: RefCell::default(),
+            removed,
         }
     }
 
@@ -82,6 +84,7 @@ impl Tabs {
         // (a capture found nothing drawn): it's focused again.
         let focus = self.root.root().and_then(|r| r.focus()).filter(|f| f.is_ancestor(&self.root));
         let new = View::new(kind, self.changed.clone());
+        new.release_after_transitions(&self.removed);
         let old = self.view.replace(new);
         let wrappers = old.wrappers();
         for wrapper in &wrappers {
@@ -365,6 +368,30 @@ impl View {
             }
             View::Notebook(_) => false,
         }
+    }
+
+    /// Lets go of the pages taken out during a transition once it ends:
+    /// on the next turn, as the transition may still read them as it
+    /// notifies, and unless another has started, which may read those
+    /// taken out during it.
+    fn release_after_transitions(&self, removed: &Rc<RefCell<Vec<glib::Object>>>) {
+        let View::Switcher { stack, .. } = self else { return };
+        if stack.find_property("transition-running").is_none() {
+            return;
+        }
+        let removed = Rc::downgrade(removed);
+        stack.connect_notify_local(Some("transition-running"), move |stack, _| {
+            if stack.property::<bool>("transition-running") {
+                return;
+            }
+            let (stack, removed) = (stack.downgrade(), removed.clone());
+            glib::idle_add_local_once(move || {
+                let (Some(stack), Some(removed)) = (stack.upgrade(), removed.upgrade()) else { return };
+                if !stack.property::<bool>("transition-running") {
+                    removed.borrow_mut().clear();
+                }
+            });
+        });
     }
 
     /// Takes a page out. A view stack's page object comes back: a transition

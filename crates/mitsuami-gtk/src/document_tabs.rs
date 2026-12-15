@@ -240,17 +240,25 @@ impl DocumentTabs {
         // A tab that has focus takes it nowhere unrelated as it goes: left
         // to GTK, it went to the window's first focusable widget, a
         // sidebar's list, which scrolled to its top (the showcase, a new tab
-        // dragged and closed, 2026-12-13). It goes to a tab that stays.
+        // dragged and closed, 2026-12-13). It goes to the selected tab.
+        // Focus on another tab, or that libadwaita moved there, stays.
         let root = self.bar.root();
-        let focused = root.as_ref().and_then(|r| r.focus()).is_some_and(|f| f.is_ancestor(&self.bar));
+        let in_bar = || root.as_ref().and_then(|r| r.focus()).filter(|f| f.is_ancestor(&self.bar));
+        let focused = in_bar().is_some();
         self.shared.removing.set(true);
         self.view.close_page(&page);
         self.shared.removing.set(false);
+        let lost = match in_bar() {
+            Some(focus) => on_closing_tab(&focus),
+            None => true,
+        };
         if focused
-            && !self.bar.child_focus(gtk::DirectionType::TabForward)
-            && let Some(root) = root
+            && lost
+            && let Some(root) = &root
         {
+            // With no focus in it, the bar gives it to the selected tab.
             root.set_focus(None::<&gtk::Widget>);
+            self.bar.child_focus(gtk::DirectionType::TabForward);
         }
     }
 
@@ -439,6 +447,14 @@ glib::wrapper! {
 /// child).
 fn revealer(bar: &adw::TabBar) -> Option<gtk::Revealer> {
     bar.first_child().and_downcast()
+}
+
+/// Whether a widget is in a tab that's closing: libadwaita's tab, still
+/// there for its animation, has no page then. Its type is private, so
+/// it's found by name.
+fn on_closing_tab(widget: &gtk::Widget) -> bool {
+    let Some(tab) = glib::Type::from_name("AdwTab").and_then(|ty| widget.ancestor(ty)) else { return false };
+    tab.find_property("page").is_some() && tab.property::<Option<glib::Object>>("page").is_none()
 }
 
 /// Where the two lists first differ, or the shorter one's end.

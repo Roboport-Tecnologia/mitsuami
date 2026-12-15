@@ -484,6 +484,67 @@ mod checks {
         // Withdrawing one that was never sent does nothing.
         f.ui.withdraw_notification("missing");
     }
+
+    /// An embedded app sends from the host's application, and registers
+    /// none of its own: this process has none, so there's nothing to send
+    /// from, and the app's id stays free on the bus.
+    pub fn embedded_notifications_need_the_hosts_application(_: &Fixture) {
+        const ID: &str = "br.com.roboport.mitsuami.EmbeddedNotifications";
+        let embedded = mitsuami_gtk::start(mitsuami_core::AppInfo::new().id(ID), |_| {}, || {});
+        let ui = embedded.ui().clone();
+        let answer = Rc::new(RefCell::new(None));
+        let a = answer.clone();
+        let reply = ui.notify(Notification::new("Done").id("one"));
+        ui.spawn_local(async move { *a.borrow_mut() = Some(reply.await) });
+        let started = Instant::now();
+        while answer.borrow().is_none() {
+            assert!(started.elapsed() < Duration::from_secs(5), "timed out waiting for the answer");
+            embedded.pump(Some(Duration::from_millis(10)));
+        }
+        assert_eq!(*answer.borrow(), Some(Err(ServiceError::Unavailable)));
+        ui.withdraw_notification("one");
+        if let Ok(bus) = gtk::gio::bus_get_sync(gtk::gio::BusType::Session, None::<&gtk::gio::Cancellable>) {
+            let owned = bus
+                .call_sync(
+                    Some("org.freedesktop.DBus"),
+                    "/org/freedesktop/DBus",
+                    "org.freedesktop.DBus",
+                    "NameHasOwner",
+                    Some(&(ID,).to_variant()),
+                    Some(glib::VariantTy::new("(b)").unwrap()),
+                    gtk::gio::DBusCallFlags::NONE,
+                    -1,
+                    None::<&gtk::gio::Cancellable>,
+                )
+                .ok()
+                .and_then(|reply| reply.get::<(bool,)>())
+                .is_some_and(|(owned,)| owned);
+            assert!(!owned, "the embedded app registered its id");
+        }
+    }
+
+    /// A pump says whether it handled anything: not when its wait ran out,
+    /// nor for a bare wakeup; yes for a source that was ready.
+    pub fn pumps_report_what_they_handled(_: &Fixture) {
+        let embedded = mitsuami_gtk::start(mitsuami_core::AppInfo::new(), |_| {}, || {});
+        let quiet = || {
+            for _ in 0..100 {
+                if embedded.pump(Some(Duration::ZERO)) == Some(false) {
+                    return;
+                }
+            }
+            panic!("the loop never went quiet");
+        };
+        quiet();
+        assert_eq!(embedded.pump(Some(Duration::from_millis(20))), Some(false), "the wait ran out");
+        glib::MainContext::default().wakeup();
+        assert_eq!(embedded.pump(Some(Duration::from_millis(20))), Some(false), "a bare wakeup");
+        let ran = Rc::new(Cell::new(false));
+        let r = ran.clone();
+        glib::timeout_add_local_once(Duration::from_millis(5), move || r.set(true));
+        assert_eq!(embedded.pump(Some(Duration::from_secs(1))), Some(true), "a source was ready");
+        assert!(ran.get());
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -491,7 +552,7 @@ fn main() {
     use std::panic::{AssertUnwindSafe, catch_unwind};
 
     type Check = (&'static str, fn(&checks::Fixture));
-    let checks: [Check; 13] = [
+    let checks: [Check; 15] = [
         ("clipboard_round_trips", checks::clipboard_round_trips),
         ("menus_are_installed_and_activate", checks::menus_are_installed_and_activate),
         ("items_check_nest_and_take_roles", checks::items_check_nest_and_take_roles),
@@ -508,6 +569,11 @@ fn main() {
         ),
         ("trash_moves_files_to_the_home_trash", checks::trash_moves_files_to_the_home_trash),
         ("notifications_need_an_app_id", checks::notifications_need_an_app_id),
+        (
+            "embedded_notifications_need_the_hosts_application",
+            checks::embedded_notifications_need_the_hosts_application,
+        ),
+        ("pumps_report_what_they_handled", checks::pumps_report_what_they_handled),
     ];
     let filter: Vec<String> = std::env::args().skip(1).filter(|a| !a.starts_with('-')).collect();
     let fixture = checks::fixture();

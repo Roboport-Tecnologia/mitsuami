@@ -571,6 +571,13 @@ impl Prop {
     }
 }
 
+impl MenuItem {
+    /// Whether the menu offers it: neither disabled nor hidden.
+    fn offered(&self) -> bool {
+        !self.props.iter().any(|(name, value)| matches!(*name, "enabled" | "visible") && *value == Prop::Bool(false))
+    }
+}
+
 impl Menu {
     fn new(entries: &[MenuEntry]) -> Menu {
         let mut menu = Menu::default();
@@ -731,7 +738,9 @@ fn event_on(state: &Rc<RefCell<State>>, id: i32, event: &str) {
     }
     let (activates, activate, token, on_token) = {
         let mut state = state.borrow_mut();
-        let activates = state.menu.items.get(&id).and_then(|item| item.activates);
+        // Any process on the bus may send it, so an item the menu doesn't
+        // offer (disabled or hidden) does nothing, as a click on it would.
+        let activates = state.menu.items.get(&id).filter(|item| item.offered()).and_then(|item| item.activates);
         (activates, state.activate.clone(), state.token.take(), state.on_token.clone())
     };
     let (Some(id), Some(activate)) = (activates, activate) else { return };

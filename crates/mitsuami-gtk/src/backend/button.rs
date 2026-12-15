@@ -241,9 +241,11 @@ impl ButtonFace {
 }
 
 /// The image a button shows: alone, in our box with its caption, or in a
-/// `ButtonContent`; GTK's own for an icon name.
+/// `ButtonContent`; GTK's own for an icon name. A menu button gives no
+/// child for an icon name, only for one set as its child: its image is
+/// then in its own button's, before its arrow (a `GtkBuiltinIcon`).
 fn shown_image(button: &impl Face) -> Option<gtk::Image> {
-    let child = button.shown_child()?;
+    let child = button.shown_child().or_else(|| button.first_child()?.downcast::<gtk::Button>().ok()?.child())?;
     first_image(&child)
 }
 

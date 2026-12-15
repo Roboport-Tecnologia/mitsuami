@@ -239,6 +239,39 @@ async fn menu_and_split_button_icons_take_the_colour_they_are_given(app: TestApp
     }
 }
 
+/// A named icon alone takes it too: GTK's menu button shows one in its
+/// own button, not as its child.
+#[mitsuami_test::test]
+async fn named_icons_alone_on_menu_and_split_buttons_take_the_colour(app: TestApp) {
+    app.mount(move || {
+        Row::new().align(Align::Start).padding(10).gap(10).children((
+            MenuButton::new("Trash")
+                .icon(trash())
+                .icon_only(true)
+                .icon_color(Color::rgb(255, 0, 0))
+                .menu(MenuItem::new("Empty").on_select(|| {})),
+            SplitButton::new("Discard")
+                .icon(trash())
+                .icon_only(true)
+                .icon_color(Color::rgb(255, 0, 0))
+                .menu(MenuItem::new("Discard all").on_select(|| {})),
+        ))
+    });
+    let (menu, split) = (by_role(Role::MenuButton, "Trash"), by_role(Role::Button, "Discard"));
+    app.expect(menu.clone()).to_be_visible().await;
+    assert!(has(&app, menu.clone(), Prop::TextColor(Color::rgb(255, 0, 0))));
+    assert!(has(&app, split.clone(), Prop::TextColor(Color::rgb(255, 0, 0))));
+    let image = match app.ui().core().capture(app.window()).await {
+        Err(CaptureError::Unsupported) => return assert!(app.is_headless(), "only headless may lack capture"),
+        Err(e) => panic!("capture failed: {e:?}"),
+        Ok(image) => image,
+    };
+    for query in [menu, split] {
+        let count = red_in(&image, app.get(query.clone()).frame());
+        assert!(count > 10, "{count} red pixels in {query:?}");
+    }
+}
+
 /// An icon goes before the caption and makes the button wider; alone,
 /// the button is narrower than with its caption, and still reads as it.
 #[mitsuami_test::test]
