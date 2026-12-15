@@ -227,7 +227,7 @@ pub(super) fn native_state(state: &State, id: NodeId) -> Option<NativeState> {
             }
             let stepper = n.stepper();
             props.push(Prop::Range { min: stepper.minValue(), max: stepper.maxValue() });
-            props.push(Prop::Step(Some(stepper.increment())));
+            props.push(Prop::Step((!node.step_unset).then(|| stepper.increment())));
             props.push(Prop::WrapAround(stepper.valueWraps()));
             // What the field shows, which is the stepper's number.
             props.extend(n.field().stringValue().to_string().parse().ok().map(Prop::Number));

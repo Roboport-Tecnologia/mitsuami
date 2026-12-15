@@ -277,7 +277,10 @@ impl State {
                 n.stepper().setMaxValue(*max);
                 n.show_number();
             }
-            (Prop::Step(step), Widget::NumberInput(n)) => n.stepper().setIncrement(step.unwrap_or(1.0)),
+            (Prop::Step(step), Widget::NumberInput(n)) => {
+                n.stepper().setIncrement(step.unwrap_or(1.0));
+                node.step_unset = step.is_none();
+            }
             // On by default: AppKit's stepper wraps unless it's turned off.
             (Prop::WrapAround(on), Widget::NumberInput(n)) => n.stepper().setValueWraps(*on),
             (Prop::Number(v), Widget::NumberInput(n)) => {

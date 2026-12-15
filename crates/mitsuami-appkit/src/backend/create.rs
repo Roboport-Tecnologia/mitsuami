@@ -375,6 +375,7 @@ impl State {
                 tabs_style: None,
                 tab_icons: None,
                 orientation: None,
+                step_unset: false,
                 scroll_axes: ScrollAxes::default(),
                 scroll_bars: true,
                 image: None,

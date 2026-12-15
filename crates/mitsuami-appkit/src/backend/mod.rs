@@ -299,6 +299,9 @@ struct Node {
     /// Sliders: whether the app gave an `Orientation`. Separators: which
     /// way they run, which an `NSBox` takes from its frame's shape.
     orientation: Option<Orientation>,
+    /// Number inputs: whether the app cleared the step, which the stepper
+    /// can't tell from its default of 1.
+    step_unset: bool,
     /// Checkboxes: whether the app gave `Mixed`, and the `Checked` the box
     /// shows when it isn't mixed.
     mixed: Option<bool>,
