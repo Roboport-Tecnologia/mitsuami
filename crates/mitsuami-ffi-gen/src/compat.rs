@@ -9,9 +9,15 @@
 //!   since bindings call by them; so does a callback's (`PFN_*`), and the
 //!   type under a handle, a base type or a flags type.
 //! - A struct the app allocates, and a value struct without `type`, keep
-//!   their members, in order and of their types. One only the library
-//!   allocates (`returnedonly`) may grow at its end.
-//! - A value keeps its number, and an extension its number.
+//!   their members, in order and of their types, and a `type` member its
+//!   structure type. One only the library allocates and hands out
+//!   (`returnedonly`: an event, the messenger's data, a plug-in's load
+//!   info) may grow at its end. One the app allocates for the library to
+//!   fill (`MimiPlatformMetrics`, an array of `MimiExtensionProperties`) is
+//!   `returnedonly` too, but its size is the app's: it's held as the
+//!   app's are, and so is a header another struct starts with.
+//! - A value keeps its number, and an extension its number. An
+//!   extension's version (`*_SPEC_VERSION`) may only go up.
 //!
 //! A `#define`'s value may change (`MIMI_CURRENT_API_VERSION` does with
 //! each minor): only its name is held.
@@ -26,6 +32,10 @@ struct Promises {
     /// Structs: whether only the library allocates them, and each member's
     /// declaration.
     structs: BTreeMap<String, (bool, Vec<String>)>,
+    /// Structs the app passes a command to be filled (an output pointer),
+    /// and structs another one starts with (`parentstruct`): held as the
+    /// app's, `returnedonly` or not.
+    fixed: std::collections::BTreeSet<String>,
     /// Callbacks, handles, base and flags types: their declaration.
     types: BTreeMap<String, String>,
     /// Defines and enum types: their names alone.
@@ -83,7 +93,15 @@ fn promises(xml: &str) -> Result<Promises, String> {
                 let Some(name) = name else { continue };
                 match category {
                     "struct" => {
-                        let members = node.children().filter(|c| c.has_tag_name("member")).map(declaration).collect();
+                        // A member's structure type is part of its layout.
+                        let member = |m: roxmltree::Node| match m.attribute("values") {
+                            Some(values) => format!("{} = {values}", declaration(m)),
+                            None => declaration(m),
+                        };
+                        let members = node.children().filter(|c| c.has_tag_name("member")).map(member).collect();
+                        if let Some(parent) = node.attribute("parentstruct") {
+                            p.fixed.insert(parent.to_owned());
+                        }
                         p.structs.insert(name, (node.attribute("returnedonly") == Some("true"), members));
                     }
                     "funcpointer" | "handle" | "basetype" | "bitmask" => {
@@ -103,7 +121,17 @@ fn promises(xml: &str) -> Result<Promises, String> {
                 let Some(proto) = node.children().find(|c| c.has_tag_name("proto")) else { continue };
                 let Some(name) = inner_name(proto) else { continue };
                 let mut signature = vec![declaration(proto)];
-                signature.extend(node.children().filter(|c| c.has_tag_name("param")).map(declaration));
+                for param in node.children().filter(|c| c.has_tag_name("param")) {
+                    let declared = declaration(param);
+                    // `MimiPlatformMetrics* metrics`: the app's struct, filled.
+                    let output = !declared.starts_with("const ") && declared.contains('*');
+                    if let Some(ty) = param.children().find(|c| c.has_tag_name("type")).and_then(|t| t.text())
+                        && output
+                    {
+                        p.fixed.insert(ty.to_owned());
+                    }
+                    signature.push(declared);
+                }
                 p.commands.insert(name, signature);
             }
             "enum" => {
@@ -156,6 +184,9 @@ pub fn breaks(old: &str, new: &str) -> Result<Vec<String>, String> {
     }
 
     for (name, (returned, members)) in &old.structs {
+        // Whether it may grow at its end: the library's, and not filled
+        // in the app's memory nor another's header.
+        let returned = &(*returned && !old.fixed.contains(name));
         let Some((returned_now, now)) = new.structs.get(name) else {
             found.push(format!("{name}: the struct is gone"));
             continue;
@@ -168,12 +199,12 @@ pub fn breaks(old: &str, new: &str) -> Result<Vec<String>, String> {
             ));
         } else if !*returned && now != members {
             found.push(format!(
-                "{name}: the app allocates it, so its layout is fixed; its members were `{}`, now `{}`",
+                "{name}: the app allocates it (or it's a header), so its layout is fixed; its members were `{}`, now `{}`",
                 members.join("; "),
                 now.join("; ")
             ));
         }
-        if !*returned && *returned_now {
+        if !*returned && *returned_now && !new.fixed.contains(name) {
             found.push(format!("{name}: the app allocated it, and now it's the library's (`returnedonly`)"));
         }
     }
@@ -197,6 +228,12 @@ pub fn breaks(old: &str, new: &str) -> Result<Vec<String>, String> {
     for (name, value) in &old.values {
         match new.values.get(name) {
             None => found.push(format!("{name}: the value is gone")),
+            // An extension's version: it versions on its own, upwards.
+            Some(now) if name.ends_with("_SPEC_VERSION") => {
+                if now < value {
+                    found.push(format!("{name}: the extension's version went down, from {value} to {now}"));
+                }
+            }
             Some(now) if now != value => found.push(format!("{name}: its number changed, from {value} to {now}")),
             Some(_) => {}
         }

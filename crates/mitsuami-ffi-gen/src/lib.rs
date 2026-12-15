@@ -549,11 +549,19 @@ struct ExtensionInfo {
 
 impl ExtensionInfo {
     /// Its tag and short name: `("ROP", "extras")` for `MIMI_ROP_extras`.
+    /// Checked as reservations' are, unreserved names too: they name the
+    /// files written, and go into the header and the registry as they are.
     fn parts(&self) -> (&str, &str) {
         self.name
             .strip_prefix("MIMI_")
             .and_then(|rest| rest.split_once('_'))
-            .unwrap_or_else(|| panic!("{} isn't MIMI_<TAG>_<name>", self.name))
+            .filter(|(tag, name)| {
+                tag.starts_with(|c: char| c.is_ascii_uppercase())
+                    && tag.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+                    && !name.is_empty()
+                    && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+            })
+            .unwrap_or_else(|| panic!("{} isn't MIMI_<TAG>_<lowercase name>", self.name))
     }
 
     /// `mitsuami_rop_extras`: its header's name without `.h`.
@@ -1061,7 +1069,7 @@ impl Api {
     /// enums its values may extend and whose names its checks know.
     fn read(src: &Path, base: Option<&Api>, only: Option<&Path>) -> Api {
         let mut files: Vec<PathBuf> = std::fs::read_dir(src)
-            .unwrap()
+            .unwrap_or_else(|e| panic!("{}: {e}: the crate's source isn't there", src.display()))
             .flatten()
             .map(|e| e.path())
             .filter(|p| p.extension().is_some_and(|e| e == "rs"))
@@ -1075,7 +1083,7 @@ impl Api {
         let mut api = Api::default();
         let mut consts: Vec<(String, String, String, Doc)> = Vec::new();
         for file in files {
-            let text = std::fs::read_to_string(&file).unwrap();
+            let text = std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
             let parsed = syn::parse_file(&text).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
             for item in parsed.items {
                 api.item(item, &mut consts);
@@ -3165,11 +3173,16 @@ fn oracle(dir: &Path, api: &Api) {
 /// C and C++, warnings as errors, where the compilers are installed: a
 /// program includes `include` and runs `main_body`.
 fn compile(headers: &[(&str, &str)], include: &str, main_body: &str) {
-    let dir = std::env::temp_dir().join(format!("mitsuami-header-{}-{include}", std::process::id()));
     // Made new, never one that was there: another user's directory, or a
-    // link, at the name would get the files.
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir(&dir).unwrap();
+    // link, at the name would get the files, so a name that's taken is
+    // passed over for the next.
+    let base = std::env::temp_dir().join(format!("mitsuami-header-{}-{include}", std::process::id()));
+    let dir = (0..1000)
+        .map(|n| base.with_file_name(format!("{}-{n}", base.file_name().unwrap().to_string_lossy())))
+        .find(|dir| std::fs::create_dir(dir).is_ok())
+        .unwrap_or_else(|| {
+            panic!("no folder could be made in {} to compile the header in", std::env::temp_dir().display())
+        });
     std::fs::create_dir(dir.join("mitsuami")).unwrap();
     for (name, text) in headers {
         std::fs::write(dir.join("mitsuami").join(name), text).unwrap();

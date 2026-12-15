@@ -33,9 +33,15 @@ fn registry(edit: impl Fn(String) -> String) -> String {
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiThingFlags</type> <name>flags</name><comment>Reserved: 0.</comment></member>
         </type>
-        <type category="struct" name="MimiEventDataThing" returnedonly="true">
+        <type category="struct" name="MimiEventHeader" returnedonly="true">
+            <member><type>MimiStructureType</type> <name>type</name></member>
+        </type>
+        <type category="struct" name="MimiEventDataThing" returnedonly="true" parentstruct="MimiEventHeader">
             <member><type>MimiStructureType</type> <name>type</name></member>
             <member><type>MimiNode</type> <name>node</name></member>
+        </type>
+        <type category="struct" name="MimiMetrics" returnedonly="true">
+            <member><type>float</type> <name>spacing</name></member>
         </type>
         <type category="struct" name="MimiPoint">
             <member><type>float</type> <name>x</name></member>
@@ -56,11 +62,17 @@ fn registry(edit: impl Fn(String) -> String) -> String {
             <param><type>MimiNode</type>* <name>node</name></param>
             <comment>Makes a thing.</comment>
         </command>
+        <command>
+            <proto><type>MimiResult</type> <name>mimiGetMetrics</name></proto>
+            <param><type>MimiMetrics</type>* <name>metrics</name></param>
+        </command>
     </commands>
     <extensions>
         <extension name="MIMI_ROP_things" number="7">
             <require>
+                <enum value="2" name="MIMI_ROP_things_SPEC_VERSION"/>
                 <enum value="1000006001" extends="MimiStructureType" name="MIMI_TYPE_THING_INFO"/>
+                <enum value="1000006002" extends="MimiStructureType" name="MIMI_TYPE_OTHER_INFO"/>
             </require>
         </extension>
     </extensions>
@@ -120,6 +132,8 @@ fn adding_and_rewording_break_nothing() {
         ),
         replace(r#"<member><type>MimiThingFlags</type>"#, r#"<member optional="true"><type>MimiThingFlags</type>"#),
         replace("MIMI_CURRENT_API_VERSION</name> 1", "MIMI_CURRENT_API_VERSION</name> 2"),
+        // An extension's version, up.
+        replace(r#"value="2" name="MIMI_ROP_things_SPEC_VERSION""#, r#"value="3" name="MIMI_ROP_things_SPEC_VERSION""#),
     ] {
         assert_eq!(found(edit), Vec::<String>::new());
     }
@@ -202,7 +216,36 @@ fn a_librarys_struct_only_grows_at_its_end() {
 }
 
 #[test]
+fn what_the_app_holds_keeps_its_layout_though_the_library_fills_it() {
+    // Filled in the app's memory: the app sized it.
+    breaks_it(
+        replace(
+            "<name>spacing</name></member>",
+            "<name>spacing</name></member><member><type>float</type> <name>more</name></member>",
+        ),
+        "MimiMetrics: the app allocates it",
+    );
+    // A header every event of its kind starts with.
+    breaks_it(
+        replace(
+            "<name>type</name></member>\n        </type>\n        <type category=\"struct\" name=\"MimiEventDataThing\"",
+            "<name>type</name></member><member><type>float</type> <name>more</name></member></type><type category=\"struct\" name=\"MimiEventDataThing\"",
+        ),
+        "MimiEventHeader: the app allocates it (or it's a header)",
+    );
+    // The structure type its `type` member takes.
+    breaks_it(
+        replace(r#"values="MIMI_TYPE_THING_INFO""#, r#"values="MIMI_TYPE_OTHER_INFO""#),
+        "MimiThingInfo: the app allocates it",
+    );
+}
+
+#[test]
 fn a_number_keeps_its_meaning() {
+    breaks_it(
+        replace(r#"value="2" name="MIMI_ROP_things_SPEC_VERSION""#, r#"value="1" name="MIMI_ROP_things_SPEC_VERSION""#),
+        "the extension's version went down",
+    );
     breaks_it(
         replace(r#"value="2" name="MIMI_KIND_TWO""#, r#"value="3" name="MIMI_KIND_TWO""#),
         "MIMI_KIND_TWO: its number changed, from 2 to 3",
