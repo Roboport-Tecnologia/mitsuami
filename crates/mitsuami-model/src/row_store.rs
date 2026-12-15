@@ -67,12 +67,18 @@ impl<T: Clone + 'static> RowStore<T> {
     }
 
     /// Calls `f` with the items, in order. Tracked.
+    ///
+    /// # Panics
+    /// If `f` changes the store: change it once `f` returns.
     pub fn with<R>(&self, f: impl FnOnce(&[T]) -> R) -> R {
         self.version.get();
         self.with_untracked(f)
     }
 
     /// [`with`](Self::with), untracked.
+    ///
+    /// # Panics
+    /// If `f` changes the store.
     pub fn with_untracked<R>(&self, f: impl FnOnce(&[T]) -> R) -> R {
         f(&self.shared.borrow().items)
     }
@@ -119,11 +125,16 @@ impl<T: Clone + 'static> RowStore<T> {
     /// `Vec::splice` (which every change is).
     ///
     /// # Panics
-    /// If `range` is out of the rows, as `Vec::splice`.
+    /// If `range` is out of the rows, as `Vec::splice`; inside
+    /// [`with`](Self::with); or once the scope the store was made in is
+    /// disposed.
     pub fn splice(&self, range: impl RangeBounds<usize>, items: impl IntoIterator<Item = T>) {
         let insert: Vec<T> = items.into_iter().collect();
+        // Before any change: a store half changed would show the lists
+        // rows they never hear of.
+        assert!(self.version.is_alive(), "RowStore::splice: the scope the store was made in was disposed");
         {
-            let mut shared = self.shared.borrow_mut();
+            let mut shared = self.shared_mut();
             let len = shared.items.len();
             let at = match range.start_bound() {
                 Bound::Included(&i) => i,
@@ -164,7 +175,7 @@ impl<T: Clone + 'static> RowStore<T> {
     /// The items now, and a reader of the changes from now on: for a list.
     pub(crate) fn read(&self) -> (Vec<T>, Reader<T>) {
         let reader: Reader<T> = Rc::new(RefCell::new(Vec::new()));
-        let mut shared = self.shared.borrow_mut();
+        let mut shared = self.shared_mut();
         shared.readers.push(Rc::downgrade(&reader));
         (shared.items.clone(), reader)
     }
@@ -172,6 +183,12 @@ impl<T: Clone + 'static> RowStore<T> {
     /// Tracks the store: an effect calling it runs again on each change.
     pub(crate) fn track(&self) {
         self.version.get();
+    }
+
+    fn shared_mut(&self) -> std::cell::RefMut<'_, Shared<T>> {
+        self.shared.try_borrow_mut().unwrap_or_else(|_| {
+            panic!("RowStore changed while it's read (inside `with`): change it once `with` returns")
+        })
     }
 }
 

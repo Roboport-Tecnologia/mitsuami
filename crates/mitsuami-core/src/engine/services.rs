@@ -288,6 +288,23 @@ impl Core {
         }
     }
 
+    /// Removes a destroyed window's menus, and its count of them: the
+    /// scope that installed them may outlive it.
+    pub(super) fn remove_window_menus(&self, window: NodeId) {
+        let target = Some(window);
+        let effect = {
+            let mut inner = self.inner.borrow_mut();
+            inner.menu_installs.remove(&target);
+            inner.menu_handlers.remove(&target);
+            inner.quit_items.remove(&target);
+            inner.menu_effects.remove(&target)
+        };
+        if let Some(effect) = effect {
+            effect.dispose();
+            self.services.borrow_mut().set_menu(target, &MenuBarData::default(), self.menu_activate());
+        }
+    }
+
     /// Shows the app's icon in the platform's tray until the current scope
     /// ends, replacing the one shown before. Its reactive parts (title,
     /// icon, tooltip, the menu's items) are sent to the platform again
@@ -442,12 +459,6 @@ impl Core {
         self.inner.borrow_mut().ending_handlers.push(Rc::new(handler));
     }
 
-    /// Quitting as the platform asks for it from outside the app's menus
-    /// (macOS's Dock, logging out, the session ending): the app's Quit item,
-    /// as if chosen, if it has one; otherwise every window is asked to
-    /// close, as by its close button. Either way the app decides, and it
-    /// ends when its last window closes. Backends call it, then see
-    /// whether windows are left.
     /// Asks the app whether `window` may close, as its close button does:
     /// the window hears `WindowCloseRequested`, and the app decides. For
     /// tests and tools that drive an app as its user would.
@@ -463,6 +474,12 @@ impl Core {
         self.changed();
     }
 
+    /// Quitting as the platform asks for it from outside the app's menus
+    /// (macOS's Dock, logging out, the session ending): the app's Quit item,
+    /// as if chosen, if it has one; otherwise every window is asked to
+    /// close, as by its close button. Either way the app decides, and it
+    /// ends when its last window closes. Backends call it, then see
+    /// whether windows are left.
     pub fn request_quit(&self) {
         let (quit, events, windows) = {
             let inner = self.inner.borrow();

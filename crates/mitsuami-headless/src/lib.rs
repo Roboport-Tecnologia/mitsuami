@@ -75,6 +75,10 @@ struct HeadlessNode {
     position: Option<Point>,
     /// Windows only: centred as it's placed (`CentreWindow` before it was).
     centre_on_place: bool,
+    /// Lists and tables only: their `Prop::Rows` as a set, made by the
+    /// first splice after the rows were set, so each splice checks the
+    /// rows it inserts without reading every row.
+    row_set: Option<std::collections::HashSet<RowKey>>,
 }
 
 /// A user who reads US English, and numbers and dates written as

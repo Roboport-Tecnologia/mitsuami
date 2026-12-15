@@ -97,6 +97,7 @@ impl Core {
         // Dropped after the borrow: a handler's drop may dispose a scope
         // (`owner_or_node_scope`) whose cleanups use the `Ui`.
         let mut removed = Vec::new();
+        let mut windows = Vec::new();
         {
             let mut inner = self.inner.borrow_mut();
             if !inner.nodes.contains_key(&id) {
@@ -134,6 +135,7 @@ impl Core {
                 if node.kind == WidgetKind::Window {
                     inner.windows.retain(|w| *w != node_id);
                     inner.destroyed_windows.push(node_id);
+                    windows.push(node_id);
                 }
                 inner.focus_orders.remove(&node_id);
                 inner.focused.retain(|window, focused| *window != node_id && *focused != node_id);
@@ -144,6 +146,9 @@ impl Core {
             }
         }
         drop(removed);
+        for window in windows {
+            self.remove_window_menus(window);
+        }
         self.changed();
     }
 }
@@ -183,7 +188,42 @@ impl Inner {
                 return;
             }
         }
-        self.pending.push(Command::SpliceRows { id, at, remove, insert });
+        if !self.merge_splice(id, at, remove, &insert) {
+            self.pending.push(Command::SpliceRows { id, at, remove, insert });
+        }
+    }
+
+    /// Takes a splice into the list's last one queued, when it falls in
+    /// the rows that one inserts: rows added one at a time in a turn reach
+    /// the platform as one change, which some lay out once per change
+    /// (AppKit). Commands queued since are passed over when the splice
+    /// only inserts: they can name its rows only once it's in, and the
+    /// rows they name are there either way. One that sets the rows ends
+    /// the search.
+    fn merge_splice(&mut self, id: NodeId, at: usize, remove: usize, insert: &[RowKey]) -> bool {
+        for command in self.pending.iter_mut().rev() {
+            match command {
+                Command::SpliceRows { id: list, at: from, insert: inserted, .. } if *list == id => {
+                    let within = *from <= at && at + remove <= *from + inserted.len();
+                    if within {
+                        let start = at - *from;
+                        inserted.splice(start..start + remove, insert.iter().copied());
+                        return true;
+                    }
+                    return false;
+                }
+                Command::SetProp { id: list, prop: Prop::Rows(_) | Prop::TreeRows(_) }
+                | Command::Create { id: list, .. }
+                | Command::Destroy { id: list }
+                    if *list == id =>
+                {
+                    return false;
+                }
+                _ if remove > 0 => return false,
+                _ => {}
+            }
+        }
+        false
     }
 
     fn queue_prop_now(&mut self, id: NodeId, prop: Prop) {

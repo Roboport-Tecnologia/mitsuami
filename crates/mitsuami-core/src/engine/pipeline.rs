@@ -10,6 +10,9 @@ use crate::geometry::Size;
 use crate::command::{Command, EventValue, UiEvent};
 use crate::widget::{NodeId, Prop, WidgetKind};
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use super::{Core, Fit, Inner};
 
 impl Core {
@@ -87,6 +90,13 @@ impl Core {
 
     /// Brings the native tree up to date: styles, structure, props, layout.
     pub fn commit(&self) {
+        // App code run by a backend lent out (a menu built as a synthetic
+        // key opens it) can't reach it: what it changed stays queued, and
+        // goes with the next commit.
+        if self.inner.borrow().lent {
+            self.changed();
+            return;
+        }
         // Dialogs on windows that are going close first, while their
         // windows are still there; their replies only wake tasks.
         let gone = std::mem::take(&mut self.inner.borrow_mut().destroyed_windows);
@@ -145,10 +155,6 @@ impl Core {
         }
     }
 
-    /// One run-loop turn: dispatch events and commit, repeating while the
-    /// commit itself produced new events (e.g. a window resize) or new sizes
-    /// views watch, until idle. Backends call this from their run loop,
-    /// before it goes to sleep.
     /// Closes every window left, and ticks once so they go: what a run
     /// does when its loop is done, and an [`Embedded`](crate::Embedded)
     /// when it's dropped, so nothing of the app runs after it (a drawing,
@@ -173,9 +179,16 @@ impl Core {
                 || !inner.reopen_queue.is_empty()
                 || inner.commit_scheduled
         };
-        queued || self.executor.has_ready() || self.time_to_next_timer().is_some_and(|d| d.is_zero())
+        queued
+            || self.executor.has_ready()
+            || self.executor.has_remote()
+            || self.time_to_next_timer().is_some_and(|d| d.is_zero())
     }
 
+    /// One run-loop turn: dispatch events and commit, repeating while the
+    /// commit itself produced new events (e.g. a window resize) or new sizes
+    /// views watch, until idle. Backends call this from their run loop,
+    /// before it goes to sleep.
     pub fn tick(&self) {
         const MAX_TURNS: usize = 64;
         // Views that change with their size can change it again. Past this,
@@ -212,12 +225,13 @@ impl Core {
     ///
     /// Custom widgets the backend can't act on get the event their shared
     /// definition gives the action (e.g. `Increment` → a new value).
+    ///
+    /// The backend is lent out as it acts, as for
+    /// [`synthesize`](Core::synthesize): an action can run the app's code
+    /// at once.
     pub fn perform(&self, id: NodeId, action: &A11yAction) -> Result<(), ActionError> {
-        let (result, custom) = {
-            let mut inner = self.inner.borrow_mut();
-            let result = inner.backend.perform(id, action);
-            (result, inner.nodes.get(&id).and_then(|n| n.custom()).cloned())
-        };
+        let result = self.lend(|backend| backend.perform(id, action));
+        let custom = self.inner.borrow().nodes.get(&id).and_then(|n| n.custom()).cloned();
         // The widget's definition runs with the tree free to borrow.
         let result = match (result, custom) {
             (Err(ActionError::Unsupported), Some(custom)) => match custom.action(action) {
@@ -242,17 +256,43 @@ impl Core {
     /// setting its node's props. The backend is lent out meanwhile, and a
     /// stand-in that has nothing to show takes its place.
     pub fn synthesize(&self, id: NodeId, input: &crate::backend::SyntheticInput) -> Result<(), ActionError> {
-        let mut lent = {
-            let mut inner = self.inner.borrow_mut();
-            let stand_in = Lent { metrics: inner.metrics.clone(), toolkit: inner.backend.toolkit() };
-            Returned { core: self, backend: Some(std::mem::replace(&mut inner.backend, Box::new(stand_in))) }
-        };
-        let result = lent.backend.as_mut().expect("lent").synthesize(id, input);
-        drop(lent);
+        let result = self.lend(|backend| backend.synthesize(id, input));
         self.process_events();
         result
     }
+
+    /// Runs `f` with the backend taken out of the tree, a stand-in in its
+    /// place.
+    fn lend<R>(&self, f: impl FnOnce(&mut dyn Backend) -> R) -> R {
+        let deferred: Deferred = Rc::default();
+        let mut lent = {
+            let mut inner = self.inner.borrow_mut();
+            let stand_in = Lent {
+                metrics: inner.metrics.clone(),
+                toolkit: inner.backend.toolkit(),
+                deferred: Rc::clone(&deferred),
+            };
+            inner.lent = true;
+            Returned { core: self, backend: Some(std::mem::replace(&mut inner.backend, Box::new(stand_in))) }
+        };
+        let result = f(lent.backend.as_mut().expect("lent").as_mut());
+        drop(lent);
+        // What was asked of the stand-in, once what the app changed has
+        // reached the backend: a capture shows the tree as it is now.
+        let deferred = std::mem::take(&mut *deferred.borrow_mut());
+        if !deferred.is_empty() {
+            self.commit();
+            for f in deferred {
+                f(self.inner.borrow_mut().backend.as_mut());
+            }
+        }
+        result
+    }
 }
+
+/// What the stand-in was asked that only the backend can do, for when
+/// it's back.
+type Deferred = Rc<RefCell<Vec<Box<dyn FnOnce(&mut dyn Backend)>>>>;
 
 /// Puts the lent backend back, even if its input panicked.
 struct Returned<'a> {
@@ -263,16 +303,20 @@ struct Returned<'a> {
 impl Drop for Returned<'_> {
     fn drop(&mut self) {
         if let Some(backend) = self.backend.take() {
-            self.core.inner.borrow_mut().backend = backend;
+            let mut inner = self.core.inner.borrow_mut();
+            inner.backend = backend;
+            inner.lent = false;
         }
     }
 }
 
-/// The backend's place while it synthesizes input: what's asked of the
-/// tree works, what needs the native side can't happen until it's back.
+/// The backend's place while it's lent out: what's asked of the tree
+/// works, the native side's state isn't known (frames are the core's), and
+/// what must reach it waits until it's back.
 struct Lent {
     metrics: PlatformMetrics,
     toolkit: Option<Toolkit>,
+    deferred: Deferred,
 }
 
 impl Lent {
@@ -292,8 +336,11 @@ impl Backend for Lent {
         self.toolkit
     }
 
-    fn apply(&mut self, _batch: &[Command]) {
-        Lent::busy()
+    // Commits wait for the backend (`Core::commit`): only a stray batch
+    // comes here.
+    fn apply(&mut self, batch: &[Command]) {
+        let batch = batch.to_vec();
+        self.deferred.borrow_mut().push(Box::new(move |backend| backend.apply(&batch)));
     }
 
     fn measure(&mut self, _id: NodeId, _request: MeasureRequest) -> Size {
@@ -309,23 +356,24 @@ impl Backend for Lent {
     }
 
     fn native_state(&self, _id: NodeId) -> Option<NativeState> {
-        Lent::busy()
+        None
     }
 
     fn work_area(&self, _window: Option<NodeId>) -> Option<Size> {
-        Lent::busy()
+        None
     }
 
-    fn capture(&mut self, _id: NodeId, _reply: crate::services::Reply<Result<Image, CaptureError>>) {
-        Lent::busy()
+    fn capture(&mut self, id: NodeId, reply: crate::services::Reply<Result<Image, CaptureError>>) {
+        self.deferred.borrow_mut().push(Box::new(move |backend| backend.capture(id, reply)));
     }
 
     fn services(&self) -> Box<dyn crate::services::Services> {
         Lent::busy()
     }
 
-    fn set_app_info(&mut self, _info: &crate::app_info::AppInfo) {
-        Lent::busy()
+    fn set_app_info(&mut self, info: &crate::app_info::AppInfo) {
+        let info = info.clone();
+        self.deferred.borrow_mut().push(Box::new(move |backend| backend.set_app_info(&info)));
     }
 
     fn locale(&self) -> std::rc::Rc<dyn crate::l10n::PlatformLocale> {

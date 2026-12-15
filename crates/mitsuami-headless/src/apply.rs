@@ -68,6 +68,7 @@ impl HeadlessBackend {
                             restored: None,
                             position: None,
                             centre_on_place: false,
+                            row_set: None,
                         },
                     );
                     if find_prop!(props, Maximized) == Some(true) {
@@ -309,7 +310,7 @@ impl HeadlessBackend {
                     // Like native lists, removing rows deselects them.
                     let selected = find_prop!(state.nodes[id].props, Selected).unwrap_or_default();
                     if !selected.is_empty() {
-                        let rows: BTreeSet<RowKey> = super::lists::list_rows(&state.nodes[id]).collect();
+                        let rows = state.nodes[id].row_set.as_ref().expect("made by the splice");
                         let kept: Vec<RowKey> = selected.iter().copied().filter(|k| rows.contains(k)).collect();
                         if kept != selected {
                             state.select(*id, kept);

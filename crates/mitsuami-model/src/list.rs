@@ -339,6 +339,8 @@ struct Rows<T, K> {
     mounted: HashMap<RowKey, (Vec<NodeId>, Owner)>,
     /// A store's rows' files, kept as its rows change.
     files: HashMap<RowKey, PathBuf>,
+    /// Whether `files` changed since the platform was last sent them.
+    files_changed: bool,
 }
 
 impl<T, K: Eq + Hash + Clone> Rows<T, K> {
@@ -358,35 +360,52 @@ impl<T, K: Eq + Hash + Clone> Rows<T, K> {
         let end = (splice.at + splice.remove).min(self.order.len());
         let at = splice.at.min(end);
         let removed: Vec<RowKey> = self.order[at..end].to_vec();
-        let mut free: HashMap<K, RowKey> =
-            removed.iter().filter_map(|row| self.keys.get(row).map(|k| (k.clone(), *row))).collect();
+        // Each key's removed rows, the first last: keys are meant to be
+        // unique, but rows that share one must all go, or one stays
+        // mounted with no item.
+        let mut free: HashMap<K, Vec<RowKey>> = HashMap::new();
+        for row in removed.iter().rev() {
+            if let Some(k) = self.keys.get(row) {
+                free.entry(k.clone()).or_default().push(*row);
+            }
+        }
         let mut inserted = Vec::with_capacity(splice.insert.len());
         for item in splice.insert {
             let k = key(&item);
-            let row = free.remove(&k).unwrap_or_else(|| {
+            let row = free.get_mut(&k).and_then(Vec::pop).unwrap_or_else(|| {
                 self.next_key += 1;
                 let row = RowKey(self.next_key - 1);
                 fresh.insert(row);
                 row
             });
             match file.and_then(|file| file(&item)) {
-                Some(path) => self.files.insert(row, path),
-                None => self.files.remove(&row),
-            };
+                Some(path) if self.files.get(&row) != Some(&path) => {
+                    self.files.insert(row, path);
+                    self.files_changed = true;
+                }
+                Some(_) => {}
+                None => self.files_changed |= self.files.remove(&row).is_some(),
+            }
             self.items.insert(row, item);
             self.keys.insert(row, k.clone());
             self.row_keys.insert(k, row);
             inserted.push(row);
         }
-        for (k, row) in free {
-            self.items.remove(&row);
-            self.keys.remove(&row);
-            self.position.remove(&row);
-            self.files.remove(&row);
-            if self.row_keys.get(&k) == Some(&row) {
-                self.row_keys.remove(&k);
+        // Rows with files that stay, in another order: the files' order
+        // changes.
+        self.files_changed |=
+            inserted.iter().enumerate().any(|(i, row)| self.files.contains_key(row) && removed.get(i) != Some(row));
+        for (k, rows) in free {
+            for row in rows {
+                self.items.remove(&row);
+                self.keys.remove(&row);
+                self.position.remove(&row);
+                self.files_changed |= self.files.remove(&row).is_some();
+                if self.row_keys.get(&k) == Some(&row) {
+                    self.row_keys.remove(&k);
+                }
+                gone.push(row);
             }
-            gone.push(row);
         }
         self.order.splice(at..end, inserted.iter().copied());
         // The rows after a change of length move: only those.
@@ -510,6 +529,7 @@ pub(crate) fn build_rows<T: Clone + 'static, K: Eq + Hash + Clone + 'static>(
         next_key: 1,
         mounted: HashMap::new(),
         files: HashMap::new(),
+        files_changed: false,
     }));
     // Row scopes hang off a scope of their own in the building owner, so
     // they survive re-runs of the list's effects. With no owner, the rows
@@ -529,8 +549,10 @@ pub(crate) fn build_rows<T: Clone + 'static, K: Eq + Hash + Clone + 'static>(
             ui.set_children(id, mounted.into_iter().flat_map(|(_, hosts)| hosts.iter().copied()).collect());
         }
     };
-    let unmount = move |ui: &Ui, rows: &mut Rows<T, K>, row: RowKey| {
-        if let Some((hosts, owner)) = rows.mounted.remove(&row) {
+    // Rows let go of, taken out of `rows` first: their cleanups are the
+    // app's, which may read the list (its handle) or change its data.
+    let unmount = |ui: &Ui, gone: Vec<(Vec<NodeId>, Owner)>| {
+        for (hosts, owner) in gone {
             owner.dispose();
             for host in hosts {
                 ui.destroy(host);
@@ -564,17 +586,15 @@ pub(crate) fn build_rows<T: Clone + 'static, K: Eq + Hash + Clone + 'static>(
                                 rows.mounted.insert(*row, (hosts, owner));
                                 None
                             }
-                            false => Some(hosts),
+                            false => Some((hosts, owner)),
                         }
                     };
-                    if let Some(hosts) = gone {
-                        owner.dispose();
-                        for host in hosts {
-                            ui.destroy(host);
-                        }
-                    }
+                    unmount(&ui, gone.into_iter().collect());
                 }
-                UiEvent::RowHidden(row) => unmount(&ui, &mut rows.borrow_mut(), *row),
+                UiEvent::RowHidden(row) => {
+                    let gone = rows.borrow_mut().mounted.remove(row);
+                    unmount(&ui, gone.into_iter().collect());
+                }
                 _ => return,
             }
             arrange(&ui);
@@ -594,7 +614,7 @@ pub(crate) fn build_rows<T: Clone + 'static, K: Eq + Hash + Clone + 'static>(
                 untrack(|| {
                     let mut row_files = Vec::new();
                     let mut shapes = Vec::new();
-                    let (order, was) = {
+                    let (order, was, gone) = {
                         let mut rows = rows.borrow_mut();
                         let rows = &mut *rows;
                         let was: HashSet<RowKey> = rows.order.iter().copied().collect();
@@ -632,11 +652,10 @@ pub(crate) fn build_rows<T: Clone + 'static, K: Eq + Hash + Clone + 'static>(
                         rows.order = order.clone();
                         let gone: Vec<RowKey> =
                             rows.mounted.keys().filter(|row| !rows.items.contains_key(row)).copied().collect();
-                        for row in gone {
-                            unmount(&ui, rows, row);
-                        }
-                        (order, was)
+                        let gone: Vec<_> = gone.iter().filter_map(|row| rows.mounted.remove(row)).collect();
+                        (order, was, gone)
                     };
+                    unmount(&ui, gone);
                     // Before the rows, so a row can be dragged once it's there.
                     if files.is_some() {
                         ui.set_prop(id, Prop::RowFiles(row_files));
@@ -723,25 +742,26 @@ pub(crate) fn build_rows<T: Clone + 'static, K: Eq + Hash + Clone + 'static>(
                         return;
                     }
                     let (mut fresh, mut gone) = (HashSet::new(), Vec::new());
-                    let (changes, row_files) = {
+                    let (changes, row_files, unmounted) = {
                         let mut rows = rows.borrow_mut();
-                        let had_files = !rows.files.is_empty();
                         let changes: Vec<_> = splices
                             .into_iter()
                             .map(|splice| rows.splice(splice, &key, files.as_ref(), &mut fresh, &mut gone))
                             .collect();
-                        for row in gone {
-                            unmount(&ui, &mut rows, row);
-                        }
-                        // Only the rows with files, in row order.
-                        let row_files = (files.is_some() && (had_files || !rows.files.is_empty())).then(|| {
+                        let unmounted: Vec<_> = gone.iter().filter_map(|row| rows.mounted.remove(row)).collect();
+                        // Only the rows with files, in row order, and only
+                        // when they changed: rows coming and going around
+                        // them keep their order.
+                        let changed = std::mem::take(&mut rows.files_changed);
+                        let row_files = (files.is_some() && changed).then(|| {
                             let mut row_files: Vec<(RowKey, PathBuf)> =
                                 rows.files.iter().map(|(row, path)| (*row, path.clone())).collect();
                             row_files.sort_by_key(|(row, _)| rows.position[row]);
                             row_files
                         });
-                        (changes, row_files)
+                        (changes, row_files, unmounted)
                     };
+                    unmount(&ui, unmounted);
                     // Before the rows, so a row can be dragged once it's there.
                     if let Some(row_files) = row_files {
                         ui.set_prop(id, Prop::RowFiles(row_files));

@@ -35,6 +35,8 @@ mitsuami-kirigami = { workspace = true, optional = true }
 mitsuami-winui.workspace = true
 
 [dev-dependencies]
+# A backend a test wraps, to run app code where a platform does.
+mitsuami-headless.workspace = true
 mitsuami-test = { workspace = true, features = ["calls"] }
 
 [[test]]

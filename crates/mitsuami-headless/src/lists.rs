@@ -22,11 +22,6 @@ fn row_keys(node: &HeadlessNode) -> Box<dyn Iterator<Item = RowKey> + '_> {
     }
 }
 
-/// A list's or table's rows, looked at in place.
-pub(super) fn list_rows(node: &HeadlessNode) -> impl Iterator<Item = RowKey> + '_ {
-    row_keys(node)
-}
-
 /// Takes a `SpliceRows` into a list's or table's rows, as a native list
 /// does: checked to be in its rows, and to insert no row it keeps.
 pub(super) fn splice_rows(node: &mut HeadlessNode, command: &Command, at: usize, remove: usize, insert: &[RowKey]) {
@@ -36,11 +31,16 @@ pub(super) fn splice_rows(node: &mut HeadlessNode, command: &Command, at: usize,
     if at + remove > rows.len() {
         violation(command, &format!("a splice of {at}..{} in {} rows", at + remove, rows.len()));
     }
-    let staying: HashSet<RowKey> = rows[..at].iter().chain(&rows[at + remove..]).copied().collect();
+    let set = node.row_set.get_or_insert_with(|| rows.iter().copied().collect());
+    let removed: HashSet<RowKey> = rows[at..at + remove].iter().copied().collect();
     let mut seen = HashSet::new();
-    if let Some(row) = insert.iter().find(|r| staying.contains(r) || !seen.insert(**r)) {
+    if let Some(row) = insert.iter().find(|r| (set.contains(r) && !removed.contains(r)) || !seen.insert(**r)) {
         violation(command, &format!("a splice inserting row {row:?}, which the list would have twice"));
     }
+    for row in &removed {
+        set.remove(row);
+    }
+    set.extend(insert.iter().copied());
     rows.splice(at..at + remove, insert.iter().copied());
 }
 

@@ -54,11 +54,20 @@ impl Embedded {
 impl Drop for Embedded {
     fn drop(&mut self) {
         // An embedded Ui is a host's, always the core.
-        if let Some(core) = self.ui.host::<crate::Core>() {
+        let core = self.ui.host::<crate::Core>();
+        if let Some(core) = &core {
             core.close_windows();
+            // A run ends with its loop and its tasks with it; here the
+            // tasks left would keep the core alive (a `sleep` holds the
+            // `Ui`), its backend too.
+            core.cancel_tasks();
         }
         for on_drop in std::mem::take(&mut self.on_drop) {
             on_drop();
+        }
+        // And those the app's cleanups started.
+        if let Some(core) = &core {
+            core.cancel_tasks();
         }
     }
 }

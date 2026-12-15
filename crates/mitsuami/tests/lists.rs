@@ -805,4 +805,75 @@ async fn lists_in_rows_that_grow_to_them_share_a_grid(app: TestApp) {
     assert!(height("branches") + height("tags") < room);
 }
 
+/// Keys are meant to be unique, but rows sharing one all go when their
+/// items do: none stays mounted with no item.
+#[mitsuami_test::test]
+async fn a_store_s_rows_sharing_a_key_all_go(app: TestApp) {
+    let same = |name: &str| Item { id: 1, name: name.into() };
+    let store = RowStore::from(vec![same("Item A"), same("Item B"), Item { id: 2, name: "Item C".into() }]);
+    let s = store.clone();
+    app.mount(move || List::from_store(s, |i: &Item| i.id, |i| row(i.name, 20.0)).height(100));
+    app.settle().await;
+    assert_eq!(names(&app), ["Item A", "Item B", "Item C"]);
+    store.clear();
+    app.settle().await;
+    assert_eq!(names(&app), Vec::<String>::new());
+}
+
+/// A row's cleanup is the app's code: it can read the list it was in, as
+/// its rows go with their items or scroll out.
+#[mitsuami_test::test]
+async fn a_row_s_cleanup_can_read_its_list(app: TestApp) {
+    let store = RowStore::from(items(3));
+    let handle = ListHandle::new();
+    let seen = Rc::new(RefCell::new(Vec::new()));
+    let (s, h, log) = (store.clone(), handle.clone(), seen.clone());
+    app.mount(move || {
+        let h2 = h.clone();
+        List::from_store(
+            s,
+            |i: &Item| i.id,
+            move |i| {
+                let (handle, log, id) = (h2.clone(), log.clone(), i.id);
+                on_cleanup(move || {
+                    log.borrow_mut().push((id, handle.row_key(&id).is_some()));
+                    handle.scroll_to(&0);
+                });
+                row(i.name, 20.0)
+            },
+        )
+        .handle(h)
+        .height(100)
+    });
+    app.settle().await;
+    store.remove(1);
+    app.settle().await;
+    assert_eq!(*seen.borrow(), [(1, false)]);
+    assert_eq!(names(&app), ["Item 0", "Item 2"]);
+}
+
+/// Rows added one at a time in a turn reach the platform as one change:
+/// some platforms lay their list out again for each.
+#[mitsuami_test::test]
+async fn a_store_s_rows_added_in_a_turn_are_one_splice(app: TestApp) {
+    let store = RowStore::from(items(3));
+    let selected = signal(vec![1u32]);
+    let s = store.clone();
+    app.mount(move || List::from_store(s, |i: &Item| i.id, |i| row(i.name, 20.0)).selected(selected).height(100));
+    app.settle().await;
+    rows_sent(&app);
+    for id in 3..6 {
+        store.push(Item { id, name: format!("Item {id}") });
+    }
+    store.insert(4, Item { id: 9, name: "Item 9".into() });
+    app.settle().await;
+    let sent = rows_sent(&app);
+    assert!(
+        matches!(sent.as_slice(), [Command::SpliceRows { at: 3, remove: 0, insert, .. }] if insert.len() == 4),
+        "{sent:?}"
+    );
+    assert_eq!(names(&app), ["Item 0", "Item 1", "Item 2", "Item 3", "Item 9"]);
+    assert!(app.get_by_role(Role::ListItem, "Item 1").node().selected == Some(true));
+}
+
 mitsuami_test::main!();

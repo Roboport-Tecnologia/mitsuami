@@ -167,11 +167,11 @@ pub struct Executor {
     /// Deadline → wakers of the futures sleeping until then.
     timers: RefCell<BTreeMap<(Duration, u64), Waker>>,
     next_timer: Cell<u64>,
-    /// The task being polled, out of `tasks` meanwhile, and whether it was
-    /// cancelled during the poll (from inside itself, or from code it
-    /// called): then it isn't put back.
-    polling: Cell<Option<u64>>,
-    cancelled_while_polled: Cell<bool>,
+    /// The tasks being polled, out of `tasks` meanwhile, and whether each
+    /// was cancelled during its poll (from inside itself, or from code it
+    /// called): then it isn't put back. More than one when a poll ticks
+    /// the `Ui` again (a C app's call that runs a nested loop).
+    polling: RefCell<Vec<(u64, bool)>>,
     /// Tasks that serve the `Ui` itself for its life (a C library's event
     /// delivery), which [`task_count`](Self::task_count) leaves out: they
     /// aren't work an app or a test waits for.
@@ -192,8 +192,7 @@ impl Default for Executor {
             clock: RefCell::new(Rc::new(SystemClock::default())),
             timers: RefCell::default(),
             next_timer: Cell::new(0),
-            polling: Cell::new(None),
-            cancelled_while_polled: Cell::new(false),
+            polling: RefCell::default(),
             background: RefCell::default(),
         }
     }
@@ -214,12 +213,33 @@ impl Executor {
 
     #[doc(hidden)]
     pub fn cancel(&self, id: u64) {
-        if self.polling.get() == Some(id) {
-            self.cancelled_while_polled.set(true);
+        for (polled, cancelled) in self.polling.borrow_mut().iter_mut() {
+            *cancelled |= *polled == id;
         }
+        self.background.borrow_mut().remove(&id);
         // Dropped outside the borrow: a future's drop may touch the executor.
         let task = self.tasks.borrow_mut().remove(&id);
         drop(task);
+    }
+
+    /// Drops every task and timer: for a `Ui` whose host goes, which a
+    /// task waiting (a `sleep`, holding the `Ui`) would keep alive.
+    #[doc(hidden)]
+    pub fn cancel_all(&self) {
+        for (_, cancelled) in self.polling.borrow_mut().iter_mut() {
+            *cancelled = true;
+        }
+        self.background.borrow_mut().clear();
+        // Dropped outside the borrows: a future's drop may touch the
+        // executor, or start another task.
+        loop {
+            let tasks = std::mem::take(&mut *self.tasks.borrow_mut());
+            let timers = std::mem::take(&mut *self.timers.borrow_mut());
+            if tasks.is_empty() && timers.is_empty() {
+                break;
+            }
+            drop((tasks, timers));
+        }
     }
 
     #[doc(hidden)]
@@ -291,17 +311,22 @@ impl Executor {
             ran = true;
             let waker = Waker::from(Arc::new(TaskWaker { id, queue: self.queue.clone() }));
             let mut cx = Context::from_waker(&waker);
-            let outer = self.polling.replace(Some(id));
-            let cancelled_outer = self.cancelled_while_polled.replace(false);
+            self.polling.borrow_mut().push((id, false));
             let pending = match task.owner {
                 Some(owner) if owner.is_alive() => owner.with(|| task.future.as_mut().poll(&mut cx)),
                 _ => task.future.as_mut().poll(&mut cx),
             }
             .is_pending();
-            let cancelled = self.cancelled_while_polled.replace(cancelled_outer);
-            self.polling.set(outer);
+            // Its own entry, and any a nested poll's panic left above it.
+            let cancelled = {
+                let mut polling = self.polling.borrow_mut();
+                let at = polling.iter().rposition(|(polled, _)| *polled == id);
+                at.is_some_and(|at| polling.drain(at..).next().is_some_and(|(_, cancelled)| cancelled))
+            };
             if pending && !cancelled {
                 self.tasks.borrow_mut().insert(id, task);
+            } else {
+                self.background.borrow_mut().remove(&id);
             }
         }
         ran
@@ -310,6 +335,12 @@ impl Executor {
     #[doc(hidden)]
     pub fn has_ready(&self) -> bool {
         !self.queue.ready.lock().unwrap().order.is_empty()
+    }
+
+    /// Whether other threads woke tasks the next tick takes in.
+    #[doc(hidden)]
+    pub fn has_remote(&self) -> bool {
+        !self.queue.remote.lock().unwrap().order.is_empty()
     }
 
     #[doc(hidden)]

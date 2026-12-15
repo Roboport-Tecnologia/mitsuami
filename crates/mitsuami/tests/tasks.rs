@@ -225,4 +225,37 @@ async fn a_task_woken_several_times_runs_once(app: TestApp) {
     handle.cancel();
 }
 
+/// A task that turns the loop itself (a C app's call running a nested
+/// one) can be cancelled by a task that runs in that turn: it isn't
+/// polled again.
+#[mitsuami_test::test]
+async fn a_task_cancelled_from_a_turn_it_runs_ends(app: TestApp) {
+    use std::cell::{Cell, RefCell};
+    use std::rc::Rc;
+
+    struct Dropped(Rc<Cell<bool>>);
+    impl Drop for Dropped {
+        fn drop(&mut self) {
+            self.0.set(true);
+        }
+    }
+    let ui = app.ui().clone();
+    let (outer, dropped, polls) =
+        (Rc::new(RefCell::new(None::<TaskHandle>)), Rc::new(Cell::new(false)), Rc::new(Cell::new(0)));
+    let (handle, guard, count) = (outer.clone(), Dropped(dropped.clone()), polls.clone());
+    let task = ui.clone().spawn_local(std::future::poll_fn(move |_| {
+        let _ = &guard;
+        count.set(count.get() + 1);
+        let handle = handle.clone();
+        ui.spawn_local(async move { handle.borrow().as_ref().expect("spawned").cancel() });
+        ui.core().tick();
+        std::task::Poll::<()>::Pending
+    }));
+    *outer.borrow_mut() = Some(task);
+    app.settle().await;
+    assert_eq!(polls.get(), 1);
+    assert!(dropped.get(), "the cancelled task was dropped");
+    assert_eq!(app.ui().core().pending_tasks(), 0);
+}
+
 mitsuami_test::main!();

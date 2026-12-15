@@ -225,6 +225,119 @@ async fn each_window_has_its_own(app: TestApp) {
     assert!(app.get_by_text("Running").frame().max_y() <= 0.0);
 }
 
+/// App code a platform runs while it delivers a synthetic key (a menu
+/// built as the key opens it, on Qt and GTK) can read the tree with the
+/// backend busy: a toolbar item is where the core put it, the screen
+/// isn't known, and what it changes reaches the platform after the key.
+/// The headless backend runs no app code then: a wrapper does, as those
+/// platforms do.
+#[mitsuami_test::test(headless)]
+async fn app_code_run_during_a_synthetic_key_can_read_the_tree(_app: TestApp) {
+    use mitsuami::core::a11y::{A11yAction, ActionError};
+    use mitsuami::core::backend::{MeasureRequest, NativeState, PlatformMetrics, SyntheticInput, Toolkit};
+    use mitsuami::core::{Backend, Command, Core, EventSink, WindowSize};
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    type During = Rc<RefCell<Option<Box<dyn Fn()>>>>;
+    struct Keyed {
+        inner: mitsuami_headless::HeadlessBackend,
+        during: During,
+    }
+    impl Backend for Keyed {
+        fn init(&mut self, events: EventSink) {
+            self.inner.init(events)
+        }
+        fn metrics(&self) -> PlatformMetrics {
+            self.inner.metrics()
+        }
+        fn toolkit(&self) -> Option<Toolkit> {
+            self.inner.toolkit()
+        }
+        fn apply(&mut self, batch: &[Command]) {
+            self.inner.apply(batch)
+        }
+        fn measure(&mut self, id: NodeId, request: MeasureRequest) -> Size {
+            self.inner.measure(id, request)
+        }
+        fn perform(&mut self, id: NodeId, action: &A11yAction) -> Result<(), ActionError> {
+            self.inner.perform(id, action)
+        }
+        fn synthesize(&mut self, id: NodeId, input: &SyntheticInput) -> Result<(), ActionError> {
+            if let Some(during) = &*self.during.borrow() {
+                during();
+            }
+            self.inner.synthesize(id, input)
+        }
+        fn native_state(&self, id: NodeId) -> Option<NativeState> {
+            self.inner.native_state(id)
+        }
+        fn work_area(&self, window: Option<NodeId>) -> Option<Size> {
+            self.inner.work_area(window)
+        }
+        fn capture(
+            &mut self,
+            id: NodeId,
+            reply: mitsuami::core::services::Reply<
+                Result<mitsuami::core::backend::Image, mitsuami::core::backend::CaptureError>,
+            >,
+        ) {
+            self.inner.capture(id, reply)
+        }
+        fn services(&self) -> Box<dyn mitsuami::core::services::Services> {
+            self.inner.services()
+        }
+        fn set_app_info(&mut self, info: &mitsuami::core::app_info::AppInfo) {
+            self.inner.set_app_info(info)
+        }
+        fn locale(&self) -> Rc<dyn mitsuami::core::l10n::PlatformLocale> {
+            self.inner.locale()
+        }
+        fn set_locale(&mut self, language: &mitsuami::core::l10n::LanguageIdentifier, right_to_left: bool) {
+            self.inner.set_locale(language, right_to_left)
+        }
+    }
+
+    let during: During = Rc::default();
+    let ui = Core::start(Keyed { inner: mitsuami_headless::HeadlessBackend::new(), during: during.clone() });
+    let owner = mitsuami::reactive::Owner::new_root();
+    let window = ui.create_window("Keys", WindowSize::Fixed(Size::new(400.0, 300.0)));
+    let root = owner.with(|| {
+        mitsuami::reactive::provide(mitsuami::core::widget::CurrentWindow(window));
+        Column::new().children((Toolbar::new().child(Text::new("3 machines")), Text::new("Windows 98"))).build(&ui)
+    });
+    ui.append_child(window, root);
+    ui.core().tick();
+    let core = ui.core();
+    let item = core.native_children(window).into_iter().find(|c| ui.kind(*c) == Some(WidgetKind::ToolbarItem));
+    let item = item.expect("a toolbar item");
+    let placed = core.frame(item).expect("placed");
+
+    let seen = Rc::new(RefCell::new(None));
+    let (weak, log) = (ui.downgrade(), seen.clone());
+    *during.borrow_mut() = Some(Box::new(move || {
+        let ui = weak.upgrade().expect("running");
+        let core = ui.core();
+        let frame = core.frame(item).expect("still there");
+        let area = core.work_area(None);
+        // Opened from the menu: it shows once the key is done.
+        let opened = ui.create_window("Opened", WindowSize::Screen { width: 0.5, height: 0.5 });
+        core.commit();
+        *log.borrow_mut() = Some((frame, area, opened));
+    }));
+    let _ = core.synthesize(item, &SyntheticInput::Key(Key::Enter));
+    let (frame, area, opened) = seen.borrow_mut().take().expect("the app's code ran");
+    // The core's frame, at the size it sent: where the platform put it
+    // isn't known while it's busy.
+    assert_eq!(frame.size, placed.size);
+    assert_eq!(area, None);
+    ui.core().tick();
+    assert!(core.native_state(opened).is_some(), "the window reached the platform");
+    *during.borrow_mut() = None;
+    owner.dispose();
+    ui.core().close_windows();
+}
+
 mitsuami_test::main!();
 
 /// A table at the top of a window with a toolbar starts there, its header

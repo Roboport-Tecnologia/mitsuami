@@ -27,6 +27,9 @@ impl State {
 
     pub(super) fn set_prop(&mut self, id: NodeId, prop: Prop) {
         if let Some(node) = self.nodes.get_mut(&id) {
+            if matches!(prop, Prop::Rows(_)) {
+                node.row_set = None;
+            }
             node.props.retain(|p| p.key() != prop.key());
             node.props.push(prop);
         }

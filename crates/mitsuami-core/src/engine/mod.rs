@@ -220,6 +220,9 @@ struct Inner {
     ending_told: bool,
     commit_scheduler: Option<Rc<dyn Fn()>>,
     commit_scheduled: bool,
+    /// The backend is lent out (`Core::synthesize`, `Core::perform`):
+    /// commits wait until it's back.
+    lent: bool,
     /// The app's language last given to the backend.
     language: Option<crate::l10n::LanguageIdentifier>,
     /// Its direction, which windows' content inherits.
@@ -339,6 +342,7 @@ impl Core {
                 ending_told: false,
                 commit_scheduler: None,
                 commit_scheduled: false,
+                lent: false,
                 language: None,
                 rtl: false,
                 observers: BTreeMap::new(),
@@ -439,6 +443,12 @@ impl Core {
             inner.app_info_changes
         };
         changes.update(|n| *n += 1);
+    }
+
+    /// Drops every task and timer left, for a host that goes: a task
+    /// waiting on a timer holds the `Ui`, and the backend with it.
+    pub(crate) fn cancel_tasks(&self) {
+        self.executor.cancel_all();
     }
 
     /// Tasks that have not finished yet.
