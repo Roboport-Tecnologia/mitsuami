@@ -47,7 +47,7 @@ async fn it_stays_above_what_scrolls_under_it(app: TestApp) {
 /// On AppKit the header's controls are in the title bar, not the content
 /// view, and the scroll view's content starts below them; turned off, the
 /// header is back in the content.
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn on_appkit_it_is_in_the_title_bar(app: TestApp) {
     #[cfg(not(target_os = "macos"))]
     let _ = app;
@@ -208,7 +208,7 @@ async fn a_sidebar_pane_stays_beside_the_content(app: TestApp) {
 /// pane (macOS showed nothing through the bar from one reaching up out of
 /// its pane, 2026-10-23); everything stays where the core put it on every
 /// platform (the mirror check reads the frames back).
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn a_split_under_it_runs_up_under_the_title_bar(app: TestApp) {
     use std::cell::RefCell;
     use std::rc::Rc;

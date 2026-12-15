@@ -147,7 +147,7 @@ impl KirigamiBackend {
             Widget::NumberInput(s) => {
                 props.extend(node.a11y_label.clone().map(Prop::Label));
                 props.push(Prop::Range { min: s.int("from").into(), max: s.int("to").into() });
-                props.push(Prop::Step(Some(s.int("stepSize").into())));
+                props.push(Prop::Step((!node.step_unset).then(|| s.int("stepSize").into())));
                 props.push(Prop::WrapAround(s.bool("wrap")));
                 props.push(Prop::Number(s.int("value").into()));
             }

@@ -5,6 +5,10 @@
 //! label. With `on_input` it takes focus, keys and the pointer, and with
 //! `text_input` what the keys type; its pointer lock and keyboard grab end
 //! as the platform ends them.
+//!
+//! Tests that need the surface's window handles are `core`: on the C calls
+//! those come from the platform's surface extension, which the test kit's
+//! instance doesn't enable (mitsuami-ffi-platform's own tests cover them).
 
 use mitsuami::core::UiCore;
 use std::cell::RefCell;
@@ -132,7 +136,7 @@ async fn has_no_natural_size(app: TestApp) {
 
 /// A native backend hands out its platform's handles; headless, and the
 /// private displays Linux tests run on, have none to give.
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn hands_out_raw_window_handles(app: TestApp) {
     let seen = Rc::new(RefCell::new(Vec::new()));
     let s = seen.clone();
@@ -168,7 +172,7 @@ async fn hands_out_raw_window_handles(app: TestApp) {
 
 /// The handle outlives the widget, so a GPU surface made on it never
 /// presents to a freed one; it may be dropped on the app's render thread.
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn keeps_the_surface_for_the_app(app: TestApp) {
     let seen = Rc::new(RefCell::new(Vec::new()));
     let shown = signal(true);
@@ -343,7 +347,7 @@ async fn takes_keys_while_focused(app: TestApp) {
 /// changes, which aren't key events: asking one whether it repeats raised
 /// an exception, and the keys were lost.
 #[cfg(target_os = "macos")]
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn takes_modifier_keys(app: TestApp) {
     use mitsuami::appkit::objc2::rc::Retained;
     use mitsuami::appkit::objc2::runtime::AnyObject;
@@ -535,7 +539,7 @@ async fn shows_the_app_s_cursor(app: TestApp) {
 /// their releases would go to another window. Needs a key held, which
 /// only AppKit's real events give here.
 #[cfg(target_os = "macos")]
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn lets_go_of_its_keys_when_the_window_does(app: TestApp) {
     use mitsuami::appkit::objc2::rc::Retained;
     use mitsuami::appkit::objc2::runtime::AnyObject;
@@ -714,7 +718,7 @@ async fn lets_the_window_s_backdrop_show_through(app: TestApp) {
 /// views come in before and after it (those after above both); it goes
 /// with the surface's transparency.
 #[cfg(target_os = "macos")]
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn puts_appkit_s_vibrancy_just_under_it(app: TestApp) {
     use mitsuami::appkit::objc2::rc::Retained;
     use mitsuami::appkit::objc2_app_kit::{NSView, NSVisualEffectView};
@@ -928,7 +932,7 @@ mod appkit_view {
 /// (Return) aren't keys the app gets, but Tab and Return with no
 /// composition going on are, and so are keys typing.
 #[cfg(target_os = "macos")]
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn leaves_an_input_method_its_keys(app: TestApp) {
     use appkit_view::{K, NSEventModifierFlags as Flags, RETURN, TAB, View, X};
 
@@ -973,7 +977,7 @@ async fn leaves_an_input_method_its_keys(app: TestApp) {
 /// chosen. The app is told to take the letter back; what was typed before
 /// a key that isn't text (an arrow) is out of reach.
 #[cfg(target_os = "macos")]
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn takes_back_what_an_input_method_replaces(app: TestApp) {
     use appkit_view::{NOT_FOUND, NSEventModifierFlags as Flags, View};
     use mitsuami::appkit::objc2_foundation::NSRange;

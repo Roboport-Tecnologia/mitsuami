@@ -54,7 +54,7 @@ async fn a_disabled_well_reads_as_disabled(app: TestApp) {
 /// closed) takes the panel with it, as the other platforms' pickers go with
 /// their window. It stayed open, over nothing.
 #[cfg(target_os = "macos")]
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn the_colour_panel_closes_with_its_well(app: TestApp) {
     use mitsuami::appkit::objc2::rc::Retained;
     use mitsuami::appkit::objc2::{MainThreadMarker, Message};

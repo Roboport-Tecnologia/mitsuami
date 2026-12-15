@@ -352,6 +352,9 @@ struct Node {
     /// Switches, selects, sliders and progress bars have no caption, only
     /// an accessible label, which GTK doesn't read back.
     a11y_label: Option<String>,
+    /// Number inputs: whether the app took the step away (`Step(None)`),
+    /// so the platform's own shows, which is read back as none.
+    step_unset: bool,
     /// Windows: modal, and the window they belong to.
     modal: Option<(Option<NodeId>, Modality)>,
     /// Signal handlers on objects that outlive the node.

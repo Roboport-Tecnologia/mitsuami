@@ -168,7 +168,7 @@ impl GtkBackend {
                 props.extend(node.a11y_label.clone().map(Prop::Label));
                 let adjustment = spin.adjustment();
                 props.push(Prop::Range { min: adjustment.lower(), max: adjustment.upper() });
-                props.push(Prop::Step(Some(adjustment.step_increment())));
+                props.push(Prop::Step((!node.step_unset).then(|| adjustment.step_increment())));
                 props.push(Prop::Number(spin.value()));
                 props.push(Prop::WrapAround(spin.wraps()));
             }

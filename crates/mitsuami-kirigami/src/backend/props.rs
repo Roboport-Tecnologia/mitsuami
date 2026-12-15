@@ -225,7 +225,10 @@ impl State {
                 s.set_int("from", *min as i32);
                 s.set_int("to", *max as i32);
             }
-            (Prop::Step(step), Widget::NumberInput(s)) => s.set_int("stepSize", step.map_or(1, |s| s as i32)),
+            (Prop::Step(step), Widget::NumberInput(s)) => {
+                node.step_unset = step.is_none();
+                s.set_int("stepSize", step.map_or(1, |s| s as i32));
+            }
             (Prop::Number(n), Widget::NumberInput(s)) => s.set_int("value", *n as i32),
             (Prop::WrapAround(on), Widget::NumberInput(s)) => s.set_bool("wrap", *on),
             // Opaque: the core sends only an `Rgba` colour.

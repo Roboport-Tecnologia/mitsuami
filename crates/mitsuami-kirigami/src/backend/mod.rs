@@ -298,6 +298,9 @@ struct Node {
     /// Switches, selects, sliders and progress bars show no caption; the
     /// label is their accessible name.
     a11y_label: Option<String>,
+    /// Number inputs: whether the app took the step away (`Step(None)`),
+    /// so the platform's own shows, which is read back as none.
+    step_unset: bool,
     /// The tooltip, for items made elsewhere (custom renders, drawn and
     /// native items), which have no `mitsuamiTooltip` to hold it.
     tooltip: String,

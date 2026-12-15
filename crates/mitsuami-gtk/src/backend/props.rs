@@ -354,6 +354,7 @@ impl State {
             // May clamp the value; the core sends the value after the range.
             (Prop::Range { min, max }, Widget::SpinButton(spin)) => spin.set_range(*min, *max),
             (Prop::Step(step), Widget::SpinButton(spin)) => {
+                node.step_unset = step.is_none();
                 let step = step.unwrap_or(1.0);
                 spin.set_increments(step, step * 10.0);
             }

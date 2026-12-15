@@ -383,7 +383,7 @@ async fn tabs_can_have_icons(app: TestApp) {
 /// that narrow, their titles cut off, until another tab was picked
 /// (SourceGit's commit details, under a page the rail hides,
 /// 2026-10-23). Every platform keeps the tab picked.
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn tabs_shown_again_are_laid_out_as_they_were(app: TestApp) {
     use std::cell::RefCell;
     use std::rc::Rc;

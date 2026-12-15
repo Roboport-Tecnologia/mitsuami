@@ -359,6 +359,7 @@ impl State {
                 button: ButtonFace::default(),
                 tweak: None,
                 a11y_label: None,
+                step_unset: false,
                 modal: None,
                 settings_handlers,
                 context_menu: None,

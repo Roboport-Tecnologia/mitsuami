@@ -1,5 +1,8 @@
 //! The `files` example: a file browser on a folder of the test's own, read
 //! and changed off the UI thread.
+//!
+//! Its tests are `core`: on AppKit its path bar is a custom widget, code in
+//! the backend, which a view on the C calls can't build.
 
 #[path = "../examples/files/browser.rs"]
 mod browser;
@@ -135,7 +138,7 @@ async fn listed(app: &TestApp, expected: &[&str]) {
     assert_eq!(names(app), expected);
 }
 
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn lists_the_folder_as_people_count_hiding_dot_files(app: TestApp) {
     let fixture = Fixture::new(&app, &["notes 10.txt", "notes 2.txt", "Photos/", ".secret", "a.rs"]);
     fixture.mount(&app);
@@ -157,7 +160,7 @@ async fn lists_the_folder_as_people_count_hiding_dot_files(app: TestApp) {
     assert_eq!(check(&["View", "Sort By", "Reversed"]), Some(MenuCheck::Check(true)));
 }
 
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn a_folder_opens_at_its_top(app: TestApp) {
     let files: Vec<String> = (0..60).flat_map(|i| [format!("a{i:02}.txt"), format!("Sub/b{i:02}.txt")]).collect();
     let fixture = Fixture::new(&app, &files.iter().map(String::as_str).collect::<Vec<_>>());
@@ -171,7 +174,7 @@ async fn a_folder_opens_at_its_top(app: TestApp) {
     assert!(app.get_by_role(Role::Cell, "b00.txt").is_visible());
 }
 
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn folders_open_in_place_and_history_goes_back(app: TestApp) {
     let fixture = Fixture::new(&app, &["Projects/mitsuami/README.md", "todo.txt"]);
     fixture.mount(&app);
@@ -203,7 +206,7 @@ async fn folders_open_in_place_and_history_goes_back(app: TestApp) {
     assert!(!app.get_by_role(Role::Button, "Forward").is_enabled());
 }
 
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn files_open_in_their_apps(app: TestApp) {
     let fixture = Fixture::new(&app, &["todo.txt"]);
     fixture.mount(&app);
@@ -221,7 +224,7 @@ async fn files_open_in_their_apps(app: TestApp) {
     warning.respond(0);
 }
 
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn a_new_folder_is_named_right_away(app: TestApp) {
     let fixture = Fixture::new(&app, &["todo.txt", "untitled folder/"]);
     fixture.mount(&app);
@@ -239,7 +242,7 @@ async fn a_new_folder_is_named_right_away(app: TestApp) {
     assert!(fixture.root.join("Invoices").is_dir());
 }
 
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn renaming_to_a_taken_name_says_why(app: TestApp) {
     let fixture = Fixture::new(&app, &["a.txt", "b.txt"]);
     fixture.mount(&app);
@@ -268,7 +271,7 @@ async fn renaming_to_a_taken_name_says_why(app: TestApp) {
     listed(&app, &["a.txt", "b.txt"]).await;
 }
 
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn duplicates_and_trash(app: TestApp) {
     let fixture = Fixture::new(&app, &["report.txt", "Old/draft.txt"]);
     fixture.mount(&app);
@@ -290,7 +293,7 @@ async fn duplicates_and_trash(app: TestApp) {
 
 /// The menus have the platform's file manager's shortcuts, keys that type
 /// nothing included.
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn menus_have_the_file_manager_s_shortcuts(app: TestApp) {
     let fixture = Fixture::new(&app, &["Projects/todo.txt"]);
     fixture.mount(&app);
@@ -317,7 +320,7 @@ async fn menus_have_the_file_manager_s_shortcuts(app: TestApp) {
 /// Space on the table shows and hides the preview, where the platform's
 /// file manager has it there and its table doesn't keep Space (Finder).
 /// The toolbar's toggle does everywhere.
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn the_preview_key_shows_and_hides_the_preview(app: TestApp) {
     let fixture = Fixture::new(&app, &["notes.txt"]);
     fixture.mount(&app);
@@ -339,7 +342,7 @@ async fn the_preview_key_shows_and_hides_the_preview(app: TestApp) {
 
 /// Go to Folder… opens with its field focused, and again with the path
 /// typed last selected, as Finder's does.
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn go_to_folder_starts_from_the_path_typed_last(app: TestApp) {
     let fixture = Fixture::new(&app, &["Projects/todo.txt"]);
     fixture.mount(&app);
@@ -357,7 +360,7 @@ async fn go_to_folder_starts_from_the_path_typed_last(app: TestApp) {
     assert_eq!(app.get_by_role(Role::TextField, "Folder").text_selection(), Some(0..projects.chars().count()));
 }
 
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn search_filters_the_folder(app: TestApp) {
     let fixture = Fixture::new(&app, &["alpha.txt", "beta.txt", "alphabet.md"]);
     fixture.mount(&app);
@@ -371,7 +374,7 @@ async fn search_filters_the_folder(app: TestApp) {
     listed(&app, &["alpha.txt", "alphabet.md", "beta.txt"]).await;
 }
 
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn dropped_files_are_copied_in(app: TestApp) {
     let fixture = Fixture::new(&app, &["Inbox/", "elsewhere/photo.png", "elsewhere/notes.txt"]);
     fixture.mount(&app);
@@ -388,7 +391,7 @@ async fn dropped_files_are_copied_in(app: TestApp) {
 
 /// Rows drag their files out (the selection's, from a selected row);
 /// dropped back where they are, they stay as they are.
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn items_drag_out_as_their_files(app: TestApp) {
     let fixture = Fixture::new(&app, &["notes.txt", "photo.png", "Stuff/one"]);
     fixture.mount(&app);
@@ -403,7 +406,7 @@ async fn items_drag_out_as_their_files(app: TestApp) {
     listed(&app, &["notes.txt", "photo.png", "Stuff"]).await;
 }
 
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn the_preview_shows_the_selection(app: TestApp) {
     let fixture = Fixture::new(&app, &["readme.txt", "Stuff/one", "Stuff/two"]);
     fixture.mount(&app);
@@ -420,7 +423,7 @@ async fn the_preview_shows_the_selection(app: TestApp) {
     app.expect(by_text("2 items")).to_exist().await;
 }
 
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn long_names_are_cut_off_in_their_column(app: TestApp) {
     let long = "a name much too long for its column, which goes on and on and on.txt";
     let fixture = Fixture::new(&app, &[long]);
@@ -431,7 +434,7 @@ async fn long_names_are_cut_off_in_their_column(app: TestApp) {
 }
 
 /// A name's tooltip is the item's whole path, cut off or not.
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn names_show_their_path_in_a_tooltip(app: TestApp) {
     let fixture = Fixture::new(&app, &["notes.txt"]);
     fixture.mount(&app);
@@ -443,7 +446,7 @@ async fn names_show_their_path_in_a_tooltip(app: TestApp) {
     assert_eq!(tooltip, Some(fixture.root.join("notes.txt").display().to_string()));
 }
 
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn looks_like_a_file_browser(app: TestApp) {
     let fixture = Fixture::new(&app, &["Documents/", "Pictures/", "notes.txt", "todo.md", "build.rs"]);
     fixture.mount(&app);

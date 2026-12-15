@@ -159,7 +159,7 @@ async fn a_tweak_gets_the_box_after_its_props(app: TestApp) {
 /// takes there: the core asks the backend where this box puts its content
 /// (`Backend::group_insets`), and the text stays inside the border.
 #[cfg(target_os = "macos")]
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn a_tweak_that_moves_the_heading_moves_its_room(app: TestApp) {
     use mitsuami::appkit::objc2_app_kit::{NSBox, NSTitlePosition};
     let at_bottom = mitsuami::appkit::tweak(|b: &NSBox| b.setTitlePosition(NSTitlePosition::AtBottom));
@@ -182,7 +182,7 @@ async fn a_tweak_that_moves_the_heading_moves_its_room(app: TestApp) {
 /// label that keeps its size until the box is laid out again, while
 /// `titleRect` says the new size at once: read the label.
 #[cfg(target_os = "macos")]
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn a_longer_heading_is_drawn_whole(app: TestApp) {
     use mitsuami::appkit::objc2::rc::Retained;
     use mitsuami::appkit::objc2_app_kit::{NSBox, NSTextField};

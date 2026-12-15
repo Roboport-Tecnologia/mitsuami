@@ -375,6 +375,7 @@ impl State {
                 modal: None,
                 scroll_axes: None,
                 a11y_label: None,
+                step_unset: false,
                 context_menu: None,
                 hover: None,
                 double_click: None,
