@@ -165,7 +165,8 @@ after Vulkan's and OpenXR's, with a registry for generating bindings.
   pkg-config and make, with C and C++ wrappers.
 - [mitsuamia](https://github.com/Roboport-Tecnologia/mitsuamia): C#
   bindings, for apps written in .NET.
-- pymitsuami: Python bindings, over libmitsuami.
+- [pymitsuami](https://github.com/Roboport-Tecnologia/pymitsuami): Python
+  bindings, over libmitsuami.
 
 The same API takes plug-ins: a widget written against the C calls alone,
 in its own shared library, that any library with the API loads, from
