@@ -247,7 +247,9 @@ impl Core {
             crate::find_prop!(node.props, Number)?
         };
         let within = self.within_range(id, value);
-        (within != value).then_some(within)
+        // By bits: NaN is never equal to itself, and a NaN left as it is
+        // (a split's, a range-less slider's) would be set again for good.
+        (within.to_bits() != value.to_bits()).then_some(within)
     }
 
     /// A `Tabs` or `Select` with tabs or options always has one chosen, the

@@ -557,8 +557,14 @@ impl TestApp {
                 if core_focused { "" } else { "not " },
             );
             for prop in &node.props {
+                // A number that isn't one is shown as it was set: NaN never
+                // equals itself, so it's matched as NaN.
+                let shown = |p: &mitsuami_core::Prop| match (p, prop) {
+                    (mitsuami_core::Prop::Number(a), mitsuami_core::Prop::Number(b)) => a.to_bits() == b.to_bits(),
+                    _ => p == prop,
+                };
                 assert!(
-                    native.props.contains(prop),
+                    native.props.iter().any(shown),
                     "backend desync: {} {} shows {:?}, core has {prop:?}",
                     node.kind.name(),
                     node.id,
