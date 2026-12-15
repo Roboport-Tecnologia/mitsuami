@@ -2916,7 +2916,7 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <param optional="true" len="null-terminated" path="true">const <type>char</type>* <name>path</name></param>
             <param optional="true"><type>void</type>* <name>userData</name></param>
             <param optional="true"><type>MimiRequest</type>* <name>request</name></param>
-            <comment>Captures a window's content as the platform draws it, offscreen, and writes it to `path` (in the platform's own encoding: on Unix its bytes, on Windows WTF-8) as a PNG in pixels (the window's scale), for tests and tools; `MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED` says how it went.
+            <comment>Captures a window's content as the platform draws it, offscreen, and writes it to `path` (in the platform's own encoding: on Unix its bytes, on Windows WTF-8) as a PNG in pixels (the window's scale), for tests and tools; `MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED` says how it went. It has the toolkit's widgets, not what a GPU surface's renderer draws: on Wayland a surface is a subsurface the toolkit doesn't draw, and elsewhere it's the platform's to include.
 
 `path` is a NUL-terminated string; `request` is null or valid for a write.</comment>
         </command>

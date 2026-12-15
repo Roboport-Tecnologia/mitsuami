@@ -651,8 +651,11 @@ plug-ins in, in order:
 
 Every library file in a folder, in name order. One that doesn't load, or
 whose extension an earlier one registered, is passed over, with why on
-stderr (there's no messenger yet). So installing an extension is putting
-a file in a folder, and removing it is taking the file out.
+stderr (there's no messenger yet). One with no `mimiExtensionMain` is
+passed over quietly: a folder may hold a plug-in's own dependencies, or a
+build's other libraries (a cargo target folder, found by pymitsuami).
+So installing an extension is putting a file in a folder, and removing it
+is taking the file out.
 
 A plug-in's code runs, so the library is careful about what it loads on
 its own:

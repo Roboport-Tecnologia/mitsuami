@@ -490,6 +490,9 @@ pub unsafe extern "C" fn mimiLoadExtensionLibrary(path: *const c_char) -> MimiRe
     })
 }
 
+/// Why a library isn't a plug-in when it has no entry point.
+const NO_MAIN: &str = "it has no mimiExtensionMain";
+
 /// Loads the plug-in at `path`, once.
 fn load(path: &Path) -> Result<()> {
     let known = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
@@ -596,7 +599,13 @@ pub(crate) fn discover() {
                     continue;
                 }
                 if let Err(error) = load(&file) {
-                    eprintln!("mitsuami: {}: {}", folder.display(), error.message);
+                    // A folder of plug-ins may hold libraries that aren't
+                    // (a plug-in's own dependencies, a build's other
+                    // outputs): passed over quietly. One asked for by
+                    // path, or one that fails to load, still says why.
+                    if !error.message.ends_with(NO_MAIN) {
+                        eprintln!("mitsuami: {}: {}", folder.display(), error.message);
+                    }
                 }
             }
         }
@@ -670,7 +679,7 @@ mod platform {
         }
         let main = unsafe { libc::dlsym(library, c"mimiExtensionMain".as_ptr()) };
         if main.is_null() {
-            return Err("it has no mimiExtensionMain".into());
+            return Err(NO_MAIN.into());
         }
         Ok(unsafe { std::mem::transmute::<*mut c_void, Main>(main) })
     }
@@ -753,7 +762,7 @@ mod platform {
         }
         let main = unsafe { GetProcAddress(library, c"mimiExtensionMain".as_ptr()) };
         if main.is_null() {
-            return Err("it has no mimiExtensionMain".into());
+            return Err(NO_MAIN.into());
         }
         Ok(unsafe { std::mem::transmute::<*mut c_void, Main>(main) })
     }
