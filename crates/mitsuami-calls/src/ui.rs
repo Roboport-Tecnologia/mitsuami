@@ -46,6 +46,13 @@ pub struct Calls {
     /// Which install of each key's menus is the current one: an older
     /// one's effect and end leave a newer one alone, as on the core.
     menu_installs: Rc<RefCell<HashMap<MenuKey, u64>>>,
+    /// Windows whose menu choices a handler forwards: one each, however
+    /// often their menus are installed.
+    menu_windows: RefCell<std::collections::HashSet<NodeId>>,
+    /// The tray's install and its effect: a newer one replaces it, and an
+    /// older scope's end leaves it alone, as on the core.
+    tray: Rc<RefCell<Option<(u64, mitsuami_reactive::Effect)>>>,
+    next_tray: std::cell::Cell<u64>,
     /// Whether the tray icon shows, as the library last said.
     tray_shown: mitsuami_reactive::Signal<bool>,
     /// What hears a notification clicked, and the app launched again, by
@@ -160,6 +167,9 @@ impl Calls {
             styles: RefCell::default(),
             menus: Rc::default(),
             menu_installs: Rc::default(),
+            menu_windows: RefCell::default(),
+            tray: Rc::default(),
+            next_tray: std::cell::Cell::new(1),
             tray_shown: mitsuami_reactive::signal(false),
             notified: RefCell::default(),
             reopened: RefCell::default(),
@@ -278,6 +288,17 @@ impl Calls {
     /// messenger, as for a C app's call.
     fn ok(&self, _result: sys::MimiResult) {}
 
+    /// Whether a create call made its node. One the library refused (a
+    /// list made inside a row it's building) is a gap: nothing is kept
+    /// under the null handle, and calls on it are refused.
+    fn made(&self, result: sys::MimiResult, kind: WidgetKind) -> bool {
+        if result == sys::MIMI_SUCCESS {
+            return true;
+        }
+        self.gap(format!("a {kind:?} the library refused to make (result {result:?})"));
+        false
+    }
+
     fn run_tasks(&self) {
         let ui = self.ui();
         let emitted = std::mem::take(&mut *self.emitted.borrow_mut());
@@ -382,6 +403,27 @@ impl Calls {
         self.run_tasks();
     }
 
+    /// Hands `event` to node `id`'s handlers, in its scope, and leaves what
+    /// they woke for the next turn: from inside the library's build call,
+    /// which refuses the calls running tasks may make.
+    fn deliver(&self, id: NodeId, event: &UiEvent) {
+        let handlers = self.handlers.borrow().get(&id).cloned().unwrap_or_default();
+        let ui = self.ui();
+        mitsuami_model::task::with_current(&ui, || {
+            mitsuami_reactive::batch(|| handlers.iter().for_each(|h| h(event)));
+        });
+        self.post();
+    }
+
+    /// Takes `list`'s `RowHidden(key)` from the events waiting for the next
+    /// turn: whether one was.
+    fn take_waiting_hidden(&self, list: NodeId, key: RowKey) -> bool {
+        let mut emitted = self.emitted.borrow_mut();
+        let before = emitted.len();
+        emitted.retain(|(of, event)| !(*of == list && *event == UiEvent::RowHidden(key)));
+        emitted.len() != before
+    }
+
     /// Hears node `id`, once: its `NODE_DESTROYED` clears what's kept
     /// about it, however it goes (with its parent, a row the library let
     /// go of).
@@ -427,10 +469,13 @@ impl Calls {
                 self.post();
             }
         }
-        self.rows.borrow_mut().remove(&id);
+        if self.rows.borrow_mut().remove(&id).is_some() {
+            LISTS.with(|l| l.borrow_mut().remove(&id.raw()));
+        }
         self.surfaces.borrow_mut().retain(|s| *s != id);
         self.surfaces_waiting.borrow_mut().retain(|s| *s != id);
         self.windows_heard.borrow_mut().remove(&id);
+        self.menu_windows.borrow_mut().remove(&id);
         self.handlers.borrow_mut().remove(&id);
         self.reporting.borrow_mut().remove(&id);
         self.sizes.borrow_mut().remove(&id);
@@ -1228,7 +1273,10 @@ impl Calls {
             ..Default::default()
         };
         let (mut scroll, mut content) = (sys::MimiNode::NULL, sys::MimiNode::NULL);
-        self.ok(unsafe { (self.api.mimiCreateScrollView)(self.instance, &info, &mut scroll, &mut content) });
+        let made = unsafe { (self.api.mimiCreateScrollView)(self.instance, &info, &mut scroll, &mut content) };
+        if !self.made(made, WidgetKind::ScrollView) {
+            return id(sys::MimiNode::NULL);
+        }
         self.ok(unsafe { (self.api.mimiDestroyNode)(content) });
         let id = id(scroll);
         self.scroll_views.borrow_mut().insert(id);
@@ -1257,9 +1305,12 @@ impl Calls {
             ..Default::default()
         };
         let mut tree = sys::MimiNode::NULL;
-        self.ok(unsafe { (self.api.mimiCreateTree)(self.instance, &info, &mut tree) });
+        let made = unsafe { (self.api.mimiCreateTree)(self.instance, &info, &mut tree) };
+        if !self.made(made, WidgetKind::Tree) {
+            return id(sys::MimiNode::NULL);
+        }
         let id = id(tree);
-        LISTS.with(|l| l.borrow_mut().insert(tree.0, self.me.clone()));
+        self.register_list(id);
         self.rows.borrow_mut().insert(id, Vec::new());
         for prop in props {
             self.set(id, prop);
@@ -1293,6 +1344,18 @@ impl Calls {
         self.rows.borrow_mut().insert(tree, rows.iter().map(|r| r.row).collect());
     }
 
+    /// Keeps a list, table or tree for the library's build calls, until it
+    /// goes: heard, so `forget` lets it go.
+    fn register_list(&self, id: NodeId) {
+        LISTS.with(|l| {
+            let mut lists = l.borrow_mut();
+            // Another instance's calls that ended leave theirs behind.
+            lists.retain(|_, calls| calls.strong_count() > 0);
+            lists.insert(id.raw(), self.me.clone());
+        });
+        self.track(id);
+    }
+
     /// A list, by `mimiCreateList`: the library builds each row as it
     /// shows it, through `build_row`.
     fn create_list(&self, props: Vec<Prop>) -> NodeId {
@@ -1308,9 +1371,12 @@ impl Calls {
             ..Default::default()
         };
         let mut list = sys::MimiNode::NULL;
-        self.ok(unsafe { (self.api.mimiCreateList)(self.instance, &info, &mut list) });
+        let made = unsafe { (self.api.mimiCreateList)(self.instance, &info, &mut list) };
+        if !self.made(made, WidgetKind::List) {
+            return id(sys::MimiNode::NULL);
+        }
         let id = id(list);
-        LISTS.with(|l| l.borrow_mut().insert(list.0, self.me.clone()));
+        self.register_list(id);
         self.rows.borrow_mut().insert(id, Vec::new());
         for prop in props {
             self.set(id, prop);
@@ -1326,19 +1392,13 @@ impl Calls {
         let stale = self.row_of_key.borrow_mut().insert((list, key), row).filter(|old| *old != row);
         if let Some(old) = stale {
             self.row_nodes.borrow_mut().remove(&old);
-            self.dispatch(list, &UiEvent::RowHidden(key));
+            self.deliver(list, &UiEvent::RowHidden(key));
         }
         // Or its old row went first, its end waiting for the next turn: the
         // list hears it now, before the new one, or it'd keep the key
         // mounted in the row that went and leave this one empty.
-        let waiting = {
-            let mut emitted = self.emitted.borrow_mut();
-            let before = emitted.len();
-            emitted.retain(|(of, event)| !(*of == list && *event == UiEvent::RowHidden(key)));
-            emitted.len() != before
-        };
-        if waiting {
-            self.dispatch(list, &UiEvent::RowHidden(key));
+        if self.take_waiting_hidden(list, key) {
+            self.deliver(list, &UiEvent::RowHidden(key));
         }
         self.row_nodes.borrow_mut().insert(row, (list, key));
         // Heard so its end tells the list the row went.
@@ -1402,9 +1462,12 @@ impl Calls {
             ..Default::default()
         };
         let mut table = sys::MimiNode::NULL;
-        self.ok(unsafe { (self.api.mimiCreateTable)(self.instance, &info, &mut table) });
+        let made = unsafe { (self.api.mimiCreateTable)(self.instance, &info, &mut table) };
+        if !self.made(made, WidgetKind::Table) {
+            return id(sys::MimiNode::NULL);
+        }
         let id = id(table);
-        LISTS.with(|l| l.borrow_mut().insert(table.0, self.me.clone()));
+        self.register_list(id);
         self.rows.borrow_mut().insert(id, Vec::new());
         for prop in props {
             if !matches!(prop, Prop::Columns(_) | Prop::EstimatedRowHeight(_)) {
@@ -1425,7 +1488,12 @@ impl Calls {
             self.cell_of_key.borrow_mut().retain(|(t, k, _), _| !(*t == table && *k == key));
             self.cell_of_key.borrow_mut().insert((table, key, column), cell);
             self.live_cells.borrow_mut().remove(&(table, key));
-            self.dispatch(table, &UiEvent::RowHidden(key));
+            self.deliver(table, &UiEvent::RowHidden(key));
+        }
+        // Or the row's last cell went first, its end waiting for the next
+        // turn: the table hears it now, as a list does in `build`.
+        if self.take_waiting_hidden(table, key) {
+            self.deliver(table, &UiEvent::RowHidden(key));
         }
         self.cell_nodes.borrow_mut().insert(cell, (table, key, column));
         *self.live_cells.borrow_mut().entry((table, key)).or_default() += 1;
@@ -1721,7 +1789,10 @@ impl Operations for Calls {
             let info =
                 sys::MimiNodeCreateInfo { r#type: sys::MIMI_TYPE_NODE_CREATE_INFO, kind: c_kind, ..Default::default() };
             let mut made = sys::MimiNode::NULL;
-            self.ok(unsafe { (self.api.mimiCreateNode)(self.instance, &info, &mut made) });
+            let result = unsafe { (self.api.mimiCreateNode)(self.instance, &info, &mut made) };
+            if !self.made(result, kind) {
+                return id(sys::MimiNode::NULL);
+            }
             let id = id(made);
             for prop in props {
                 self.set(id, prop);
@@ -1869,15 +1940,23 @@ impl Operations for Calls {
         if self.rows.borrow().contains_key(&parent) {
             return;
         }
-        // C has no call for a whole list: each child not already in its
-        // place moves there, then the rest are taken out and kept, as the
-        // core keeps them for the caller to destroy or put elsewhere (`For`
-        // destroys its own). Appending one moves only it.
+        // C has no call for a whole list: the children going are taken out
+        // first, and kept, as the core keeps them for the caller to destroy
+        // or put elsewhere (`For` destroys its own); then each child not
+        // already in its place moves there. Appending or removing one moves
+        // only it.
         let mut now = self.children(parent);
         if now == children {
             return;
         }
         let staying: std::collections::HashSet<NodeId> = children.iter().copied().collect();
+        now.retain(|child| {
+            let stays = staying.contains(child);
+            if !stays {
+                self.ok(unsafe { (self.api.mimiDetachNode)(node(*child)) });
+            }
+            stays
+        });
         for (i, child) in children.iter().enumerate() {
             if now.get(i) == Some(child) {
                 continue;
@@ -1885,9 +1964,6 @@ impl Operations for Calls {
             self.insert_child(parent, *child, Some(i));
             now.retain(|c| c != child);
             now.insert(i.min(now.len()), *child);
-        }
-        for gone in now.into_iter().filter(|c| !staying.contains(c)) {
-            self.ok(unsafe { (self.api.mimiDetachNode)(node(gone)) });
         }
     }
 
@@ -2100,7 +2176,8 @@ impl Operations for Calls {
     }
 
     fn set_window_menu(&self, window: NodeId, menu: MenuBar) {
-        if !self.menus.borrow().contains_key(&MenuKey::Window(window)) {
+        // Once per window: an install's end drops its menus, not this.
+        if self.menu_windows.borrow_mut().insert(window) {
             let menus = self.menus.clone();
             self.add_handler(
                 window,
@@ -2130,7 +2207,7 @@ impl Operations for Calls {
         let scope = mitsuami_reactive::Owner::current();
         let me = self.me.clone();
         let mut ids = Vec::new();
-        mitsuami_reactive::effect(move || {
+        let effect = mitsuami_reactive::effect(move || {
             let Some(calls) = me.upgrade() else { return };
             let next = calls.next_menu_id.clone();
             let mut new_id = || {
@@ -2166,8 +2243,26 @@ impl Operations for Calls {
             calls.ok(unsafe { (calls.api.mimiSetTray)(calls.instance, &info) });
             calls.read_tray_shown();
         });
-        let (menus, me) = (self.menus.clone(), self.me.clone());
+        // A tray set again replaces this one: the old one's parts changing
+        // send nothing more.
+        let token = self.next_tray.replace(self.next_tray.get() + 1);
+        let replaced = self.tray.borrow_mut().replace((token, effect));
+        if let Some((_, replaced)) = replaced {
+            replaced.dispose();
+        }
+        let (tray, menus, me) = (self.tray.clone(), self.menus.clone(), self.me.clone());
         mitsuami_reactive::on_cleanup(move || {
+            // A newer tray stays.
+            let effect = {
+                let mut tray = tray.borrow_mut();
+                if tray.as_ref().is_none_or(|(shown, _)| *shown != token) {
+                    return;
+                }
+                tray.take().map(|(_, effect)| effect)
+            };
+            if let Some(effect) = effect {
+                effect.dispose();
+            }
             menus.borrow_mut().remove(&MenuKey::Tray);
             if let Some(calls) = me.upgrade() {
                 calls.ok(unsafe { (calls.api.mimiRemoveTray)(calls.instance) });

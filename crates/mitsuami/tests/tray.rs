@@ -124,6 +124,36 @@ async fn a_later_one_replaces_it(app: TestApp) {
     assert_eq!(app.services().tray().unwrap().title, "Second", "the first's scope ending leaves the second");
 }
 
+/// A replaced tray stops following its parts, and its scope's end leaves
+/// the newer one.
+#[mitsuami_test::test]
+async fn a_replaced_one_stops_following_its_parts(app: TestApp) {
+    let title = signal("First".to_string());
+    let (first, second) = (signal(true), signal(true));
+    app.mount(move || {
+        view! {
+            <Column>
+                <Show when=first>
+                    <TrayIcon title=title/>
+                </Show>
+                <Show when=second>
+                    <TrayIcon title="Second"/>
+                </Show>
+                <Text>"Trays"</Text>
+            </Column>
+        }
+    });
+    title.set("Changed".into());
+    app.settle().await;
+    assert_eq!(app.services().tray().unwrap().title, "Second");
+    first.set(false);
+    app.settle().await;
+    assert_eq!(app.services().tray().unwrap().title, "Second");
+    second.set(false);
+    app.settle().await;
+    assert!(app.services().tray().is_none(), "the current one's scope ending takes it away");
+}
+
 #[mitsuami_test::test]
 async fn in_view_its_children_are_its_menu(app: TestApp) {
     let chosen = signal(0);

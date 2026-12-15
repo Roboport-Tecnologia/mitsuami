@@ -223,6 +223,35 @@ async fn a_window_has_its_own_menus_while_they_are_declared(app: TestApp) {
     assert!(app.services().window_menu(app.window()).is_some());
 }
 
+/// A window's menus declared again, as a `Show` brings them back, run a
+/// chosen item's handler once.
+#[mitsuami_test::test]
+async fn a_window_s_menus_declared_again_run_an_item_once(app: TestApp) {
+    let shown = signal(true);
+    let runs = signal(0);
+    app.mount(move || {
+        view! {
+            <Column>
+                <Show when=shown>
+                    <MenuBar>
+                        <Menu title="File">
+                            <MenuItem @select=move || runs.update(|n| *n += 1)>"Run"</MenuItem>
+                        </Menu>
+                    </MenuBar>
+                </Show>
+                <Text>{move || format!("Runs: {}", runs.get())}</Text>
+            </Column>
+        }
+    });
+    for show in [false, true, false, true] {
+        shown.set(show);
+        app.settle().await;
+    }
+    assert!(app.services().choose_menu_item(&["File", "Run"]));
+    app.expect(by_text("Runs: 1")).to_exist().await;
+    assert_eq!(runs.get_untracked(), 1);
+}
+
 /// Installing the app's menus again replaces them, and the replaced ones
 /// stop following their state.
 #[mitsuami_test::test]
