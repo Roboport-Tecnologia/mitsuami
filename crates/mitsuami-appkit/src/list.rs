@@ -96,6 +96,9 @@ pub(crate) struct ListData {
     /// Set while the table reloads: rows come and go, and only the
     /// difference is reported at the end.
     reloading: bool,
+    /// Set by a splice: the rows shown are reported once the batch has
+    /// laid the table out (`report_spliced`), not after each splice.
+    spliced: bool,
     /// How deep the table is in its own layout, where it adds and removes
     /// row views in a run: they're reported once, as it finishes.
     laying_out: usize,
@@ -1702,9 +1705,6 @@ impl List {
             moved_to: Vec::new(),
         };
         without_animation(|| change.apply(&self.table));
-        // As in `set_rows`: the rows that stay are seen to stay.
-        self.table.setNeedsLayout(true);
-        self.table.layoutSubtreeIfNeeded();
         let kept: Vec<RowKey> = {
             let data = self.data.borrow();
             selected.iter().copied().filter(|k| data.index.contains_key(k)).collect()
@@ -1716,11 +1716,21 @@ impl List {
             let mut data = self.data.borrow_mut();
             data.muted = false;
             data.reloading = false;
+            data.spliced = true;
         }
         if kept != selected {
             self.report_selection();
         }
-        self.ivars.report_shown(&self.table);
+    }
+
+    /// Reports the rows shown once the batch's splices are laid out: rows
+    /// spliced in ahead of the view come without row views, which report
+    /// themselves. A thousand rows appended one at a time lay the table
+    /// out once.
+    pub(crate) fn report_spliced(&self) {
+        if std::mem::take(&mut self.data.borrow_mut().spliced) {
+            self.ivars.report_shown(&self.table);
+        }
     }
 
     pub(crate) fn set_keys(&self, keys: Vec<Shortcut>) {
