@@ -106,9 +106,9 @@ impl Tabs {
         wrapper.addSubview(&host);
         let item = NSTabViewItem::new();
         item.setView(Some(&wrapper));
-        item.setLabel(&NSString::from_str(self.titles.borrow().get(index).map_or("", |t| t.as_str())));
         self.quietly(|| self.view.insertTabViewItem_atIndex(&item, index as isize));
         self.pages.borrow_mut().insert(index, Page { id, host, wrapper, item });
+        self.relabel();
         self.show();
     }
 
@@ -117,7 +117,17 @@ impl Tabs {
         let page = self.pages.borrow_mut().remove(index);
         self.quietly(|| self.view.removeTabViewItem(&page.item));
         page.host.removeFromSuperview();
+        self.relabel();
         self.show();
+    }
+
+    /// The titles are the tabs', in order: a page coming or going moves
+    /// the pages after it under other titles.
+    fn relabel(&self) {
+        let titles = self.titles.borrow();
+        for (index, page) in self.pages.borrow().iter().enumerate() {
+            page.item.setLabel(&NSString::from_str(titles.get(index).map_or("", |t| t.as_str())));
+        }
     }
 
     /// A page's host gets the core's size, at its wrapper's top-left.
