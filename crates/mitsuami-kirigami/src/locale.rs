@@ -29,19 +29,22 @@ impl PlatformLocale for QtLocale {
 
     /// Qt writes a number with the digits it's given, grouped and with
     /// the region's separators; the rounding is mitsuami's. Qt has no
-    /// percent pattern, so a percentage is the number and `%`.
+    /// percent pattern, so a percentage is the number and `%`, and no
+    /// minimum of integer digits, so the shim pads with the locale's zero.
     fn format_number(&self, value: f64, format: &NumberFormat) -> Option<String> {
         let (value, decimals) = rounded(value, format);
         let locale = self.fixed.as_deref();
+        let integer_digits = format.minimum_integer_digits.unwrap_or(1);
+        let number = |currency| ffi::format_number(locale, value, decimals, format.grouping, integer_digits, currency);
         Some(match &format.style {
-            NumberStyle::Decimal => ffi::format_number(locale, value, decimals, format.grouping, None),
-            NumberStyle::Percent => format!("{}%", ffi::format_number(locale, value, decimals, format.grouping, None)),
+            NumberStyle::Decimal => number(None),
+            NumberStyle::Percent => format!("{}%", number(None)),
             NumberStyle::Currency { code, display } => {
                 let symbol = match display {
                     CurrencyDisplay::Symbol => currency_symbol(code).unwrap_or(code),
                     CurrencyDisplay::Code | CurrencyDisplay::Name => code,
                 };
-                ffi::format_number(locale, value, decimals, format.grouping, Some(symbol))
+                number(Some(symbol))
             }
         })
     }

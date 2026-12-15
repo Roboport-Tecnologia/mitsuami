@@ -119,6 +119,24 @@ async fn numbers_and_dates_are_the_platforms(app: TestApp) {
     }
 }
 
+/// A minimum of integer digits pads with zeros, before grouping, on every
+/// platform: AppKit's formatter has the option, Qt's shim pads with the
+/// locale's zero, and GTK and WinUI write mitsuami's own.
+#[mitsuami_test::test]
+async fn numbers_pad_to_their_minimum_integer_digits(app: TestApp) {
+    app.set_locales(app_locales());
+    let padded = |value: f64, digits: usize, style: NumberStyle| {
+        l10n::format_number(value, &NumberFormat { minimum_integer_digits: Some(digits), style, ..Default::default() })
+    };
+    assert_eq!(padded(3.0, 3, NumberStyle::Decimal), "003");
+    assert_eq!(padded(-3.0, 3, NumberStyle::Decimal), "-003");
+    assert_eq!(padded(1234.0, 3, NumberStyle::Decimal), "1,234");
+    assert_eq!(padded(3.0, 5, NumberStyle::Decimal), "00,003");
+    assert_eq!(padded(0.05, 3, NumberStyle::Percent), "005%");
+    let usd = NumberStyle::Currency { code: "USD".into(), display: CurrencyDisplay::Symbol };
+    assert_eq!(padded(3.0, 3, usd), "$003.00");
+}
+
 /// What the headless backend writes, and platforms that give only their
 /// symbols build on, rounds and pads as `Intl.NumberFormat("en-US")`
 /// does (the expected values are Node's).

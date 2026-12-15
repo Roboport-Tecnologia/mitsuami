@@ -370,12 +370,13 @@ int32_t mq_claim_instance(const char* id, const char* token,
 
 // Languages and formats: the system locale's (KDE's region settings), or
 // the locale named, if any. The user's languages, "a\nb" (free with
-// mq_free); a number with this many fraction digits, as a currency when
-// `currency` isn't null; a date and time (styles: 0 none, 1 short, 2 long)
-// in UTC or local time.
+// mq_free); a number with this many fraction digits and at least this
+// many integer ones, as a currency when `currency` isn't null; a date and
+// time (styles: 0 none, 1 short, 2 long) in UTC or local time.
 char* mq_ui_languages(const char* locale);
 char* mq_format_number(const char* locale, double value, int32_t decimals,
-                       int32_t grouping, const char* currency);
+                       int32_t grouping, int32_t integer_digits,
+                       const char* currency);
 char* mq_format_date_time(const char* locale, int64_t msecs, int32_t date,
                           int32_t time, int32_t utc);
 // The app's language: Qt's layout direction (which Kirigami's own items

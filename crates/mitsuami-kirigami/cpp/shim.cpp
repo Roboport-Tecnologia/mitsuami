@@ -57,6 +57,7 @@
 #include <QUrl>
 #include <QWheelEvent>
 #include <atomic>
+#include <cmath>
 #include <cstring>
 #include <functional>
 #include <memory>
@@ -1683,15 +1684,52 @@ char* mq_ui_languages(const char* locale) {
   return dup(locale_named(locale).uiLanguages().join(QLatin1Char('\n')));
 }
 
+// Qt has no minimum of integer digits: the integer part gets the locale's
+// zeros in front, grouped with it, as mitsuami's own formatter and Intl
+// do. `plain` is the number without its sign, as Qt wrote it.
+static QString zero_padded(const QLocale& l, const QString& plain,
+                           int32_t digits, bool grouping) {
+  const QString zero = l.zeroDigit();  // Some locales' digits take two units.
+  const QString separator = l.groupSeparator();
+  qsizetype point = plain.indexOf(l.decimalPoint());
+  if (point < 0) point = plain.size();
+  QString integer = plain.left(point);
+  if (grouping && !separator.isEmpty()) integer.remove(separator);
+  const qsizetype shown = integer.size() / zero.size();
+  if (shown >= digits) return plain;
+  integer.prepend(zero.repeated(digits - shown));
+  if (!grouping || separator.isEmpty()) return integer + plain.mid(point);
+  // Qt doesn't say where its groups break: a number as long, written by
+  // Qt, does. Powers of ten up to 1e22 are exact in a double.
+  const QStringList groups =
+      l.toString(std::pow(10.0, digits - 1), 'f', 0).split(separator);
+  QStringList grouped;
+  qsizetype at = 0;
+  for (const QString& group : groups) {
+    grouped << integer.mid(at, group.size());
+    at += group.size();
+  }
+  return grouped.join(separator) + plain.mid(point);
+}
+
 char* mq_format_number(const char* locale, double value, int32_t decimals,
-                       int32_t grouping, const char* currency) {
+                       int32_t grouping, int32_t integer_digits,
+                       const char* currency) {
   QLocale l = locale_named(locale);
   l.setNumberOptions(grouping ? QLocale::DefaultNumberOptions
                               : QLocale::OmitGroupSeparator);
-  if (currency)
-    return dup(
-        l.toCurrencyString(value, QString::fromUtf8(currency), decimals));
-  return dup(l.toString(value, 'f', decimals));
+  QString text = currency ? l.toCurrencyString(
+                                value, QString::fromUtf8(currency), decimals)
+                          : l.toString(value, 'f', decimals);
+  if (integer_digits > 1) {
+    // The sign and the currency stay where Qt put them.
+    const QString plain = l.toString(std::abs(value), 'f', decimals);
+    const qsizetype at = text.indexOf(plain);
+    if (at >= 0)
+      text.replace(at, plain.size(),
+                   zero_padded(l, plain, integer_digits, grouping));
+  }
+  return dup(text);
 }
 
 char* mq_format_date_time(const char* locale, int64_t msecs, int32_t date,

@@ -138,6 +138,7 @@ unsafe extern "C" {
         value: f64,
         decimals: i32,
         grouping: i32,
+        integer_digits: i32,
         currency: *const c_char,
     ) -> *mut c_char;
     fn mq_format_date_time(locale: *const c_char, msecs: i64, date: i32, time: i32, utc: i32) -> *mut c_char;
@@ -720,18 +721,29 @@ pub(crate) fn ui_languages(locale: Option<&str>) -> Vec<String> {
     languages.lines().map(str::to_owned).filter(|l| !l.is_empty()).collect()
 }
 
-/// A number with this many fraction digits, as the locale writes one:
-/// an amount of `currency` (its symbol or code) when there's one.
+/// A number with this many fraction digits and at least this many integer
+/// ones, as the locale writes one: an amount of `currency` (its symbol or
+/// code) when there's one.
 pub(crate) fn format_number(
     locale: Option<&str>,
     value: f64,
     decimals: usize,
     grouping: bool,
+    integer_digits: usize,
     currency: Option<&str>,
 ) -> String {
     let (locale, currency) = (locale.map(c), currency.map(c));
     let ptr = |s: &Option<CString>| s.as_ref().map_or(std::ptr::null(), |s| s.as_ptr());
-    owned(unsafe { mq_format_number(ptr(&locale), value, decimals as i32, i32::from(grouping), ptr(&currency)) })
+    owned(unsafe {
+        mq_format_number(
+            ptr(&locale),
+            value,
+            decimals as i32,
+            i32::from(grouping),
+            integer_digits as i32,
+            ptr(&currency),
+        )
+    })
 }
 
 /// A date and time as the locale writes them; styles are 0 (none), 1
