@@ -528,7 +528,7 @@ pub(super) fn native_state(state: &State, id: NodeId) -> Option<NativeState> {
         _ => {
             let parent: &NSView = node.header.as_ref().map_or(view, |h| &h.content);
             let mut children: Vec<NodeId> =
-                parent.subviews().iter().filter_map(|v| by_view.get(&key(&v)).copied()).collect();
+                parent.subviews().iter().filter_map(|v| by_view.get(&key(&v)).copied()).filter(|c| *c != id).collect();
             if let Widget::Window { toolbar: Some(toolbar), .. } = &node.widget {
                 children.extend(toolbar.ids());
             }

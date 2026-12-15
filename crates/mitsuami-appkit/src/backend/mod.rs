@@ -245,6 +245,9 @@ impl Widget {
             Widget::NumberInput(n) => Retained::into_super(Retained::into_super(n.field().retain())),
             Widget::RadioGroup(group) => group.key_view(),
             Widget::TextArea(area) => Retained::into_super(Retained::into_super(area.text.clone())),
+            // The strip takes the focus, wherever it's placed; the node's
+            // view only holds it in the content.
+            Widget::DocumentTabs(tabs) => Retained::into_super(tabs.strip.clone()),
             widget => widget.view().retain(),
         }
     }

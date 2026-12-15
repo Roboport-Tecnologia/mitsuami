@@ -350,6 +350,11 @@ impl State {
             widget.view().setFrame(crate::classes::zero_rect());
         }
         self.by_view.borrow_mut().insert(key(widget.view()), id);
+        // The strip holds the focus, in the content or the window's chrome:
+        // the window's focus observer finds the node by it.
+        if let Widget::DocumentTabs(tabs) = &widget {
+            self.by_view.borrow_mut().insert(key(&tabs.strip), id);
+        }
         self.nodes.insert(
             id,
             Node {

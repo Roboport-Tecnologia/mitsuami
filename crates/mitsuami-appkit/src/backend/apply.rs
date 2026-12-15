@@ -203,7 +203,8 @@ impl State {
         let by_view = self.by_view.borrow();
         let node = &self.nodes[&id];
         let view: &NSView = node.header.as_ref().map_or(node.widget.view(), |h| &h.content);
-        view.subviews().iter().filter_map(|v| by_view.get(&key(&v)).copied()).collect()
+        // A document tabs' strip is its own node's (see `create`).
+        view.subviews().iter().filter_map(|v| by_view.get(&key(&v)).copied()).filter(|c| *c != id).collect()
     }
 
     /// A node or any node in it takes input: a toolbar item with none (a
@@ -514,6 +515,9 @@ impl State {
                 self.children.remove(id);
                 let mut node = self.nodes.remove(id).unwrap();
                 self.by_view.borrow_mut().remove(&key(node.widget.view()));
+                if let Widget::DocumentTabs(tabs) = &node.widget {
+                    self.by_view.borrow_mut().remove(&key(&tabs.strip));
+                }
                 self.pending_show.retain(|w| w != id);
                 // A dialog still waiting for it goes up without it, once
                 // this commit is over.
