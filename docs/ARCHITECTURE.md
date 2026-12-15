@@ -822,7 +822,7 @@ fn counter_big_number() -> impl View { Counter::new().initial(42) }
 - **Layout and units,** headless, against frames computed by a browser for the equivalent HTML and CSS (`tests/layout.rs`).
 - **The backend conformance suite** (`tests/conformance.rs`), which every backend must pass natively: each built-in widget's props, events, measurement, a11y roles, and focus traversal. It's the executable definition of the backend contract.
 - **A suite per widget and feature** in `tests/`, run headless and natively, and a story for each widget in `tests/stories.rs`.
-- **The C API at parity with Rust,** by running the widgets' suites a second time with every view built on the C calls (`MITSUAMI_CALLS=1 cargo test -p mitsuami`, through `mitsuami-calls`), headless and natively: a test that passes on the core and fails there has found a gap. Tests whose views run code in the backends (a tweak, a custom widget, a native view, a surface's window handles) are `test(core)` and left out. It has passed natively on AppKit, GTK and Kirigami; mitsuami-ffi's own suites (`parity.rs`, `plugins.rs`, `getters.rs`) check every event, the plug-in loader and every getter.
+- **The C API at parity with Rust,** by running the widgets' suites a second time with every view built on the C calls (`MITSUAMI_CALLS=1 cargo test -p mitsuami`, through `mitsuami-calls`), headless and natively: a test that passes on the core and fails there has found a gap. Tests whose views run code in the backends (a tweak, a custom widget, a native view, a surface's window handles) are `test(core)` and left out. It has passed natively on every backend; mitsuami-ffi's own suites (`parity.rs`, `plugins.rs`, `getters.rs`) check every event, the plug-in loader and every getter.
 - **Each backend's real services** in its own `tests/services.rs` (a private clipboard, the real menus, an alert answered by clicking, a cancelled file dialog, a file moved to the user's trash), since app tests use the scripted fake.
 
 Some input can't be simulated: AppKit's tracking loops read the physical mouse button, and posting real events needs an Accessibility permission. There, a small app with the variants side by side is built and tried by hand, and §13 and §14 say what was found that way.
@@ -2219,7 +2219,7 @@ Every milestone is done: M0 (core and test harness), M0.5 (the WinUI spike), M1 
 
 Next:
 
-- **The C API's 1.0** (with mitsuami 3.0): the widgets' suites on the calls natively on WinUI; publishing mitsuami-ffi, mitsuami-sys, mitsuami-ffi-gen, mitsuami-model, mitsuami-widgets and mitsuami-calls; then the registry test that holds the ABI to `DESIGN.md` §15, deferred until then since the ABI may still break.
+- **The C API's 1.0** (with mitsuami 3.0): publishing mitsuami-ffi, mitsuami-sys, mitsuami-ffi-gen, mitsuami-model, mitsuami-widgets and mitsuami-calls; then the registry test that holds the ABI to `DESIGN.md` §15, deferred until then since the ABI may still break.
 - **Visual baselines** reviewed by eye on every platform: development has moved faster than baselines could follow.
 - **Accessibility for drawn widgets** (native controls already get their labels and roles), a fixed text scale in tests, capabilities (§11), and animations.
 - **Shell components:** `Preferences`.

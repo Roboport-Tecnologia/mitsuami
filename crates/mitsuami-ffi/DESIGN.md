@@ -1280,8 +1280,8 @@ and which bindings write in their own language over these calls.
 | The header and `examples/counter.c`, warnings as errors | | `cc`, `c++` | | Apple clang, C99 and C11 | MSVC: default C, C11, C17, C++17 |
 | Plug-ins: registering and the calls of §10 (`tests/plugins.rs`) | yes | yes | yes | yes | yes |
 | Plug-ins: the loader and discovery | yes | yes | yes | yes | yes, elevated too (by hand) |
-| The calls (`tests/parity.rs`) | yes, 18 tests | yes, 18 | yes, 18 | yes, 18 | yes, 16 |
-| The widgets' suites on the calls (`MITSUAMI_CALLS=1`) | yes | yes | yes | yes | |
+| The calls (`tests/parity.rs`) | yes, 18 tests | yes, 18 | yes, 18 | yes, 18 | yes, 18 |
+| The widgets' suites on the calls (`MITSUAMI_CALLS=1`) | yes | yes | yes | yes | yes |
 | `MIMI_ROP_extras` as a plug-in | yes | yes | yes | yes | yes |
 | `MIMI_BTV_editor` as a plug-in, drawing | yes | yes, on Wayland | | yes | yes, on Win32 |
 
