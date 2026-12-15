@@ -260,20 +260,30 @@ pub fn color(c: sys::MimiColor) -> Option<Color> {
 
 /// Two-way maps between a C enum's values and a Rust enum's.
 macro_rules! enum_map {
-    ($($from:ident / $to:ident: $ty:ty { $($c:ident => $r:expr),* $(,)? })*) => {$(
+    // Each Rust value is a path, or a path around one: both a pattern and
+    // an expression, so the way to C is a `match` with no `_` arm, and a
+    // variant the model gains fails to compile until it's in the table.
+    // `; else` gives the way to C for what C has no value of its own for:
+    // a variant carried another way, or, for an enum the model marks
+    // `#[non_exhaustive]`, the rest, which must have an arm.
+    ($($from:ident / $to:ident: $ty:ty {
+        $($c:ident => $($r:ident)::+ $(($($inner:ident)::+))?),* $(,)?
+    } $(; else { $($extra:pat => $xc:ident),* $(,)? })?)*) => {$(
         /// The Rust value of a C value, if the C enum has it.
         pub fn $from(value: i32) -> Option<$ty> {
             #[allow(unreachable_patterns)]
             match value {
-                $(sys::$c => Some($r),)*
+                $(sys::$c => Some($($r)::+ $(($($inner)::+))?),)*
                 _ => None,
             }
         }
 
         /// The C value of a Rust value.
         pub fn $to(value: &$ty) -> i32 {
-            $(if *value == $r { return sys::$c; })*
-            unreachable!("every value is in the table")
+            match value {
+                $($($r)::+ $(($($inner)::+))? => sys::$c,)*
+                $($($extra => sys::$xc,)*)?
+            }
         }
     )*};
 }
@@ -376,6 +386,9 @@ enum_map! {
         MIMI_CURSOR_RESIZE_EAST_WEST => Cursor::System(SystemCursor::ResizeEastWest),
         MIMI_CURSOR_RESIZE_NORTH_WEST_SOUTH_EAST => Cursor::System(SystemCursor::ResizeNorthWestSouthEast),
         MIMI_CURSOR_RESIZE_NORTH_EAST_SOUTH_WEST => Cursor::System(SystemCursor::ResizeNorthEastSouthWest),
+    }; else {
+        // Set by `mimiSetCursorImage`, not this property.
+        Cursor::Image { .. } => MIMI_CURSOR_DEFAULT,
     }
     key_code / key_code_value: KeyCode {
         MIMI_KEY_CODE_UNIDENTIFIED => KeyCode::Unidentified,
@@ -505,6 +518,8 @@ enum_map! {
         MIMI_KEY_CODE_F22 => KeyCode::F22,
         MIMI_KEY_CODE_F23 => KeyCode::F23,
         MIMI_KEY_CODE_F24 => KeyCode::F24,
+    }; else {
+        _ => MIMI_KEY_CODE_UNIDENTIFIED,
     }
     mouse_button / mouse_button_value: MouseButton {
         MIMI_MOUSE_BUTTON_PRIMARY => MouseButton::Primary,
@@ -512,6 +527,9 @@ enum_map! {
         MIMI_MOUSE_BUTTON_MIDDLE => MouseButton::Middle,
         MIMI_MOUSE_BUTTON_BACK => MouseButton::Back,
         MIMI_MOUSE_BUTTON_FORWARD => MouseButton::Forward,
+    }; else {
+        // Its number is `otherButton`'s.
+        _ => MIMI_MOUSE_BUTTON_OTHER,
     }
     placement / placement_value: Placement {
         MIMI_PLACEMENT_SYSTEM => Placement::System,

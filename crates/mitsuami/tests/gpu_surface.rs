@@ -120,6 +120,8 @@ async fn follows_its_frame(app: TestApp) {
     assert!(after.width > before.width, "{before:?} → {after:?}");
     assert_eq!(after.height, before.height);
     assert_fits(after, app.get(screen()).frame());
+    // Kept current, for a render thread to read before each frame.
+    assert_eq!(handle(&seen).size(), after, "the handle follows its size");
 }
 
 /// As large as the layout makes it: nothing, without a size.

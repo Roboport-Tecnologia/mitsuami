@@ -11,12 +11,18 @@
 //!     requires: &[],
 //!     uses: &[],
 //!     functions: &[mitsuami_sys::function!(mimiCreateChartXACME)],
-//!     instance_ending: None,
+//!     instance_ending: Some(instance_ending),
 //! };
 //!
 //! #[unsafe(no_mangle)]
 //! pub unsafe extern "C" fn mimiExtensionMain(loadInfo: *const MimiExtensionLoadInfo) -> MimiResult {
 //!     unsafe { mitsuami_sys::load(loadInfo, &[&EXTENSION]) }
+//! }
+//!
+//! // A callback the core calls is guarded as a function is: a panic in it
+//! // would unwind into the host app and abort it.
+//! unsafe extern "C" fn instance_ending(instance: MimiInstance) {
+//!     mitsuami_sys::plugin::guard(instance, c"pfnInstanceEnding", || CHARTS.forget(instance));
 //! }
 //! ```
 
@@ -73,13 +79,51 @@ pub struct Extension {
 
 static API: OnceLock<Api> = OnceLock::new();
 
-/// The core's functions, once [`load`] has them.
+/// The core's functions, once [`load`] has them. [`Extension::call`],
+/// [`say`] and the others here don't panic without them: they use
+/// [`loaded`].
 ///
 /// # Panics
 /// Before the plug-in's `mimiExtensionMain` ran: nothing calls a plug-in's
 /// functions before the library loaded it.
 pub fn api() -> &'static Api {
     API.get().expect("the plug-in's mimiExtensionMain loaded the API")
+}
+
+/// The core's functions, if [`load`] has them.
+pub fn loaded() -> Option<&'static Api> {
+    API.get()
+}
+
+/// Runs `f`, a callback the plug-in handed the core (`pfnInstanceEnding`,
+/// a listener, a row builder): a panic in it is said to `instance`'s debug
+/// messenger, as [`Extension::call`] says one, and is `None`, as unwinding
+/// into the library would abort the host app. `callback` names it in the
+/// message; a NULL `instance` says it on stderr alone.
+pub fn guard<T>(instance: MimiInstance, callback: &CStr, f: impl FnOnce() -> T) -> Option<T> {
+    let panic = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+        Ok(value) => return Some(value),
+        Err(panic) => panic,
+    };
+    let why = panic
+        .downcast_ref::<&str>()
+        .map(|s| s.to_string())
+        .or_else(|| panic.downcast_ref::<String>().cloned())
+        .unwrap_or_default();
+    let message = format!("{} panicked: {why}", callback.to_string_lossy());
+    // Saying it mustn't unwind either.
+    let said = std::panic::catch_unwind(|| {
+        if instance == MimiInstance::NULL || loaded().is_none() {
+            return false;
+        }
+        let severity = MIMI_DEBUG_MESSAGE_SEVERITY_ERROR_BIT;
+        say(instance, severity, callback, "panic", MIMI_ERROR_RUNTIME_FAILURE, &message, MimiNode::NULL);
+        true
+    });
+    if !matches!(said, Ok(true)) {
+        eprintln!("mitsuami plug-in: {message}");
+    }
+    None
 }
 
 /// What a plug-in's `mimiExtensionMain` does: gets the core's functions
@@ -145,8 +189,9 @@ impl Extension {
 
     /// Whether `instance` enabled it.
     pub fn enabled(&self, instance: MimiInstance) -> bool {
+        let Some(api) = loaded() else { return false };
         let mut enabled = MIMI_FALSE;
-        let result = unsafe { (api().mimiIsExtensionEnabled)(instance, self.name.as_ptr(), &mut enabled) };
+        let result = unsafe { (api.mimiIsExtensionEnabled)(instance, self.name.as_ptr(), &mut enabled) };
         result == MIMI_SUCCESS && enabled != MIMI_FALSE
     }
 
@@ -155,10 +200,12 @@ impl Extension {
     /// `MIMI_ERROR_FUNCTION_UNSUPPORTED`; an error is its result, and a
     /// message to the debug messenger (`MIMI-<name without mimi>-<check>`);
     /// a panic is `MIMI_ERROR_RUNTIME_FAILURE`, never the app's to unwind.
-    /// The thread is checked by the core's calls it makes.
+    /// The thread is checked by the core's calls it makes. Before
+    /// `mimiExtensionMain` loaded the API, `MIMI_ERROR_INITIALIZATION_FAILED`.
     pub fn call(&self, name: &'static CStr, instance: MimiInstance, f: impl FnOnce(&Api) -> Result<()>) -> MimiResult {
-        let api = api();
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            // No messenger to tell without the API.
+            let api = loaded().ok_or(Error::quiet(MIMI_ERROR_INITIALIZATION_FAILED))?;
             if !self.enabled(instance) {
                 // No instance to tell: the core's call said so.
                 let mut found = MIMI_FALSE;
@@ -187,9 +234,10 @@ impl Extension {
     /// [`call`](Extension::call) for a function that's given a node and
     /// no instance: the node's.
     pub fn call_on(&self, name: &'static CStr, node: MimiNode, f: impl FnOnce(&Api) -> Result<()>) -> MimiResult {
+        let Some(api) = loaded() else { return MIMI_ERROR_INITIALIZATION_FAILED };
         let mut instance = MimiInstance::NULL;
         // A node that's gone: the core's call said so.
-        let result = unsafe { (api().mimiGetNodeInstance)(node, &mut instance) };
+        let result = unsafe { (api.mimiGetNodeInstance)(node, &mut instance) };
         if result != MIMI_SUCCESS {
             return result;
         }
@@ -199,7 +247,8 @@ impl Extension {
 
 /// Tells the instance's debug messenger about `function`
 /// (`mimiSubmitDebugMessage`), with the id `MIMI-<function without
-/// mimi>-<check>`, as the library's own messages have.
+/// mimi>-<check>`, as the library's own messages have. Nothing before
+/// `mimiExtensionMain` loaded the API.
 pub fn say(
     instance: MimiInstance,
     severity: MimiDebugMessageSeverityFlags,
@@ -209,6 +258,7 @@ pub fn say(
     message: &str,
     node: MimiNode,
 ) {
+    let Some(api) = loaded() else { return };
     let name = function.to_string_lossy();
     let id = c_string(&format!("MIMI-{}-{check}", name.strip_prefix("mimi").unwrap_or(&name)));
     let message = c_string(message);
@@ -220,18 +270,19 @@ pub fn say(
         node,
         ..Default::default()
     };
-    unsafe { (api().mimiSubmitDebugMessage)(instance, severity, &data) };
+    unsafe { (api.mimiSubmitDebugMessage)(instance, severity, &data) };
 }
 
 /// What `listener` was added to `node` with (`mimiGetNodeListenerData`):
 /// a control's state, from its node alone. `None` if `node` hasn't that
-/// listener (it's another's node) or is gone.
+/// listener (it's another's node) or is gone, or the API isn't loaded.
 pub fn listener_data(
     node: MimiNode,
     listener: unsafe extern "C" fn(*const MimiEventDataBaseHeader, *mut core::ffi::c_void),
 ) -> Option<*mut core::ffi::c_void> {
+    let api = loaded()?;
     let (mut found, mut data) = (MIMI_FALSE, std::ptr::null_mut());
-    let result = unsafe { (api().mimiGetNodeListenerData)(node, Some(listener), &mut found, &mut data) };
+    let result = unsafe { (api.mimiGetNodeListenerData)(node, Some(listener), &mut found, &mut data) };
     (result == MIMI_SUCCESS && found != MIMI_FALSE).then_some(data)
 }
 

@@ -385,12 +385,12 @@ pub unsafe fn decode(event: &sys::MimiEventDataBaseHeader) -> Decoded {
         sys::MIMI_TYPE_EVENT_DATA_SURFACE_POINTER_LEFT => UiEvent::SurfaceInput(SurfaceInput::PointerLeft),
         sys::MIMI_TYPE_EVENT_DATA_SURFACE_BUTTON => {
             let b = as_!(sys::MimiEventDataSurfaceButton);
+            let other = MouseButton::Other(u16::try_from(b.otherButton).unwrap_or(u16::MAX));
             let button = match b.button {
-                sys::MIMI_MOUSE_BUTTON_OTHER => MouseButton::Other(u16::try_from(b.otherButton).unwrap_or(u16::MAX)),
-                other => match table::mouse_button(other) {
-                    Some(button) => button,
-                    None => return Decoded::Other,
-                },
+                sys::MIMI_MOUSE_BUTTON_OTHER => other,
+                // A button a newer library names: still a press, as another
+                // button, so its release pairs with it.
+                named => table::mouse_button(named).unwrap_or(other),
             };
             UiEvent::SurfaceInput(SurfaceInput::Button {
                 button,

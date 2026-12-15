@@ -7,6 +7,8 @@ use mitsuami::core::backend::CaptureError;
 use mitsuami::core::{Prop, WidgetKind};
 use mitsuami::prelude::*;
 use mitsuami_test::prelude::*;
+use std::cell::RefCell;
+use std::rc::Rc;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Page {
@@ -104,6 +106,36 @@ async fn hidden_pages_stay_mounted(app: TestApp) {
     app.get_by_role(Role::Tab, "General").select().await;
     assert_eq!(app.get_by_label("Name").id(), id);
     app.expect(by_label("Name")).to_have_value("Ada").await;
+}
+
+/// A page's node replaced keeps the page chosen: the pages never number
+/// fewer than they end with while it's done, which would move the choice.
+#[mitsuami_test::test]
+async fn a_page_replaced_keeps_the_page_chosen(app: TestApp) {
+    // The views' own Ui, which is the C calls' with `MITSUAMI_CALLS=1`.
+    struct Grab(Rc<RefCell<Option<Ui>>>, Tabs<Page>);
+    impl View for Grab {
+        fn build(self, ui: &Ui) -> NodeId {
+            *self.0.borrow_mut() = Some(ui.clone());
+            self.1.build(ui)
+        }
+    }
+    let page = signal(Page::Advanced);
+    let grabbed = Rc::new(RefCell::new(None));
+    let g = grabbed.clone();
+    app.mount(move || Grab(g.clone(), settings(page)));
+    assert_eq!(strip(&app), ["General", "Network", "Advanced *"]);
+
+    let ui = grabbed.borrow().clone().expect("built");
+    let mut now = pages(&app);
+    now[1] = ui.create(WidgetKind::Container, Vec::new());
+    ui.set_children(tabs(&app), now.clone());
+    app.settle().await;
+
+    assert_eq!(pages(&app), now);
+    assert_eq!(strip(&app), ["General", "Network", "Advanced *"]);
+    app.expect(by_text("Advanced settings")).to_be_visible().await;
+    assert_eq!(page.get(), Page::Advanced);
 }
 
 /// Every platform's tab view shows a page: a value no tab has shows the

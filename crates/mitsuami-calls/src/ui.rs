@@ -70,6 +70,12 @@ pub struct Calls {
     props: RefCell<HashMap<NodeId, Vec<Prop>>>,
     test_ids: RefCell<HashMap<NodeId, String>>,
     gaps: RefCell<Vec<String>>,
+    /// The same, to look up: a gap said again (an event each frame) costs
+    /// a hash, not a walk.
+    gaps_said: RefCell<std::collections::HashSet<String>>,
+    /// The node event types said as undecoded, so one that comes each
+    /// frame isn't formatted each time.
+    undecoded: RefCell<std::collections::HashSet<sys::MimiStructureType>>,
     /// What it warned of once, not being gaps.
     warned: RefCell<Vec<String>>,
     /// Each node's handlers, for the events a composed widget sends its
@@ -86,6 +92,9 @@ pub struct Calls {
     /// the core, and the windows listened to for them.
     surfaces: RefCell<Vec<NodeId>>,
     surfaces_waiting: RefCell<Vec<NodeId>>,
+    /// Each ready surface's handle, whose size is kept current as the
+    /// library reports it resized, as the core's backends keep theirs.
+    surface_handles: RefCell<HashMap<NodeId, mitsuami_model::surface::SurfaceHandle>>,
     windows_heard: RefCell<std::collections::HashSet<NodeId>>,
     /// Lists: each one's rows, the row the library is building, and each
     /// row node's list and key, so the model's `List` mounts into the
@@ -149,6 +158,9 @@ impl Calls {
         // Its tasks wait on the host's clock, as its timers fire by it.
         if let Some(made) = calls.upgrade() {
             made.executor.set_clock(Rc::new(HostClock { api, instance }));
+            // It hears the host's language change from the start.
+            made.hear_the_app();
+            made.follow_language(None);
         }
         STARTED.with(|s| {
             let mut started = s.borrow_mut();
@@ -180,6 +192,8 @@ impl Calls {
             props: RefCell::default(),
             test_ids: RefCell::default(),
             gaps: RefCell::default(),
+            gaps_said: RefCell::default(),
+            undecoded: RefCell::default(),
             warned: RefCell::default(),
             handlers: RefCell::default(),
             emitted: RefCell::default(),
@@ -189,6 +203,7 @@ impl Calls {
             sizes: RefCell::default(),
             surfaces: RefCell::default(),
             surfaces_waiting: RefCell::default(),
+            surface_handles: RefCell::default(),
             windows_heard: RefCell::default(),
             rows: RefCell::default(),
             building: RefCell::default(),
@@ -212,8 +227,12 @@ impl Calls {
         let posted = calls.wake_posted.clone();
         calls.executor.set_wake_ui(Arc::new(move || {
             // One turn for any number of wakes before it runs.
-            if !posted.swap(true, std::sync::atomic::Ordering::AcqRel) {
-                unsafe { post(instance, Some(poll), raw as *mut c_void) };
+            if !posted.swap(true, std::sync::atomic::Ordering::AcqRel)
+                && unsafe { post(instance, Some(poll), raw as *mut c_void) } != sys::MIMI_SUCCESS
+            {
+                // Refused (in a draw callback, say): the next wake posts
+                // again, or the tasks would never be polled.
+                posted.store(false, std::sync::atomic::Ordering::Release);
             }
         }));
         Ui::from_operations(calls)
@@ -245,7 +264,7 @@ impl Calls {
     /// Says a gap once.
     fn gap(&self, what: impl Into<String>) {
         let what = what.into();
-        if self.gaps.borrow().contains(&what) {
+        if !self.gaps_said.borrow_mut().insert(what.clone()) {
             return;
         }
         let message = c(&format!("not on the C API yet: {what}"));
@@ -266,7 +285,7 @@ impl Calls {
     /// Says `text` to the debug messenger as a warning, once, without it
     /// being a gap in the C API.
     fn warn(&self, id: &'static str, text: &str) {
-        if self.gaps.borrow().iter().any(|g| g == text) || self.warned.borrow().iter().any(|w| w == text) {
+        if self.gaps_said.borrow().contains(text) || self.warned.borrow().iter().any(|w| w == text) {
             return;
         }
         self.warned.borrow_mut().push(text.to_string());
@@ -474,6 +493,7 @@ impl Calls {
         }
         self.surfaces.borrow_mut().retain(|s| *s != id);
         self.surfaces_waiting.borrow_mut().retain(|s| *s != id);
+        self.surface_handles.borrow_mut().remove(&id);
         self.windows_heard.borrow_mut().remove(&id);
         self.menu_windows.borrow_mut().remove(&id);
         self.handlers.borrow_mut().remove(&id);
@@ -618,6 +638,10 @@ unsafe extern "C" fn app_event(event: *const sys::MimiEventDataBaseHeader, user:
                 let handlers: Vec<_> = calls.reopened.borrow().iter().map(|(_, h)| h.clone()).collect();
                 mitsuami_model::task::with_current(&ui, || handlers.iter().for_each(|h| h(&reopen)));
             }
+            sys::MIMI_TYPE_EVENT_DATA_LANGUAGE_CHANGED => {
+                let e = unsafe { &*(event as *const _ as *const sys::MimiEventDataLanguageChanged) };
+                calls.follow_language(Some(text(e.language)));
+            }
             _ => {}
         }
     });
@@ -632,6 +656,8 @@ struct TrayIconParts {
     data: Option<std::sync::Arc<[u8]>>,
     dark_file: Option<CString>,
     dark_data: Option<std::sync::Arc<[u8]>>,
+    /// A file's path had a NUL, so it's left out.
+    nul_path: bool,
 }
 
 impl TrayIconParts {
@@ -639,7 +665,10 @@ impl TrayIconParts {
         use mitsuami_model::app_info::AppIcon;
         let mut parts = TrayIconParts::default();
         match icon {
-            AppIcon::File(path) => parts.file = Some(path_bytes(path)),
+            AppIcon::File(path) => {
+                parts.file = path_bytes(path);
+                parts.nul_path = parts.file.is_none();
+            }
             AppIcon::Bytes(bytes) => parts.data = Some(bytes.clone()),
             AppIcon::Named { name, image } => {
                 parts = image.as_deref().map(TrayIconParts::of).unwrap_or_default();
@@ -649,6 +678,7 @@ impl TrayIconParts {
                 parts = TrayIconParts::of(light);
                 let dark = TrayIconParts::of(dark);
                 (parts.dark_file, parts.dark_data) = (dark.file, dark.data);
+                parts.nul_path |= dark.nul_path;
             }
         }
         parts
@@ -812,6 +842,7 @@ unsafe fn listen_unguarded(event: *const sys::MimiEventDataBaseHeader, user_data
         }
         let s = ready.size;
         surface.set_size(SurfaceSize { width: s.width, height: s.height, scale: s.scale });
+        calls.surface_handles.borrow_mut().insert(listener.id, surface.clone());
         calls.dispatch(listener.id, &UiEvent::SurfaceReady(surface));
         return;
     }
@@ -834,17 +865,26 @@ unsafe fn listen_unguarded(event: *const sys::MimiEventDataBaseHeader, user_data
         }
         Decoded::Event(event) => {
             if let Some(calls) = listener_ref.calls.upgrade() {
+                // The handle's size first, which the handlers may read.
+                if let UiEvent::SurfaceResized(size) = &event
+                    && let Some(handle) = calls.surface_handles.borrow().get(&listener_ref.id)
+                {
+                    handle.set_size(*size);
+                }
                 calls.dispatch(listener_ref.id, &event);
             }
         }
         // One of the node's keys, as the view set them.
         Decoded::Key(index) => {
             if let Some(calls) = listener_ref.calls.upgrade() {
-                let keys = calls.props(listener_ref.id).into_iter().find_map(|p| match p {
-                    Prop::Keys(keys) => Some(keys),
-                    _ => None,
+                // Only the key is cloned: the node's props may be a list's rows.
+                let key = calls.props.borrow().get(&listener_ref.id).and_then(|held| {
+                    held.iter().find_map(|p| match p {
+                        Prop::Keys(keys) => keys.get(index).cloned(),
+                        _ => None,
+                    })
                 });
-                match keys.and_then(|keys| keys.get(index).cloned()) {
+                match key {
                     Some(key) => calls.dispatch(listener_ref.id, &UiEvent::Key(key)),
                     None => calls.gap(format!("a key the node wasn't given, at {index}")),
                 }
@@ -854,7 +894,9 @@ unsafe fn listen_unguarded(event: *const sys::MimiEventDataBaseHeader, user_data
         // its to hear: only the core's are the calls' to decode.
         Decoded::Other if event.r#type >= 1_000_000_000 => {}
         Decoded::Other => {
-            if let Some(calls) = listener_ref.calls.upgrade() {
+            if let Some(calls) = listener_ref.calls.upgrade()
+                && calls.undecoded.borrow_mut().insert(event.r#type)
+            {
                 calls.gap(format!("a node's event of type {}", event.r#type));
             }
         }
@@ -870,10 +912,10 @@ impl Calls {
                 let value = c(&value);
                 self.ok(unsafe { (api.mimiSetTextProperty)(n, property, value.as_ptr()) });
             }
-            Carried::Path(property, path) => {
-                let value = path_bytes(&path);
-                self.ok(unsafe { (api.mimiSetTextProperty)(n, property, value.as_ptr()) });
-            }
+            Carried::Path(property, path) => match path_bytes(&path) {
+                Some(value) => self.ok(unsafe { (api.mimiSetTextProperty)(n, property, value.as_ptr()) }),
+                None => self.gap(NUL_PATH),
+            },
             Carried::Bool(property, value) => self.ok(unsafe { (api.mimiSetBoolProperty)(n, property, flag(value)) }),
             Carried::Number(property, value) => self.ok(unsafe { (api.mimiSetNumberProperty)(n, property, value) }),
             Carried::Enum(property, value) => self.ok(unsafe { (api.mimiSetEnumProperty)(n, property, value) }),
@@ -889,15 +931,17 @@ impl Calls {
             Carried::Index(property, index) => self.ok(unsafe { (api.mimiSetIndexProperty)(n, property, index) }),
             Carried::Call(_) if matches!(prop, Prop::Range { .. } | Prop::Step(_)) => {
                 // One call takes both: the other half is the one set last.
-                let held = self.props.borrow().get(&id).cloned().unwrap_or_default();
+                let held = self.props.borrow();
                 let (mut min, mut max, mut step) = (0.0, 100.0, 0.0);
-                for p in held.iter().chain([&prop]) {
+                for p in held.get(&id).into_iter().flatten().chain([&prop]) {
                     match p {
                         Prop::Range { min: lo, max: hi } => (min, max) = (*lo, *hi),
                         Prop::Step(s) => step = s.unwrap_or(0.0),
                         _ => {}
                     }
                 }
+                // No borrow held into the library, whose events run views' code.
+                drop(held);
                 self.ok(unsafe { (api.mimiSetNumberRange)(n, min, max, step) });
             }
             Carried::Call(_) if matches!(prop, Prop::Rows(_)) => {
@@ -1143,7 +1187,12 @@ impl Calls {
             Carried::Call(_) if matches!(prop, Prop::RowFiles(_)) => {
                 let Prop::RowFiles(files) = &prop else { unreachable!() };
                 let rows: Vec<sys::MimiRowKey> = files.iter().map(|(row, _)| row.0).collect();
-                let paths: Vec<CString> = files.iter().map(|(_, path)| path_bytes(path)).collect();
+                let Some(paths) = files.iter().map(|(_, path)| path_bytes(path)).collect::<Option<Vec<CString>>>()
+                else {
+                    self.gap(NUL_PATH);
+                    self.held(id, prop);
+                    return;
+                };
                 let pointers: Vec<_> = paths.iter().map(|p| p.as_ptr()).collect();
                 self.ok(unsafe { (api.mimiSetRowFiles)(n, rows.len() as u32, rows.as_ptr(), pointers.as_ptr()) });
             }
@@ -1227,6 +1276,32 @@ impl Calls {
         APP_MENUS.with(|m| m.borrow_mut().insert(self.instance.0, self.me.clone()));
         let user = self.instance.0 as usize as *mut c_void;
         self.ok(unsafe { (self.api.mimiSetMenuListener)(self.instance, target, Some(app_menu_chosen), user) });
+    }
+
+    /// Whether the plug-in's translations are in the host's language
+    /// (`language`, or `mimiGetLanguage`'s). Linked into the host, they're
+    /// the host's own. A plug-in built as a library of its own has its own
+    /// copy of mitsuami-model, with no localization the calls could set:
+    /// its language is the toolkit's, a gap until the C API's translations
+    /// (`mimiTranslate`) back it.
+    fn follow_language(&self, language: Option<String>) {
+        let host = language.or_else(|| {
+            let mut count = 0;
+            let get = self.api.mimiGetLanguage;
+            if unsafe { get(self.instance, 0, &mut count, std::ptr::null_mut()) } != sys::MIMI_SUCCESS {
+                return None;
+            }
+            let mut bytes = vec![0u8; count as usize];
+            let read = unsafe { get(self.instance, count, &mut count, bytes.as_mut_ptr().cast()) };
+            (read == sys::MIMI_SUCCESS).then(|| {
+                let end = bytes.iter().position(|b| *b == 0).unwrap_or(bytes.len());
+                String::from_utf8_lossy(&bytes[..end]).into_owned()
+            })
+        });
+        let ours = mitsuami_reactive::untrack(|| mitsuami_model::l10n::language().to_string());
+        if host.is_some_and(|host| host != ours) {
+            self.gap("the host's language, which a plug-in's own copy of mitsuami-model's translations can't follow");
+        }
     }
 
     /// Hears the app's events about no node, a notification clicked and
@@ -1649,20 +1724,30 @@ unsafe fn answer_unguarded(event: *const sys::MimiEventDataBaseHeader, data: *mu
     }
 }
 
-/// A path as the C API takes it: its bytes.
-fn path_bytes(path: &std::path::Path) -> CString {
+/// A path as the C API takes it: its bytes on Unix, WTF-8 on Windows
+/// (mitsuami-ffi's `paths`). `None` for one with a NUL, which C can't
+/// carry: the call is left out, as clearing the property would be wrong.
+fn path_bytes(path: &std::path::Path) -> Option<CString> {
     #[cfg(unix)]
-    {
+    let bytes = {
         use std::os::unix::ffi::OsStrExt;
-        CString::new(path.as_os_str().as_bytes().to_vec()).unwrap_or_default()
-    }
-    #[cfg(not(unix))]
-    {
-        c(&path.to_string_lossy())
-    }
+        path.as_os_str().as_bytes().to_vec()
+    };
+    #[cfg(windows)]
+    let bytes = {
+        use std::os::windows::ffi::OsStrExt;
+        wide_to_wtf8(&path.as_os_str().encode_wide().collect::<Vec<u16>>())
+    };
+    #[cfg(not(any(unix, windows)))]
+    let bytes = path.to_string_lossy().into_owned().into_bytes();
+    CString::new(bytes).ok()
 }
 
-/// A path's bytes, as the C API gives them.
+/// What a path with a NUL is, as a gap.
+const NUL_PATH: &str = "a path with a NUL in it, which a C string can't carry";
+
+/// A path's bytes, as the C API gives them; `None` for null, or on
+/// Windows for bytes that aren't WTF-8.
 pub(crate) fn path(bytes: *const std::ffi::c_char) -> Option<std::path::PathBuf> {
     if bytes.is_null() {
         return None;
@@ -1673,10 +1758,83 @@ pub(crate) fn path(bytes: *const std::ffi::c_char) -> Option<std::path::PathBuf>
         use std::os::unix::ffi::OsStrExt;
         Some(std::path::PathBuf::from(std::ffi::OsStr::from_bytes(bytes)))
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStringExt;
+        wtf8_to_wide(bytes).map(|wide| std::path::PathBuf::from(std::ffi::OsString::from_wide(&wide)))
+    }
+    #[cfg(not(any(unix, windows)))]
     {
         Some(std::path::PathBuf::from(String::from_utf8_lossy(bytes).into_owned()))
     }
+}
+
+/// UTF-16 that may hold lone surrogates, as WTF-8: each code point as
+/// UTF-8 does, a lone surrogate as the three bytes its value would take.
+#[cfg(windows)]
+fn wide_to_wtf8(wide: &[u16]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(wide.len());
+    for unit in char::decode_utf16(wide.iter().copied()) {
+        match unit {
+            Ok(c) => out.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes()),
+            Err(lone) => {
+                let s = u32::from(lone.unpaired_surrogate());
+                out.extend_from_slice(&[
+                    0xE0 | (s >> 12) as u8,
+                    0x80 | ((s >> 6) & 0x3F) as u8,
+                    0x80 | (s & 0x3F) as u8,
+                ]);
+            }
+        }
+    }
+    out
+}
+
+/// WTF-8 as UTF-16, or `None` if it isn't WTF-8: UTF-8, but for three-byte
+/// surrogates, which mustn't pair (a pair is one four-byte code point).
+#[cfg(windows)]
+fn wtf8_to_wide(bytes: &[u8]) -> Option<Vec<u16>> {
+    let mut wide = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    let continuation = |at: usize| bytes.get(at).filter(|b| *b & 0xC0 == 0x80).map(|b| u32::from(b & 0x3F));
+    while i < bytes.len() {
+        let b = u32::from(bytes[i]);
+        let (point, len) = match b {
+            0x00..=0x7F => (b, 1),
+            0xC2..=0xDF => ((b & 0x1F) << 6 | continuation(i + 1)?, 2),
+            0xE0..=0xEF => {
+                let point = (b & 0x0F) << 12 | continuation(i + 1)? << 6 | continuation(i + 2)?;
+                if point < 0x800 {
+                    return None;
+                }
+                (point, 3)
+            }
+            0xF0..=0xF4 => {
+                let point =
+                    (b & 0x07) << 18 | continuation(i + 1)? << 12 | continuation(i + 2)? << 6 | continuation(i + 3)?;
+                if !(0x10000..=0x10FFFF).contains(&point) {
+                    return None;
+                }
+                (point, 4)
+            }
+            _ => return None,
+        };
+        if point >= 0x10000 {
+            let v = point - 0x10000;
+            wide.push(0xD800 | (v >> 10) as u16);
+            wide.push(0xDC00 | (v & 0x3FF) as u16);
+        } else {
+            // A low surrogate right after a lone high one would be a pair,
+            // which WTF-8 writes as one four-byte code point.
+            let low = (0xDC00..=0xDFFF).contains(&point);
+            if low && wide.last().is_some_and(|w| (0xD800..=0xDBFF).contains(w)) {
+                return None;
+            }
+            wide.push(point as u16);
+        }
+        i += len;
+    }
+    Some(wide)
 }
 
 /// A dialog's filters as the C API takes them, alive as long as this is.
@@ -1940,30 +2098,37 @@ impl Operations for Calls {
         if self.rows.borrow().contains_key(&parent) {
             return;
         }
-        // C has no call for a whole list: the children going are taken out
-        // first, and kept, as the core keeps them for the caller to destroy
-        // or put elsewhere (`For` destroys its own); then each child not
-        // already in its place moves there. Appending or removing one moves
-        // only it.
-        let mut now = self.children(parent);
-        if now == children {
+        // C has no call for a whole list: each child not already in its
+        // place moves there, then the rest are taken out and kept, as the
+        // core keeps them for the caller to destroy or put elsewhere (`For`
+        // destroys its own). Taken out last, so the count never dips below
+        // the new one: a tab view would clamp its chosen page to it.
+        // Appending or removing one moves only it: the places compared are
+        // among the children staying, wherever the leaving ones are.
+        let mut full = self.children(parent);
+        if full == children {
             return;
         }
         let staying: std::collections::HashSet<NodeId> = children.iter().copied().collect();
-        now.retain(|child| {
-            let stays = staying.contains(child);
-            if !stays {
-                self.ok(unsafe { (self.api.mimiDetachNode)(node(*child)) });
-            }
-            stays
-        });
+        let mut now: Vec<NodeId> = full.iter().copied().filter(|c| staying.contains(c)).collect();
         for (i, child) in children.iter().enumerate() {
             if now.get(i) == Some(child) {
                 continue;
             }
-            self.insert_child(parent, *child, Some(i));
+            // Right after the one before it, in the library's list without
+            // it, which is how the library counts the index.
+            full.retain(|c| c != child);
+            let at = match i {
+                0 => 0,
+                _ => full.iter().position(|c| *c == children[i - 1]).map_or(full.len(), |p| p + 1),
+            };
+            self.insert_child(parent, *child, Some(at));
+            full.insert(at, *child);
             now.retain(|c| c != child);
             now.insert(i.min(now.len()), *child);
+        }
+        for gone in full.into_iter().filter(|c| !staying.contains(c)) {
+            self.ok(unsafe { (self.api.mimiDetachNode)(node(gone)) });
         }
     }
 
@@ -2220,6 +2385,9 @@ impl Operations for Calls {
             let items = crate::menus::Items::new(&entries);
             let (title, tooltip) = (c(&tray.title.get()), c(&tray.tooltip.get()));
             let icon = tray.icon.as_ref().map(|icon| TrayIconParts::of(&icon.get())).unwrap_or_default();
+            if icon.nul_path {
+                calls.gap(NUL_PATH);
+            }
             let pointer = |text: &Option<CString>| text.as_ref().map_or(std::ptr::null(), |t| t.as_ptr());
             let bytes = |data: &Option<std::sync::Arc<[u8]>>| {
                 data.as_ref().map_or((0, std::ptr::null()), |d| (d.len() as u32, d.as_ptr()))
@@ -2388,7 +2556,13 @@ impl Operations for Calls {
         let filters = Filters::new(&request.filters);
         let title = request.title.as_deref().map(c);
         let name = request.default_name.as_deref().map(c);
-        let start = request.start_folder.as_deref().map(path_bytes);
+        let start = request.start_folder.as_deref().and_then(|folder| {
+            let start = path_bytes(folder);
+            if start.is_none() {
+                self.gap(NUL_PATH);
+            }
+            start
+        });
         let info = sys::MimiSaveFileDialogInfo {
             r#type: sys::MIMI_TYPE_SAVE_FILE_DIALOG_INFO,
             window: parent.and_then(|p| self.window_of(p)).map_or(sys::MimiNode::NULL, node),
@@ -2407,7 +2581,11 @@ impl Operations for Calls {
 
     fn trash(&self, parent: Option<NodeId>, paths: Vec<std::path::PathBuf>) -> Answer<Result<(), ServiceError>> {
         let (reply, answer) = reply_future();
-        let paths: Vec<CString> = paths.iter().map(|p| path_bytes(p)).collect();
+        let Some(paths) = paths.iter().map(|p| path_bytes(p)).collect::<Option<Vec<CString>>>() else {
+            self.gap(NUL_PATH);
+            reply(Err(ServiceError::Failed(NUL_PATH.into())));
+            return Box::pin(answer);
+        };
         let pointers: Vec<_> = paths.iter().map(|p| p.as_ptr()).collect();
         let info = sys::MimiTrashInfo {
             r#type: sys::MIMI_TYPE_TRASH_INFO,
@@ -2425,7 +2603,14 @@ impl Operations for Calls {
     fn launch(&self, parent: Option<NodeId>, target: Launch) -> Answer<Result<(), ServiceError>> {
         let (reply, answer) = reply_future();
         let (kind, target) = match &target {
-            Launch::Path(path) => (sys::MIMI_LAUNCH_TARGET_PATH, path_bytes(path)),
+            Launch::Path(path) => match path_bytes(path) {
+                Some(path) => (sys::MIMI_LAUNCH_TARGET_PATH, path),
+                None => {
+                    self.gap(NUL_PATH);
+                    reply(Err(ServiceError::Failed(NUL_PATH.into())));
+                    return Box::pin(answer);
+                }
+            },
             Launch::Url(url) => (sys::MIMI_LAUNCH_TARGET_URL, c(url)),
         };
         let info = sys::MimiLaunchInfo {

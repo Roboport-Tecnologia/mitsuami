@@ -69,7 +69,8 @@ pub(crate) fn acquire(
     Some((SurfaceHandle::new(Acquired { release: api.mimiReleaseSurface, surface, handles }), has))
 }
 
-/// The surface's handles, from the first extension the instance has.
+/// The surface's handles, from the first extension the instance has that
+/// gives them.
 unsafe fn handles(
     api: &sys::Api,
     instance: sys::MimiInstance,
@@ -80,58 +81,66 @@ unsafe fn handles(
         let asked = unsafe { (api.mimiIsExtensionEnabled)(instance, name.as_ptr(), &mut on) };
         asked == sys::MIMI_SUCCESS && on != sys::MIMI_FALSE
     };
+    // Each extension's arm gives its handles or nothing: one that fails
+    // (its function missing, a null handle) leaves the next to try.
     macro_rules! get {
         ($extension:expr, $name:literal, $info:ty) => {{
             if !enabled($extension) {
                 None
             } else {
-                let function = find(api, instance, $name)?;
-                let get = unsafe {
-                    std::mem::transmute::<
-                        unsafe extern "C" fn(),
-                        unsafe extern "C" fn(sys::MimiSurface, *mut $info) -> sys::MimiResult,
-                    >(function)
-                };
-                let mut info = <$info>::default();
-                (unsafe { get(surface, &mut info) } == sys::MIMI_SUCCESS).then_some(info)
+                find(api, instance, $name).and_then(|function| {
+                    let get = unsafe {
+                        std::mem::transmute::<
+                            unsafe extern "C" fn(),
+                            unsafe extern "C" fn(sys::MimiSurface, *mut $info) -> sys::MimiResult,
+                        >(function)
+                    };
+                    let mut info = <$info>::default();
+                    (unsafe { get(surface, &mut info) } == sys::MIMI_SUCCESS).then_some(info)
+                })
             }
         }};
     }
     let nonnull = |p: *mut c_void| NonNull::new(p);
-    if let Some(w) =
-        get!(wayland_surface::EXTENSION_NAME, c"mimiGetWaylandSurfaceROP", wayland_surface::MimiWaylandSurfaceROP)
-    {
-        return Some((
+    let wayland = || {
+        let w =
+            get!(wayland_surface::EXTENSION_NAME, c"mimiGetWaylandSurfaceROP", wayland_surface::MimiWaylandSurfaceROP)?;
+        Some((
             RawWindowHandle::Wayland(WaylandWindowHandle::new(nonnull(w.surface)?)),
             RawDisplayHandle::Wayland(WaylandDisplayHandle::new(nonnull(w.display)?)),
-        ));
-    }
-    if let Some(x) = get!(xlib_surface::EXTENSION_NAME, c"mimiGetXlibSurfaceROP", xlib_surface::MimiXlibSurfaceROP) {
-        return Some((
+        ))
+    };
+    let xlib = || {
+        let x = get!(xlib_surface::EXTENSION_NAME, c"mimiGetXlibSurfaceROP", xlib_surface::MimiXlibSurfaceROP)?;
+        // Window 0 is X's None: no window.
+        if x.window == 0 {
+            return None;
+        }
+        Some((
             RawWindowHandle::Xlib(XlibWindowHandle::new(x.window as std::ffi::c_ulong)),
             RawDisplayHandle::Xlib(XlibDisplayHandle::new(nonnull(x.display), 0)),
-        ));
-    }
-    if let Some(x) = get!(xcb_surface::EXTENSION_NAME, c"mimiGetXcbSurfaceROP", xcb_surface::MimiXcbSurfaceROP) {
-        return Some((
+        ))
+    };
+    let xcb = || {
+        let x = get!(xcb_surface::EXTENSION_NAME, c"mimiGetXcbSurfaceROP", xcb_surface::MimiXcbSurfaceROP)?;
+        Some((
             RawWindowHandle::Xcb(XcbWindowHandle::new(NonZeroU32::new(x.window)?)),
             RawDisplayHandle::Xcb(XcbDisplayHandle::new(nonnull(x.connection), 0)),
-        ));
-    }
-    if let Some(a) =
-        get!(appkit_surface::EXTENSION_NAME, c"mimiGetAppKitSurfaceROP", appkit_surface::MimiAppKitSurfaceROP)
-    {
-        return Some((
+        ))
+    };
+    let appkit = || {
+        let a = get!(appkit_surface::EXTENSION_NAME, c"mimiGetAppKitSurfaceROP", appkit_surface::MimiAppKitSurfaceROP)?;
+        Some((
             RawWindowHandle::AppKit(AppKitWindowHandle::new(nonnull(a.view)?)),
             RawDisplayHandle::AppKit(mitsuami_model::raw_window_handle::AppKitDisplayHandle::new()),
-        ));
-    }
-    if let Some(w) = get!(win32_surface::EXTENSION_NAME, c"mimiGetWin32SurfaceROP", win32_surface::MimiWin32SurfaceROP)
-    {
+        ))
+    };
+    let win32 = || {
+        let w = get!(win32_surface::EXTENSION_NAME, c"mimiGetWin32SurfaceROP", win32_surface::MimiWin32SurfaceROP)?;
         let hwnd = std::num::NonZeroIsize::new(w.hwnd as isize)?;
         let mut window = Win32WindowHandle::new(hwnd);
         window.hinstance = std::num::NonZeroIsize::new(w.hinstance as isize);
-        return Some((RawWindowHandle::Win32(window), RawDisplayHandle::Windows(WindowsDisplayHandle::new())));
-    }
-    None
+        Some((RawWindowHandle::Win32(window), RawDisplayHandle::Windows(WindowsDisplayHandle::new())))
+    };
+    wayland().or_else(xlib).or_else(xcb).or_else(appkit).or_else(win32)
 }

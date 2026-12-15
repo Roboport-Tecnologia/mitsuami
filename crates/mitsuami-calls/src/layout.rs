@@ -541,11 +541,20 @@ pub fn laid(style: &Style) -> Laid {
     let mut tracks = |all: &[Track]| -> Vec<sys::MimiTrack> {
         all.iter()
             .map(|t| {
-                track_value(t).unwrap_or_else(|gap| {
-                    gaps.push(gap);
-                    let auto = sys::MimiLength { unit: sys::MIMI_LENGTH_UNIT_AUTO, value: 0.0 };
-                    sys::MimiTrack { min: auto, max: auto }
-                })
+                let auto = sys::MimiLength { unit: sys::MIMI_LENGTH_UNIT_AUTO, value: 0.0 };
+                match track_value(t) {
+                    // C refuses the whole layout for one track it can't lay
+                    // out: that track is auto, so the grid still lands.
+                    Ok(t) if !(t.min.value.is_finite() && t.max.value.is_finite()) => {
+                        gaps.push(NOT_FINITE);
+                        sys::MimiTrack { min: auto, max: auto }
+                    }
+                    Ok(t) => t,
+                    Err(gap) => {
+                        gaps.push(gap);
+                        sys::MimiTrack { min: auto, max: auto }
+                    }
+                }
             })
             .collect()
     };
@@ -553,11 +562,46 @@ pub fn laid(style: &Style) -> Laid {
     let columns = tracks(&s.grid_template_columns);
     info.gridRowCount = u32::try_from(rows.len()).unwrap_or(u32::MAX);
     info.gridColumnCount = u32::try_from(columns.len()).unwrap_or(u32::MAX);
+    // C refuses the whole layout for one value it can't lay out (NaN, an
+    // infinity, a negative ratio), where the core hands it to Taffy as it
+    // is: that field is left out, so the rest of the style lands.
+    let finite = |l: &sys::MimiLength| l.value.is_finite();
+    let all_finite = |e: &sys::MimiEdges| [e.top, e.end, e.bottom, e.start].iter().all(finite);
+    let bad = [
+        (sys::MIMI_LAYOUT_ROW_GAP_BIT, !finite(&info.rowGap), NOT_FINITE),
+        (sys::MIMI_LAYOUT_COLUMN_GAP_BIT, !finite(&info.columnGap), NOT_FINITE),
+        (sys::MIMI_LAYOUT_PADDING_BIT, !all_finite(&info.padding), NOT_FINITE),
+        (sys::MIMI_LAYOUT_MARGIN_BIT, !all_finite(&info.margin), NOT_FINITE),
+        (sys::MIMI_LAYOUT_POSITION_BIT, !all_finite(&info.inset), NOT_FINITE),
+        (sys::MIMI_LAYOUT_WIDTH_BIT, !finite(&info.width), NOT_FINITE),
+        (sys::MIMI_LAYOUT_HEIGHT_BIT, !finite(&info.height), NOT_FINITE),
+        (sys::MIMI_LAYOUT_MIN_WIDTH_BIT, !finite(&info.minWidth), NOT_FINITE),
+        (sys::MIMI_LAYOUT_MIN_HEIGHT_BIT, !finite(&info.minHeight), NOT_FINITE),
+        (sys::MIMI_LAYOUT_MAX_WIDTH_BIT, !finite(&info.maxWidth), NOT_FINITE),
+        (sys::MIMI_LAYOUT_MAX_HEIGHT_BIT, !finite(&info.maxHeight), NOT_FINITE),
+        (sys::MIMI_LAYOUT_BASIS_BIT, !finite(&info.basis), NOT_FINITE),
+        (sys::MIMI_LAYOUT_GROW_BIT, !info.grow.is_finite(), "a style's flex grow that isn't finite (left out)"),
+        (sys::MIMI_LAYOUT_SHRINK_BIT, !info.shrink.is_finite(), "a style's flex shrink that isn't finite (left out)"),
+        (
+            sys::MIMI_LAYOUT_ASPECT_RATIO_BIT,
+            !(info.aspectRatio.is_finite() && info.aspectRatio >= 0.0),
+            "a style's aspect ratio that's negative or not finite (left out)",
+        ),
+    ];
+    for (bit, bad, gap) in bad {
+        if bad {
+            info.mask &= !bit;
+            gaps.push(gap);
+        }
+    }
     if s.scroll_x || s.scroll_y {
         gaps.push("a style's scrolling (a scroll view's, in C)");
     }
     Laid { info, rows, columns, gaps }
 }
+
+/// A length that isn't finite, which C refuses.
+const NOT_FINITE: &str = "a style's length that isn't finite (left out)";
 
 fn flag(on: bool) -> sys::MimiBool32 {
     if on { sys::MIMI_TRUE } else { sys::MIMI_FALSE }
