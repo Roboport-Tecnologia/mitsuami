@@ -230,7 +230,7 @@ async fn a_tweak_runs_on_the_native_slider_after_its_props(app: TestApp) {
 /// turns them off, and back on. Steps too close to drag between (GTK holds
 /// the knob 12 px from a mark) get none. The other platforms' tick marks
 /// are theirs.
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn gtk_marks_its_steps_unless_told_not_to(app: TestApp) {
     if app.backend_name() != "gtk" {
         return;

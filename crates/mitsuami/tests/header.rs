@@ -114,7 +114,7 @@ async fn on_appkit_it_is_in_the_title_bar(app: TestApp) {
 /// On GTK the header's controls are in the window's top bars, under the
 /// header bar, in a toolbar view whose content is the rest; turned off, the
 /// header is back in the content and the window has its own title bar again.
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn on_gtk_it_is_under_the_header_bar(app: TestApp) {
     #[cfg(not(all(target_os = "linux", not(feature = "kde"))))]
     let _ = app;
