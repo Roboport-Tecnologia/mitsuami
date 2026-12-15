@@ -165,6 +165,14 @@ after Vulkan's and OpenXR's, with a registry for generating bindings.
   pkg-config and make, with C and C++ wrappers.
 - [mitsuamia](https://github.com/Roboport-Tecnologia/mitsuamia): C#
   bindings, for apps written in .NET.
+- pymitsuami: Python bindings, over libmitsuami.
+
+The same API takes plug-ins: a widget written against the C calls alone,
+in its own shared library, that any library with the API loads, from
+`MIMI_EXTENSION_PATH` or the `mitsuami/extensions` folder beside it.
+[mitsuami-extras](https://github.com/Roboport-Tecnologia/mitsuami-extras)'
+widgets and bemtvi's editor are plug-ins. How to write one is in
+[`crates/mitsuami-ffi`](crates/mitsuami-ffi)'s README and `DESIGN.md` §10.
 
 ## Testing your app
 
@@ -211,7 +219,8 @@ review` shows the changed captures in the browser.
 |---|---|
 | `mitsuami` | Facade and prelude; picks the backend |
 | `mitsuami-reactive` | Signals, computed values, effects, ownership, context |
-| `mitsuami-core` | Node tree, styles and units, Taffy layout, a11y model, `Show`/`For`, backend contract |
+| `mitsuami-model` | What views are written with: props, styles and units, events, the `Ui` handle, views and the builders, localization |
+| `mitsuami-core` | Carries the model out: node tree, Taffy layout, a11y tree, focus, the backend contract |
 | `mitsuami-widgets` | Built-in widgets |
 | `mitsuami-macros` | `view!`, `#[component]` and `locales!` |
 | `mitsuami-headless` | In-memory backend with deterministic metrics that validates the protocol |
@@ -225,7 +234,9 @@ review` shows the changed captures in the browser.
 | `mitsuami-winui` | WinUI 3 backend (Windows) |
 | `mitsuami-ffi` | The C API (`mimi*`), at parity with Rust's, for C and bindings to other languages (not published yet) |
 | `mitsuami-ffi-platform` | The C API's platform extensions: native views and tweaks, GPU surfaces' handles, and `MIMI_ROP_testing` |
-| `mitsuami-ffi-gen` | Generates the C API's headers and registry, and its extensions', from their source |
+| `mitsuami-ffi-gen` | Generates the C API's headers and registry, and its extensions', from their source; a plug-in's author runs it too |
+| `mitsuami-sys` | The C API declared for Rust, for plug-ins written in Rust (not published yet) |
+| `mitsuami-calls` | The model carried out over the C calls: what a Rust plug-in builds its views on, and how the test kit runs the suites through C (not published yet) |
 
 ## Working on mitsuami
 
@@ -250,7 +261,13 @@ MITSUAMI_WAIT_MS=5000 cargo test             # longer wait for background work i
 MITSUAMI_SKIP_MACHINE_SNAPSHOTS=1 cargo test # skip native snapshots that depend on fonts, OS and scale
 MITSUAMI_NATIVE=1 cargo test -p mitsuami -p mitsuami-kirigami \
   --features mitsuami/kde,mitsuami-test/kde,mitsuami-kirigami/qt   # native tests on Kirigami
+MITSUAMI_CALLS=1 cargo test -p mitsuami      # the widgets' suites with every view built on the C calls
 ```
+
+The C API is kept at parity with Rust's: a feature lands in both in the
+same change, with its test in `crates/mitsuami-ffi/tests` and the header
+and registry regenerated (`MITSUAMI_UPDATE_SNAPSHOTS=1 cargo test -p
+mitsuami-ffi --test header`).
 
 On Linux, native tests need `gtk4-broadwayd`, GTK's in-memory display
 server: they run on a private Broadway display (with desktop portals off),
