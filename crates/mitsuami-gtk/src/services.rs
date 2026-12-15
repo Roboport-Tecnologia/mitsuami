@@ -807,24 +807,33 @@ impl Cancel {
         // but GTK's, already answered or answering from an idle.
         let later = match window.surface() {
             Some(surface) => after_wayland_export(&surface, later),
-            None => Some(later),
+            None => Some(Box::new(later) as Box<dyn FnOnce()>),
         };
         if let Some(later) = later {
-            glib::idle_add_local_full(glib::Priority::LOW, move || {
-                later();
-                glib::ControlFlow::Break
-            });
+            on_low_idle(later);
         }
     }
+}
+
+/// Runs `then` from an idle below GTK's own.
+fn on_low_idle(then: Box<dyn FnOnce()>) {
+    let then = Cell::new(Some(then));
+    glib::idle_add_local_full(glib::Priority::LOW, move || {
+        if let Some(then) = then.take() {
+            then();
+        }
+        glib::ControlFlow::Break
+    });
 }
 
 /// Runs `then` once the compositor has answered a handle of the surface's
 /// asked for now, so once it has answered every one asked for before
 /// (they're answered in order), and drops the handle. Gives `then` back
-/// where it can't: a surface that isn't Wayland's, or GTK before 4.12,
-/// where a surface's handles can't be asked for twice. Looked up at run
-/// time, so the backend needn't link GDK's Wayland side.
-fn after_wayland_export<F: FnOnce() + 'static>(surface: &gdk::Surface, then: F) -> Option<F> {
+/// where it can't: a surface that isn't Wayland's, a compositor without
+/// xdg-foreign, or GTK before 4.12, where a surface's handles can't be
+/// asked for twice. Looked up at run time, so the backend needn't link
+/// GDK's Wayland side.
+fn after_wayland_export<F: FnOnce() + 'static>(surface: &gdk::Surface, then: F) -> Option<Box<dyn FnOnce()>> {
     type Exported = unsafe extern "C" fn(*mut gdk::ffi::GdkToplevel, *const std::ffi::c_char, glib::ffi::gpointer);
     type Export = unsafe extern "C" fn(
         *mut gdk::ffi::GdkToplevel,
@@ -849,7 +858,7 @@ fn after_wayland_export<F: FnOnce() + 'static>(surface: &gdk::Surface, then: F) 
         })
     });
     let wayland = glib::Type::from_name("GdkWaylandToplevel").is_some_and(|t| surface.type_().is_a(t));
-    let (Some(calls), true) = (calls, wayland) else { return Some(then) };
+    let (Some(calls), true) = (calls, wayland) else { return Some(Box::new(then)) };
 
     struct Pending {
         then: Option<Box<dyn FnOnce()>>,
@@ -871,12 +880,23 @@ fn after_wayland_export<F: FnOnce() + 'static>(surface: &gdk::Surface, then: F) 
     }
     unsafe extern "C" fn forget(data: glib::ffi::gpointer) {
         // SAFETY: made by `Box::into_raw` below; GDK frees it once.
-        drop(unsafe { Box::from_raw(data as *mut Pending) });
+        let pending = unsafe { Box::from_raw(data as *mut Pending) };
+        // A toplevel that went before the compositor answered frees it
+        // unanswered. Its handle is gone with it, so `then` can run, but
+        // not from inside the toplevel's teardown.
+        if let Some(then) = pending.then {
+            on_low_idle(then);
+        }
     }
     let pending = Box::into_raw(Box::new(Pending { then: Some(Box::new(then)), drop: calls.drop }));
     let toplevel = surface.as_ptr() as *mut gdk::ffi::GdkToplevel;
     // SAFETY: a Wayland toplevel, and callbacks of the types GDK calls.
-    unsafe { (calls.export)(toplevel, exported, pending as glib::ffi::gpointer, Some(forget)) };
+    let asked = unsafe { (calls.export)(toplevel, exported, pending as glib::ffi::gpointer, Some(forget)) };
+    if asked == glib::ffi::GFALSE {
+        // Without xdg-foreign GDK keeps neither the callback nor the data.
+        // SAFETY: made by `Box::into_raw` above, and GDK didn't keep it.
+        return unsafe { Box::from_raw(pending) }.then;
+    }
     None
 }
 

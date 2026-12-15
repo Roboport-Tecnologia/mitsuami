@@ -37,7 +37,7 @@ unsafe extern "C" {
     fn mq_set_color_scheme(path: *const c_char);
     fn mq_device_pixel_ratio() -> f64;
 
-    fn mq_load_in(qml: *const c_char, parent: Raw, error: *mut *mut c_char) -> Raw;
+    fn mq_load_in(qml: *const c_char, parent: Raw, cache: bool, error: *mut *mut c_char) -> Raw;
     fn mq_destroy(object: Raw);
     fn mq_delete_later(object: Raw);
     fn mq_find_child(object: Raw, name: *const c_char) -> Raw;
@@ -892,20 +892,22 @@ impl QmlObject {
 
     /// Like [`QmlObject::load`], for QML that comes from outside (another
     /// language's app): QML that doesn't compile or create is Qt's error.
+    /// It's compiled each time: an app's text can be new every time, and
+    /// kept, every one would stay compiled for good.
     pub fn try_load(qml: &str) -> Result<QmlObject, String> {
-        QmlObject::try_create(qml, None)
+        QmlObject::try_create(qml, None, false)
     }
 
     fn create(qml: &str, parent: Option<QmlObject>) -> QmlObject {
-        QmlObject::try_create(qml, parent)
+        QmlObject::try_create(qml, parent, true)
             .unwrap_or_else(|error| panic!("mitsuami-kirigami: QML error: {error}\n{qml}"))
     }
 
-    fn try_create(qml: &str, parent: Option<QmlObject>) -> Result<QmlObject, String> {
+    fn try_create(qml: &str, parent: Option<QmlObject>, cache: bool) -> Result<QmlObject, String> {
         let text = format!("{IMPORTS}{qml}");
         let parent = parent.and_then(QmlObject::live).unwrap_or(std::ptr::null_mut());
         let mut error = std::ptr::null_mut();
-        let object = unsafe { mq_load_in(c(&text).as_ptr(), parent, &mut error) };
+        let object = unsafe { mq_load_in(c(&text).as_ptr(), parent, cache, &mut error) };
         QmlObject::from_raw(object).ok_or_else(|| if error.is_null() { String::new() } else { owned(error) })
     }
 

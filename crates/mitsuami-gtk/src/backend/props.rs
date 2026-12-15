@@ -472,7 +472,8 @@ impl State {
                 });
                 *fit = Some(*new);
             }
-            // Stopped, a GTK spinner draws nothing.
+            // Stopped, a GTK spinner draws nothing; libadwaita's is
+            // unmapped below.
             (Prop::Running(r), Widget::Spinner(s)) => crate::list::set_spinning(s, *r),
             (Prop::Progress(progress), Widget::Progress { bar, pulsing }) => match progress {
                 // Its timer stops at its next tick. A new flag for the next
@@ -827,6 +828,9 @@ impl State {
                 node.click_through = true;
             }
             _ => {}
+        }
+        if let Prop::Running(_) = prop {
+            self.update_child_visible(id);
         }
     }
 }

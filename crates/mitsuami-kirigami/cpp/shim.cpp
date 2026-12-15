@@ -59,6 +59,7 @@
 #include <atomic>
 #include <cstring>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -1102,16 +1103,23 @@ double mq_device_pixel_ratio(void) { return qApp->devicePixelRatio(); }
 
 // ---------------------------------------------------------------- objects
 
-// One component per distinct QML text, compiled once. With a parent item,
-// it's the object's `parent` from the start: popups (drawers, dialogs)
-// evaluate bindings on their parent as they're created.
-QObject* mq_load_in(const char* qml, QObject* parent, char** error) {
+// With `cache`, one component per distinct QML text, compiled once: the
+// backend's own snippets, a fixed set. Apps' QML (C's mimiLoadQmlROP) can
+// be new each time, so it's compiled for the one object and let go. With
+// a parent item, it's the object's `parent` from the start: popups
+// (drawers, dialogs) evaluate bindings on their parent as they're created.
+QObject* mq_load_in(const char* qml, QObject* parent, bool cache,
+                    char** error) {
   QString text = QString::fromUtf8(qml);
-  QQmlComponent* component = g_components.value(text);
+  std::unique_ptr<QQmlComponent> once;
+  QQmlComponent* component = cache ? g_components.value(text) : nullptr;
   if (!component) {
     component = new QQmlComponent(g_engine);
     component->setData(text.toUtf8(), QUrl());
-    g_components.insert(text, component);
+    if (cache)
+      g_components.insert(text, component);
+    else
+      once.reset(component);
   }
   auto* parentItem = qobject_cast<QQuickItem*>(parent);
   QObject* object =
@@ -1128,7 +1136,7 @@ QObject* mq_load_in(const char* qml, QObject* parent, char** error) {
 }
 
 QObject* mq_load(const char* qml, char** error) {
-  return mq_load_in(qml, nullptr, error);
+  return mq_load_in(qml, nullptr, true, error);
 }
 
 void mq_destroy(QObject* object) { delete object; }
@@ -1439,9 +1447,13 @@ int32_t mq_key(QObject* window, int32_t key, int32_t flags, const char* text) {
   QKeyEvent release(QEvent::KeyRelease, key, modifiers, t);
   QSpontaneKeyEvent::setSpontaneous(&press);
   QSpontaneKeyEvent::setSpontaneous(&release);
+  // A key event starts accepted, and with no focused item nothing reads
+  // it: not taken, rather than taken by nobody.
+  bool focused = quick->activeFocusItem() != nullptr;
+  press.setAccepted(false);
   // As QTest sends them: `sendEvent` would make them not the platform's.
   qApp->notify(quick, &press);
-  bool taken = press.isAccepted();
+  bool taken = focused && press.isAccepted();
   qApp->notify(quick, &release);
   return taken ? 1 : 0;
 }

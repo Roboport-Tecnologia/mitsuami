@@ -1678,7 +1678,7 @@ impl List {
         {
             let mut data = self.data.borrow_mut();
             let data = &mut *data;
-            let gone: Vec<RowKey> = data.rows.splice(at..end, insert.iter().copied()).collect();
+            let gone: HashSet<RowKey> = data.rows.splice(at..end, insert.iter().copied()).collect();
             for key in &gone {
                 data.index.remove(key);
                 data.heights.remove(key);

@@ -1233,7 +1233,7 @@ impl List {
             let mut d = self.data.borrow_mut();
             let d = &mut *d;
             d.items.splice(at..end, new_items.iter().cloned());
-            let gone: Vec<RowKey> = d.rows.splice(at..end, insert.iter().copied()).collect();
+            let gone: HashSet<RowKey> = d.rows.splice(at..end, insert.iter().copied()).collect();
             for key in &gone {
                 d.index.remove(key);
                 d.bare_heights.remove(key);

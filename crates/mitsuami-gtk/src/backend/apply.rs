@@ -20,13 +20,15 @@ impl State {
     /// lists and tables, which scroll their rows and can't be smaller than
     /// their scroll bars and header, and splits, whose paned would pin its
     /// divider at the first pane's least length (a page hidden with its
-    /// split, as SourceGit's rail hides them).
-    fn update_child_visible(&self, id: NodeId) {
+    /// split, as SourceGit's rail hides them). Stopped spinners are kept
+    /// out too, keeping their room: libadwaita's animates while mapped.
+    pub(super) fn update_child_visible(&self, id: NodeId) {
         let Some(node) = self.nodes.get(&id) else { return };
         if node.widget.is_leaf() || matches!(node.widget, Widget::Tabs(_) | Widget::List(_) | Widget::Split(_)) {
             let widget = node.widget.widget();
             let empty = self.frames.borrow().get(widget).is_none_or(|f| f.size.is_empty());
-            widget.set_child_visible(!empty);
+            let stopped = matches!(&node.widget, Widget::Spinner(s) if !crate::list::is_spinning(s));
+            widget.set_child_visible(!empty && !stopped);
         }
     }
 

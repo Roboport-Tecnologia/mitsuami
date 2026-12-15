@@ -580,17 +580,15 @@ pub(crate) fn spinner() -> gtk::Widget {
 }
 
 /// Starts or stops a spinner made by [`spinner`]. libadwaita's spins
-/// whenever it's shown and has no way to stop, so a stopped one is drawn
-/// clear: it keeps its room, as GTK's does stopped. (`child-visible` is
-/// the backend's, for nodes without room, and set again as frames come.)
+/// whenever it's mapped and has no way to stop, so the backend keeps a
+/// stopped one unmapped (`child-visible`, with nodes without room): it
+/// keeps its room, as GTK's does stopped, and its animation stops
+/// redrawing the window every frame.
 pub(crate) fn set_spinning(spinner: &gtk::Widget, on: bool) {
     match spinner.downcast_ref::<gtk::Spinner>() {
         Some(gtk) => gtk.set_spinning(on),
-        None => {
-            // SAFETY: only these two read and write it, as a bool.
-            unsafe { spinner.set_data(STOPPED, !on) };
-            spinner.set_opacity(if on { 1.0 } else { 0.0 });
-        }
+        // SAFETY: only these two read and write it, as a bool.
+        None => unsafe { spinner.set_data(STOPPED, !on) },
     }
 }
 

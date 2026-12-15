@@ -782,8 +782,14 @@ QQC2.ScrollView {{
         property int mitsuamiSpliceAt: 0
         property int mitsuamiSpliceRemove: 0
         property var mitsuamiSpliceKeys: []
+        // In place, without spreading the new keys onto the stack: a
+        // few hundred thousand overflow it.
         function mitsuamiSpliceRows() {{
-            mitsuamiKeys.splice(mitsuamiSpliceAt, mitsuamiSpliceRemove, ...mitsuamiSpliceKeys)
+            const keys = mitsuamiKeys
+            const tail = keys.slice(mitsuamiSpliceAt + mitsuamiSpliceRemove)
+            keys.length = mitsuamiSpliceAt
+            for (const key of mitsuamiSpliceKeys) keys.push(key)
+            for (const key of tail) keys.push(key)
             mitsuamiKeysVersion++
         }}
         property var mitsuamiSelected: []
@@ -1186,8 +1192,14 @@ Item {{
             property int mitsuamiSpliceAt: 0
             property int mitsuamiSpliceRemove: 0
             property var mitsuamiSpliceKeys: []
+            // In place, without spreading the new keys onto the stack: a
+            // few hundred thousand overflow it.
             function mitsuamiSpliceRows() {{
-                mitsuamiKeys.splice(mitsuamiSpliceAt, mitsuamiSpliceRemove, ...mitsuamiSpliceKeys)
+                const keys = mitsuamiKeys
+                const tail = keys.slice(mitsuamiSpliceAt + mitsuamiSpliceRemove)
+                keys.length = mitsuamiSpliceAt
+                for (const key of mitsuamiSpliceKeys) keys.push(key)
+                for (const key of tail) keys.push(key)
                 mitsuamiKeysVersion++
             }}
             property var mitsuamiSelected: []
