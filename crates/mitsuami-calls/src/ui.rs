@@ -94,7 +94,8 @@ pub struct Calls {
     surfaces_waiting: RefCell<Vec<NodeId>>,
     /// Each ready surface's handle, whose size is kept current as the
     /// library reports it resized, as the core's backends keep theirs.
-    surface_handles: RefCell<HashMap<NodeId, mitsuami_model::surface::SurfaceHandle>>,
+    /// Weak: the app's last handle going releases the surface.
+    surface_handles: RefCell<HashMap<NodeId, mitsuami_model::surface::WeakSurfaceHandle>>,
     windows_heard: RefCell<std::collections::HashSet<NodeId>>,
     /// Lists: each one's rows, the row the library is building, and each
     /// row node's list and key, so the model's `List` mounts into the
@@ -842,7 +843,7 @@ unsafe fn listen_unguarded(event: *const sys::MimiEventDataBaseHeader, user_data
         }
         let s = ready.size;
         surface.set_size(SurfaceSize { width: s.width, height: s.height, scale: s.scale });
-        calls.surface_handles.borrow_mut().insert(listener.id, surface.clone());
+        calls.surface_handles.borrow_mut().insert(listener.id, surface.downgrade());
         calls.dispatch(listener.id, &UiEvent::SurfaceReady(surface));
         return;
     }
@@ -1264,7 +1265,9 @@ impl Calls {
                 return;
             }
             menus.borrow_mut().remove(&key);
-            if let Some(calls) = me.upgrade() {
+            // A destroyed window's menus went with it.
+            let gone = |calls: &Calls| matches!(key, MenuKey::Window(window) if !calls.exists(window));
+            if let Some(calls) = me.upgrade().filter(|calls| !gone(calls)) {
                 calls.ok(unsafe { (calls.api.mimiSetMenuBar)(calls.instance, window, 0, std::ptr::null()) });
             }
         });
@@ -2110,6 +2113,21 @@ impl Operations for Calls {
             return;
         }
         let staying: std::collections::HashSet<NodeId> = children.iter().copied().collect();
+        // A scroll view holds one node and a window one sidebar: the one
+        // leaving such a place goes first, or the library refuses the new.
+        let parent_kind = self.kind(parent);
+        full.retain(|c| {
+            let one_slot = match parent_kind {
+                Some(WidgetKind::ScrollView) => true,
+                Some(WidgetKind::Window) => self.kind(*c) == Some(WidgetKind::Sidebar),
+                _ => false,
+            };
+            if staying.contains(c) || !one_slot {
+                return true;
+            }
+            self.ok(unsafe { (self.api.mimiDetachNode)(node(*c)) });
+            false
+        });
         let mut now: Vec<NodeId> = full.iter().copied().filter(|c| staying.contains(c)).collect();
         for (i, child) in children.iter().enumerate() {
             if now.get(i) == Some(child) {

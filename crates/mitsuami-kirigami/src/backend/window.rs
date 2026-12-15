@@ -40,13 +40,14 @@ impl WindowRoot {
 
     /// How much wider the window is than its content: by the sidebar's
     /// column, where the page row shows it beside the content. Polishing
-    /// draws a frame, so only until the window has drawn its own: from
-    /// then on its frames lay the row out.
+    /// draws a frame, so only until the window has drawn its own (from
+    /// then on its frames lay the row out), or when the sidebar came or
+    /// was shown since: it's sized in the same commit, before a frame.
     fn side(&self) -> f64 {
         if self.sidebar.get().is_none() {
             return 0.0;
         }
-        if !self.has_rendered() {
+        if self.sidebar_moved.replace(false) | !self.has_rendered() {
             self.window.polish_items();
         }
         self.window.real("mitsuamiSidebarWidth").max(0.0)
@@ -477,14 +478,16 @@ impl State {
         }
         let menu = self.menus.of(id);
         let drawer = drawer_qml(&menu, self.menus.modal.contains(&id));
-        // A window with a drawer has the app's menus in its text, which
-        // isn't kept compiled; one without is the same text every time.
-        let window = match &drawer {
-            Some(drawer) => QmlObject::load_once(&qml::window(Some(&drawer.qml)), None),
-            None => QmlObject::load(&qml::window(None)),
-        };
-        if let (Some(drawer), Some(object)) = (&drawer, window.object("globalDrawer")) {
+        // The window is the same text every time, kept compiled; its
+        // drawer has the app's menus in its text, compiled for it alone,
+        // in the window's overlay as `Wiring::install` makes one.
+        let window = QmlObject::load(&qml::window());
+        if let Some(drawer) = &drawer
+            && let Some(overlay) = window.object("overlay")
+        {
+            let object = QmlObject::load_once(&drawer.qml, Some(overlay));
             drawer.label(object);
+            window.set_object("globalDrawer", Some(object));
         }
         let host = window.child("mitsuamiHost").expect("windows have a content host");
         let root = Rc::new(WindowRoot {
@@ -506,6 +509,7 @@ impl State {
             min: Cell::new(None),
             height_locked: Cell::new(false),
             sidebar: Cell::new(None),
+            sidebar_moved: Cell::new(false),
             frame: Cell::new(None),
             framed: Cell::new(false),
             pending_frame: Cell::new(None),

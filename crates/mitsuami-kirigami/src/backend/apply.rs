@@ -104,6 +104,7 @@ impl State {
                     page.set_object("mitsuamiContent", Some(content));
                     root.window.set_object("mitsuamiSidebar", Some(page));
                     root.window.invoke("mitsuamiShowSidebar");
+                    root.sidebar_moved.set(true);
                     root.sidebar.set(Some((*child, page)));
                     // Again now the page has its row (`mitsuamiStack`), which
                     // sizes its column, and before the window grows by it.

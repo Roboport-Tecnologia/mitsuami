@@ -1,7 +1,7 @@
 //! The window and what's in it besides content: its sidebar, and toolbar items.
 
-/// `drawer` is the window's menus' global drawer, when it has menus: it has to
-/// be there from the start (see `Wiring::install` in `services.rs`).
+/// The window's menus' global drawer goes in its overlay once it's made (see
+/// `create_window`), compiled apart: its text changes with the menus.
 ///
 /// A modal window (`mitsuamiModal`) is a dialog, and Escape asks it to
 /// close, as a `QDialog`'s does: through `close()`, whose close event the
@@ -9,13 +9,11 @@
 /// macOS). Qt matches window shortcuts by `active`, which a dialog reports
 /// whenever its owner or another of its owner's dialogs has the keyboard,
 /// so the shortcut is on only while its window has it (`mitsuamiFocused`).
-pub(crate) fn window(drawer: Option<&str>) -> String {
+pub(crate) fn window() -> String {
     // One page, with no padding: its content item is the content host.
     // The page's title goes in Kirigami's toolbar above it.
-    let drawer = drawer.map(|qml| format!("globalDrawer: {qml}")).unwrap_or_default();
-    format!(
-        r#"
-Kirigami.ApplicationWindow {{
+    r#"
+Kirigami.ApplicationWindow {
     id: mitsuamiWindow
     // Kirigami's windows show themselves; the backend shows them after
     // their first layout, once modality is set: Qt ignores it on a
@@ -49,24 +47,24 @@ Kirigami.ApplicationWindow {{
     // while it's open.
     property bool mitsuamiBarWanted: false
     onMitsuamiSurfacesChanged: if (mitsuamiSurfaces > 0) mitsuamiBarWanted = true
-    Binding {{
+    Binding {
         target: mitsuamiWindow.globalDrawer; property: "isMenu"; value: false
         when: mitsuamiWindow.mitsuamiBarWanted; restoreMode: Binding.RestoreNone
-    }}
-    Binding {{
+    }
+    Binding {
         target: mitsuamiWindow.globalDrawer; property: "enabled"; value: false
         when: mitsuamiWindow.mitsuamiBarWanted; restoreMode: Binding.RestoreNone
-    }}
+    }
     // Kirigami's own Quit (Ctrl+Q closes the window) would take the bar's
     // Quit shortcut from the app's.
-    Binding {{
+    Binding {
         target: mitsuamiWindow.quitAction; property: "enabled"; value: false
         when: mitsuamiWindow.mitsuamiBarWanted; restoreMode: Binding.RestoreNone
-    }}
-    Binding {{
+    }
+    Binding {
         target: mitsuamiWindow.globalDrawer; property: "handleVisible"; value: false
         when: mitsuamiWindow.mitsuamiBarWanted; restoreMode: Binding.RestoreNone
-    }}
+    }
     // Full screen is the picture alone, as a video player's is: the bar is
     // taken down, and made again as the window leaves it. Taken down, not
     // hidden: with the bar's items hidden, their shortcuts, the actions'
@@ -79,71 +77,71 @@ Kirigami.ApplicationWindow {{
     onGlobalDrawerChanged: mitsuamiApplyMenuBar()
     // The bar's shortcuts (see `mitsuamiMakeMenuBar`), made with it.
     property var mitsuamiBarShortcuts: []
-    function mitsuamiApplyMenuBar() {{
+    function mitsuamiApplyMenuBar() {
         const old = menuBar
         for (const shortcut of mitsuamiBarShortcuts) shortcut.destroy()
         mitsuamiBarShortcuts = []
         menuBar = mitsuamiBarShown && globalDrawer ? mitsuamiMakeMenuBar(globalDrawer.actions) : null
         if (old) old.destroy()
-    }}
-    function mitsuamiMakeMenuBar(actions) {{
+    }
+    function mitsuamiMakeMenuBar(actions) {
         const make = (qml, parent) => Qt.createQmlObject("import QtQuick.Controls as QQC2\n" + qml, parent)
-        const bar = make("QQC2.MenuBar {{ }}", mitsuamiWindow)
-        const menu = title => {{
-            const m = make("QQC2.Menu {{ }}", bar)
+        const bar = make("QQC2.MenuBar { }", mitsuamiWindow)
+        const menu = title => {
+            const m = make("QQC2.Menu { }", bar)
             m.title = title
             // `popupType` is Qt 6.8's: before it, the menus are in the window
             if (m.popupType !== undefined) m.popupType = QQC2.Popup.Window
             return m
-        }}
+        }
         const keyed = []
-        const fill = (into, list) => {{
-            for (let i = 0; i < list.length; i++) {{
+        const fill = (into, list) => {
+            for (let i = 0; i < list.length; i++) {
                 const action = list[i]
-                if (action.separator) into.addItem(make("QQC2.MenuSeparator {{ }}", into))
-                else if (action.children && action.children.length > 0) {{
+                if (action.separator) into.addItem(make("QQC2.MenuSeparator { }", into))
+                else if (action.children && action.children.length > 0) {
                     const sub = menu(action.text)
                     fill(sub, action.children)
                     into.addMenu(sub)
-                }} else {{
+                } else {
                     into.addAction(action)
                     if (action.shortcut) keyed.push(action)
-                }}
-            }}
-        }}
+                }
+            }
+        }
         const roles = []
-        for (let i = 0; i < actions.length; i++) {{
+        for (let i = 0; i < actions.length; i++) {
             const action = actions[i]
-            if (action.children && action.children.length > 0) {{
+            if (action.children && action.children.length > 0) {
                 const top = menu(action.text)
                 fill(top, action.children)
                 bar.addMenu(top)
-            }} else roles.push(action)
-        }}
-        if (roles.length > 0 && bar.count > 0) {{
+            } else roles.push(action)
+        }
+        if (roles.length > 0 && bar.count > 0) {
             const first = bar.menuAt(0)
-            first.addItem(make("QQC2.MenuSeparator {{ }}", first))
+            first.addItem(make("QQC2.MenuSeparator { }", first))
             fill(first, roles)
-        }}
+        }
         // An action's shortcut follows the items that show it, here items
         // of the menus' own windows, which aren't the window with focus
         // while the menus are closed: Qt left Ctrl+Q to close the window
         // instead of running Quit. So the window has a shortcut of its own
         // for each, while the action's work in an open menu.
-        mitsuamiBarShortcuts = keyed.map(action => {{
-            const shortcut = Qt.createQmlObject("import QtQuick\nShortcut {{ }}", mitsuamiWindow)
+        mitsuamiBarShortcuts = keyed.map(action => {
+            const shortcut = Qt.createQmlObject("import QtQuick\nShortcut { }", mitsuamiWindow)
             shortcut.sequence = action.shortcut
             shortcut.enabled = Qt.binding(() => action.enabled)
             shortcut.activated.connect(() => action.trigger())
             return shortcut
-        }})
+        })
         return bar
-    }}
-    Shortcut {{
+    }
+    Shortcut {
         sequences: [StandardKey.Cancel]
         enabled: mitsuamiWindow.mitsuamiModal && mitsuamiWindow.mitsuamiFocused
         onActivated: mitsuamiWindow.close()
-    }}
+    }
     // The window's sidebar: a page ahead of the content's, as KDE's System
     // Settings has its categories. Side by side in a wide window, one at a
     // time in a narrow one, the sidebar first.
@@ -154,39 +152,38 @@ Kirigami.ApplicationWindow {{
     // Whether its page is in the row: the app can take it out
     // (`mitsuamiShown`), and put it back.
     property bool mitsuamiSidebarIn: false
-    function mitsuamiShowSidebar() {{
+    function mitsuamiShowSidebar() {
         mitsuamiSidebar.mitsuamiStack = pageStack
         if (mitsuamiSidebar.mitsuamiShown) mitsuamiAddSidebar()
-    }}
-    function mitsuamiAddSidebar() {{
+    }
+    function mitsuamiAddSidebar() {
         // `insertPage` pops the pages from its position on first, which
         // would take the content's: pushed after it, then moved ahead.
         pageStack.push(mitsuamiSidebar)
         pageStack.movePage(pageStack.depth - 1, 0)
         pageStack.currentIndex = pageStack.wideMode ? 1 : 0
         mitsuamiSidebarIn = true
-    }}
-    function mitsuamiApplySidebarShown() {{
+    }
+    function mitsuamiApplySidebarShown() {
         if (!mitsuamiSidebar || mitsuamiSidebar.mitsuamiShown === mitsuamiSidebarIn) return
-        if (mitsuamiSidebar.mitsuamiShown) {{
+        if (mitsuamiSidebar.mitsuamiShown) {
             mitsuamiAddSidebar()
-        }} else {{
+        } else {
             pageStack.removePage(mitsuamiSidebar)
             mitsuamiSidebarIn = false
-        }}
-    }}
-    function mitsuamiHideSidebar() {{
+        }
+    }
+    function mitsuamiHideSidebar() {
         if (mitsuamiSidebarIn) pageStack.removePage(mitsuamiSidebar)
         mitsuamiSidebarIn = false
         mitsuamiSidebar = null
-    }}
-    {drawer}
+    }
     // With the menu bar and no toolbar items, Kirigami's toolbar would show
     // only the window's title again, under the bar: it goes, as a KDE app
     // with a menu bar has no such row.
     pageStack.globalToolBar.style: mitsuamiBarWanted && mitsuamiContentPage.actions.length === 0
         ? Kirigami.ApplicationHeaderStyle.None : Kirigami.ApplicationHeaderStyle.Auto
-    pageStack.initialPage: Kirigami.Page {{
+    pageStack.initialPage: Kirigami.Page {
         id: mitsuamiContentPage
         objectName: "mitsuamiPage"
         padding: 0
@@ -195,26 +192,26 @@ Kirigami.ApplicationWindow {{
         // `mitsuamiAction` at `mitsuamiIndex`.
         property QtObject mitsuamiAction: null
         property int mitsuamiIndex: 0
-        function mitsuamiInsert() {{
+        function mitsuamiInsert() {
             const list = []
             for (let i = 0; i < actions.length; i++) list.push(actions[i])
             list.splice(mitsuamiIndex, 0, mitsuamiAction)
             actions = list
-        }}
-        function mitsuamiRemove() {{
+        }
+        function mitsuamiRemove() {
             const list = []
             for (let i = 0; i < actions.length; i++)
                 if (actions[i] !== mitsuamiAction) list.push(actions[i])
             actions = list
-        }}
-        Item {{
+        }
+        Item {
             objectName: "mitsuamiHost"
             anchors.fill: parent
-        }}
-    }}
-}}
+        }
+    }
+}
 "#
-    )
+    .to_string()
 }
 
 /// A window's sidebar: a page of `SubtitleDelegate`s (an `ItemDelegate`

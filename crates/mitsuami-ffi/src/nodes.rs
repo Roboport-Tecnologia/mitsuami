@@ -500,9 +500,11 @@ impl Beside {
     fn children(ui: &Ui, parent: NodeId, except: Option<NodeId>) -> Beside {
         let is_sidebar = |c: &NodeId| ui.kind(*c) == Some(WidgetKind::Sidebar);
         ui.core().with_children(parent, |children| {
-            // A sidebar goes last (see `rank`).
-            let last = children.iter().rev().find(|c| Some(**c) != except);
-            Beside { any: last.is_some(), sidebar: last.is_some_and(is_sidebar) }
+            // A sidebar may be anywhere among a window's children (a
+            // mounted window lists it first): it's looked for in them all.
+            let mut others = children.iter().filter(|c| Some(**c) != except);
+            let any = others.clone().next().is_some();
+            Beside { any, sidebar: others.any(is_sidebar) }
         })
     }
 

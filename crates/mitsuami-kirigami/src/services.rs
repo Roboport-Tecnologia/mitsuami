@@ -75,11 +75,9 @@ impl Wiring {
     }
 
     /// Puts the window's menus in an existing window: a global drawer of
-    /// its own. Kirigami's hamburger button warns about a binding loop when
-    /// a drawer or its actions arrive after the window is complete, so
-    /// windows get their drawer inline when they're created (see
-    /// [`drawer_qml`]); this is only for menus whose structure changes
-    /// later.
+    /// its own, made in the window's overlay, which it reads as it's made.
+    /// Windows get theirs as they're created (see [`drawer_qml`]); this is
+    /// for menus whose structure changes later.
     fn install(&self, root: &Rc<WindowRoot>, dialog: bool) {
         if let Some(old) = root.drawer.take() {
             root.window.set_object("globalDrawer", None);

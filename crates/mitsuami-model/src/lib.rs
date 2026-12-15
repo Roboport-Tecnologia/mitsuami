@@ -75,7 +75,7 @@ pub use resource::{Action, Resource, action, resource, resource_on};
 pub use row_store::RowStore;
 pub use store::{Store, provide_stores, use_store};
 pub use style::{Align, Display, FlexDirection, GridPlacement, Justify, Style, TextDirection, Track, repeat};
-pub use surface::{NativeSurface, SurfaceHandle, SurfaceSize};
+pub use surface::{NativeSurface, SurfaceHandle, SurfaceSize, WeakSurfaceHandle};
 pub use table::{Sort, Table, TableColumn, TableWithoutEach, TableWithoutKey};
 pub use tree::Tree;
 pub use tweak::Tweak;

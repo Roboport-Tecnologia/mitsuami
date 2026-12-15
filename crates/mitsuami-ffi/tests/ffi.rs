@@ -181,6 +181,12 @@ thread_local! {
     /// What a test does as the user changes the rows selected, inside the
     /// event.
     static ON_SELECTED: Hook = const { RefCell::new(None) };
+    /// The instance each echo's answer starts another echo in, if any.
+    static ECHO_AGAIN: std::cell::Cell<Option<MimiInstance>> = const { std::cell::Cell::new(None) };
+    /// Whether a `mimiEchoLaterTEST` call is under way, and how many
+    /// answers came inside one.
+    static IN_ECHO: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static ECHOED_INSIDE: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
 /// Keeps the bytes of the `count` paths at `paths`.
@@ -416,6 +422,17 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
             echo::MIMI_TYPE_EVENT_DATA_ECHOED_TEST => {
                 let e = cast!(echo::MimiEventDataEchoedTEST);
                 ANSWERED.with(|a| a.borrow_mut().push(e.request));
+                if IN_ECHO.get() {
+                    ECHOED_INSIDE.set(ECHOED_INSIDE.get() + 1);
+                }
+                if let Some(instance) = ECHO_AGAIN.get() {
+                    IN_ECHO.set(true);
+                    let mut request = MimiRequest(0);
+                    let again = c"again".as_ptr() as *mut c_void;
+                    let result = echo::mimiEchoLaterTEST(instance, MimiNode::NULL, 11, again, &mut request);
+                    IN_ECHO.set(false);
+                    assert_eq!(result, MIMI_SUCCESS);
+                }
                 format!("echoed {} outcome {} value {}", tag(e.userData), e.outcome, e.value as i32)
             }
             other => format!("event {other}"),
@@ -2035,7 +2052,7 @@ async fn images_take_pixels_files_and_vector_icons(app: TestApp) {
     );
     // And an arc so large it would become hundreds of millions of curves,
     // or a number past an f32.
-    for data in [c"M0 0 A1e50 1e50 0 1 0 1 0", c"M0 0L1e39 0Z", c"M0 0h-2000000"] {
+    for data in [c"M0 0 A1e50 1e50 0 1 0 1 0", c"M0 0L1e39 0Z", c"M0 0h-2000000", c"M0 0a5 5 0 112000000 5"] {
         assert_eq!(unsafe { mimiSetVectorIcon(icon, data.as_ptr(), std::ptr::null()) }, MIMI_ERROR_VALIDATION_FAILURE);
         assert!(last_message().contains("[MIMI-SetVectorIcon-pathData-syntax]"));
     }
@@ -2043,6 +2060,10 @@ async fn images_take_pixels_files_and_vector_icons(app: TestApp) {
         unsafe { mimiSetVectorIcon(icon, c"M0 0A1e6 1e6 0 0 1 .5.5z".as_ptr(), std::ptr::null()) },
         MIMI_SUCCESS
     );
+    // An arc's flags are a digit each, glued to what follows or not.
+    for data in [c"M0 0a5 5 0 1110000 5z", c"M0 0a5 5 0 1 1 5 5 5 5 0 0110 0z"] {
+        assert_eq!(unsafe { mimiSetVectorIcon(icon, data.as_ptr(), std::ptr::null()) }, MIMI_SUCCESS, "{data:?}");
+    }
     // So is a size that's infinite as the f32 it becomes.
     assert_eq!(mimiSetNumberProperty(icon, MIMI_NUMBER_PROPERTY_ICON_SIZE, 1e39), MIMI_ERROR_VALIDATION_FAILURE);
     assert_eq!(mimiSetNumberProperty(icon, MIMI_NUMBER_PROPERTY_ICON_SIZE, 32.0), MIMI_SUCCESS);
@@ -3305,6 +3326,27 @@ async fn an_extensions_request_answers_once_like_the_cores(app: TestApp) {
     assert_eq!(result, MIMI_ERROR_FUNCTION_UNSUPPORTED);
 }
 
+/// An extension's request made by a cancelled answer as the instance ends
+/// is answered too, never inside the call that makes it, and a chain that
+/// never ends doesn't keep the instance from ending.
+#[mitsuami_test::test(headless)]
+async fn requests_made_as_the_instance_ends_answer_after_their_call(app: TestApp) {
+    let instance = Instance::attach_with_echo(app.ui());
+    let mut request = MimiRequest(0);
+    let first = c"first".as_ptr() as *mut c_void;
+    let result = unsafe { echo::mimiEchoLaterTEST(instance.0, MimiNode::NULL, 11, first, &mut request) };
+    assert_eq!(result, MIMI_SUCCESS);
+    app.settle().await;
+    ECHO_AGAIN.set(Some(instance.0));
+    ECHOED_INSIDE.set(0);
+    assert_eq!(host::detach(instance.0), MIMI_SUCCESS);
+    ECHO_AGAIN.set(None);
+    let heard = heard();
+    assert_eq!(heard.first().map(String::as_str), Some("echoed first outcome 1 value -1"));
+    assert!(heard.len() > 16 && heard[1..].iter().all(|h| h == "echoed again outcome 1 value -1"), "{heard:?}");
+    assert_eq!(ECHOED_INSIDE.get(), 0, "an answer came inside the call that made it");
+}
+
 #[mitsuami_test::test]
 async fn timers_fire_until_destroyed_and_posts_come_back(app: TestApp) {
     let instance = Instance::attach(app.ui());
@@ -3441,10 +3483,13 @@ async fn translations_follow_the_language(app: TestApp) {
     // and what was set stays.
     let deep = CString::new(format!("deep = {}\n", "{".repeat(100_000))).unwrap();
     let calls = CString::new(format!("calls = {{ {}\n", "F(".repeat(100_000))).unwrap();
+    // The parser gives up on `broken` and reads `next`'s quote as text.
+    let after = CString::new(format!("broken = {{ $x\nnext = \"{}\"\n", "{".repeat(100_000))).unwrap();
     for (source, check) in [
         (c"broken = { $x\n".as_ptr(), "[MIMI-SetLocales-locales-source-fluent]"),
         (deep.as_ptr(), "[MIMI-SetLocales-locales-source-fluent]"),
         (calls.as_ptr(), "[MIMI-SetLocales-locales-source-fluent]"),
+        (after.as_ptr(), "[MIMI-SetLocales-locales-source-fluent]"),
     ] {
         let bad = [locales[0], MimiLocale { language: c"fr".as_ptr(), source }];
         assert_eq!(
@@ -3459,11 +3504,19 @@ async fn translations_follow_the_language(app: TestApp) {
     );
     assert!(last_message().contains("[MIMI-SetLocales-fallbackLanguage-tag]"));
     assert_eq!(get(c"greeting", &name).replace(['\u{2068}', '\u{2069}'], ""), "Hello, Ana!");
-    // Braces as Fluent writes them in text, and in comments, aren't nesting.
-    let literal = CString::new(format!("# {}\nbraces = {}\n", "{".repeat(100), "{\"{\"}".repeat(100))).unwrap();
+    // Braces as Fluent writes them in text, in comments and in one string
+    // literal, aren't nesting.
+    let literal = CString::new(format!(
+        "# {}\nbraces = {}\nquoted = {{ \"{}\" }}\n",
+        "{".repeat(100),
+        "{\"{\"}".repeat(100),
+        "{(".repeat(100)
+    ))
+    .unwrap();
     let braces = [MimiLocale { language: c"en-US".as_ptr(), source: literal.as_ptr() }];
     assert_eq!(unsafe { mimiSetLocales(instance.0, 1, braces.as_ptr(), std::ptr::null()) }, MIMI_SUCCESS);
     assert_eq!(get(c"braces", &[]), "{".repeat(100));
+    assert_eq!(get(c"quoted", &[]), "{(".repeat(100));
     warnings();
 }
 

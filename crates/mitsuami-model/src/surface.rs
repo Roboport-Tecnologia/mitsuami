@@ -2,7 +2,7 @@
 //! its own GPU API, from any thread.
 
 use std::fmt;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 
 use raw_window_handle::{
     DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle, WindowHandle,
@@ -72,6 +72,30 @@ impl SurfaceHandle {
     /// Returns whether it changed.
     pub fn set_size(&self, size: SurfaceSize) -> bool {
         let mut current = self.size.lock().unwrap();
+        let changed = *current != size;
+        *current = size;
+        changed
+    }
+
+    /// For backends that report the size but don't own the surface: a
+    /// handle that keeps it current without keeping the surface alive.
+    pub fn downgrade(&self) -> WeakSurfaceHandle {
+        WeakSurfaceHandle { size: Arc::downgrade(&self.size) }
+    }
+}
+
+/// A [`SurfaceHandle`]'s size, for a backend to keep current while the
+/// app holds the handle; once the last handle goes, it sets nothing.
+#[derive(Clone)]
+pub struct WeakSurfaceHandle {
+    size: Weak<Mutex<SurfaceSize>>,
+}
+
+impl WeakSurfaceHandle {
+    /// As [`SurfaceHandle::set_size`], while a handle lives.
+    pub fn set_size(&self, size: SurfaceSize) -> bool {
+        let Some(cell) = self.size.upgrade() else { return false };
+        let mut current = cell.lock().unwrap();
         let changed = *current != size;
         *current = size;
         changed

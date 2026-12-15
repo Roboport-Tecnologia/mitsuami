@@ -319,9 +319,12 @@ thread_local! {
     /// The requests each node's end cancels, by node, until they're
     /// answered.
     static OF_NODE: RefCell<HashMap<u64, Vec<u64>>> = RefCell::new(HashMap::new());
-    /// Whether requests made now are answered at once ([`cancel_all`]'s
-    /// last round).
+    /// Whether requests made now are only queued to be cancelled
+    /// ([`cancel_all`]'s last round).
     static REFUSING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Those requests' cancelled answers, which `cancel_all` sends once the
+    /// calls that made them have returned.
+    static LATE: RefCell<Vec<Box<dyn FnOnce()>>> = RefCell::new(Vec::new());
 }
 
 /// Cancels request `id` when `node` goes, as the app's cancelling would.
@@ -373,8 +376,8 @@ pub(crate) fn cancel_all() {
     // A cancelled answer may start another request (an extension's can't
     // be refused as the instance ends): those are cancelled too, but only
     // for so many rounds, so one that always starts another can't keep
-    // the run from ending. In the last, what's made is answered at once,
-    // so none is left without its answer.
+    // the run from ending. In the last, what's made is queued and
+    // answered after its call returns, never inside it.
     struct Last(bool);
     impl Drop for Last {
         fn drop(&mut self) {
@@ -389,7 +392,7 @@ pub(crate) fn cancel_all() {
         let mut pending: Vec<(u64, Pending)> =
             STATE.with(|s| s.borrow_mut().as_mut().map(|s| s.requests.drain().collect()).unwrap_or_default());
         if pending.is_empty() {
-            return;
+            break;
         }
         pending.sort_by_key(|(id, _)| *id);
         for (id, mut p) in pending {
@@ -399,6 +402,18 @@ pub(crate) fn cancel_all() {
             p.answer_cancelled(id);
         }
     }
+    // Those answers may queue more: as many rounds again, then what's left
+    // is dropped unanswered, the end of a chain that would never end.
+    for _ in 0..16 {
+        let late = LATE.with(|l| std::mem::take(&mut *l.borrow_mut()));
+        if late.is_empty() {
+            return;
+        }
+        for answer in late {
+            answer();
+        }
+    }
+    LATE.with(|l| l.borrow_mut().clear());
 }
 
 /// Puts the request's handle where the app asked for it, if it did.
@@ -660,12 +675,14 @@ pub(crate) fn extension_request<T: 'static>(
     answer: impl FnOnce(MimiRequest, *mut c_void, MimiRequestOutcome, Option<T>) + 'static,
 ) {
     type Answer<T> = Box<dyn FnOnce(MimiRequest, *mut c_void, MimiRequestOutcome, Option<T>)>;
-    // Made by the instance's end's last answers: answered now, cancelled,
-    // inside the call that makes it, rather than never.
+    // Made by the instance's end's last answers: cancelled, after this
+    // call returns, rather than never.
     if REFUSING.get() {
         let id = next_handle();
         give(request, id);
-        answer(MimiRequest(id), user, MIMI_REQUEST_OUTCOME_CANCELLED, None);
+        LATE.with(|l| {
+            l.borrow_mut().push(Box::new(move || answer(MimiRequest(id), user, MIMI_REQUEST_OUTCOME_CANCELLED, None)))
+        });
         return;
     }
     let answer: Rc<RefCell<Option<Answer<T>>>> = Rc::new(RefCell::new(Some(Box::new(answer))));

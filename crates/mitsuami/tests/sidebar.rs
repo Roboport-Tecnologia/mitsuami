@@ -598,4 +598,42 @@ async fn a_double_click_activates_an_item(app: TestApp) {
     assert_eq!(*log.borrow(), ["start Beta"]);
 }
 
+/// A window's sidebar node replaced: the new one is the window's sidebar,
+/// the old one out, kept for the caller as the core keeps what it takes out.
+#[mitsuami_test::test(headless)]
+async fn its_node_can_be_replaced(app: TestApp) {
+    // The views' own Ui, which is the C calls' with `MITSUAMI_CALLS=1`.
+    struct Grab<V>(Rc<RefCell<Option<Ui>>>, V);
+    impl<V: View> View for Grab<V> {
+        fn build(self, ui: &Ui) -> NodeId {
+            *self.0.borrow_mut() = Some(ui.clone());
+            self.1.build(ui)
+        }
+    }
+    let page = signal(Page::General);
+    let grabbed = Rc::new(RefCell::new(None));
+    let g = grabbed.clone();
+    app.mount(move || Grab(g.clone(), settings(page)));
+    let ui = grabbed.borrow().clone().expect("built");
+    let old = sidebar(&app).expect("a sidebar");
+    let window = app.window();
+    // The sidebar last, where a window's goes: the new one is put in
+    // while the old one is still there unless the old one leaves first.
+    let mut children: Vec<NodeId> = ui.children(window).into_iter().filter(|c| *c != old).collect();
+    children.push(old);
+    ui.set_children(window, children.clone());
+    let new = ui.create(WidgetKind::Sidebar, Vec::new());
+    for child in &mut children {
+        if *child == old {
+            *child = new;
+        }
+    }
+    ui.set_children(window, children);
+    app.settle().await;
+    assert_eq!(sidebar(&app), Some(new));
+    assert!(ui.children(window).contains(&new));
+    assert!(ui.exists(old) && ui.parent(old).is_none());
+    ui.destroy(old);
+}
+
 mitsuami_test::main!();

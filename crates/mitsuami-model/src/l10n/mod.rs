@@ -128,8 +128,10 @@ const MAX_NESTING: usize = 64;
 /// or calls (`F(G(…))`) past [`MAX_NESTING`], as Fluent's grammar reads
 /// them: braces in comments and string literals don't nest, nor do
 /// parentheses in text. Where a broken file leaves the two reading it
-/// differently, this one counts more, never fewer: what a string literal
-/// holds counts while it lasts.
+/// differently, this one counts more, never fewer: once an entry may have
+/// been left unfinished (a line starts one while a placeable is open, and
+/// the parser skips to it), what a string literal holds counts too, as the
+/// parser may be reading it as text.
 fn check_nesting(source: &str) -> Result<(), String> {
     #[derive(Clone, Copy, PartialEq)]
     enum In {
@@ -144,6 +146,7 @@ fn check_nesting(source: &str) -> Result<(), String> {
     // A string literal's openers so far: it ends at its quote or its line.
     let mut literal: Option<usize> = None;
     let (mut escaped, mut comment, mut line_start, mut previous) = (false, false, true, '\n');
+    let mut unsure = false;
     let deep = |depth: usize| {
         (depth > MAX_NESTING).then(|| format!("it nests placeables or calls more than {MAX_NESTING} deep"))
     };
@@ -160,7 +163,7 @@ fn check_nesting(source: &str) -> Result<(), String> {
                 _ if escaped => escaped = false,
                 '\\' => escaped = true,
                 '"' => literal = None,
-                '{' | '(' => {
+                '{' | '(' if unsure => {
                     *openers += 1;
                     if let Some(why) = deep(stack.len() + *openers) {
                         return Err(why);
@@ -171,6 +174,9 @@ fn check_nesting(source: &str) -> Result<(), String> {
             continue;
         }
         let top = stack.last().copied();
+        if starts && top.is_some() && (c.is_ascii_alphabetic() || c == '-' || c == '#') {
+            unsure = true;
+        }
         match (top, c) {
             (None, '#') if starts => comment = true,
             (Some(In::Expression | In::Call), '"') => literal = Some(0),

@@ -99,6 +99,9 @@ pub(crate) struct WindowRoot {
     height_locked: Cell<bool>,
     /// Its sidebar's node and page, while it has one.
     sidebar: Cell<Option<(NodeId, QmlObject)>>,
+    /// Its sidebar came or was shown or hidden since its column was last
+    /// laid out: its width is stale until the window polishes.
+    sidebar_moved: Cell<bool>,
     /// Its restored frame, as last reported or as the app set it.
     frame: Cell<Option<mitsuami_core::WindowFrame>>,
     /// The app's frame placed it: shown, it isn't centred.

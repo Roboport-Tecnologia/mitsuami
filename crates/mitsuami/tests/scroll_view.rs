@@ -6,7 +6,7 @@ use mitsuami::core::UiCore;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use mitsuami::core::{Insets, Prop, ScrollAxes};
+use mitsuami::core::{Insets, Prop, ScrollAxes, WidgetKind};
 use mitsuami::prelude::*;
 use mitsuami_test::prelude::*;
 
@@ -162,6 +162,33 @@ async fn a_tweak_runs_on_the_native_scroll_view_after_its_props(app: TestApp) {
     bars.set(true);
     app.settle().await;
     assert_eq!(log.borrow().last(), Some(&true));
+}
+
+/// Its content node replaced: the new one is in, the old one out, kept for
+/// the caller as the core keeps what it takes out.
+#[mitsuami_test::test(headless)]
+async fn its_content_node_can_be_replaced(app: TestApp) {
+    // The views' own Ui, which is the C calls' with `MITSUAMI_CALLS=1`.
+    struct Grab(Rc<RefCell<Option<Ui>>>, ScrollView);
+    impl View for Grab {
+        fn build(self, ui: &Ui) -> NodeId {
+            *self.0.borrow_mut() = Some(ui.clone());
+            self.1.build(ui)
+        }
+    }
+    let grabbed = Rc::new(RefCell::new(None));
+    let g = grabbed.clone();
+    app.mount(move || Grab(g.clone(), ScrollView::new().height(100).test_id("scroller").children(rows(20))));
+    let ui = grabbed.borrow().clone().expect("built");
+    let scroller = app.get_by_test_id("scroller").id();
+    let old = ui.children(scroller);
+    assert_eq!(old.len(), 1, "one content node");
+    let new = ui.create(WidgetKind::Container, Vec::new());
+    ui.set_children(scroller, vec![new]);
+    app.settle().await;
+    assert_eq!(ui.children(scroller), [new]);
+    assert!(ui.exists(old[0]) && ui.parent(old[0]).is_none());
+    ui.destroy(old[0]);
 }
 
 mitsuami_test::main!();

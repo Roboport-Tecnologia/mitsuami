@@ -128,6 +128,12 @@ impl State {
         for window in windows {
             let node = &self.nodes[&window];
             let frame = WindowFrame { position: node.position, size: restored_size(node) };
+            // One whose content sets its height has none until that content
+            // is laid out. A platform's window always has a size, and
+            // reports it once it does.
+            if frame.size.width <= 0.0 || frame.size.height <= 0.0 {
+                continue;
+            }
             if find_prop!(node.props, Frame) != Some(frame) {
                 self.set_prop(window, Prop::Frame(frame));
                 self.emit(window, UiEvent::FrameChanged(frame));

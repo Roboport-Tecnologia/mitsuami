@@ -143,17 +143,30 @@ const MAX_NUMBER: f64 = 1e6;
 
 /// The numbers in path data, as SVG writes them (`-1.5e3`, `.5.5` is two),
 /// with whatever isn't one skipped: the parser says what's wrong with that.
+/// An arc's two flags are a digit each, so may be glued to what follows
+/// (`a5 5 0 1110 5` is flags 1 and 1, then 10 and 5), as the parser reads them.
 fn numbers(data: &str) -> impl Iterator<Item = f64> + '_ {
     let bytes = data.as_bytes();
     let mut at = 0;
+    // The command the numbers are for, and how many it has had.
+    let (mut command, mut index) = (0u8, 0usize);
     std::iter::from_fn(move || {
         let digit = |i: usize| bytes.get(i).is_some_and(u8::is_ascii_digit);
         loop {
             while at < bytes.len() && !matches!(bytes[at], b'0'..=b'9' | b'.' | b'+' | b'-') {
+                if bytes[at].is_ascii_alphabetic() {
+                    (command, index) = (bytes[at], 0);
+                }
                 at += 1;
             }
             if at >= bytes.len() {
                 return None;
+            }
+            // An arc has seven numbers, its fourth and fifth the flags.
+            if matches!(command, b'a' | b'A') && matches!(index % 7, 3 | 4) && matches!(bytes[at], b'0' | b'1') {
+                at += 1;
+                index += 1;
+                return Some(f64::from(bytes[at - 1] - b'0'));
             }
             let start = at;
             if matches!(bytes[at], b'+' | b'-') {
@@ -188,6 +201,7 @@ fn numbers(data: &str) -> impl Iterator<Item = f64> + '_ {
                     at = end;
                 }
             }
+            index += 1;
             return Some(data[start..at].parse().unwrap_or(f64::INFINITY));
         }
     })

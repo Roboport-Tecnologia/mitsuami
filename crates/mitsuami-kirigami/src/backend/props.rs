@@ -581,6 +581,7 @@ impl State {
             && let Some(Widget::Window { root }) = node.parent.and_then(|p| self.nodes.get(&p)).map(|p| &p.widget)
         {
             root.window.invoke("mitsuamiApplySidebarShown");
+            root.sidebar_moved.set(true);
             let size = root.size.get();
             if !size.is_empty() {
                 root.resize_to(size);
