@@ -10,7 +10,7 @@ Meson, pkg-config and make, with C and C++ wrappers over these calls
 (`mitsuami_helpers.h`, `mitsuami.hpp`). Bindings for other languages
 start from it too: [mitsuamia](https://github.com/Roboport-Tecnologia/mitsuamia),
 C#'s, binds libmitsuami's library and generates its wrappers from the
-registry below. Read on to write a binding, or an extension.
+registry below. Read on to write a binding, or a plug-in.
 
 mitsuami's C API, for C and for bindings to other languages. It's designed
 after Vulkan's and OpenXR's (`DESIGN.md` says how and why): an instance runs
@@ -61,15 +61,20 @@ header has a `PFN_` type for every function, for
   every enum's 0 is its default. Enums that pick something (a kind, a
   property) start at 1, so a forgotten field fails instead of meaning the
   first one.
-- **Handles.** `MimiInstance` and `MimiNode`, each its own pointer type on
-  64-bit targets, `MIMI_NULL_HANDLE` for none. A node's id is never reused:
-  a destroyed node's handle is `MIMI_ERROR_HANDLE_INVALID`, never another
-  node.
+- **Handles.** `MimiInstance`, `MimiNode`, `MimiTimer`, `MimiRequest`,
+  `MimiSurface` and `MimiCanvas`, each its own pointer type on 64-bit
+  targets, `MIMI_NULL_HANDLE` for none. An id is never reused, in the
+  process: a destroyed object's handle is `MIMI_ERROR_HANDLE_INVALID`,
+  never another object.
 - **Threads.** Every call is on the thread that made the instance (the
-  main thread: macOS requires it), except `mimiGetApiVersion`,
-  `mimiGetToolkit`, `mimiResultToString` and
-  `mimiEnumerateInstanceExtensionProperties`.
-  Others fail with `MIMI_ERROR_WRONG_THREAD`.
+  main thread: macOS requires it), except those the registry marks
+  `thread="any"` (`DESIGN.md` §11): posting (`mimiPostEvent`,
+  `mimiPostCallback`), a GPU surface's acquiring, releasing and queries,
+  `mimiIsExtensionEnabled`, `mimiSubmitDebugMessage`, and those that need
+  no instance (`mimiGetApiVersion`, `mimiGetToolkit`,
+  `mimiResultToString`, `mimiEnumerateInstanceExtensionProperties`,
+  `mimiRegisterExtension`, `mimiLoadExtensionLibrary`). Others fail with
+  `MIMI_ERROR_WRONG_THREAD`.
 - **Strings** go in as UTF-8, NUL-terminated `const char *` (NULL is
   empty); paths are the platform's own bytes instead (on Unix as they
   are, on Windows WTF-8), marked so in their docs. Strings come out by
@@ -83,8 +88,13 @@ header has a `PFN_` type for every function, for
   `MimiEventDataNodeHeader` does: the node, and the `userData` it was made
   with. `mimiGetEventNode` gives that for any event (`MIMI_NULL_HANDLE`
   for one about none), so an app that keeps an object per node can pass
-  each event on to its object without a case per type. Strings in an event live until the callback
-  returns.
+  each event on to its object without a case per type; `mimiGetEventRequest`
+  does the same for a request's answer. Strings in an event live until
+  the callback returns. The callback and a node's `userData` are the
+  app's: what makes controls for it (a plug-in, a wrapper library) hears
+  through listeners of its own instead (`mimiAddNodeListener`,
+  `mimiAddInstanceListener`, `mimiSetRequestListener`,
+  `mimiSetTimerListener`, `mimiSetMenuListener`, `mimiPostCallback`).
 - **Lifetimes.** A node's `userData` is the app's until the node is gone:
   every node that goes (destroyed by the app, with its parent, or with the
   instance's run) sends `MIMI_TYPE_EVENT_DATA_NODE_DESTROYED` with it, the
@@ -228,17 +238,20 @@ instance per user session, running without windows, the debug messenger,
 `mimiDestroyInstance`, `mimiGetApiVersion`, `mimiGetToolkit` (which
 toolkit the library was built for, as Rust's `platform!` arms name them),
 `mimiEnumerateInstanceExtensionProperties`, `mimiResultToString`,
-`mimiGetPlatformMetrics`, `MIMI_TYPE_EVENT_DATA_REOPENED`.
+`mimiGetPlatformMetrics`, `mimiGetInstanceTime` (the clock its timers run
+by, a test's own in a test), `MIMI_TYPE_EVENT_DATA_REOPENED`.
 
 **Nodes and the tree.** `mimiCreateNode` by `MimiNodeKind`, its text, its
 `parent` and a chained `MimiLayoutInfo` in one call; `mimiCreateWindow`,
 `mimiCreateScrollView` (with its content); `mimiAppendChildren` (all or
-none), `mimiInsertChild`, `mimiDestroyNode`, `mimiIsNodeValid`,
-`mimiGetParent`, `mimiEnumerateChildren`, `mimiGetNodeKind`,
-`mimiGetNodeInstance`, `mimiSetNodeDebugName`. The tree stays one the
+none), `mimiInsertChild`, `mimiDetachNode` (out of its tree, kept),
+`mimiDestroyNode`, `mimiIsNodeValid`, `mimiGetParent`,
+`mimiEnumerateChildren`, `mimiGetNodeKind`, `mimiGetNodeInstance`,
+`mimiSetNodeUserData`, `mimiSetNodeDebugName`. The tree stays one the
 platforms can show: only containers hold nodes, a scroll view one, a tab
 view page containers, a window its content, toolbar items and one
-sidebar. Once a node is destroyed, nothing more is heard of it but its
+sidebar. A `MIMI_NODE_KIND_FRAGMENT` groups nodes with no node of the
+platform's: its children show among its parent's. Once a node is destroyed, nothing more is heard of it but its
 `NODE_DESTROYED`.
 
 **Properties**, by kind of value, each with its enum of what it sets:
@@ -248,24 +261,35 @@ property names: `MimiTextStyle`, `MimiButtonRole`…),
 `mimiSetColorProperty` (the platform's colours, which follow dark mode, or
 fixed ones), `mimiSetStringsProperty`, `mimiSetIndexProperty`, and
 `mimiSetSuggestions`, `mimiSetKeys`, `mimiSetA11yRole`,
-`mimiSetA11yLabelledBy`.
+`mimiSetA11yLabelledBy`. Every one is read back by its getter
+(`mimiGetTextProperty`… `mimiGetNumberRange`, `mimiGetSuggestionCount`,
+`mimiGetKeys`, `mimiGetA11yRole`…), as it was set or as the platform
+changed it. A slider's or number input's value stays within its range:
+a range that leaves it out moves it in, with no change event. Colours are
+made with `mimiColorSemantic` or `mimiColorRgba`.
 
 **Layout.** `mimiSetLayout` changes the fields its `mask` names
 (direction, wrapping, gaps, padding, margins, sizes, aspect ratio, grow
 and shrink, alignment, position, a grid's tracks, a grid child's rows,
-columns and place across its cell, hidden) and leaves the rest.
-`mimiGetNodeFrame` says where a node was laid out. Lengths are points,
-the platform's spacings, percentages, font sizes, natural sizes or grid
-fractions (`mimiLengthPoints`, `mimiLengthSpacing`…).
+columns and place across its cell, display, line alignment, hidden)
+and leaves the rest; `mimiGetLayout` and `mimiGetGridTracks` read it
+back. `mimiGetNodeFrame` says where a node was laid out. Lengths are
+points, the platform's spacings, percentages, font sizes (`em`, `rem`),
+shares of the window (`vw`, `vh`, `vmin`, `vmax`), natural sizes, least
+and most content, or grid fractions, each with a helper
+(`mimiLengthPoints`, `mimiLengthSpacing`, `mimiLengthEm`,
+`mimiLengthVw`, `mimiLengthFr`…).
 
-**Windows.** Their size, least size and restored frame,
-`mimiPresentWindow`, `mimiCenterWindow`, `mimiGetWorkArea`,
+**Windows.** `mimiSetWindowSize`, `mimiGetWindowSize`,
+`mimiSetWindowMinSize`, `mimiGetWindowFrame` and `mimiSetWindowFrame`
+(to restore where it was), `mimiPresentWindow`, `mimiCenterWindow`, `mimiGetWorkArea`,
 `mimiSetWindowModal`, and the events of their closing, resizing, moving,
 activation, full screen and maximizing.
 
 **Focus, keys and scrolling.** `mimiFocusNode`, `mimiGetFocusedNode`,
 `mimiSelectText`, `mimiSetTabIndex`, `mimiScrollTo`, `mimiScrollIntoView`,
-`mimiGetScrollOffset`, `mimiGetVisibleRect`, `mimiGetTextAreaInsets`,
+`mimiGetScrollOffset`, `mimiGetVisibleRect`, the axes a scroll view
+scrolls (`MIMI_ENUM_PROPERTY_SCROLL_AXES`), `mimiGetTextAreaInsets`,
 `mimiKeyCodeToString`, `mimiCountGraphemes`.
 
 **Images and icons.** `MIMI_TEXT_PROPERTY_IMAGE_FILE` for a file,
@@ -281,8 +305,8 @@ it, calls that destroy nodes or change rows fail. `mimiCreateList` and
 `mimiSetRows`, or a few rows in or out with `mimiInsertRows` and
 `mimiRemoveRows` (which cost those rows, not the list's);
 `mimiCreateTable`, with typed columns and `pfnBuildCell` for each cell,
-`mimiSetTableSort`, `mimiSetTableColumnTitle` and the
-`TABLE_SORT_CHANGED` event; `mimiCreateTree`, its rows given per parent
+`mimiSetTableSort` (`MIMI_SORT_ORDER_NONE` for none), `mimiGetTableSort`,
+`mimiSetTableColumnTitle` and the `TABLE_SORT_CHANGED` event; `mimiCreateTree`, its rows given per parent
 (`mimiSetTreeRoots`, `mimiSetTreeChildren`, as they're read), with
 `mimiSetTreeRowLoading`, `mimiSetTreeExpanded`, `mimiGetTreeExpanded`
 and the `TREE_ROW_EXPANDED_CHANGED` event; for any of the three,
@@ -327,7 +351,8 @@ as the instance's end does for requests still waiting: `mimiShowAlert`,
 `mimiShowOpenFileDialog`, `mimiShowSaveFileDialog`,
 `mimiRequestClipboardText`, `mimiSetClipboardText`, `mimiLaunch`,
 `mimiMoveToTrash`, `mimiShowNotification`, `mimiCaptureWindow`; and
-`mimiWithdrawNotification`, `mimiShowFatalError`.
+`mimiWithdrawNotification`, `mimiShowFatalError`. `mimiGetEventRequest`
+gives any answer's request, handle and `userData`.
 
 **Timers and threads.** `mimiCreateTimer` (`MIMI_TYPE_EVENT_DATA_TIMER_FIRED`
 until `mimiDestroyTimer`; `mimiGetTimerUserData`), and `mimiPostEvent`,
@@ -337,27 +362,30 @@ from any thread, for `MIMI_TYPE_EVENT_DATA_POSTED` on the instance's.
 `mimiGetLanguage`, `mimiTranslate`, and `MIMI_TYPE_EVENT_DATA_LANGUAGE_CHANGED`.
 
 **Menus.** `mimiSetMenu` (a context menu, a button's menu), `mimiSetMenuBar`
-(the app's or a window's), `mimiSetTray`, `mimiRemoveTray`,
-`mimiGetTrayShown`; every chosen item is
+(the app's or a window's), `mimiSetTray` (its icon a file or bytes, with
+a dark variant), `mimiRemoveTray`, `mimiGetTrayShown`. Items are plain,
+checked or radio, separators and submenus; every chosen item is
 `MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN`, and a menu built as it opens is
 set during `MIMI_TYPE_EVENT_DATA_MENU_OPENING`.
 
 **Files and sizes.** `mimiSetFileDrop`, and `MIMI_BOOL_PROPERTY_REPORTS_SIZE`
 for `MIMI_TYPE_EVENT_DATA_NODE_RESIZED`.
 
-**Extensions.** A library is the core and the extensions its crate
-lists: `pub use mitsuami_ffi::*; mitsuami_ffi::extensions![...];`
-(libmitsuami's are ours; mitsuami-ffi alone isn't a shared library). An
-app lists them with `mimiEnumerateInstanceExtensionProperties` and
-enables those it needs in its instance's create info, with what each
-requires; a function of one that isn't enabled is
+**Extensions.** An app lists those its library has with
+`mimiEnumerateInstanceExtensionProperties` and enables the ones it needs
+in its instance's create info; a function of one that isn't enabled is
 `MIMI_ERROR_FUNCTION_UNSUPPORTED`. `mimiGetInstanceProcAddr` gives any
 function by name, for bindings that load the library at run time and for
-functions a library may not have. An extension is written with
-`mitsuami_ffi::extend`. Ours, each with its own header:
+functions a library may not have. There are two kinds (`DESIGN.md` §10).
 
-- `MIMI_ROP_extras`, mitsuami-extras' widgets, in mitsuami-extras.
-- Native views and tweaks, mitsuami-ffi-platform's:
+*In the library*, the core's own, which reach into the backends:
+mitsuami-ffi-platform's, written with `mitsuami_ffi::extend` and listed
+by the crate that makes the library
+(`mitsuami_ffi::extensions![; mitsuami_ffi_platform::EXTENSIONS]`;
+libmitsuami's is ours, as mitsuami-ffi alone isn't a shared library).
+Each with its own header:
+
+- Native views and tweaks, one per toolkit (`mimiGetToolkit` says which):
   - `MIMI_ROP_gtk_native`;
   - `MIMI_ROP_qt_native`: QML (`mimiLoadQmlROP`), a property's setters
     and getters, and finding an object;
@@ -368,6 +396,22 @@ functions a library may not have. An extension is written with
 - A GPU surface's handles: `MIMI_ROP_wayland_surface`, `_xlib_surface`,
   `_xcb_surface`, `_appkit_surface`, `_win32_surface`.
 - `MIMI_ROP_testing`, for tests (below).
+
+*Plug-ins*, every other: a library of its own, written against this API
+alone and loaded by any library that has it, as `MIMI_ROP_extras`
+(mitsuami-extras' widgets) and `MIMI_BTV_editor` (bemtvi's editor) are.
+It exports `mimiExtensionMain`, gets every call through the lookup it's
+given, and registers what it holds with `mimiRegisterExtension`. The
+library loads the plug-ins in `MIMI_EXTENSION_PATH`'s folders and in
+`mitsuami/extensions` beside itself before it first says which
+extensions it has; an app loads one from elsewhere with
+`mimiLoadExtensionLibrary`, before it makes its instance. What a plug-in needs beyond an
+app's calls is here too: its own events (`mimiEmitEvent`), requests
+(`mimiCreateRequest`, `mimiAnswerRequest`), the listeners above,
+`mimiIsExtensionEnabled`, `mimiSubmitDebugMessage`, and
+`pfnInstanceEnding` in its registration, called as an instance that
+enabled it ends. One in Rust is written on mitsuami-sys, and
+mitsuami-ffi-gen makes its header and registry fragment.
 
 **Testing.** `MIMI_ROP_testing` is what the Rust test kit's locators do,
 for a C test, on every platform. It finds nodes as the kit's queries do
