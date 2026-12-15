@@ -151,6 +151,15 @@ pub fn run_main() {
         std::process::exit(2);
     }
     let mode = if native { Mode::Native } else { Mode::Headless };
+    // Without the feature the views would be built on the core, and the
+    // run would pass having proved nothing about the C API.
+    let calls = std::env::var("MITSUAMI_CALLS").is_ok_and(|v| v == "1");
+    if calls && !cfg!(feature = "calls") {
+        eprintln!(
+            "mitsuami-test: MITSUAMI_CALLS=1 needs mitsuami-test's `calls` feature, which this test crate doesn't enable."
+        );
+        std::process::exit(2);
+    }
 
     panic::set_hook(Box::new(|info| {
         let location = info.location().map(|l| format!(" at {}:{}", l.file(), l.line())).unwrap_or_default();
@@ -172,7 +181,7 @@ pub fn run_main() {
             ignored += 1;
             continue;
         }
-        if job.core_only && std::env::var("MITSUAMI_CALLS").is_ok_and(|v| v == "1") {
+        if job.core_only && calls {
             println!("ignored, the core's only");
             ignored += 1;
             continue;

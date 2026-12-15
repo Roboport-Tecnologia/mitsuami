@@ -38,6 +38,19 @@ pub unsafe extern "C" fn mimiCreateChart{tag}(parent: MimiNode, chart: *mut Mimi
     0
 }}
 
+/// Names a chart, from a fixed-size buffer.
+///
+/// # Safety
+/// `name` points to a buffer of that size.
+///
+/// @errors node
+/// @param chart kinds=MIMI_NODE_KIND_DRAWN
+/// @param name array=MIMI_MAX_RESULT_STRING_SIZE
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiSetChartName{tag}(chart: MimiNode, name: *const c_char) -> MimiResult {{
+    0
+}}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiExtensionMain(loadInfo: *const MimiExtensionLoadInfo) -> MimiResult {{
     0
@@ -79,6 +92,8 @@ fn an_unreserved_extension_takes_a_number_thats_nobodys() {
     // C calls it through the instance: the library it links hasn't the symbol.
     assert!(header.contains("static inline MimiResult mimiCreateChartXACME(MimiNode parent, MimiNode *chart)"));
     assert!(header.contains("mimiGetInstanceProcAddr(mimiInstance_, \"mimiCreateChartXACME\""));
+    // An array parameter keeps what it points to `const`.
+    assert!(header.contains("const char name[MIMI_MAX_RESULT_STRING_SIZE]"), "{header}");
     // Its entry point is the loading library's to call, not the app's.
     assert!(!header.contains("mimiExtensionMain"));
     let fragment = std::fs::read_to_string(dir.join("registry/mimi_xacme_charts.xml")).unwrap();

@@ -39,8 +39,9 @@ async fn lays_out_the_first_pane_at_its_position_and_the_second_beside_it(app: T
 /// A position that isn't a number (a ratio read from settings, say) is
 /// kept as it is: setting it once doesn't set it again for good, as the
 /// core's range clamp once did for a NaN. Headless: what a platform's
-/// split does with NaN is its own.
-#[mitsuami_test::test(headless)]
+/// split does with NaN is its own. The core's: the C API takes only finite
+/// numbers, and refuses NaN.
+#[mitsuami_test::test(headless, core)]
 async fn a_position_that_isnt_a_number_is_set_once(app: TestApp) {
     app.mount(|| Split::new().position(f64::NAN).test_id("split").children((pane("first"), pane("second"))));
     app.expect(by_text("second")).to_be_visible().await;

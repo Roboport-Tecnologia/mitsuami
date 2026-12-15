@@ -513,6 +513,7 @@ impl TestApp {
     fn check_mirror(&self) {
         let Some(window) = self.window.get() else { return };
         let Some(root) = self.ui.core().inspect(window) else { return };
+        let focused = self.ui.focused(window);
         let mut stack = vec![root];
         while let Some(node) = stack.pop() {
             let native = self
@@ -546,7 +547,7 @@ impl TestApp {
                 node.kind.name(),
                 node.id
             );
-            let core_focused = self.ui.focused(window) == Some(node.id);
+            let core_focused = focused == Some(node.id);
             assert_eq!(
                 native.focused,
                 core_focused,
@@ -556,26 +557,93 @@ impl TestApp {
                 if native.focused { "" } else { "not " },
                 if core_focused { "" } else { "not " },
             );
+            // Looked up by kind, not compared with every prop the widget shows.
+            let mut shown: std::collections::HashMap<_, Vec<&mitsuami_core::Prop>> = Default::default();
+            for p in &native.props {
+                shown.entry(p.key()).or_default().push(p);
+            }
             for prop in &node.props {
-                // A number that isn't one is shown as it was set: NaN never
-                // equals itself, so it's matched as NaN.
-                let shown = |p: &mitsuami_core::Prop| match (p, prop) {
-                    (mitsuami_core::Prop::Number(a), mitsuami_core::Prop::Number(b)) => {
-                        a == b || (a.is_nan() && b.is_nan())
-                    }
-                    _ => p == prop,
-                };
+                let same_kind = shown.get(&prop.key()).map(Vec::as_slice).unwrap_or_default();
                 assert!(
-                    native.props.iter().any(shown),
+                    same_kind.iter().any(|p| same_prop(p, prop)),
                     "backend desync: {} {} shows {:?}, core has {prop:?}",
                     node.kind.name(),
                     node.id,
-                    native.props.iter().find(|p| p.key() == prop.key())
+                    same_kind.first(),
                 );
             }
             stack.extend(node.children);
         }
     }
+}
+
+/// Whether the native widget shows `core`'s prop: equal, or with NaN where
+/// it has NaN. A number that isn't one is shown as it was set, but NaN never
+/// equals itself. Their `Debug` forms are compared number by number, so
+/// -0.0 still matches 0.0.
+fn same_prop(native: &mitsuami_core::Prop, core: &mitsuami_core::Prop) -> bool {
+    if native == core {
+        return true;
+    }
+    let (a, b) = (format!("{native:?}"), format!("{core:?}"));
+    if !a.contains("NaN") {
+        return false;
+    }
+    let (mut a, mut b) = (a.as_str(), b.as_str());
+    let mut after_word = false;
+    loop {
+        match (number_at(a, after_word), number_at(b, after_word)) {
+            (Some((x, len_a)), Some((y, len_b))) => {
+                if !(x == y || (x.is_nan() && y.is_nan())) {
+                    return false;
+                }
+                (a, b) = (&a[len_a..], &b[len_b..]);
+                after_word = true;
+            }
+            (None, None) => {
+                let (Some(c), Some(d)) = (a.chars().next(), b.chars().next()) else { return a == b };
+                if c != d {
+                    return false;
+                }
+                (a, b) = (&a[c.len_utf8()..], &b[d.len_utf8()..]);
+                after_word = c.is_alphanumeric() || c == '_';
+            }
+            _ => return false,
+        }
+    }
+}
+
+/// The float a `Debug` form starts with, and its length: `NaN`, `inf`, or
+/// digits with an optional sign, point and exponent. Not inside a word
+/// (`u32`'s 32).
+fn number_at(s: &str, after_word: bool) -> Option<(f64, usize)> {
+    if after_word {
+        return None;
+    }
+    let bytes = s.as_bytes();
+    let sign = usize::from(bytes.first() == Some(&b'-'));
+    let rest = &s[sign..];
+    let digits = rest.starts_with(|c: char| c.is_ascii_digit());
+    let mut len = if digits {
+        rest.bytes().take_while(|c| c.is_ascii_digit() || *c == b'.').count()
+    } else if rest.starts_with("NaN") || rest.starts_with("inf") {
+        3
+    } else {
+        return None;
+    };
+    if digits && rest[len..].starts_with('e') {
+        let exp = &rest[len + 1..];
+        let exp_sign = usize::from(exp.starts_with('-'));
+        let digits = exp[exp_sign..].bytes().take_while(u8::is_ascii_digit).count();
+        if digits > 0 {
+            len += 1 + exp_sign + digits;
+        }
+    }
+    // A word that only starts like one (`NaNa`, `info`) isn't a number.
+    if rest[len..].starts_with(|c: char| c.is_alphanumeric() || c == '_') {
+        return None;
+    }
+    s[..sign + len].parse().ok().map(|v| (v, sign + len))
 }
 
 impl Drop for TestApp {
@@ -584,12 +652,20 @@ impl Drop for TestApp {
             self.owner.dispose();
         }
         // The views' scopes went first; then the instance, as a plug-in's.
+        // What the calls couldn't carry, or the library refused, fails the
+        // test once the windows are gone too.
+        #[allow(unused_mut)]
+        let mut failures: Vec<String> = Vec::new();
         #[cfg(feature = "calls")]
         if let Some(calls) = self.calls.take() {
             let gaps = calls.gaps();
+            let refused = calls.take_refused();
             drop(calls);
-            if !gaps.is_empty() && !std::thread::panicking() {
-                panic!("not on the C API yet: {gaps:?}");
+            if !gaps.is_empty() {
+                failures.push(format!("not on the C API yet: {gaps:?}"));
+            }
+            if !refused.is_empty() {
+                failures.push(format!("the library refused calls:\n  {}", refused.join("\n  ")));
             }
         }
         // Then the windows, as closing one does: nodes no scope built (a C
@@ -609,6 +685,9 @@ impl Drop for TestApp {
         if !std::thread::panicking() {
             self.ui.core().tick();
             self.driver.settle();
+            if !failures.is_empty() {
+                panic!("{}", failures.join("\n"));
+            }
         }
     }
 }

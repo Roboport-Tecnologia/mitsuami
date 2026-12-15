@@ -30,4 +30,23 @@ fn main() {
             .rust(sys);
         mitsuami_ffi_gen::generate(&library);
     }
+    // mitsuami-sys's `extensions.rs` is written by hand: it declares each
+    // module this generates, and only those, or one is never compiled (or
+    // one that's gone still is).
+    let sys = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../mitsuami-sys/src");
+    let listed = std::fs::read_to_string(sys.join("extensions.rs")).expect("mitsuami-sys's extensions.rs");
+    let mut declared: Vec<String> = listed
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("pub mod ")?.strip_suffix(';').map(|m| format!("{m}.rs")))
+        .collect();
+    let mut files: Vec<String> = std::fs::read_dir(sys.join("extensions"))
+        .expect("mitsuami-sys's extensions")
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    let mut generated: Vec<String> = modules.iter().map(|m| m.to_string()).collect();
+    declared.sort();
+    files.sort();
+    generated.sort();
+    assert_eq!(declared, generated, "mitsuami-sys's extensions.rs declares other modules than this generates");
+    assert_eq!(files, generated, "mitsuami-sys's src/extensions has other files than this generates");
 }

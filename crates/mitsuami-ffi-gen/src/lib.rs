@@ -417,7 +417,9 @@ pub fn generate(library: &Library) {
                 EXTRA.with(|e| *e.borrow_mut() = attrs);
             }
             let header = laid_out("mitsuami.h", header(&api));
-            oracle(dir, &api);
+            if library.oracle {
+                oracle(dir, &api, || Api::read(&dir.join("src"), None, None), true);
+            }
             compile(
                 &[("mitsuami.h", header.text())],
                 "mitsuami.h",
@@ -481,8 +483,10 @@ pub fn generate(library: &Library) {
             let file = format!("{stem}.h");
             let header = extension_header(&api, &info, library.plugin);
             let header = if library.format { laid_out(&file, header) } else { Text::Final(header) };
-            if library.file.is_none() && library.oracle {
-                oracle(dir, &api);
+            if library.oracle {
+                // Every file's items, not only this extension's.
+                let crate_api = || Api::read(&dir.join("src"), Some(&core), None);
+                oracle(dir, &api, crate_api, library.file.is_none());
             }
             // A switch over the enum an extension adds to takes its values
             // with -Wall -Werror (the enums are int32_ts for this).
@@ -1831,11 +1835,12 @@ fn decl(ty: &CType, name: &str) -> String {
 /// A parameter as the header declares it: an `array=` one as an array.
 fn param_decl(p: &Param) -> String {
     match &p.array {
+        // The pointer becomes the array, its last `*`; what it points to
+        // keeps its `const`.
         Some(size) => {
-            let mut ty = p.ty.clone();
-            ty.consts.pop();
-            ty.array = Some(size.clone());
-            decl(&ty, &p.name)
+            let pointer = decl(&p.ty, "");
+            let element = pointer.strip_suffix('*').unwrap_or(&pointer).trim_end();
+            format!("{element} {}[{size}]", p.name)
         }
         None => decl(&p.ty, &p.name),
     }
@@ -3095,32 +3100,13 @@ fn bits_name(flags: &str) -> String {
 
 // Checks.
 
-/// cbindgen's own header from the same source: each struct's members and
-/// each function's prototype must match the model's, as C reads them.
-fn oracle(dir: &Path, api: &Api) {
-    let mut exclude: Vec<String> = api.handles.iter().map(|h| h.0.clone()).collect();
-    for (name, _, values) in &api.enums {
-        exclude.push(name.clone());
-        exclude.extend(values.iter().map(|v| v.name.clone()));
-    }
-    let mut config = cbindgen::Config {
-        language: cbindgen::Language::C,
-        no_includes: true,
-        usize_is_size_t: true,
-        documentation: false,
-        ..Default::default()
-    };
-    config.parse.parse_deps = false;
-    config.export.exclude = exclude;
-    config.export.include = api.structs.iter().map(|s| s.name.clone()).collect();
-    let mut out = Vec::new();
-    cbindgen::Builder::new()
-        .with_config(config)
-        .with_crate(dir)
-        .generate()
-        .expect("cbindgen generates a header")
-        .write(&mut out);
-    let theirs = String::from_utf8(out).unwrap();
+/// cbindgen's own header from the same source: each struct's members,
+/// each function's prototype, each function pointer's and base type's
+/// typedef and each constant's value must match the model's, as C reads
+/// them. Of a crate of several extensions (`whole` false), cbindgen's
+/// functions the model hasn't are the other files'.
+fn oracle(dir: &Path, api: &Api, crate_api: impl FnOnce() -> Api, whole: bool) {
+    let theirs = cbindgen_header(dir, crate_api);
     let norm = |s: &str| -> String {
         let s = s.replace("struct ", "");
         let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -3142,18 +3128,69 @@ fn oracle(dir: &Path, api: &Api) {
             mismatches.push(format!("{}: cbindgen {fields:?}, ours {ours:?}", s.name));
         }
     }
+    // Constants are `#define`s: their values are compared as numbers, as
+    // the header writes them cast (`((uint32_t)128)`) and cbindgen doesn't.
+    let defines: HashMap<&str, &str> = theirs
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("#define "))
+        .filter_map(|l| l.split_once(' '))
+        .map(|(name, value)| (name, value.trim()))
+        .collect();
+    let number = |v: &str| -> Option<i128> {
+        let v = v.trim().trim_start_matches('(').trim_end_matches(')').trim();
+        let v = v.trim_end_matches(['u', 'U', 'l', 'L']);
+        let (negative, v) = v.strip_prefix('-').map_or((false, v), |v| (true, v));
+        let n = match v.strip_prefix("0x").or_else(|| v.strip_prefix("0X")) {
+            Some(hex) => i128::from_str_radix(hex, 16).ok()?,
+            None => v.parse().ok()?,
+        };
+        Some(if negative { -n } else { n })
+    };
+    let bits = api.bitmasks.iter().flat_map(|(_, _, _, bits)| bits.iter().map(|b| (&b.name, &b.value)));
+    let constants = api.constants.iter().map(|(name, _, value, _)| (name, value));
+    for (name, ours) in constants.chain(bits) {
+        match defines.get(name.as_str()) {
+            Some(value) if *value == ours || number(value).is_some_and(|n| number(ours) == Some(n)) => {}
+            Some(value) => mismatches.push(format!("{name}: cbindgen `{value}`, ours `{ours}`")),
+            None => mismatches.push(format!("cbindgen has no constant {name}")),
+        }
+    }
     // Prototypes end in `;`; preprocessor lines don't, so they go first.
     let code: String = theirs.lines().filter(|l| !l.trim_start().starts_with('#')).collect::<Vec<_>>().join("\n");
     let flat = code.split_whitespace().collect::<Vec<_>>().join(" ");
     let mut functions: HashMap<String, String> = HashMap::new();
+    let mut typedefs: HashMap<String, String> = HashMap::new();
     for proto in flat.split(';') {
         let proto = proto.trim();
-        if let Some(open) = proto.find('(')
+        if let Some(rest) = proto.strip_prefix("typedef ") {
+            // A function pointer's `(*PFN_x)(…)`, or a type's last word.
+            let name = match rest.split_once("(*") {
+                Some((_, after)) => after.split(')').next().unwrap_or_default(),
+                None => rest.split_whitespace().last().unwrap_or_default(),
+            };
+            typedefs.insert(name.to_string(), norm(proto));
+        } else if let Some(open) = proto.find('(')
             && let Some(name) = proto[..open].split_whitespace().last()
             && name.starts_with("mimi")
         {
             functions.insert(name.to_string(), norm(proto));
         }
+    }
+    let mut typedef = |name: &str, ours: String| match typedefs.get(name) {
+        Some(theirs) if *theirs == ours => {}
+        Some(theirs) => mismatches.push(format!("{name}: cbindgen `{theirs}`, ours `{ours}`")),
+        None => mismatches.push(format!("cbindgen has no typedef {name}")),
+    };
+    for (name, base, _) in &api.basetypes {
+        typedef(name, norm(&format!("typedef {base} {name}")));
+    }
+    for (name, base, _, _) in &api.bitmasks {
+        typedef(name, norm(&format!("typedef {base} {name}")));
+    }
+    for f in &api.funcpointers {
+        let params: Vec<String> = f.params.iter().map(|p| decl(&p.ty, &p.name)).collect();
+        let ours = norm(&prototype(&f.ret, &format!("(*{})", f.name), &params, "typedef "));
+        typedef(&f.name, ours.trim_end_matches(';').to_string());
     }
     for c in &api.commands {
         let params: Vec<String> = c.params.iter().map(|p| decl(&p.ty, &p.name)).collect();
@@ -3165,8 +3202,55 @@ fn oracle(dir: &Path, api: &Api) {
             None => mismatches.push(format!("cbindgen has no function {}", c.name)),
         }
     }
-    mismatches.extend(functions.keys().map(|name| format!("{name} is cbindgen's and not the model's")));
+    // cbindgen sees the whole crate: of a crate of several extensions, the
+    // other files' functions are theirs.
+    if whole {
+        mismatches.extend(functions.keys().map(|name| format!("{name} is cbindgen's and not the model's")));
+    }
     assert!(mismatches.is_empty(), "the model and cbindgen disagree:\n{}", mismatches.join("\n"));
+}
+
+/// cbindgen's header of the crate in `dir`, every item of `crate_api`
+/// (the model of all its files) exported. Made once per crate: an
+/// extension crate's files are each checked against the same header.
+fn cbindgen_header(dir: &Path, crate_api: impl FnOnce() -> Api) -> String {
+    thread_local! {
+        static MADE: std::cell::RefCell<HashMap<PathBuf, String>> = Default::default();
+    }
+    if let Some(header) = MADE.with(|m| m.borrow().get(dir).cloned()) {
+        return header;
+    }
+    let api = crate_api();
+    let mut exclude: Vec<String> = api.handles.iter().map(|h| h.0.clone()).collect();
+    for (name, _, values) in &api.enums {
+        exclude.push(name.clone());
+        exclude.extend(values.iter().map(|v| v.name.clone()));
+    }
+    let mut config = cbindgen::Config {
+        language: cbindgen::Language::C,
+        no_includes: true,
+        usize_is_size_t: true,
+        documentation: false,
+        ..Default::default()
+    };
+    config.parse.parse_deps = false;
+    config.export.exclude = exclude;
+    config.export.include = (api.structs.iter().map(|s| &s.name))
+        .chain(api.funcpointers.iter().map(|f| &f.name))
+        .chain(api.basetypes.iter().map(|b| &b.0))
+        .chain(api.bitmasks.iter().map(|b| &b.0))
+        .cloned()
+        .collect();
+    let mut out = Vec::new();
+    cbindgen::Builder::new()
+        .with_config(config)
+        .with_crate(dir)
+        .generate()
+        .expect("cbindgen generates a header")
+        .write(&mut out);
+    let header = String::from_utf8(out).unwrap();
+    MADE.with(|m| m.borrow_mut().insert(dir.to_path_buf(), header.clone()));
+    header
 }
 
 /// The headers (each a file name in `mitsuami/` and its text) compile as
