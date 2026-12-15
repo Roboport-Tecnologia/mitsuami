@@ -1094,4 +1094,335 @@ async fn what_a_plug_in_asks_for_is_answered_to_it_not_the_app(app: TestApp) {
     assert_eq!(mimiPostCallback(MimiInstance(0), Some(posted), std::ptr::null_mut()), MIMI_ERROR_HANDLE_INVALID);
 }
 
+thread_local! {
+    static LANGUAGES: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
+/// What an extension hears of the app's language, with
+/// `mimiAddInstanceListener`.
+unsafe extern "C" fn on_language(event: *const MimiEventDataBaseHeader, _user: *mut c_void) {
+    if unsafe { (*event).r#type } != MIMI_TYPE_EVENT_DATA_LANGUAGE_CHANGED {
+        return;
+    }
+    let e = unsafe { &*(event as *const MimiEventDataLanguageChanged) };
+    let language = unsafe { CStr::from_ptr(e.language) }.to_string_lossy().into_owned();
+    LANGUAGES.with(|l| l.borrow_mut().push(language));
+}
+
+fn languages_heard() -> Vec<String> {
+    LANGUAGES.with(|l| std::mem::take(&mut *l.borrow_mut()))
+}
+
+fn locale(language: &'static CStr, source: &'static CStr) -> MimiLocale {
+    MimiLocale { language: language.as_ptr(), source: source.as_ptr() }
+}
+
+fn string_arg(name: &'static CStr, value: &'static CStr) -> MimiTranslationArg {
+    MimiTranslationArg {
+        name: name.as_ptr(),
+        argType: MIMI_TRANSLATION_ARG_TYPE_STRING,
+        string: value.as_ptr(),
+        number: 0.0,
+    }
+}
+
+fn number_arg(name: &'static CStr, arg_type: MimiTranslationArgType, number: f64) -> MimiTranslationArg {
+    MimiTranslationArg { name: name.as_ptr(), argType: arg_type, string: std::ptr::null(), number }
+}
+
+/// `id` of the extension `name`'s translations, by the two-call idiom.
+fn translate(instance: &Instance, name: &CStr, id: &CStr, args: &[MimiTranslationArg]) -> String {
+    let call = |capacity: u32, count: &mut u32, buffer: *mut c_char| unsafe {
+        mimiTranslateExtension(
+            instance.0,
+            name.as_ptr(),
+            id.as_ptr(),
+            args.len() as u32,
+            args.as_ptr(),
+            capacity,
+            count,
+            buffer,
+        )
+    };
+    let mut count = 0;
+    assert_eq!(call(0, &mut count, std::ptr::null_mut()), MIMI_SUCCESS, "{:?}", messages());
+    let mut buffer = vec![0 as c_char; count as usize];
+    if count > 1 {
+        assert_eq!(call(1, &mut count, buffer.as_mut_ptr()), MIMI_ERROR_SIZE_INSUFFICIENT);
+    }
+    assert_eq!(call(count, &mut count, buffer.as_mut_ptr()), MIMI_SUCCESS);
+    // Fluent isolates placeables in Unicode marks.
+    unsafe { CStr::from_ptr(buffer.as_ptr()) }.to_string_lossy().replace(['\u{2068}', '\u{2069}'], "")
+}
+
+/// An extension's own translations: loaded apart from the app's (the same
+/// id is each one's), in the app's language as the app changes it (heard
+/// as LANGUAGE_CHANGED), else in the extension's fallback; plural forms,
+/// numbers and dates written as the app's are; checked as the app's are;
+/// and only an enabled extension's.
+#[mitsuami_test::test]
+async fn an_extension_translates_with_its_own_catalogs(app: TestApp) {
+    use mitsuami::core::l10n::{DateTimeFormat, DateTimeStyle, NumberFormat, format_date_time, format_number};
+    plugin::register();
+    let instance = Instance::attach(app.ui(), &[plugin::NAME]);
+    assert_eq!(mimiAddInstanceListener(instance.0, Some(on_language), std::ptr::null_mut()), MIMI_SUCCESS);
+    let theirs = [
+        locale(c"en-US", c"save = Save\n"),
+        locale(c"pt-BR", c"save = Salvar\n"),
+        locale(c"ja", c"save = \xe4\xbf\x9d\xe5\xad\x98\n"),
+    ];
+    assert_eq!(unsafe { mimiSetLocales(instance.0, 3, theirs.as_ptr(), c"en-US".as_ptr()) }, MIMI_SUCCESS);
+    let ours = [
+        locale(
+            c"en-US",
+            c"save = Keep\nchars = { $count ->\n    [one] One character\n   *[other] { $count } characters\n}\n\
+              size = { $bytes } bytes\nmodified = Modified { DATETIME($date, dateStyle: \"long\") }\n\
+              who = { $name ->\n    [Ana] It is Ana\n   *[other] Nobody{ $name }\n}\n",
+        ),
+        locale(
+            c"pt-BR",
+            c"save = Guardar\nchars = { $count ->\n    [one] Um caractere\n   *[other] { $count } caracteres\n}\n",
+        ),
+    ];
+    let name = plugin::NAME;
+    assert_eq!(
+        unsafe { mimiSetExtensionLocales(instance.0, name.as_ptr(), 2, ours.as_ptr(), c"pt-BR".as_ptr()) },
+        MIMI_SUCCESS,
+        "{:?}",
+        messages()
+    );
+    app.settle().await;
+    languages_heard();
+
+    // Its own, not the app's.
+    assert_eq!(translate(&instance, name, c"save", &[]), "Keep");
+    let mut count = 0;
+    let call = |id: &CStr, capacity: u32, count: &mut u32, text: *mut c_char| unsafe {
+        mimiTranslate(instance.0, id.as_ptr(), 0, std::ptr::null(), capacity, count, text)
+    };
+    assert_eq!(call(c"save", 0, &mut count, std::ptr::null_mut()), MIMI_SUCCESS);
+    let mut app_text = vec![0 as c_char; count as usize];
+    assert_eq!(call(c"save", count, &mut count, app_text.as_mut_ptr()), MIMI_SUCCESS);
+    assert_eq!(unsafe { CStr::from_ptr(app_text.as_ptr()) }.to_str().unwrap(), "Save");
+
+    // Plurals, numbers and dates, written as the app's are.
+    assert_eq!(
+        translate(&instance, name, c"chars", &[number_arg(c"count", MIMI_TRANSLATION_ARG_TYPE_NUMBER, 1.0)]),
+        "One character"
+    );
+    let bytes =
+        translate(&instance, name, c"size", &[number_arg(c"bytes", MIMI_TRANSLATION_ARG_TYPE_NUMBER, 1_234_567.0)]);
+    assert_eq!(bytes, format!("{} bytes", format_number(1_234_567.0, &NumberFormat::default())));
+    let tuesday = 1_790_694_245.0;
+    let modified =
+        translate(&instance, name, c"modified", &[number_arg(c"date", MIMI_TRANSLATION_ARG_TYPE_DATE, tuesday)]);
+    let long = DateTimeFormat { date: Some(DateTimeStyle::Long), time: None };
+    let date = std::time::UNIX_EPOCH + std::time::Duration::from_secs(tuesday as u64);
+    assert_eq!(modified, format!("Modified {}", format_date_time(date, &long)));
+    // No value is a selector's default, and an empty placeable.
+    assert_eq!(
+        translate(&instance, name, c"who", &[number_arg(c"name", MIMI_TRANSLATION_ARG_TYPE_NONE, 0.0)]),
+        "Nobody"
+    );
+    assert_eq!(translate(&instance, name, c"who", &[string_arg(c"name", c"Ana")]), "It is Ana");
+    let said = messages();
+    assert!(!said.iter().any(|m| m.contains("\"who\"")), "no value is no error: {said:?}");
+    // One of mitsuami's own is the app's.
+    assert_eq!(translate(&instance, name, c"mitsuami-alert-ok", &[]), "OK");
+
+    // The app's language, which it has: heard, and followed.
+    assert_eq!(unsafe { mimiSetLanguage(instance.0, c"pt-BR".as_ptr()) }, MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(languages_heard(), ["pt-BR"]);
+    assert_eq!(translate(&instance, name, c"save", &[]), "Guardar");
+    assert_eq!(
+        translate(&instance, name, c"chars", &[number_arg(c"count", MIMI_TRANSLATION_ARG_TYPE_NUMBER, 4.0)]),
+        "4 caracteres"
+    );
+    // Japanese, which the app has and it doesn't: its fallback, Portuguese,
+    // over the English it also has.
+    assert_eq!(unsafe { mimiSetLanguage(instance.0, c"ja".as_ptr()) }, MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(languages_heard(), ["ja"]);
+    assert_eq!(translate(&instance, name, c"save", &[]), "Guardar");
+    assert_eq!(unsafe { mimiSetLanguage(instance.0, std::ptr::null()) }, MIMI_SUCCESS);
+    app.settle().await;
+    languages_heard();
+
+    // A message it lacks: its id, and a warning naming it, once.
+    messages();
+    assert_eq!(translate(&instance, name, c"nothing", &[]), "nothing");
+    let warned = messages();
+    assert_eq!(
+        warned.iter().filter(|m| m.contains("MIMI_XTEST_counted: no message \"nothing\"")).count(),
+        1,
+        "{warned:?}"
+    );
+    // One that doesn't format, too.
+    translate(&instance, name, c"chars", &[]);
+    assert!(messages().iter().any(|m| m.contains("MIMI_XTEST_counted: message \"chars\"")));
+
+    // Fluent that doesn't parse, nesting past any translation, a tag that
+    // isn't one: refused, and what it had stays.
+    let deep = CString::new(format!("deep = {}\n", "{".repeat(100_000))).unwrap();
+    for (bad, check) in [
+        (locale(c"fr", c"broken = { $x\n"), "[MIMI-SetExtensionLocales-locales-source-fluent]"),
+        (
+            MimiLocale { language: c"fr".as_ptr(), source: deep.as_ptr() },
+            "[MIMI-SetExtensionLocales-locales-source-fluent]",
+        ),
+        (locale(c"not a tag!", c"save = Non\n"), "[MIMI-SetExtensionLocales-locales-language-tag]"),
+    ] {
+        let both = [ours[0], bad];
+        assert_eq!(
+            unsafe { mimiSetExtensionLocales(instance.0, name.as_ptr(), 2, both.as_ptr(), std::ptr::null()) },
+            MIMI_ERROR_VALIDATION_FAILURE
+        );
+        assert!(last_message().contains(check), "{check}");
+    }
+    assert_eq!(
+        unsafe { mimiSetExtensionLocales(instance.0, name.as_ptr(), 2, ours.as_ptr(), c"not a tag!".as_ptr()) },
+        MIMI_ERROR_VALIDATION_FAILURE
+    );
+    assert!(last_message().contains("[MIMI-SetExtensionLocales-fallbackLanguage-tag]"));
+    assert_eq!(translate(&instance, name, c"save", &[]), "Keep");
+
+    // Only an extension the instance enabled: not one it didn't, nor one
+    // the library hasn't.
+    for other in [c"MIMI_XTEST_absent", c"MIMI_XTEST_other"] {
+        assert_eq!(
+            unsafe { mimiSetExtensionLocales(instance.0, other.as_ptr(), 2, ours.as_ptr(), std::ptr::null()) },
+            MIMI_ERROR_EXTENSION_NOT_PRESENT
+        );
+        assert!(last_message().contains("[MIMI-SetExtensionLocales-extensionName-enabled]"));
+        let mut count = 0;
+        let result = unsafe {
+            mimiTranslateExtension(
+                instance.0,
+                other.as_ptr(),
+                c"save".as_ptr(),
+                0,
+                std::ptr::null(),
+                0,
+                &mut count,
+                std::ptr::null_mut(),
+            )
+        };
+        assert_eq!(result, MIMI_ERROR_EXTENSION_NOT_PRESENT);
+    }
+    // Given again, they replace the last, and the extension hears it.
+    let again = [locale(c"en-US", c"save = Hold\n")];
+    assert_eq!(
+        unsafe { mimiSetExtensionLocales(instance.0, name.as_ptr(), 1, again.as_ptr(), std::ptr::null()) },
+        MIMI_SUCCESS
+    );
+    app.settle().await;
+    assert_eq!(languages_heard(), ["en-US"]);
+    assert_eq!(translate(&instance, name, c"save", &[]), "Hold");
+    messages();
+}
+
+/// The C API's functions, as a plug-in has them: from the lookup the
+/// library hands it.
+fn sys_api() -> &'static mitsuami_sys::Api {
+    thread_local! {
+        static API: &'static mitsuami_sys::Api = {
+            type Lookup = unsafe extern "C" fn(MimiInstance, *const c_char, *mut PFN_mimiVoidFunction) -> MimiResult;
+            type SysLookup = unsafe extern "C" fn(
+                mitsuami_sys::MimiInstance,
+                *const c_char,
+                *mut mitsuami_sys::PFN_mimiVoidFunction,
+            ) -> mitsuami_sys::MimiResult;
+            // The same function: the two crates declare one ABI.
+            let lookup = unsafe { std::mem::transmute::<Lookup, SysLookup>(host::proc_addr) };
+            Box::leak(Box::new(unsafe { mitsuami_sys::Api::load(Some(lookup)) }.expect("every function")))
+        };
+    }
+    API.with(|api| *api)
+}
+
+/// What a Rust plug-in's library translates with, its copy of the model
+/// having no `Ui` of its own: its catalogs go to the host under its
+/// extension's name, and its messages come back in the host app's
+/// language, its arguments carried, as heard when it changes.
+#[mitsuami_test::test]
+async fn a_rust_plug_in_translates_through_its_host(app: TestApp) {
+    use mitsuami::core::l10n::{HostTranslator, Locales, NumberFormat, ToArg, format_number};
+    use mitsuami_calls::l10n::OverCalls;
+    plugin::register();
+    let instance = Instance::attach(app.ui(), &[plugin::NAME]);
+    let theirs = [locale(c"en-US", c"save = Save\n"), locale(c"pt-BR", c"save = Salvar\n")];
+    assert_eq!(unsafe { mimiSetLocales(instance.0, 2, theirs.as_ptr(), c"en-US".as_ptr()) }, MIMI_SUCCESS);
+    let over = OverCalls::new(sys_api(), mitsuami_sys::MimiInstance(instance.0.0));
+    assert_eq!(over.language().map(|l| l.to_string()).as_deref(), Some("en-US"));
+    let domain = plugin::NAME.to_str().unwrap();
+    let ours = Locales::new()
+        .add("en-US", "save = Keep\nsize = { $bytes } bytes for { $who }\nwho = { $name ->\n  [Ana] It is Ana\n *[other] Nobody{ $name }\n}\n")
+        .add("pt-BR", "save = Guardar\n");
+    over.set_domain_locales(domain, &ours);
+    assert!(messages().is_empty());
+    assert_eq!(over.translate(Some(domain), "save", &[]), "Keep");
+    assert_eq!(over.translate(None, "save", &[]), "Save");
+    let args = [("bytes", 1_234_567.to_arg()), ("who", "Ana".to_arg())];
+    let size = over.translate(Some(domain), "size", &args).replace(['\u{2068}', '\u{2069}'], "");
+    assert_eq!(size, format!("{} bytes for Ana", format_number(1_234_567.0, &NumberFormat::default())));
+    let nobody = over.translate(Some(domain), "who", &[("name", None::<String>.to_arg())]);
+    assert_eq!(nobody.replace(['\u{2068}', '\u{2069}'], ""), "Nobody");
+
+    assert_eq!(unsafe { mimiSetLanguage(instance.0, c"pt-BR".as_ptr()) }, MIMI_SUCCESS);
+    app.settle().await;
+    over.heard(None);
+    assert_eq!(over.language().map(|l| l.to_string()).as_deref(), Some("pt-BR"));
+    assert_eq!(over.translate(Some(domain), "save", &[]), "Guardar");
+    assert_eq!(unsafe { mimiSetLanguage(instance.0, std::ptr::null()) }, MIMI_SUCCESS);
+
+    // Numbers and dates outside messages: the host's platform writes them,
+    // as it writes the app's, options and all.
+    use mitsuami::core::l10n::{
+        CurrencyDisplay, DateTimeFormat, DateTimeStyle, NumberStyle, PlatformLocale, format_date_time,
+    };
+    over.heard(None);
+    assert_eq!(over.languages(), ["en-US"], "the host app's, back to its own");
+    let formats = [
+        NumberFormat::default(),
+        NumberFormat { style: NumberStyle::Percent, ..Default::default() },
+        NumberFormat {
+            style: NumberStyle::Currency { code: "EUR".into(), display: CurrencyDisplay::Name },
+            grouping: false,
+            ..Default::default()
+        },
+        NumberFormat { minimum_integer_digits: Some(3), maximum_fraction_digits: Some(1), ..Default::default() },
+        NumberFormat { minimum_significant_digits: Some(2), maximum_significant_digits: Some(4), ..Default::default() },
+        // A minimum past its maximum, which Fluent lets through: the
+        // maximum is raised, as the model raises it.
+        NumberFormat { minimum_fraction_digits: Some(3), maximum_fraction_digits: Some(1), ..Default::default() },
+    ];
+    for format in &formats {
+        assert_eq!(
+            PlatformLocale::format_number(&over, 1234.5678, format).as_deref(),
+            Some(format_number(1234.5678, format).as_str()),
+            "{format:?}"
+        );
+    }
+    let time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_790_694_245);
+    for format in [
+        DateTimeFormat::default(),
+        DateTimeFormat { date: Some(DateTimeStyle::Full), time: Some(DateTimeStyle::Medium) },
+        DateTimeFormat { date: None, time: Some(DateTimeStyle::Short) },
+    ] {
+        assert_eq!(
+            PlatformLocale::format_date_time(&over, time, &format).as_deref(),
+            Some(format_date_time(time, &format).as_str())
+        );
+    }
+    assert!(messages().iter().all(|m| !m.contains("Format")), "nothing refused");
+
+    // A domain the instance didn't enable is refused by the library, and
+    // its messages are their ids.
+    over.set_domain_locales("MIMI_XTEST_absent", &ours);
+    assert!(last_message().contains("[MIMI-SetExtensionLocales-extensionName-enabled]"));
+    assert_eq!(over.translate(Some("MIMI_XTEST_absent"), "save", &[]), "save");
+    messages();
+}
+
 mitsuami_test::main!();

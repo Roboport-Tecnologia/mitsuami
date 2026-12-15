@@ -695,6 +695,9 @@ Beyond what an app does, it has to keep out of the app's way: a node's
 | To give the app a request it answers later | `mimiCreateRequest`, `mimiAnswerRequest` |
 | To know it's enabled | `mimiIsExtensionEnabled(instance, name, &enabled)` |
 | To say what's wrong with a call to it | `mimiSubmitDebugMessage(instance, severity, data)` |
+| Its own translations, in the app's language | `mimiSetExtensionLocales(instance, name, count, locales, fallback)`, `mimiTranslateExtension(instance, name, id, …)` |
+| The app's language, and its changes | `mimiGetLanguage`, and `MIMI_TYPE_EVENT_DATA_LANGUAGE_CHANGED` heard with `mimiAddInstanceListener` |
+| Numbers and dates outside its messages, the user's way | `mimiFormatNumber(instance, value, &format, …)`, `mimiFormatDateTime(instance, seconds, &format, …)` |
 
 - **A node's listener** hears each event about the node before the app's
   callback does, with data of its own. It's added by a call on a node
@@ -736,6 +739,24 @@ Beyond what an app does, it has to keep out of the app's way: a node's
   sends the cancelled answer itself: the size the plug-in said, zero
   after its header. Exactly one answer always comes, and one the plug-in
   sends after that goes nowhere.
+- **Its translations** are Fluent files, as the app's are, given under
+  its extension's name with `mimiSetExtensionLocales`: a domain of their
+  own, so its ids and the app's never meet. Its language follows the
+  app's: the one the app shows where it has a translation for it, else
+  the user's languages, then its own fallback. `mimiTranslateExtension`
+  gives a message as `mimiTranslate` gives the app's (two calls, the
+  same arguments), with numbers and dates written by the platform, as
+  the app's are; one of mitsuami's own strings it doesn't give is the
+  app's. What's missing, or doesn't format, is said to the messenger
+  naming it. Both refuse an extension the instance didn't enable
+  (`MIMI_ERROR_EXTENSION_NOT_PRESENT`), which covers one the library
+  doesn't have. It hears the language change, and its own catalogs
+  replaced, as `LANGUAGE_CHANGED`, with its instance listener, and
+  formats its text again. The app's language tag
+  (`mimiGetLanguage`) is all it needs of the language: the direction is
+  the tag's script's (right to left for Arabic, Hebrew, …), which the
+  core lays its nodes out by on its own, and a drawn node reads it from
+  the tag as the core does.
 - **Enabled, and the messenger**: an extension's function checks the
   first before it does anything, as the library's do, and says what was
   wrong with a call through the second, with an id of its own
@@ -912,6 +933,9 @@ What a plug-in's author looks for first:
 | `spawn_local`, `sleep` | `mimiPostCallback`, a one-shot timer with `mimiSetTimerListener` |
 | `open_file(…).await`, `clipboard_text().await` | The request, with `mimiSetRequestListener` |
 | `on_cleanup` | The listener's `NODE_DESTROYED` |
+| `locales!`, `t!("id", count = n)` | `mimiSetExtensionLocales`, `mimiTranslateExtension` |
+| `l10n::language()`, its change | `mimiGetLanguage`, `LANGUAGE_CHANGED` with `mimiAddInstanceListener` |
+| `l10n::format_number`, `format_date_time` | `mimiFormatNumber`, `mimiFormatDateTime` |
 
 A plug-in needn't be Rust. The calls are C's, and one written in C
 against `mitsuami.h` writes its own header.
@@ -1402,6 +1426,7 @@ today, which is a small part of what a `Ui` has:
 | Shows rows | `scroll_to_row`, `splice_rows` | the list's and table's row calls |
 | Sends a composed widget's event | `emit` | `mimiEmitEvent` |
 | Hears the app | `on_notification_activated`, `on_reopen`, `tray_shown`, `quit`, `withdraw_notification` | their listeners and calls, or "not on the calls" where a plug-in can't |
+| Translates | `t!`, `tr!`, `l10n::language()`, a library's catalogs (`l10n::set_domain_locales`, `with_domain`), `l10n::format_number`, `format_date_time` | `mimiTranslate`, `mimiTranslateExtension`, `mimiSetExtensionLocales`, `mimiGetLanguage`, `LANGUAGE_CHANGED`, `mimiFormatNumber`, `mimiFormatDateTime` |
 
 The rest of a `Ui` isn't the seam's, and stays the core's alone:
 
@@ -1479,6 +1504,22 @@ and it's mitsuami 3.0's to make, while 3.0 isn't out.
 - *The scope*: a view's reactive scope ends with its node. On the core
   the node's handler going ends it; on the calls it's the listener's
   `NODE_DESTROYED`.
+- *Translations*: a plug-in's library has its own copy of the model,
+  with no `Ui` of its own to translate with. `Calls::start` gives that
+  copy the host's (`mitsuami_calls::l10n::OverCalls`): a library's
+  catalogs (`l10n::set_domain_locales`) go to the host with
+  `mimiSetExtensionLocales`, under the domain's name, which is its
+  extension's; `t!` and `tr!` come back from `mimiTranslateExtension`
+  (`mimiTranslate` outside any domain), formatted by the host, so
+  numbers and dates are its platform's; `l10n::format_number` and
+  `format_date_time` outside messages are `mimiFormatNumber`'s and
+  `mimiFormatDateTime`'s; `l10n::language()` is `mimiGetLanguage`'s;
+  and `LANGUAGE_CHANGED` reads every message again.
+  Linked into the host (the test kit's calls), the model is the host's,
+  and the domain is in its localization directly. Either way the views
+  name their domain where they're built, `l10n::with_domain`, as a
+  library of views on the core does: the calls can't tell a plug-in's
+  views from the app's it's handed.
 
 **What can't cross.** A custom widget (`CustomWidget`, a kind of its own
 with a render per backend) is code in the backends: its crate is the
@@ -1496,8 +1537,12 @@ tray icon from an image's bytes or with one for dark backgrounds, a
 launch's working directory, the app's menus' choices heard by the
 plug-in that set them (`mimiSetMenuListener`), the app's events about
 no node heard by a plug-in with the app (`mimiAddInstanceListener`: a
-notification clicked, the app launched again), and its instance ending
-(`pfnInstanceEnding`). The calls say a gap only for what can't cross:
+notification clicked, the app launched again, the language changed), its
+instance ending (`pfnInstanceEnding`), and its own translations in the
+app's language (`mimiSetExtensionLocales`, `mimiTranslateExtension`, and
+`MIMI_TRANSLATION_ARG_TYPE_NONE` for an argument with no value), and
+numbers and dates written by the platform outside messages
+(`mimiFormatNumber`, `mimiFormatDateTime`). The calls say a gap only for what can't cross:
 surface input added to the model after the C API (it grows), and a
 style's own scrolling on a node that isn't a scroll view.
 

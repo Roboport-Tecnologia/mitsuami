@@ -40,6 +40,8 @@
         <type category="bitmask" bitvalues="MimiDrawnCreateFlagBits">typedef <type>MimiFlags64</type> <name>MimiDrawnCreateFlags</name>;<comment>`MimiDrawnCreateInfo`'s flags: none yet.</comment></type>
         <type category="bitmask" bitvalues="MimiInstanceCreateFlagBits">typedef <type>MimiFlags64</type> <name>MimiInstanceCreateFlags</name>;<comment>How the instance starts.</comment></type>
         <type category="bitmask" bitvalues="MimiDebugMessageSeverityFlagBits">typedef <type>MimiFlags64</type> <name>MimiDebugMessageSeverityFlags</name>;<comment>How serious a message is; as flags, which ones the messenger hears.</comment></type>
+        <type category="bitmask" bitvalues="MimiNumberFormatFlagBits">typedef <type>MimiFlags64</type> <name>MimiNumberFormatFlags</name>;<comment>Which of `MimiNumberFormat`'s fields are given: those left out are the default, as Fluent's `NUMBER()` options left out are. Other bits are refused, so a field added later is never read by mistake.</comment></type>
+        <type category="bitmask" bitvalues="MimiDateTimeFormatFlagBits">typedef <type>MimiFlags64</type> <name>MimiDateTimeFormatFlags</name>;<comment>Reserved: 0.</comment></type>
         <type category="bitmask" bitvalues="MimiLayoutFlagBits">typedef <type>MimiFlags64</type> <name>MimiLayoutFlags</name>;<comment>Which of a `MimiLayoutInfo`'s fields to apply.</comment></type>
         <type category="bitmask" bitvalues="MimiTrayFlagBits">typedef <type>MimiFlags64</type> <name>MimiTrayFlags</name>;<comment>`MimiTrayInfo`'s flags: none yet.</comment></type>
         <type category="bitmask" bitvalues="MimiFileDropFlagBits">typedef <type>MimiFlags64</type> <name>MimiFileDropFlags</name>;<comment>What a node takes dropped on it.</comment></type>
@@ -72,6 +74,9 @@
         <type name="MimiPathVerb" category="enum"/>
         <type name="MimiToolkit" category="enum"/>
         <type name="MimiTranslationArgType" category="enum"/>
+        <type name="MimiNumberStyle" category="enum"/>
+        <type name="MimiCurrencyDisplay" category="enum"/>
+        <type name="MimiDateTimeStyle" category="enum"/>
         <type name="MimiLengthUnit" category="enum"/>
         <type name="MimiSpacing" category="enum"/>
         <type name="MimiLayoutDirection" category="enum"/>
@@ -622,6 +627,29 @@
             <member><type>MimiTranslationArgType</type> <name>argType</name></member>
             <member optional="true" len="null-terminated">const <type>char</type>* <name>string</name><comment>For `MIMI_TRANSLATION_ARG_TYPE_STRING`.</comment></member>
             <member><type>double</type> <name>number</name><comment>For `NUMBER` and `DATE`.</comment></member>
+        </type>
+        <type category="struct" name="MimiNumberFormat">
+            <comment>How `mimiFormatNumber` writes a number: Fluent's `NUMBER()` options, which are ECMAScript `Intl.NumberFormat`'s. Each platform does what its own formatter can of them. A mask of 0 is a plain decimal, grouped.</comment>
+            <member values="MIMI_TYPE_NUMBER_FORMAT"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiNumberFormatFlags</type> <name>mask</name></member>
+            <member mask="MIMI_NUMBER_FORMAT_STYLE_BIT" default="MIMI_NUMBER_STYLE_DECIMAL"><type>MimiNumberStyle</type> <name>style</name></member>
+            <member optional="true" len="null-terminated" mask="MIMI_NUMBER_FORMAT_STYLE_BIT" default="">const <type>char</type>* <name>currency</name><comment>For `MIMI_NUMBER_STYLE_CURRENCY`: its ISO 4217 code (`EUR`).</comment></member>
+            <member mask="MIMI_NUMBER_FORMAT_STYLE_BIT" default="MIMI_CURRENCY_DISPLAY_SYMBOL"><type>MimiCurrencyDisplay</type> <name>currencyDisplay</name></member>
+            <member mask="MIMI_NUMBER_FORMAT_USE_GROUPING_BIT" default="MIMI_TRUE"><type>MimiBool32</type> <name>useGrouping</name><comment>Separators between groups of digits, where the region has them.</comment></member>
+            <member mask="MIMI_NUMBER_FORMAT_MINIMUM_INTEGER_DIGITS_BIT" default="1"><type>uint32_t</type> <name>minimumIntegerDigits</name><comment>1 to 21.</comment></member>
+            <member mask="MIMI_NUMBER_FORMAT_MINIMUM_FRACTION_DIGITS_BIT" default="0"><type>uint32_t</type> <name>minimumFractionDigits</name><comment>0 to 100, no more than the maximum. The fraction digits left out are the style's own (a decimal's 0 to 3, a currency's cents), which the defaults here are a decimal's.</comment></member>
+            <member mask="MIMI_NUMBER_FORMAT_MAXIMUM_FRACTION_DIGITS_BIT" default="3"><type>uint32_t</type> <name>maximumFractionDigits</name><comment>0 to 100.</comment></member>
+            <member mask="MIMI_NUMBER_FORMAT_MINIMUM_SIGNIFICANT_DIGITS_BIT" default="1"><type>uint32_t</type> <name>minimumSignificantDigits</name><comment>1 to 21, no more than the maximum: significant digits, in place of the fraction digits when either is given.</comment></member>
+            <member mask="MIMI_NUMBER_FORMAT_MAXIMUM_SIGNIFICANT_DIGITS_BIT" default="21"><type>uint32_t</type> <name>maximumSignificantDigits</name><comment>1 to 21.</comment></member>
+        </type>
+        <type category="struct" name="MimiDateTimeFormat">
+            <comment>How `mimiFormatDateTime` writes a moment: Fluent's `DATETIME()` `dateStyle` and `timeStyle`. Each platform maps them to the styles it has. Neither: the date, short.</comment>
+            <member values="MIMI_TYPE_DATE_TIME_FORMAT"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiDateTimeFormatFlags</type> <name>flags</name></member>
+            <member><type>MimiDateTimeStyle</type> <name>dateStyle</name></member>
+            <member><type>MimiDateTimeStyle</type> <name>timeStyle</name></member>
         </type>
         <type category="struct" name="MimiLength">
             <comment>A length: `mimiLengthPoints(8)`, `mimiLengthSpacing(MIMI_SPACING_MD)`.</comment>
@@ -1206,6 +1234,24 @@
         <enum value="0" name="MIMI_TRANSLATION_ARG_TYPE_STRING" comment=""/>
         <enum value="1" name="MIMI_TRANSLATION_ARG_TYPE_NUMBER" comment="A number, formatted for the language."/>
         <enum value="2" name="MIMI_TRANSLATION_ARG_TYPE_DATE" comment="A moment, `number` seconds since 1970 (UTC), for Fluent's `DATETIME`."/>
+        <enum value="3" name="MIMI_TRANSLATION_ARG_TYPE_NONE" comment="No value: a selector's default variant, an empty placeable."/>
+    </enums>
+    <enums name="MimiNumberStyle" type="enum" comment="How a number is written.">
+        <enum value="0" name="MIMI_NUMBER_STYLE_DECIMAL" comment=""/>
+        <enum value="1" name="MIMI_NUMBER_STYLE_PERCENT" comment="The value times 100, with the region's percent sign."/>
+        <enum value="2" name="MIMI_NUMBER_STYLE_CURRENCY" comment="An amount of `MimiNumberFormat.currency`."/>
+    </enums>
+    <enums name="MimiCurrencyDisplay" type="enum" comment="How a currency is named next to its amount.">
+        <enum value="0" name="MIMI_CURRENCY_DISPLAY_SYMBOL" comment="Its symbol (€), where the region has one."/>
+        <enum value="1" name="MIMI_CURRENCY_DISPLAY_CODE" comment="Its code (EUR)."/>
+        <enum value="2" name="MIMI_CURRENCY_DISPLAY_NAME" comment="Its name (euros), where the platform has one."/>
+    </enums>
+    <enums name="MimiDateTimeStyle" type="enum" comment="How long a date or a time is written, from the shortest (`9/29/26`, `3:04 PM`) to the longest (`Tuesday, September 29, 2026`).">
+        <enum value="0" name="MIMI_DATE_TIME_STYLE_NONE" comment="Not shown."/>
+        <enum value="1" name="MIMI_DATE_TIME_STYLE_SHORT" comment=""/>
+        <enum value="2" name="MIMI_DATE_TIME_STYLE_MEDIUM" comment=""/>
+        <enum value="3" name="MIMI_DATE_TIME_STYLE_LONG" comment=""/>
+        <enum value="4" name="MIMI_DATE_TIME_STYLE_FULL" comment=""/>
     </enums>
     <enums name="MimiLengthUnit" type="enum" comment="How a length is measured.">
         <enum value="0" name="MIMI_LENGTH_UNIT_AUTO" comment="As the layout decides: a zeroed length is auto."/>
@@ -1838,6 +1884,8 @@
         <enum value="39" name="MIMI_TYPE_TREE_CREATE_INFO" comment=""/>
         <enum value="40" name="MIMI_TYPE_DRAWN_CREATE_INFO" comment=""/>
         <enum value="41" name="MIMI_TYPE_PLATFORM_METRICS" comment=""/>
+        <enum value="42" name="MIMI_TYPE_NUMBER_FORMAT" comment=""/>
+        <enum value="43" name="MIMI_TYPE_DATE_TIME_FORMAT" comment=""/>
         <enum value="30" name="MIMI_TYPE_ALERT_BUTTON" comment=""/>
         <enum value="31" name="MIMI_TYPE_FILE_FILTER" comment=""/>
         <enum value="100" name="MIMI_TYPE_EVENT_DATA_INSTANCE_READY" comment=""/>
@@ -1934,6 +1982,17 @@
         <enum value="0x10" name="MIMI_DEBUG_MESSAGE_SEVERITY_INFO_BIT" comment=""/>
         <enum value="0x100" name="MIMI_DEBUG_MESSAGE_SEVERITY_WARNING_BIT" comment=""/>
         <enum value="0x1000" name="MIMI_DEBUG_MESSAGE_SEVERITY_ERROR_BIT" comment="A call failed."/>
+    </enums>
+    <enums name="MimiNumberFormatFlagBits" type="bitmask">
+        <enum value="0x1" name="MIMI_NUMBER_FORMAT_STYLE_BIT" comment=""/>
+        <enum value="0x2" name="MIMI_NUMBER_FORMAT_USE_GROUPING_BIT" comment=""/>
+        <enum value="0x4" name="MIMI_NUMBER_FORMAT_MINIMUM_INTEGER_DIGITS_BIT" comment=""/>
+        <enum value="0x8" name="MIMI_NUMBER_FORMAT_MINIMUM_FRACTION_DIGITS_BIT" comment=""/>
+        <enum value="0x10" name="MIMI_NUMBER_FORMAT_MAXIMUM_FRACTION_DIGITS_BIT" comment=""/>
+        <enum value="0x20" name="MIMI_NUMBER_FORMAT_MINIMUM_SIGNIFICANT_DIGITS_BIT" comment=""/>
+        <enum value="0x40" name="MIMI_NUMBER_FORMAT_MAXIMUM_SIGNIFICANT_DIGITS_BIT" comment=""/>
+    </enums>
+    <enums name="MimiDateTimeFormatFlagBits" type="bitmask">
     </enums>
     <enums name="MimiLayoutFlagBits" type="bitmask">
         <enum value="0x1" name="MIMI_LAYOUT_DIRECTION_BIT" comment=""/>
@@ -2370,6 +2429,19 @@ Plug-ins stay loaded for the process (§10), so the functions `mimiGetInstancePr
 
 `locales` points to `localeCount` locales.</comment>
         </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_EXTENSION_NOT_PRESENT">
+            <proto><type>MimiResult</type> <name>mimiSetExtensionLocales</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param optional="true" len="null-terminated">const <type>char</type>* <name>extensionName</name></param>
+            <param><type>uint32_t</type> <name>localeCount</name></param>
+            <param len="localeCount">const <type>MimiLocale</type>* <name>locales</name></param>
+            <param optional="true" len="null-terminated">const <type>char</type>* <name>fallbackLanguage</name></param>
+            <comment>An extension's own translations, apart from the app's, so their ids never meet: what a plug-in's text is looked up in (`mimiTranslateExtension`). Given again, they replace the last.
+
+The extension's language follows the app's: the language the app shows when the extension has it, else the first of the user's it has, then `fallbackLanguage` (NULL: the first one given). A change to the app's language, or to these, comes as `MIMI_TYPE_EVENT_DATA_LANGUAGE_CHANGED`, which an extension hears with `mimiAddInstanceListener`. They're checked as `mimiSetLocales` checks the app's. `extensionName` is an extension the instance enabled: any other is `MIMI_ERROR_EXTENSION_NOT_PRESENT`.
+
+`extensionName` is a NUL-terminated string; `locales` points to `localeCount` locales.</comment>
+        </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetLanguage</name></proto>
             <param><type>MimiInstance</type> <name>instance</name></param>
@@ -2400,6 +2472,44 @@ Plug-ins stay loaded for the process (§10), so the functions `mimiGetInstancePr
             <comment>The message `id` in the app's language, with its arguments, by the two-call idiom. A message no locale has comes back as its id, and one that doesn't format as far as it does; the messenger warns of each, once.
 
 `id` is a NUL-terminated string; `args` points to `argCount` arguments; `textCountOutput` is valid for a write; `text` holds `textCapacityInput` bytes.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_EXTENSION_NOT_PRESENT,MIMI_ERROR_SIZE_INSUFFICIENT">
+            <proto><type>MimiResult</type> <name>mimiTranslateExtension</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param optional="true" len="null-terminated">const <type>char</type>* <name>extensionName</name></param>
+            <param optional="true" len="null-terminated">const <type>char</type>* <name>id</name></param>
+            <param><type>uint32_t</type> <name>argCount</name></param>
+            <param len="argCount">const <type>MimiTranslationArg</type>* <name>args</name></param>
+            <param><type>uint32_t</type> <name>textCapacityInput</name></param>
+            <param count="text"><type>uint32_t</type>* <name>textCountOutput</name></param>
+            <param optional="true" len="textCapacityInput"><type>char</type>* <name>text</name></param>
+            <comment>The message `id` of an extension's own translations (`mimiSetExtensionLocales`), in the app's language as far as the extension has it, with its arguments, by the two-call idiom. Numbers and dates are written as the app's are. A message they don't have comes back as its id, and one that doesn't format as far as it does; the messenger warns of each, once, naming the extension. One of mitsuami's own strings they don't give is the app's. `extensionName` is an extension the instance enabled.
+
+`extensionName` and `id` are NUL-terminated strings; `args` points to `argCount` arguments; `textCountOutput` is valid for a write; `text` holds `textCapacityInput` bytes.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_SIZE_INSUFFICIENT">
+            <proto><type>MimiResult</type> <name>mimiFormatNumber</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param><type>double</type> <name>value</name></param>
+            <param>const <type>MimiNumberFormat</type>* <name>format</name></param>
+            <param><type>uint32_t</type> <name>textCapacityInput</name></param>
+            <param count="text"><type>uint32_t</type>* <name>textCountOutput</name></param>
+            <param optional="true" len="textCapacityInput"><type>char</type>* <name>text</name></param>
+            <comment>`value` written as the user's region writes numbers, by the platform's formatter, as the app's messages write them: for a number outside any message (a table's size column), or an extension's. By the two-call idiom.
+
+`format` points to a valid `MimiNumberFormat`; `textCountOutput` is valid for a write; `text` holds `textCapacityInput` bytes.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_SIZE_INSUFFICIENT">
+            <proto><type>MimiResult</type> <name>mimiFormatDateTime</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param><type>double</type> <name>seconds</name></param>
+            <param>const <type>MimiDateTimeFormat</type>* <name>format</name></param>
+            <param><type>uint32_t</type> <name>textCapacityInput</name></param>
+            <param count="text"><type>uint32_t</type>* <name>textCountOutput</name></param>
+            <param optional="true" len="textCapacityInput"><type>char</type>* <name>text</name></param>
+            <comment>`seconds` since 1970 (UTC) written as the user's region writes dates and times, in the user's time zone, by the platform's formatter, as the app's messages write them. By the two-call idiom.
+
+`format` points to a valid `MimiDateTimeFormat`; `textCountOutput` is valid for a write; `text` holds `textCapacityInput` bytes.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetLayout</name></proto>
@@ -3375,6 +3485,8 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <type name="MimiDrawnCreateFlags"/>
             <type name="MimiInstanceCreateFlags"/>
             <type name="MimiDebugMessageSeverityFlags"/>
+            <type name="MimiNumberFormatFlags"/>
+            <type name="MimiDateTimeFormatFlags"/>
             <type name="MimiLayoutFlags"/>
             <type name="MimiTrayFlags"/>
             <type name="MimiFileDropFlags"/>
@@ -3407,6 +3519,9 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <type name="MimiPathVerb"/>
             <type name="MimiToolkit"/>
             <type name="MimiTranslationArgType"/>
+            <type name="MimiNumberStyle"/>
+            <type name="MimiCurrencyDisplay"/>
+            <type name="MimiDateTimeStyle"/>
             <type name="MimiLengthUnit"/>
             <type name="MimiSpacing"/>
             <type name="MimiLayoutDirection"/>
@@ -3532,6 +3647,8 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <type name="MimiExtensionProperties"/>
             <type name="MimiLocale"/>
             <type name="MimiTranslationArg"/>
+            <type name="MimiNumberFormat"/>
+            <type name="MimiDateTimeFormat"/>
             <type name="MimiLength"/>
             <type name="MimiEdges"/>
             <type name="MimiTrack"/>
@@ -3638,9 +3755,13 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <command name="mimiRequestExit"/>
             <command name="mimiDestroyInstance"/>
             <command name="mimiSetLocales"/>
+            <command name="mimiSetExtensionLocales"/>
             <command name="mimiSetLanguage"/>
             <command name="mimiGetLanguage"/>
             <command name="mimiTranslate"/>
+            <command name="mimiTranslateExtension"/>
+            <command name="mimiFormatNumber"/>
+            <command name="mimiFormatDateTime"/>
             <command name="mimiSetLayout"/>
             <command name="mimiGetNodeFrame"/>
             <command name="mimiCreateList"/>

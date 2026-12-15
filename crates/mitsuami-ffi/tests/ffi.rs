@@ -3520,6 +3520,158 @@ async fn translations_follow_the_language(app: TestApp) {
     warnings();
 }
 
+/// Numbers and dates outside any message are written as the app's
+/// messages write them: by the platform, with Fluent's options; a format
+/// `Intl` would throw on is refused.
+#[mitsuami_test::test]
+async fn numbers_and_dates_are_written_as_messages_write_them(app: TestApp) {
+    use mitsuami::core::l10n::{
+        CurrencyDisplay, DateTimeFormat, DateTimeStyle, NumberFormat, NumberStyle, format_date_time, format_number,
+    };
+    let instance = Instance::attach(app.ui());
+    let number = |value: f64, format: &MimiNumberFormat| {
+        let call = |capacity: u32, count: &mut u32, text: *mut c_char| unsafe {
+            mimiFormatNumber(instance.0, value, format, capacity, count, text)
+        };
+        let mut count = 0;
+        assert_eq!(call(0, &mut count, std::ptr::null_mut()), MIMI_SUCCESS, "{}", last_message());
+        let mut buffer = vec![0 as c_char; count as usize];
+        assert_eq!(call(1, &mut count, buffer.as_mut_ptr()), MIMI_ERROR_SIZE_INSUFFICIENT);
+        assert_eq!(call(count, &mut count, buffer.as_mut_ptr()), MIMI_SUCCESS);
+        unsafe { c_text(buffer.as_ptr()) }
+    };
+    let plain = MimiNumberFormat {
+        r#type: MIMI_TYPE_NUMBER_FORMAT,
+        next: std::ptr::null(),
+        mask: 0,
+        style: 0,
+        currency: std::ptr::null(),
+        currencyDisplay: 0,
+        useGrouping: MIMI_FALSE,
+        minimumIntegerDigits: 0,
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 0,
+        minimumSignificantDigits: 0,
+        maximumSignificantDigits: 0,
+    };
+    // A mask of 0 is the default: grouped, up to 3 decimals.
+    assert_eq!(number(1_234_567.891, &plain), format_number(1_234_567.891, &NumberFormat::default()));
+    let percent = MimiNumberFormat { mask: MIMI_NUMBER_FORMAT_STYLE_BIT, style: MIMI_NUMBER_STYLE_PERCENT, ..plain };
+    assert_eq!(
+        number(0.25, &percent),
+        format_number(0.25, &NumberFormat { style: NumberStyle::Percent, ..Default::default() })
+    );
+    let euros = MimiNumberFormat {
+        mask: MIMI_NUMBER_FORMAT_STYLE_BIT | MIMI_NUMBER_FORMAT_USE_GROUPING_BIT,
+        style: MIMI_NUMBER_STYLE_CURRENCY,
+        currency: c"eur".as_ptr(),
+        currencyDisplay: MIMI_CURRENCY_DISPLAY_CODE,
+        ..plain
+    };
+    let currency = NumberStyle::Currency { code: "EUR".into(), display: CurrencyDisplay::Code };
+    assert_eq!(
+        number(1234.5, &euros),
+        format_number(1234.5, &NumberFormat { style: currency, grouping: false, ..Default::default() })
+    );
+    let digits = MimiNumberFormat {
+        mask: MIMI_NUMBER_FORMAT_MINIMUM_INTEGER_DIGITS_BIT
+            | MIMI_NUMBER_FORMAT_MINIMUM_FRACTION_DIGITS_BIT
+            | MIMI_NUMBER_FORMAT_MAXIMUM_FRACTION_DIGITS_BIT,
+        minimumIntegerDigits: 3,
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 0,
+        ..plain
+    };
+    let rounded = NumberFormat {
+        minimum_integer_digits: Some(3),
+        minimum_fraction_digits: Some(0),
+        maximum_fraction_digits: Some(0),
+        ..Default::default()
+    };
+    assert_eq!(number(7.6, &digits), format_number(7.6, &rounded));
+    if app.is_headless() {
+        assert_eq!(number(1_234_567.891, &plain), "1,234,567.891");
+        assert_eq!(number(0.25, &percent), "25%");
+        assert_eq!(number(7.6, &digits), "008");
+    }
+
+    // What Intl would throw on, refused.
+    let refused = |value: f64, format: &MimiNumberFormat, check: &str| {
+        let mut count = 0;
+        let result = unsafe { mimiFormatNumber(instance.0, value, format, 0, &mut count, std::ptr::null_mut()) };
+        assert_eq!(result, MIMI_ERROR_VALIDATION_FAILURE, "{check}");
+        assert!(last_message().contains(check), "{check}");
+    };
+    refused(f64::NAN, &plain, "[MIMI-FormatNumber-value-finite]");
+    refused(1.0, &MimiNumberFormat { r#type: MIMI_TYPE_DATE_TIME_FORMAT, ..plain }, "[MIMI-FormatNumber-format-type]");
+    refused(1.0, &MimiNumberFormat { mask: 0x100, ..plain }, "[MIMI-FormatNumber-format-mask-bits]");
+    refused(
+        1.0,
+        &MimiNumberFormat { mask: MIMI_NUMBER_FORMAT_STYLE_BIT, style: 9, ..plain },
+        "[MIMI-FormatNumber-format-style-enum]",
+    );
+    refused(1.0, &MimiNumberFormat { currency: c"euro".as_ptr(), ..euros }, "[MIMI-FormatNumber-format-currency-code]");
+    refused(1.0, &MimiNumberFormat { currencyDisplay: 7, ..euros }, "[MIMI-FormatNumber-format-currencyDisplay-enum]");
+    refused(
+        1.0,
+        &MimiNumberFormat { minimumIntegerDigits: 0, ..digits },
+        "[MIMI-FormatNumber-format-minimumIntegerDigits-range]",
+    );
+    refused(
+        1.0,
+        &MimiNumberFormat { minimumFractionDigits: 2, ..digits },
+        "[MIMI-FormatNumber-format-minimumFractionDigits-order]",
+    );
+    let mut count = 0;
+    assert_eq!(
+        unsafe { mimiFormatNumber(instance.0, 1.0, std::ptr::null(), 0, &mut count, std::ptr::null_mut()) },
+        MIMI_ERROR_VALIDATION_FAILURE
+    );
+
+    // Dates: seconds since 1970, in the styles asked for.
+    let date = |seconds: f64, format: &MimiDateTimeFormat| {
+        let call = |capacity: u32, count: &mut u32, text: *mut c_char| unsafe {
+            mimiFormatDateTime(instance.0, seconds, format, capacity, count, text)
+        };
+        let mut count = 0;
+        let result = call(0, &mut count, std::ptr::null_mut());
+        if result != MIMI_SUCCESS {
+            return Err(result);
+        }
+        let mut buffer = vec![0 as c_char; count as usize];
+        assert_eq!(call(count, &mut count, buffer.as_mut_ptr()), MIMI_SUCCESS);
+        Ok(unsafe { c_text(buffer.as_ptr()) })
+    };
+    let tuesday = 1_790_694_245.0;
+    let time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_790_694_245);
+    let short = MimiDateTimeFormat {
+        r#type: MIMI_TYPE_DATE_TIME_FORMAT,
+        next: std::ptr::null(),
+        flags: 0,
+        dateStyle: MIMI_DATE_TIME_STYLE_NONE,
+        timeStyle: MIMI_DATE_TIME_STYLE_NONE,
+    };
+    // Neither: the date, short.
+    assert_eq!(date(tuesday, &short), Ok(format_date_time(time, &DateTimeFormat::default())));
+    let both =
+        MimiDateTimeFormat { dateStyle: MIMI_DATE_TIME_STYLE_LONG, timeStyle: MIMI_DATE_TIME_STYLE_SHORT, ..short };
+    let expected = DateTimeFormat { date: Some(DateTimeStyle::Long), time: Some(DateTimeStyle::Short) };
+    assert_eq!(date(tuesday, &both), Ok(format_date_time(time, &expected)));
+    if app.is_headless() {
+        let long = MimiDateTimeFormat { dateStyle: MIMI_DATE_TIME_STYLE_LONG, ..short };
+        assert_eq!(date(tuesday, &long).as_deref(), Ok("September 29, 2026"));
+    }
+    for (seconds, format, check) in [
+        (-1.0, short, "[MIMI-FormatDateTime-seconds-date]"),
+        (f64::INFINITY, short, "[MIMI-FormatDateTime-seconds-date]"),
+        (tuesday, MimiDateTimeFormat { flags: 1, ..short }, "[MIMI-FormatDateTime-format-flags"),
+        (tuesday, MimiDateTimeFormat { timeStyle: 5, ..short }, "[MIMI-FormatDateTime-format-timeStyle-enum]"),
+    ] {
+        assert_eq!(date(seconds, &format), Err(MIMI_ERROR_VALIDATION_FAILURE), "{check}");
+        assert!(last_message().contains(check), "{check}: {}", last_message());
+    }
+}
+
 #[mitsuami_test::test]
 async fn menus_report_the_item_chosen(app: TestApp) {
     let instance = Instance::attach(app.ui());

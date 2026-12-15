@@ -223,7 +223,62 @@ enum {
   /**
    * A moment, `number` seconds since 1970 (UTC), for Fluent's `DATETIME`.
    */
-  MIMI_TRANSLATION_ARG_TYPE_DATE = 2
+  MIMI_TRANSLATION_ARG_TYPE_DATE = 2,
+  /**
+   * No value: a selector's default variant, an empty placeable.
+   */
+  MIMI_TRANSLATION_ARG_TYPE_NONE = 3
+};
+
+/**
+ * How a number is written.
+ */
+typedef int32_t MimiNumberStyle;
+enum {
+  MIMI_NUMBER_STYLE_DECIMAL = 0,
+  /**
+   * The value times 100, with the region's percent sign.
+   */
+  MIMI_NUMBER_STYLE_PERCENT = 1,
+  /**
+   * An amount of `MimiNumberFormat.currency`.
+   */
+  MIMI_NUMBER_STYLE_CURRENCY = 2
+};
+
+/**
+ * How a currency is named next to its amount.
+ */
+typedef int32_t MimiCurrencyDisplay;
+enum {
+  /**
+   * Its symbol (€), where the region has one.
+   */
+  MIMI_CURRENCY_DISPLAY_SYMBOL = 0,
+  /**
+   * Its code (EUR).
+   */
+  MIMI_CURRENCY_DISPLAY_CODE = 1,
+  /**
+   * Its name (euros), where the platform has one.
+   */
+  MIMI_CURRENCY_DISPLAY_NAME = 2
+};
+
+/**
+ * How long a date or a time is written, from the shortest (`9/29/26`,
+ * `3:04 PM`) to the longest (`Tuesday, September 29, 2026`).
+ */
+typedef int32_t MimiDateTimeStyle;
+enum {
+  /**
+   * Not shown.
+   */
+  MIMI_DATE_TIME_STYLE_NONE = 0,
+  MIMI_DATE_TIME_STYLE_SHORT = 1,
+  MIMI_DATE_TIME_STYLE_MEDIUM = 2,
+  MIMI_DATE_TIME_STYLE_LONG = 3,
+  MIMI_DATE_TIME_STYLE_FULL = 4
 };
 
 /**
@@ -1728,6 +1783,8 @@ enum {
   MIMI_TYPE_TREE_CREATE_INFO = 39,
   MIMI_TYPE_DRAWN_CREATE_INFO = 40,
   MIMI_TYPE_PLATFORM_METRICS = 41,
+  MIMI_TYPE_NUMBER_FORMAT = 42,
+  MIMI_TYPE_DATE_TIME_FORMAT = 43,
   MIMI_TYPE_ALERT_BUTTON = 30,
   MIMI_TYPE_FILE_FILTER = 31,
   MIMI_TYPE_EVENT_DATA_INSTANCE_READY = 100,
@@ -1907,6 +1964,30 @@ typedef MimiFlags64 MimiDebugMessageSeverityFlags;
  */
 #define MIMI_DEBUG_MESSAGE_SEVERITY_ERROR_BIT \
   ((MimiDebugMessageSeverityFlags)0x1000)
+
+/**
+ * Which of `MimiNumberFormat`'s fields are given: those left out are the
+ * default, as Fluent's `NUMBER()` options left out are. Other bits are
+ * refused, so a field added later is never read by mistake.
+ */
+typedef MimiFlags64 MimiNumberFormatFlags;
+#define MIMI_NUMBER_FORMAT_STYLE_BIT ((MimiNumberFormatFlags)0x1)
+#define MIMI_NUMBER_FORMAT_USE_GROUPING_BIT ((MimiNumberFormatFlags)0x2)
+#define MIMI_NUMBER_FORMAT_MINIMUM_INTEGER_DIGITS_BIT \
+  ((MimiNumberFormatFlags)0x4)
+#define MIMI_NUMBER_FORMAT_MINIMUM_FRACTION_DIGITS_BIT \
+  ((MimiNumberFormatFlags)0x8)
+#define MIMI_NUMBER_FORMAT_MAXIMUM_FRACTION_DIGITS_BIT \
+  ((MimiNumberFormatFlags)0x10)
+#define MIMI_NUMBER_FORMAT_MINIMUM_SIGNIFICANT_DIGITS_BIT \
+  ((MimiNumberFormatFlags)0x20)
+#define MIMI_NUMBER_FORMAT_MAXIMUM_SIGNIFICANT_DIGITS_BIT \
+  ((MimiNumberFormatFlags)0x40)
+
+/**
+ * Reserved: 0.
+ */
+typedef MimiFlags64 MimiDateTimeFormatFlags;
 
 /**
  * Which of a `MimiLayoutInfo`'s fields to apply.
@@ -2219,6 +2300,8 @@ typedef struct MimiDebugMessengerCreateInfo MimiDebugMessengerCreateInfo;
 typedef struct MimiExtensionProperties MimiExtensionProperties;
 typedef struct MimiLocale MimiLocale;
 typedef struct MimiTranslationArg MimiTranslationArg;
+typedef struct MimiNumberFormat MimiNumberFormat;
+typedef struct MimiDateTimeFormat MimiDateTimeFormat;
 typedef struct MimiLength MimiLength;
 typedef struct MimiEdges MimiEdges;
 typedef struct MimiTrack MimiTrack;
@@ -3411,6 +3494,63 @@ struct MimiTranslationArg {
    * For `NUMBER` and `DATE`.
    */
   double number;
+};
+
+/**
+ * How `mimiFormatNumber` writes a number: Fluent's `NUMBER()` options,
+ * which are ECMAScript `Intl.NumberFormat`'s. Each platform does what its
+ * own formatter can of them. A mask of 0 is a plain decimal, grouped.
+ */
+struct MimiNumberFormat {
+  MimiStructureType type;
+  const void* next;
+  MimiNumberFormatFlags mask;
+  MimiNumberStyle style;
+  /**
+   * For `MIMI_NUMBER_STYLE_CURRENCY`: its ISO 4217 code (`EUR`).
+   */
+  const char* currency;
+  MimiCurrencyDisplay currencyDisplay;
+  /**
+   * Separators between groups of digits, where the region has them.
+   */
+  MimiBool32 useGrouping;
+  /**
+   * 1 to 21.
+   */
+  uint32_t minimumIntegerDigits;
+  /**
+   * 0 to 100, no more than the maximum. The fraction digits left out
+   * are the style's own (a decimal's 0 to 3, a currency's cents), which
+   * the defaults here are a decimal's.
+   */
+  uint32_t minimumFractionDigits;
+  /**
+   * 0 to 100.
+   */
+  uint32_t maximumFractionDigits;
+  /**
+   * 1 to 21, no more than the maximum: significant digits, in place of
+   * the fraction digits when either is given.
+   */
+  uint32_t minimumSignificantDigits;
+  /**
+   * 1 to 21.
+   */
+  uint32_t maximumSignificantDigits;
+};
+
+/**
+ * How `mimiFormatDateTime` writes a moment: Fluent's `DATETIME()`
+ * `dateStyle` and `timeStyle`. Each platform maps them to the styles it
+ * has. Neither: the date, short.
+ */
+struct MimiDateTimeFormat {
+  MimiStructureType type;
+  const void* next;
+  MimiDateTimeFormatFlags flags;
+  MimiDateTimeStyle dateStyle;
+  MimiDateTimeStyle timeStyle;
 };
 
 /**
@@ -4718,6 +4858,11 @@ typedef MimiResult (*PFN_mimiSetLocales)(MimiInstance instance,
                                          uint32_t localeCount,
                                          const MimiLocale* locales,
                                          const char* fallbackLanguage);
+typedef MimiResult (*PFN_mimiSetExtensionLocales)(MimiInstance instance,
+                                                  const char* extensionName,
+                                                  uint32_t localeCount,
+                                                  const MimiLocale* locales,
+                                                  const char* fallbackLanguage);
 typedef MimiResult (*PFN_mimiSetLanguage)(MimiInstance instance,
                                           const char* language);
 typedef MimiResult (*PFN_mimiGetLanguage)(MimiInstance instance,
@@ -4729,6 +4874,18 @@ typedef MimiResult (*PFN_mimiTranslate)(MimiInstance instance, const char* id,
                                         const MimiTranslationArg* args,
                                         uint32_t textCapacityInput,
                                         uint32_t* textCountOutput, char* text);
+typedef MimiResult (*PFN_mimiTranslateExtension)(
+    MimiInstance instance, const char* extensionName, const char* id,
+    uint32_t argCount, const MimiTranslationArg* args,
+    uint32_t textCapacityInput, uint32_t* textCountOutput, char* text);
+typedef MimiResult (*PFN_mimiFormatNumber)(MimiInstance instance, double value,
+                                           const MimiNumberFormat* format,
+                                           uint32_t textCapacityInput,
+                                           uint32_t* textCountOutput,
+                                           char* text);
+typedef MimiResult (*PFN_mimiFormatDateTime)(
+    MimiInstance instance, double seconds, const MimiDateTimeFormat* format,
+    uint32_t textCapacityInput, uint32_t* textCountOutput, char* text);
 typedef MimiResult (*PFN_mimiSetLayout)(MimiNode node,
                                         const MimiLayoutInfo* layoutInfo);
 typedef MimiResult (*PFN_mimiGetNodeFrame)(MimiNode node, MimiRect2Df* frame);
@@ -5438,6 +5595,29 @@ MIMI_API MimiResult mimiSetLocales(MimiInstance instance, uint32_t localeCount,
                                    const char* fallbackLanguage);
 
 /**
+ * An extension's own translations, apart from the app's, so their ids
+ * never meet: what a plug-in's text is looked up in
+ * (`mimiTranslateExtension`). Given again, they replace the last.
+ *
+ * The extension's language follows the app's: the language the app
+ * shows when the extension has it, else the first of the user's it
+ * has, then `fallbackLanguage` (NULL: the first one given). A change to the
+ * app's language, or to these, comes as
+ * `MIMI_TYPE_EVENT_DATA_LANGUAGE_CHANGED`, which an extension hears with
+ * `mimiAddInstanceListener`. They're checked as `mimiSetLocales` checks
+ * the app's. `extensionName` is an extension the instance enabled:
+ * any other is `MIMI_ERROR_EXTENSION_NOT_PRESENT`.
+ *
+ * `extensionName` is a NUL-terminated string; `locales` points to
+ * `localeCount` locales.
+ */
+MIMI_API MimiResult mimiSetExtensionLocales(MimiInstance instance,
+                                            const char* extensionName,
+                                            uint32_t localeCount,
+                                            const MimiLocale* locales,
+                                            const char* fallbackLanguage);
+
+/**
  * Shows the app in `language`, if it has translations for it, over the
  * user's languages; NULL goes back to them.
  *
@@ -5472,6 +5652,52 @@ MIMI_API MimiResult mimiTranslate(MimiInstance instance, const char* id,
                                   const MimiTranslationArg* args,
                                   uint32_t textCapacityInput,
                                   uint32_t* textCountOutput, char* text);
+
+/**
+ * The message `id` of an extension's own translations
+ * (`mimiSetExtensionLocales`), in the app's language as far as the
+ * extension has it, with its arguments, by the two-call idiom. Numbers
+ * and dates are written as the app's are. A message they don't have
+ * comes back as its id, and one that doesn't format as far as it does;
+ * the messenger warns of each, once, naming the extension. One of
+ * mitsuami's own strings they don't give is the app's. `extensionName`
+ * is an extension the instance enabled.
+ *
+ * `extensionName` and `id` are NUL-terminated strings; `args` points to
+ * `argCount` arguments; `textCountOutput` is valid for a write; `text`
+ * holds `textCapacityInput` bytes.
+ */
+MIMI_API MimiResult mimiTranslateExtension(
+    MimiInstance instance, const char* extensionName, const char* id,
+    uint32_t argCount, const MimiTranslationArg* args,
+    uint32_t textCapacityInput, uint32_t* textCountOutput, char* text);
+
+/**
+ * `value` written as the user's region writes numbers, by the platform's
+ * formatter, as the app's messages write them: for a number outside any
+ * message (a table's size column), or an extension's. By the two-call
+ * idiom.
+ *
+ * `format` points to a valid `MimiNumberFormat`; `textCountOutput` is
+ * valid for a write; `text` holds `textCapacityInput` bytes.
+ */
+MIMI_API MimiResult mimiFormatNumber(MimiInstance instance, double value,
+                                     const MimiNumberFormat* format,
+                                     uint32_t textCapacityInput,
+                                     uint32_t* textCountOutput, char* text);
+
+/**
+ * `seconds` since 1970 (UTC) written as the user's region writes dates
+ * and times, in the user's time zone, by the platform's formatter, as the
+ * app's messages write them. By the two-call idiom.
+ *
+ * `format` points to a valid `MimiDateTimeFormat`; `textCountOutput` is
+ * valid for a write; `text` holds `textCapacityInput` bytes.
+ */
+MIMI_API MimiResult mimiFormatDateTime(MimiInstance instance, double seconds,
+                                       const MimiDateTimeFormat* format,
+                                       uint32_t textCapacityInput,
+                                       uint32_t* textCountOutput, char* text);
 
 /**
  * Changes the parts of a node's layout `layoutInfo.mask` names, and

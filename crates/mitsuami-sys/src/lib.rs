@@ -162,6 +162,35 @@ pub const MIMI_TRANSLATION_ARG_TYPE_STRING: MimiTranslationArgType = 0;
 pub const MIMI_TRANSLATION_ARG_TYPE_NUMBER: MimiTranslationArgType = 1;
 /// A moment, `number` seconds since 1970 (UTC), for Fluent's `DATETIME`.
 pub const MIMI_TRANSLATION_ARG_TYPE_DATE: MimiTranslationArgType = 2;
+/// No value: a selector's default variant, an empty placeable.
+pub const MIMI_TRANSLATION_ARG_TYPE_NONE: MimiTranslationArgType = 3;
+
+/// How a number is written.
+pub type MimiNumberStyle = i32;
+pub const MIMI_NUMBER_STYLE_DECIMAL: MimiNumberStyle = 0;
+/// The value times 100, with the region's percent sign.
+pub const MIMI_NUMBER_STYLE_PERCENT: MimiNumberStyle = 1;
+/// An amount of `MimiNumberFormat.currency`.
+pub const MIMI_NUMBER_STYLE_CURRENCY: MimiNumberStyle = 2;
+
+/// How a currency is named next to its amount.
+pub type MimiCurrencyDisplay = i32;
+/// Its symbol (€), where the region has one.
+pub const MIMI_CURRENCY_DISPLAY_SYMBOL: MimiCurrencyDisplay = 0;
+/// Its code (EUR).
+pub const MIMI_CURRENCY_DISPLAY_CODE: MimiCurrencyDisplay = 1;
+/// Its name (euros), where the platform has one.
+pub const MIMI_CURRENCY_DISPLAY_NAME: MimiCurrencyDisplay = 2;
+
+/// How long a date or a time is written, from the shortest (`9/29/26`,
+/// `3:04 PM`) to the longest (`Tuesday, September 29, 2026`).
+pub type MimiDateTimeStyle = i32;
+/// Not shown.
+pub const MIMI_DATE_TIME_STYLE_NONE: MimiDateTimeStyle = 0;
+pub const MIMI_DATE_TIME_STYLE_SHORT: MimiDateTimeStyle = 1;
+pub const MIMI_DATE_TIME_STYLE_MEDIUM: MimiDateTimeStyle = 2;
+pub const MIMI_DATE_TIME_STYLE_LONG: MimiDateTimeStyle = 3;
+pub const MIMI_DATE_TIME_STYLE_FULL: MimiDateTimeStyle = 4;
 
 /// How a length is measured.
 pub type MimiLengthUnit = i32;
@@ -1109,6 +1138,8 @@ pub const MIMI_TYPE_TREE_ITEM: MimiStructureType = 38;
 pub const MIMI_TYPE_TREE_CREATE_INFO: MimiStructureType = 39;
 pub const MIMI_TYPE_DRAWN_CREATE_INFO: MimiStructureType = 40;
 pub const MIMI_TYPE_PLATFORM_METRICS: MimiStructureType = 41;
+pub const MIMI_TYPE_NUMBER_FORMAT: MimiStructureType = 42;
+pub const MIMI_TYPE_DATE_TIME_FORMAT: MimiStructureType = 43;
 pub const MIMI_TYPE_ALERT_BUTTON: MimiStructureType = 30;
 pub const MIMI_TYPE_FILE_FILTER: MimiStructureType = 31;
 pub const MIMI_TYPE_EVENT_DATA_INSTANCE_READY: MimiStructureType = 100;
@@ -1238,6 +1269,21 @@ pub const MIMI_DEBUG_MESSAGE_SEVERITY_INFO_BIT: MimiDebugMessageSeverityFlags = 
 pub const MIMI_DEBUG_MESSAGE_SEVERITY_WARNING_BIT: MimiDebugMessageSeverityFlags = 0x100;
 /// A call failed.
 pub const MIMI_DEBUG_MESSAGE_SEVERITY_ERROR_BIT: MimiDebugMessageSeverityFlags = 0x1000;
+
+/// Which of `MimiNumberFormat`'s fields are given: those left out are the
+/// default, as Fluent's `NUMBER()` options left out are. Other bits are
+/// refused, so a field added later is never read by mistake.
+pub type MimiNumberFormatFlags = MimiFlags64;
+pub const MIMI_NUMBER_FORMAT_STYLE_BIT: MimiNumberFormatFlags = 0x1;
+pub const MIMI_NUMBER_FORMAT_USE_GROUPING_BIT: MimiNumberFormatFlags = 0x2;
+pub const MIMI_NUMBER_FORMAT_MINIMUM_INTEGER_DIGITS_BIT: MimiNumberFormatFlags = 0x4;
+pub const MIMI_NUMBER_FORMAT_MINIMUM_FRACTION_DIGITS_BIT: MimiNumberFormatFlags = 0x8;
+pub const MIMI_NUMBER_FORMAT_MAXIMUM_FRACTION_DIGITS_BIT: MimiNumberFormatFlags = 0x10;
+pub const MIMI_NUMBER_FORMAT_MINIMUM_SIGNIFICANT_DIGITS_BIT: MimiNumberFormatFlags = 0x20;
+pub const MIMI_NUMBER_FORMAT_MAXIMUM_SIGNIFICANT_DIGITS_BIT: MimiNumberFormatFlags = 0x40;
+
+/// Reserved: 0.
+pub type MimiDateTimeFormatFlags = MimiFlags64;
 
 /// Which of a `MimiLayoutInfo`'s fields to apply.
 pub type MimiLayoutFlags = MimiFlags64;
@@ -2702,6 +2748,61 @@ pub struct MimiTranslationArg {
 impl Default for MimiTranslationArg {
     fn default() -> MimiTranslationArg {
         MimiTranslationArg { ..unsafe { core::mem::zeroed() } }
+    }
+}
+
+/// How `mimiFormatNumber` writes a number: Fluent's `NUMBER()` options,
+/// which are ECMAScript `Intl.NumberFormat`'s. Each platform does what its
+/// own formatter can of them. A mask of 0 is a plain decimal, grouped.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct MimiNumberFormat {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub mask: MimiNumberFormatFlags,
+    pub style: MimiNumberStyle,
+    /// For `MIMI_NUMBER_STYLE_CURRENCY`: its ISO 4217 code (`EUR`).
+    pub currency: *const c_char,
+    pub currencyDisplay: MimiCurrencyDisplay,
+    /// Separators between groups of digits, where the region has them.
+    pub useGrouping: MimiBool32,
+    /// 1 to 21.
+    pub minimumIntegerDigits: u32,
+    /// 0 to 100, no more than the maximum. The fraction digits left out
+    /// are the style's own (a decimal's 0 to 3, a currency's cents), which
+    /// the defaults here are a decimal's.
+    pub minimumFractionDigits: u32,
+    /// 0 to 100.
+    pub maximumFractionDigits: u32,
+    /// 1 to 21, no more than the maximum: significant digits, in place of
+    /// the fraction digits when either is given.
+    pub minimumSignificantDigits: u32,
+    /// 1 to 21.
+    pub maximumSignificantDigits: u32,
+}
+
+impl Default for MimiNumberFormat {
+    fn default() -> MimiNumberFormat {
+        MimiNumberFormat { r#type: MIMI_TYPE_NUMBER_FORMAT, ..unsafe { core::mem::zeroed() } }
+    }
+}
+
+/// How `mimiFormatDateTime` writes a moment: Fluent's `DATETIME()`
+/// `dateStyle` and `timeStyle`. Each platform maps them to the styles it
+/// has. Neither: the date, short.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct MimiDateTimeFormat {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub flags: MimiDateTimeFormatFlags,
+    pub dateStyle: MimiDateTimeStyle,
+    pub timeStyle: MimiDateTimeStyle,
+}
+
+impl Default for MimiDateTimeFormat {
+    fn default() -> MimiDateTimeFormat {
+        MimiDateTimeFormat { r#type: MIMI_TYPE_DATE_TIME_FORMAT, ..unsafe { core::mem::zeroed() } }
     }
 }
 
@@ -4412,6 +4513,35 @@ pub struct Api {
     /// Gives a control keyboard focus, as a click or Tab would: a form's field
     /// left empty, say. Done at the end of the turn.
     pub mimiFocusNode: unsafe extern "C" fn(node: MimiNode) -> MimiResult,
+    /// `seconds` since 1970 (UTC) written as the user's region writes dates
+    /// and times, in the user's time zone, by the platform's formatter, as the
+    /// app's messages write them. By the two-call idiom.
+    ///
+    /// `format` points to a valid `MimiDateTimeFormat`; `textCountOutput` is
+    /// valid for a write; `text` holds `textCapacityInput` bytes.
+    pub mimiFormatDateTime: unsafe extern "C" fn(
+        instance: MimiInstance,
+        seconds: f64,
+        format: *const MimiDateTimeFormat,
+        textCapacityInput: u32,
+        textCountOutput: *mut u32,
+        text: *mut c_char,
+    ) -> MimiResult,
+    /// `value` written as the user's region writes numbers, by the platform's
+    /// formatter, as the app's messages write them: for a number outside any
+    /// message (a table's size column), or an extension's. By the two-call
+    /// idiom.
+    ///
+    /// `format` points to a valid `MimiNumberFormat`; `textCountOutput` is
+    /// valid for a write; `text` holds `textCapacityInput` bytes.
+    pub mimiFormatNumber: unsafe extern "C" fn(
+        instance: MimiInstance,
+        value: f64,
+        format: *const MimiNumberFormat,
+        textCapacityInput: u32,
+        textCountOutput: *mut u32,
+        text: *mut c_char,
+    ) -> MimiResult,
     /// The node `mimiSetA11yLabelledBy` named as a node's label:
     /// `MIMI_NULL_HANDLE` for none, or once that node is gone.
     ///
@@ -5001,6 +5131,27 @@ pub struct Api {
     pub mimiSetDrawnSize: unsafe extern "C" fn(node: MimiNode, size: MimiExtent2Df) -> MimiResult,
     /// Sets one of a node's choices: `value` is of the enum `property` names.
     pub mimiSetEnumProperty: unsafe extern "C" fn(node: MimiNode, property: MimiEnumProperty, value: i32) -> MimiResult,
+    /// An extension's own translations, apart from the app's, so their ids
+    /// never meet: what a plug-in's text is looked up in
+    /// (`mimiTranslateExtension`). Given again, they replace the last.
+    ///
+    /// The extension's language follows the app's: the language the app
+    /// shows when the extension has it, else the first of the user's it
+    /// has, then `fallbackLanguage` (NULL: the first one given). A change to the app's language, or to these, comes as
+    /// `MIMI_TYPE_EVENT_DATA_LANGUAGE_CHANGED`, which an extension hears with
+    /// `mimiAddInstanceListener`. They're checked as `mimiSetLocales` checks
+    /// the app's. `extensionName` is an extension the instance enabled:
+    /// any other is `MIMI_ERROR_EXTENSION_NOT_PRESENT`.
+    ///
+    /// `extensionName` is a NUL-terminated string; `locales` points to
+    /// `localeCount` locales.
+    pub mimiSetExtensionLocales: unsafe extern "C" fn(
+        instance: MimiInstance,
+        extensionName: *const c_char,
+        localeCount: u32,
+        locales: *const MimiLocale,
+        fallbackLanguage: *const c_char,
+    ) -> MimiResult,
     /// Lets a container take files and folders dropped on it from the
     /// platform's file manager, as `dropInfo` says; NULL: none. It then sends
     /// `MIMI_TYPE_EVENT_DATA_FILE_DROP_HOVER_CHANGED` and `…_FILES_DROPPED`.
@@ -5346,6 +5497,28 @@ pub struct Api {
         textCountOutput: *mut u32,
         text: *mut c_char,
     ) -> MimiResult,
+    /// The message `id` of an extension's own translations
+    /// (`mimiSetExtensionLocales`), in the app's language as far as the
+    /// extension has it, with its arguments, by the two-call idiom. Numbers
+    /// and dates are written as the app's are. A message they don't have
+    /// comes back as its id, and one that doesn't format as far as it does;
+    /// the messenger warns of each, once, naming the extension. One of
+    /// mitsuami's own strings they don't give is the app's. `extensionName`
+    /// is an extension the instance enabled.
+    ///
+    /// `extensionName` and `id` are NUL-terminated strings; `args` points to
+    /// `argCount` arguments; `textCountOutput` is valid for a write; `text`
+    /// holds `textCapacityInput` bytes.
+    pub mimiTranslateExtension: unsafe extern "C" fn(
+        instance: MimiInstance,
+        extensionName: *const c_char,
+        id: *const c_char,
+        argCount: u32,
+        args: *const MimiTranslationArg,
+        textCapacityInput: u32,
+        textCountOutput: *mut u32,
+        text: *mut c_char,
+    ) -> MimiResult,
     /// Takes away the notification shown with this id, if it's still there.
     ///
     /// `id` is a NUL-terminated string.
@@ -5618,6 +5791,32 @@ impl Api {
                 core::mem::transmute::<unsafe extern "C" fn(), unsafe extern "C" fn(node: MimiNode) -> MimiResult>(
                     find(c"mimiFocusNode")?,
                 )
+            },
+            mimiFormatDateTime: unsafe {
+                core::mem::transmute::<
+                    unsafe extern "C" fn(),
+                    unsafe extern "C" fn(
+                        instance: MimiInstance,
+                        seconds: f64,
+                        format: *const MimiDateTimeFormat,
+                        textCapacityInput: u32,
+                        textCountOutput: *mut u32,
+                        text: *mut c_char,
+                    ) -> MimiResult,
+                >(find(c"mimiFormatDateTime")?)
+            },
+            mimiFormatNumber: unsafe {
+                core::mem::transmute::<
+                    unsafe extern "C" fn(),
+                    unsafe extern "C" fn(
+                        instance: MimiInstance,
+                        value: f64,
+                        format: *const MimiNumberFormat,
+                        textCapacityInput: u32,
+                        textCountOutput: *mut u32,
+                        text: *mut c_char,
+                    ) -> MimiResult,
+                >(find(c"mimiFormatNumber")?)
             },
             mimiGetA11yLabelledBy: unsafe {
                 core::mem::transmute::<
@@ -6219,6 +6418,18 @@ impl Api {
                     unsafe extern "C" fn(node: MimiNode, property: MimiEnumProperty, value: i32) -> MimiResult,
                 >(find(c"mimiSetEnumProperty")?)
             },
+            mimiSetExtensionLocales: unsafe {
+                core::mem::transmute::<
+                    unsafe extern "C" fn(),
+                    unsafe extern "C" fn(
+                        instance: MimiInstance,
+                        extensionName: *const c_char,
+                        localeCount: u32,
+                        locales: *const MimiLocale,
+                        fallbackLanguage: *const c_char,
+                    ) -> MimiResult,
+                >(find(c"mimiSetExtensionLocales")?)
+            },
             mimiSetFileDrop: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
@@ -6570,6 +6781,21 @@ impl Api {
                         text: *mut c_char,
                     ) -> MimiResult,
                 >(find(c"mimiTranslate")?)
+            },
+            mimiTranslateExtension: unsafe {
+                core::mem::transmute::<
+                    unsafe extern "C" fn(),
+                    unsafe extern "C" fn(
+                        instance: MimiInstance,
+                        extensionName: *const c_char,
+                        id: *const c_char,
+                        argCount: u32,
+                        args: *const MimiTranslationArg,
+                        textCapacityInput: u32,
+                        textCountOutput: *mut u32,
+                        text: *mut c_char,
+                    ) -> MimiResult,
+                >(find(c"mimiTranslateExtension")?)
             },
             mimiWithdrawNotification: unsafe {
                 core::mem::transmute::<

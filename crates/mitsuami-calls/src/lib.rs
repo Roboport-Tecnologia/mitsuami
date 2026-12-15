@@ -6,6 +6,7 @@
 //! is the only one.
 
 pub mod events;
+pub mod l10n;
 pub mod layout;
 mod menus;
 mod surface;

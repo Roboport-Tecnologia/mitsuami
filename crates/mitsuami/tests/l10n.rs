@@ -275,4 +275,98 @@ async fn mitsumamis_own_strings_follow_the_app(app: TestApp) {
     pending.respond(0);
 }
 
+/// A library's catalogs, as a plug-in's: a domain of their own.
+const WORDS: &str = "MIMI_XTEST_words";
+
+fn library_locales() -> Locales {
+    Locales::new()
+        .fallback("en-US")
+        .add(
+            "en-US",
+            "save = Keep\nwords = { $count ->\n    [one] One word\n   *[other] { $count } words\n}\n\
+             size = { $bytes } bytes kept\nonly-here = Only in the library\n",
+        )
+        .add(
+            "pt-BR",
+            "save = Guardar\nwords = { $count ->\n    [one] Uma palavra\n   *[other] { $count } palavras\n}\n",
+        )
+}
+
+/// A library's views translate from its own catalogs, apart from the
+/// app's: the same id is each one's. They follow the app's language where
+/// the library has it, and its own fallback where it doesn't; numbers are
+/// the platform's, as the app's are. A text the app hands the library's
+/// view stays the app's.
+#[mitsuami_test::test]
+async fn a_librarys_catalogs_are_its_own(app: TestApp) {
+    app.set_locales(app_locales());
+    l10n::set_domain_locales(WORDS, library_locales());
+    let count = signal(1);
+    app.mount(move || {
+        let handed = t!("save");
+        Column::new().children((
+            Text::new(t!("save")).test_id("app"),
+            l10n::with_domain(WORDS, move || {
+                Column::new().children((
+                    Text::new(t!("save")).test_id("library"),
+                    Text::new(t!("words", count = count)).test_id("words"),
+                    Text::new(t!("size", bytes = 1_234_567)).test_id("size"),
+                    Text::new(handed).test_id("handed"),
+                    Text::new(move || l10n::tr_in(WORDS, "only-here", &[])).test_id("only"),
+                ))
+            }),
+        ))
+    });
+    let text = |id: &str| app.get_by_test_id(id).text().unwrap();
+    assert_eq!(text("app"), "Save");
+    assert_eq!(text("library"), "Keep");
+    assert_eq!(text("handed"), "Save", "made in the app's code");
+    assert_eq!(text("words"), "One word");
+    count.set(3);
+    app.settle().await;
+    assert_eq!(text("words"), "3 words");
+    let bytes = l10n::format_number(1_234_567.0, &NumberFormat::default());
+    assert_eq!(text("size"), format!("{bytes} bytes kept"));
+
+    // The app's language, which the library has.
+    app.set_languages(&["pt-BR"]).await;
+    assert_eq!(text("app"), "Salvar");
+    assert_eq!(text("library"), "Guardar");
+    assert_eq!(text("words"), "3 palavras");
+    // Missing from Portuguese: its fallback's, as the app's are.
+    assert_eq!(text("only"), "Only in the library");
+
+    // Arabic, which the app has and the library doesn't: its fallback.
+    app.set_languages(&["ar"]).await;
+    assert_eq!(text("library"), "Keep");
+
+    // Set again, they're replaced, and what shows follows.
+    l10n::set_domain_locales(WORDS, Locales::new().add("en-US", "save = Hold\n"));
+    app.settle().await;
+    assert_eq!(text("library"), "Hold");
+    assert_eq!(text("only"), "only-here", "gone with the files it was in");
+    let errors = app.take_l10n_errors();
+    assert!(errors.iter().any(|e| e.contains(WORDS) && e.contains("\"only-here\"")), "{errors:?}");
+}
+
+/// A message a library's catalogs lack is its id, and an error that names
+/// the library; one of mitsuami's own is the app's, as anywhere.
+#[mitsuami_test::test]
+async fn a_librarys_missing_messages_name_it(app: TestApp) {
+    app.set_locales(app_locales());
+    l10n::set_domain_locales(WORDS, library_locales());
+    app.mount(|| {
+        l10n::with_domain(WORDS, || {
+            Column::new().children((
+                Text::new(t!("greeting")).test_id("missing"),
+                Text::new(t!("mitsuami-alert-ok")).test_id("own"),
+            ))
+        })
+    });
+    assert_eq!(app.get_by_test_id("missing").text().unwrap(), "greeting");
+    assert_eq!(app.get_by_test_id("own").text().unwrap(), "OK");
+    let errors = app.take_l10n_errors();
+    assert!(errors.iter().any(|e| e.contains(WORDS) && e.contains("\"greeting\"")), "{errors:?}");
+}
+
 mitsuami_test::main!();

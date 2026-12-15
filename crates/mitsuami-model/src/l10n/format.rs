@@ -219,7 +219,8 @@ pub(crate) fn format_value(value: &FluentValue, _: &intl_memoizer::IntlLangMemoi
 }
 
 /// `value` written the user's way, as messages write numbers: by the
-/// platform, or else in the style of US English.
+/// platform (in a plug-in's library, its host's), or else in the style of
+/// US English.
 pub fn format_number(value: f64, format: &NumberFormat) -> String {
     super::platform_locale()
         .and_then(|platform| platform.format_number(value, format))
@@ -227,7 +228,8 @@ pub fn format_number(value: f64, format: &NumberFormat) -> String {
 }
 
 /// `time` written the user's way, as messages write dates: by the
-/// platform, or else in the style of US English, in UTC.
+/// platform (in a plug-in's library, its host's), or else in the style of
+/// US English, in UTC.
 pub fn format_date_time(time: SystemTime, format: &DateTimeFormat) -> String {
     super::platform_locale()
         .and_then(|platform| platform.format_date_time(time, format))

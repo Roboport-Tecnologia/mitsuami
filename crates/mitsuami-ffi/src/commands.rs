@@ -36,6 +36,8 @@ pub(crate) static COMMANDS: &[(bool, Function)] = &[
     (false, crate::function!(mimiEnumerateChildren)),
     (true, crate::function!(mimiEnumerateInstanceExtensionProperties)),
     (false, crate::function!(mimiFocusNode)),
+    (false, crate::function!(mimiFormatDateTime)),
+    (false, crate::function!(mimiFormatNumber)),
     (false, crate::function!(mimiGetA11yLabelledBy)),
     (false, crate::function!(mimiGetA11yRole)),
     (true, crate::function!(mimiGetApiVersion)),
@@ -113,6 +115,7 @@ pub(crate) static COMMANDS: &[(bool, Function)] = &[
     (false, crate::function!(mimiSetCursorImage)),
     (false, crate::function!(mimiSetDrawnSize)),
     (false, crate::function!(mimiSetEnumProperty)),
+    (false, crate::function!(mimiSetExtensionLocales)),
     (false, crate::function!(mimiSetFileDrop)),
     (false, crate::function!(mimiSetImagePixels)),
     (false, crate::function!(mimiSetIndexProperty)),
@@ -157,5 +160,6 @@ pub(crate) static COMMANDS: &[(bool, Function)] = &[
     (false, crate::function!(mimiShowSaveFileDialog)),
     (false, crate::function!(mimiSubmitDebugMessage)),
     (false, crate::function!(mimiTranslate)),
+    (false, crate::function!(mimiTranslateExtension)),
     (false, crate::function!(mimiWithdrawNotification)),
 ];

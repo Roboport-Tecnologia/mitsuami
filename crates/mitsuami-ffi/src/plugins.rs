@@ -315,6 +315,11 @@ fn with_enabled<T>(instance: MimiInstance, read: impl FnOnce(&[&'static str]) ->
     }
 }
 
+/// Whether `instance` enabled the extension `name`, from any thread.
+pub(crate) fn is_enabled(instance: MimiInstance, name: &str) -> Result<bool> {
+    with_enabled(instance, |enabled| enabled.contains(&name))
+}
+
 /// The extensions `instance` enabled, from any thread.
 fn enabled_names(instance: MimiInstance) -> Result<Vec<&'static str>> {
     with_enabled(instance, <[_]>::to_vec)

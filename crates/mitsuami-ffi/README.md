@@ -360,6 +360,10 @@ from any thread, for `MIMI_TYPE_EVENT_DATA_POSTED` on the instance's.
 
 **Translations.** `mimiSetLocales` (Fluent), `mimiSetLanguage`,
 `mimiGetLanguage`, `mimiTranslate`, and `MIMI_TYPE_EVENT_DATA_LANGUAGE_CHANGED`.
+An extension's own Fluent files, apart from the app's and in its
+language: `mimiSetExtensionLocales` and `mimiTranslateExtension`. Numbers
+and dates outside messages, as the platform writes them:
+`mimiFormatNumber` and `mimiFormatDateTime`.
 
 **Menus.** `mimiSetMenu` (a context menu, a button's menu), `mimiSetMenuBar`
 (the app's or a window's), `mimiSetTray` (its icon a file or bytes, with

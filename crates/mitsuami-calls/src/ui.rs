@@ -123,6 +123,9 @@ pub struct Calls {
     armed: std::cell::Cell<Option<Duration>>,
     /// Menus built as they open, by node and C menu target.
     menus_on_open: RefCell<HashMap<(NodeId, sys::MimiMenuTarget), mitsuami_model::services::MenuOnOpen>>,
+    /// The host's translations, and the model's localization over them,
+    /// where the model has none of its own (a plug-in's library).
+    l10n: RefCell<Option<(Rc<crate::l10n::OverCalls>, Rc<mitsuami_model::l10n::HostLocalization>)>>,
 }
 
 /// A size a view watches: the node its target gives now, and the signal.
@@ -159,9 +162,10 @@ impl Calls {
         // Its tasks wait on the host's clock, as its timers fire by it.
         if let Some(made) = calls.upgrade() {
             made.executor.set_clock(Rc::new(HostClock { api, instance }));
-            // It hears the host's language change from the start.
+            // It translates with the host's catalogs, in its language,
+            // and hears it change from the start.
+            made.translate_with_the_host();
             made.hear_the_app();
-            made.follow_language(None);
         }
         STARTED.with(|s| {
             let mut started = s.borrow_mut();
@@ -220,6 +224,7 @@ impl Calls {
             cell_hosts: RefCell::default(),
             live_cells: RefCell::default(),
             building_cells: RefCell::default(),
+            l10n: RefCell::default(),
         });
         // A task woken (by another thread too) is polled from a posted
         // callback, on the instance's thread.
@@ -641,7 +646,7 @@ unsafe extern "C" fn app_event(event: *const sys::MimiEventDataBaseHeader, user:
             }
             sys::MIMI_TYPE_EVENT_DATA_LANGUAGE_CHANGED => {
                 let e = unsafe { &*(event as *const _ as *const sys::MimiEventDataLanguageChanged) };
-                calls.follow_language(Some(text(e.language)));
+                calls.follow_language(text(e.language));
             }
             _ => {}
         }
@@ -1281,29 +1286,26 @@ impl Calls {
         self.ok(unsafe { (self.api.mimiSetMenuListener)(self.instance, target, Some(app_menu_chosen), user) });
     }
 
-    /// Whether the plug-in's translations are in the host's language
-    /// (`language`, or `mimiGetLanguage`'s). Linked into the host, they're
-    /// the host's own. A plug-in built as a library of its own has its own
-    /// copy of mitsuami-model, with no localization the calls could set:
-    /// its language is the toolkit's, a gap until the C API's translations
-    /// (`mimiTranslate`) back it.
-    fn follow_language(&self, language: Option<String>) {
-        let host = language.or_else(|| {
-            let mut count = 0;
-            let get = self.api.mimiGetLanguage;
-            if unsafe { get(self.instance, 0, &mut count, std::ptr::null_mut()) } != sys::MIMI_SUCCESS {
-                return None;
-            }
-            let mut bytes = vec![0u8; count as usize];
-            let read = unsafe { get(self.instance, count, &mut count, bytes.as_mut_ptr().cast()) };
-            (read == sys::MIMI_SUCCESS).then(|| {
-                let end = bytes.iter().position(|b| *b == 0).unwrap_or(bytes.len());
-                String::from_utf8_lossy(&bytes[..end]).into_owned()
-            })
-        });
-        let ours = mitsuami_reactive::untrack(|| mitsuami_model::l10n::language().to_string());
-        if host.is_some_and(|host| host != ours) {
-            self.gap("the host's language, which a plug-in's own copy of mitsuami-model's translations can't follow");
+    /// Has the model translate with the host, where it has no
+    /// localization of its own: a plug-in's library's copy of
+    /// mitsuami-model. Linked into the host, the model's is the host's
+    /// own, a plug-in's domains in it beside the app's.
+    fn translate_with_the_host(&self) {
+        if mitsuami_model::l10n::has_localization() {
+            return;
+        }
+        let over = Rc::new(crate::l10n::OverCalls::new(self.api, self.instance));
+        let installed = mitsuami_model::l10n::HostLocalization::install(over.clone());
+        *self.l10n.borrow_mut() = Some((over, installed));
+    }
+
+    /// The host app's language changed (or its translations did, or a
+    /// plug-in's): the plug-in's messages are read again.
+    fn follow_language(&self, language: String) {
+        let l10n = self.l10n.borrow().clone();
+        if let Some((over, installed)) = l10n {
+            over.heard(Some(language));
+            installed.changed();
         }
     }
 
