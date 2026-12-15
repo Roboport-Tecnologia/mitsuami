@@ -185,6 +185,9 @@ void mq_delete_later(QObject* object);
 QObject* mq_find_child(QObject* object, const char* name);
 QObject* mq_find_by_str(QObject* object, const char* property,
                         const char* value);
+typedef void (*mq_named_callback)(void* context, const char* name,
+                                  QObject* object);
+void mq_named_children(QObject* object, mq_named_callback visit, void* context);
 void mq_set_parent_item(QObject* item, QObject* parent, int32_t index);
 int32_t mq_child_count(QObject* item);
 QObject* mq_child_at(QObject* item, int32_t index);

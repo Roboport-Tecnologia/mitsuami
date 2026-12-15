@@ -11,8 +11,12 @@ mod checks {
     use std::rc::Rc;
     use std::time::{Duration, Instant};
 
-    use mitsuami_core::services::{Alert, FileFilter, Menu, MenuBar, MenuItem, MenuRole, OpenFile, Shortcut};
-    use mitsuami_core::{Core, Modality, Prop, Size, Ui, UiCore};
+    use mitsuami_core::backend::{Key, SyntheticInput};
+    use mitsuami_core::services::{
+        Alert, FileFilter, Menu, MenuBar, MenuCheck, MenuEntry, MenuItem, MenuItemData, MenuOnOpen, MenuRole, OpenFile,
+        Shortcut,
+    };
+    use mitsuami_core::{Core, Modality, Prop, Size, Ui, UiCore, WidgetKind};
     use mitsuami_kirigami::{BackendOptions, KirigamiBackend, KirigamiHandle};
     use mitsuami_reactive::signal;
 
@@ -89,6 +93,41 @@ mod checks {
         new.invoke("trigger");
         f.ui.core().tick();
         assert_eq!(chosen.get(), 1, "the handler ran, and only the enabled one");
+        f.ui.destroy(window);
+        f.ui.core().tick();
+    }
+
+    /// A real key opens a context menu the app builds as it opens: Qt
+    /// delivers it at once, inside the core's call, and the app's builder
+    /// reads and sets its node's props then.
+    pub fn menus_built_as_a_key_opens_them(f: &Fixture) {
+        let window = f.ui.create_window("menu host", Size::new(400.0, 300.0));
+        let button = f.ui.create(WidgetKind::Button, vec![]);
+        f.ui.append_child(window, button);
+        let built = Rc::new(Cell::new(0));
+        let (ui, b) = (f.ui.clone(), built.clone());
+        let on_open = MenuOnOpen::new(move || {
+            b.set(b.get() + 1);
+            let entries = vec![MenuEntry::Item(MenuItemData {
+                id: 1,
+                title: "Copy".into(),
+                shortcut: None,
+                enabled: true,
+                check: MenuCheck::None,
+                role: MenuRole::default(),
+            })];
+            ui.set_prop(button, Prop::ContextMenu(entries));
+            mitsuami_core::find_prop!(ui.props(button), ContextMenu).unwrap_or_default()
+        });
+        f.ui.set_prop(button, Prop::ContextMenuOnOpen(Some(on_open)));
+        f.ui.core().tick();
+        f.handle.show_pending_windows();
+        let menu_key = SyntheticInput::Shortcut(Shortcut::new(Key::F(10)).shift());
+        assert_eq!(f.ui.core().synthesize(button, &menu_key), Ok(()));
+        // Built as it's first wanted, and again as it pops up.
+        assert!(built.get() > 0, "the app built the menu as the key opened it");
+        assert!(f.handle.qml_item(button).and_then(|item| item.object("mitsuamiContextMenu")).is_some());
+        f.ui.core().tick();
         f.ui.destroy(window);
         f.ui.core().tick();
     }
@@ -353,9 +392,10 @@ fn main() {
     use std::panic::{AssertUnwindSafe, catch_unwind};
 
     type Check = (&'static str, fn(&checks::Fixture));
-    let checks: [Check; 14] = [
+    let checks: [Check; 15] = [
         ("clipboard_round_trips", checks::clipboard_round_trips),
         ("menus_are_installed_and_activate", checks::menus_are_installed_and_activate),
+        ("menus_built_as_a_key_opens_them", checks::menus_built_as_a_key_opens_them),
         ("submenus_check_marks_and_radio_groups", checks::submenus_check_marks_and_radio_groups),
         ("role_items_end_the_drawer", checks::role_items_end_the_drawer),
         ("windows_have_their_own_menus", checks::windows_have_their_own_menus),

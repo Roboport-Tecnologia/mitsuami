@@ -30,9 +30,13 @@ impl KirigamiBackend {
         {
             let state = self.state.borrow();
             let node = state.nodes.get(&id).ok_or(ActionError::UnknownNode)?;
-            if let (Some(row), Some(Widget::List(list))) =
-                (node.row, node.parent.and_then(|p| state.nodes.get(&p)).map(|p| &p.widget))
+            if let (Some(row), Some(parent)) = (node.row, node.parent.and_then(|p| state.nodes.get(&p)))
+                && let Widget::List(list) = &parent.widget
             {
+                // Qt's views take these while disabled, as its controls do.
+                if !parent.widget.item().bool("enabled") {
+                    return Err(ActionError::Disabled);
+                }
                 match action {
                     A11yAction::Select if list.mode() != SelectionMode::None => list.select(row),
                     A11yAction::Activate => list.activate(row),
@@ -110,7 +114,7 @@ impl KirigamiBackend {
                 item.set_int("mitsuamiPick", u32::from_be_bytes([0, r, g, b]) as i32);
             }
             (A11yAction::SetValue(text), WidgetKind::Slider | WidgetKind::NumberInput) => {
-                item.set_real("mitsuamiMoveTo", text.trim().parse().map_err(|_| ActionError::Unsupported)?);
+                item.set_real("mitsuamiMoveTo", finite(text)?);
             }
             // As if the item were clicked.
             (A11yAction::SetValue(title), WidgetKind::Sidebar) => {
@@ -173,8 +177,7 @@ impl KirigamiBackend {
                 if !item.bool("mitsuamiShownFirst") || !item.bool("mitsuamiShownSecond") {
                     return Err(ActionError::Unsupported);
                 }
-                let position: f64 = text.trim().parse().map_err(|_| ActionError::Unsupported)?;
-                item.set_real("mitsuamiMoveTo", position.max(0.0));
+                item.set_real("mitsuamiMoveTo", finite(text)?.max(0.0));
             }
             // As if its button were clicked.
             (A11yAction::SetValue(text), WidgetKind::RadioGroup) => {
@@ -284,4 +287,10 @@ enum MenuOf {
     Button,
     /// One of a sidebar's items' own.
     SidebarItem,
+}
+
+/// A value set as a number: one that isn't (NaN, infinities) is refused,
+/// as no control can show it.
+fn finite(text: &str) -> Result<f64, ActionError> {
+    text.trim().parse::<f64>().ok().filter(|n| n.is_finite()).ok_or(ActionError::Unsupported)
 }

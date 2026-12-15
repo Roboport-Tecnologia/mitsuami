@@ -46,12 +46,32 @@ pub(crate) fn qt_key(key: Key) -> (i32, String) {
 
 /// A key pressed in a window, which the user's keys reach once it's the
 /// focused window: its shortcuts (a modal window's Escape) only match then.
+/// A window the compositor wouldn't activate isn't waited for again (each
+/// key of a text typed would wait), until it has been focused.
 fn key_in(window: QmlObject, code: i32, modifiers: i32, text: &str) -> bool {
-    if !window.bool("mitsuamiFocused") {
+    thread_local! {
+        static REFUSED: std::cell::RefCell<std::collections::HashSet<QmlObject>> = Default::default();
+    }
+    if window.bool("mitsuamiFocused") {
+        REFUSED.with(|refused| refused.borrow_mut().remove(&window));
+    } else if !REFUSED.with(|refused| refused.borrow().contains(&window)) {
         window.invoke("requestActivate");
-        pump_until(Duration::from_secs(2), || window.bool("mitsuamiFocused"));
+        if !pump_until(Duration::from_secs(2), || window.bool("mitsuamiFocused")) {
+            REFUSED.with(|refused| refused.borrow_mut().insert(window));
+        }
     }
     window.key(code, modifiers, text)
+}
+
+/// Where in the window a click on `item` at `point` lands. Qt clicks the
+/// window, which gives it to whatever is there: a point outside the item
+/// would click another, so it's refused.
+fn inside(item: QmlObject, point: mitsuami_core::Point) -> Result<mitsuami_core::Point, ActionError> {
+    let (x, y) = (f64::from(point.x), f64::from(point.y));
+    if !(0.0..item.real("width")).contains(&x) || !(0.0..item.real("height")).contains(&y) {
+        return Err(ActionError::Unsupported);
+    }
+    Ok(item.map_to_scene(point))
 }
 
 impl KirigamiBackend {
@@ -158,7 +178,7 @@ impl KirigamiBackend {
                 // Drawn widgets only: their pointer handling is ours.
                 let drawn = matches!(self.state.borrow().nodes.get(&id).map(|n| &n.widget), Some(Widget::Drawn { .. }));
                 let window = window.filter(|_| drawn).ok_or(ActionError::Unsupported)?;
-                window.click(widget_item.map_to_scene(*point));
+                window.click(inside(widget_item, *point)?);
                 Ok(())
             }
             // A table's content starts at its origin too, and scrolls
@@ -342,7 +362,7 @@ impl KirigamiBackend {
         };
         let window = window.ok_or(ActionError::Unsupported)?;
         match input {
-            SyntheticInput::Click(point) => window.click(input_item.map_to_scene(*point)),
+            SyntheticInput::Click(point) => window.click(inside(input_item, *point)?),
             SyntheticInput::Key(key) => {
                 if window.focus_item().and_then(|f| f.node()) != Some(node_key(id)) {
                     return Err(ActionError::Unsupported);

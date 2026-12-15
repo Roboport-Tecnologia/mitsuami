@@ -25,7 +25,7 @@ use mitsuami_core::services::{
 use mitsuami_core::{Key, NodeId};
 
 use crate::backend::{KirigamiHandle, WindowRoot, dialog_parent};
-use crate::ffi::{self, QmlObject, js_string};
+use crate::ffi::{self, Named, QmlObject, js_string};
 use crate::notifications::Notifications;
 
 /// The menus the app installed: the app's, and each window's own.
@@ -87,7 +87,7 @@ impl Wiring {
         }
         let Some(qml) = drawer_qml(&root.menu.borrow(), dialog) else { return };
         let Some(overlay) = root.window.object("overlay") else { return };
-        let drawer = QmlObject::load_in(&qml.qml, overlay);
+        let drawer = QmlObject::load_once(&qml.qml, Some(overlay));
         qml.label(drawer);
         root.window.set_object("globalDrawer", Some(drawer));
         root.drawer.set(Some(drawer));
@@ -100,8 +100,9 @@ impl Wiring {
     pub(crate) fn connect(&self, root: &Rc<WindowRoot>) {
         let Some(drawer) = root.drawer.get() else { return };
         let menu = root.menu.borrow();
+        let named = drawer.named_children();
         for item in menu.items() {
-            if let Some(action) = drawer.child(&item_name(item.id)) {
+            if let Some(action) = named.get(&item_name(item.id)) {
                 let (activate, id, weak) = (self.activate.clone(), item.id, Rc::downgrade(root));
                 action.connect("triggered(QObject*)", move || {
                     if let Some(root) = weak.upgrade()
@@ -113,7 +114,7 @@ impl Wiring {
                 });
             }
         }
-        if let Some(quit) = drawer.child("mitsuamiQuit") {
+        if let Some(quit) = named.get("mitsuamiQuit") {
             let request = self.quit.clone();
             quit.connect("triggered(QObject*)", move || request());
         }
@@ -122,8 +123,9 @@ impl Wiring {
 
 /// Sets enabled and checked states in place, in the actions under `root`.
 fn apply_states(root: QmlObject, menu: &MenuBarData) {
+    let named = root.named_children();
     for item in menu.items() {
-        let Some(action) = root.child(&item_name(item.id)) else { continue };
+        let Some(action) = named.get(&item_name(item.id)) else { continue };
         action.set_bool("enabled", item.enabled);
         if let MenuCheck::Check(on) | MenuCheck::Radio(on) = item.check {
             action.set_bool("checked", on);
@@ -168,10 +170,9 @@ fn sequence(shortcut: &Shortcut) -> String {
     keys
 }
 
-/// A menu's QML, and the text its actions and submenus show. The text is
-/// set once the menu is made, not written into the QML: Qt compiles each
-/// distinct QML text once and keeps it, so titles in it (a file's name, a
-/// language's own) would make a new component for every menu.
+/// A menu's QML, and the text its actions and submenus show, set once the
+/// menu is made. The QML holds the items' ids, states and shortcuts, so
+/// it's compiled for each menu and let go ([`QmlObject::load_once`]).
 pub(crate) struct MenuQml {
     pub(crate) qml: String,
     /// Object names, the property, and its text.
@@ -181,8 +182,9 @@ pub(crate) struct MenuQml {
 impl MenuQml {
     /// Gives the menu's actions and submenus, under `root`, their text.
     pub(crate) fn label(&self, root: QmlObject) {
+        let named = root.named_children();
         for (name, property, text) in &self.labels {
-            if let Some(object) = root.child(name) {
+            if let Some(object) = named.get(name) {
                 object.set_str(property, text);
             }
         }
@@ -524,12 +526,12 @@ impl ContextMenu {
     /// checked states from their actions, the rest as the app gave it
     /// (all of it, before the menu is made).
     pub(crate) fn shown(&self) -> Vec<MenuEntry> {
-        fn read(menu: QmlObject, entries: &[MenuEntry]) -> Vec<MenuEntry> {
+        fn read(named: &Named, entries: &[MenuEntry]) -> Vec<MenuEntry> {
             entries
                 .iter()
                 .map(|entry| match entry {
                     MenuEntry::Item(item) => {
-                        let Some(action) = menu.child(&item_name(item.id)) else { return entry.clone() };
+                        let Some(action) = named.get(&item_name(item.id)) else { return entry.clone() };
                         let checked = action.bool("checked");
                         MenuEntry::Item(MenuItemData {
                             title: action.str("text"),
@@ -544,7 +546,7 @@ impl ContextMenu {
                     }
                     MenuEntry::Submenu(submenu) => MenuEntry::Submenu(MenuData {
                         title: submenu.title.clone(),
-                        entries: read(menu, &submenu.entries),
+                        entries: read(named, &submenu.entries),
                     }),
                     MenuEntry::Separator => MenuEntry::Separator,
                 })
@@ -553,7 +555,7 @@ impl ContextMenu {
         let entries = self.entries.borrow();
         let entries = entries.menus.first().map(|m| m.entries.as_slice()).unwrap_or_default();
         match self.menu.get() {
-            Some(menu) => read(menu, entries),
+            Some(menu) => read(&menu.named_children(), entries),
             None => entries.to_vec(),
         }
     }
@@ -575,12 +577,13 @@ fn build(
     choose: &Rc<dyn Fn(u32)>,
 ) -> Option<QmlObject> {
     let qml = context_menu_qml(&entries.borrow().menus[0])?;
-    let menu = QmlObject::load_in(&qml.qml, item);
+    let menu = QmlObject::load_once(&qml.qml, Some(item));
     qml.label(menu);
     // As in the drawer, Qt checks a checkable action itself when it's
     // triggered: the menu goes back to what the app shows first.
+    let named = menu.named_children();
     for entry in entries.borrow().items() {
-        let Some(action) = menu.child(&item_name(entry.id)) else { continue };
+        let Some(action) = named.get(&item_name(entry.id)) else { continue };
         let (entries, choose, id) = (entries.clone(), choose.clone(), entry.id);
         action.connect("triggered(QObject*)", move || {
             apply_states(menu, &entries.borrow());

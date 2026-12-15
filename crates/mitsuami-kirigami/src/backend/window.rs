@@ -39,12 +39,16 @@ impl WindowRoot {
     }
 
     /// How much wider the window is than its content: by the sidebar's
-    /// column, where the page row shows it beside the content.
+    /// column, where the page row shows it beside the content. Polishing
+    /// draws a frame, so only until the window has drawn its own: from
+    /// then on its frames lay the row out.
     fn side(&self) -> f64 {
         if self.sidebar.get().is_none() {
             return 0.0;
         }
-        self.window.polish_items();
+        if !self.has_rendered() {
+            self.window.polish_items();
+        }
         self.window.real("mitsuamiSidebarWidth").max(0.0)
     }
 
@@ -473,7 +477,12 @@ impl State {
         }
         let menu = self.menus.of(id);
         let drawer = drawer_qml(&menu, self.menus.modal.contains(&id));
-        let window = QmlObject::load(&qml::window(drawer.as_ref().map(|d| d.qml.as_str())));
+        // A window with a drawer has the app's menus in its text, which
+        // isn't kept compiled; one without is the same text every time.
+        let window = match &drawer {
+            Some(drawer) => QmlObject::load_once(&qml::window(Some(&drawer.qml)), None),
+            None => QmlObject::load(&qml::window(None)),
+        };
         if let (Some(drawer), Some(object)) = (&drawer, window.object("globalDrawer")) {
             drawer.label(object);
         }

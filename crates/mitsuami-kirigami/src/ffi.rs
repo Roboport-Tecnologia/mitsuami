@@ -42,6 +42,7 @@ unsafe extern "C" {
     fn mq_delete_later(object: Raw);
     fn mq_find_child(object: Raw, name: *const c_char) -> Raw;
     fn mq_find_by_str(object: Raw, property: *const c_char, value: *const c_char) -> Raw;
+    fn mq_named_children(object: Raw, visit: extern "C" fn(*mut c_void, *const c_char, Raw), context: *mut c_void);
     fn mq_set_parent_item(item: Raw, parent: Raw, index: i32);
     fn mq_child_count(item: Raw) -> i32;
     fn mq_child_at(item: Raw, index: i32) -> Raw;
@@ -466,7 +467,10 @@ impl Timer {
 
 impl Drop for Timer {
     fn drop(&mut self) {
-        unsafe { mq_destroy(self.timer) };
+        // Qt is gone at exit.
+        if !is_exiting() {
+            unsafe { mq_destroy(self.timer) };
+        }
         unregister(self.key);
     }
 }
@@ -807,6 +811,17 @@ thread_local! {
 }
 
 /// An object is being destroyed: its handles are dead from now on.
+/// The named descendants of an object ([`QmlObject::named_children`]),
+/// for use before Qt runs again: what they name may go then.
+pub(crate) struct Named(HashMap<String, Raw>);
+
+impl Named {
+    /// The descendant named `name`; where names repeat, the first found.
+    pub(crate) fn get(&self, name: &str) -> Option<QmlObject> {
+        self.0.get(name).and_then(|raw| QmlObject::from_raw(*raw))
+    }
+}
+
 extern "C" fn gone(object: Raw) {
     // Qt may delete objects while the process tears down, after
     // thread-locals: there are no handles to kill then.
@@ -898,8 +913,20 @@ impl QmlObject {
         QmlObject::try_create(qml, None, false)
     }
 
+    /// Like [`QmlObject::load_in`] (`load` without a parent), compiled for
+    /// this one object and let go: for text that changes with the app's
+    /// data (a menu's ids, states and shortcuts), which kept would stay
+    /// compiled for good.
+    pub(crate) fn load_once(qml: &str, parent: Option<QmlObject>) -> QmlObject {
+        QmlObject::create_with(qml, parent, false)
+    }
+
     fn create(qml: &str, parent: Option<QmlObject>) -> QmlObject {
-        QmlObject::try_create(qml, parent, true)
+        QmlObject::create_with(qml, parent, true)
+    }
+
+    fn create_with(qml: &str, parent: Option<QmlObject>, cache: bool) -> QmlObject {
+        QmlObject::try_create(qml, parent, cache)
             .unwrap_or_else(|error| panic!("mitsuami-kirigami: QML error: {error}\n{qml}"))
     }
 
@@ -929,6 +956,21 @@ impl QmlObject {
     pub fn child(self, name: &str) -> Option<QmlObject> {
         let Some(raw) = self.live() else { return Default::default() };
         QmlObject::from_raw(unsafe { mq_find_child(raw, c(name).as_ptr()) })
+    }
+
+    /// Every named descendant (QObject child), found in one pass, for
+    /// looking up many: [`QmlObject::child`] walks the tree each time.
+    pub(crate) fn named_children(self) -> Named {
+        extern "C" fn visit(context: *mut c_void, name: *const c_char, object: Raw) {
+            let found = unsafe { &mut *context.cast::<HashMap<String, Raw>>() };
+            let name = unsafe { CStr::from_ptr(name) }.to_string_lossy().into_owned();
+            found.entry(name).or_insert(object);
+        }
+        let mut found = HashMap::new();
+        if let Some(raw) = self.live() {
+            unsafe { mq_named_children(raw, visit, (&raw mut found).cast()) };
+        }
+        Named(found)
     }
 
     /// A descendant (QObject child) whose property reads as `value`, e.g.

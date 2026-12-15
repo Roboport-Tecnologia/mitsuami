@@ -774,11 +774,12 @@ class TreeModel : public QAbstractItemModel {
     if (!p || count <= 0) return;
     beginInsertRows(indexOf(p), at, at + count - 1);
     for (int i = 0; i < count; i++) {
-      Node* node = new Node{
-          keys[i], QString::number(keys[i]), p, {}, expandable[i] != 0};
+      Node* node = new Node{keys[i], QString::number(keys[i]), p,
+                            {},      expandable[i] != 0,       0};
       nodes.insert(keys[i], node);
       p->children.insert(at + i, node);
     }
+    renumber(p, at);
     endInsertRows();
   }
   void remove(uint64_t parentKey, int at, int count) {
@@ -787,6 +788,7 @@ class TreeModel : public QAbstractItemModel {
     beginRemoveRows(indexOf(p), at, at + count - 1);
     for (int i = 0; i < count; i++) destroy(p->children.at(at + i));
     p->children.remove(at, count);
+    renumber(p, at);
     endRemoveRows();
   }
   // `to`: where the first row is after the move, as `RowModel::move`.
@@ -799,19 +801,23 @@ class TreeModel : public QAbstractItemModel {
     QList<Node*> moved = p->children.mid(from, count);
     p->children.remove(from, count);
     for (int i = 0; i < count; i++) p->children.insert(to + i, moved.at(i));
+    renumber(p, qMin(from, to));
     endMoveRows();
   }
 
  private:
   static constexpr int KeyRole = Qt::UserRole;
+  // `row`: where it is among its parent's children, kept as they change,
+  // as the view asks for every row's parent's.
   struct Node {
     uint64_t key;
     QString text;
     Node* parent;
     QList<Node*> children;
     bool expandable;
+    int row;
   };
-  Node root{0, QString(), nullptr, {}, true};
+  Node root{0, QString(), nullptr, {}, true, 0};
   QHash<uint64_t, Node*> nodes;
 
   Node* nodeOf(const QModelIndex& index) const {
@@ -820,9 +826,11 @@ class TreeModel : public QAbstractItemModel {
   }
   QModelIndex indexOf(const Node* node) const {
     if (!node || node == &root) return QModelIndex();
-    Node* mutable_node = const_cast<Node*>(node);
-    return createIndex(node->parent->children.indexOf(mutable_node), 0,
-                       mutable_node);
+    return createIndex(node->row, 0, const_cast<Node*>(node));
+  }
+  // The rows of `p`'s children from `from` on.
+  static void renumber(Node* p, int from) {
+    for (int i = from; i < p->children.size(); i++) p->children[i]->row = i;
   }
   void destroy(Node* node) {
     for (Node* child : node->children) destroy(child);
@@ -926,6 +934,12 @@ void mq_quit(void) { QCoreApplication::quit(); }
 // and detail and AppKit's message and informative text: Plasma may show
 // no title bar text on a dialog, so a title only there went unseen.
 void mq_fatal_error(const char* title, const char* message) {
+  // A message box needs a QApplication; a host's QGuiApplication (an
+  // embedded start) gets it in its log instead.
+  if (!qobject_cast<QApplication*>(QCoreApplication::instance())) {
+    qCritical("%s: %s", title, message);
+    return;
+  }
   QMessageBox box(QMessageBox::Critical, QString::fromUtf8(title),
                   QString::fromUtf8(title), QMessageBox::Ok);
   box.setInformativeText(QString::fromUtf8(message));
@@ -1144,6 +1158,16 @@ void mq_delete_later(QObject* object) { object->deleteLater(); }
 
 QObject* mq_find_child(QObject* object, const char* name) {
   return object->findChild<QObject*>(QString::fromUtf8(name));
+}
+
+// Every named descendant, in one pass: looking each up by name walks the
+// tree again.
+void mq_named_children(QObject* object, mq_named_callback visit,
+                       void* context) {
+  for (QObject* child : object->findChildren<QObject*>()) {
+    QString name = child->objectName();
+    if (!name.isEmpty()) visit(context, name.toUtf8().constData(), child);
+  }
 }
 
 // A descendant (QObject child) whose property reads as `value`.

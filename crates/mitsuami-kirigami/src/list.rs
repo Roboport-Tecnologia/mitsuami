@@ -181,7 +181,7 @@ pub(crate) struct List {
 
 /// A path as a `file://` URL, as `text/uri-list` holds them: bytes other
 /// than unreserved ones and `/` percent-encoded.
-fn file_url(path: &Path) -> String {
+pub(crate) fn file_url(path: &Path) -> String {
     use std::os::unix::ffi::OsStrExt;
     let mut url = String::from("file://");
     for &byte in path.as_os_str().as_bytes() {

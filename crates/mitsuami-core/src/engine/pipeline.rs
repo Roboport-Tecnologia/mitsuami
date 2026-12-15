@@ -2,6 +2,10 @@
 //! turn.
 
 use crate::a11y::{A11yAction, ActionError};
+use crate::backend::{
+    Backend, CaptureError, EventSink, Image, MeasureRequest, NativeState, PlatformMetrics, SyntheticInput, Toolkit,
+};
+use crate::geometry::Size;
 
 use crate::command::{Command, EventValue, UiEvent};
 use crate::widget::{NodeId, Prop, WidgetKind};
@@ -231,10 +235,105 @@ impl Core {
 
     /// Synthesizes raw input on a native control, then dispatches the events
     /// it produced.
+    ///
+    /// The backend runs with the tree free to borrow: real input is
+    /// delivered at once on some platforms (Qt's keys, GTK's shortcuts),
+    /// and a key can open a menu the app builds as it opens, reading and
+    /// setting its node's props. The backend is lent out meanwhile, and a
+    /// stand-in that has nothing to show takes its place.
     pub fn synthesize(&self, id: NodeId, input: &crate::backend::SyntheticInput) -> Result<(), ActionError> {
-        let result = self.inner.borrow_mut().backend.synthesize(id, input);
+        let mut lent = {
+            let mut inner = self.inner.borrow_mut();
+            let stand_in = Lent { metrics: inner.metrics.clone(), toolkit: inner.backend.toolkit() };
+            Returned { core: self, backend: Some(std::mem::replace(&mut inner.backend, Box::new(stand_in))) }
+        };
+        let result = lent.backend.as_mut().expect("lent").synthesize(id, input);
+        drop(lent);
         self.process_events();
         result
+    }
+}
+
+/// Puts the lent backend back, even if its input panicked.
+struct Returned<'a> {
+    core: &'a Core,
+    backend: Option<Box<dyn Backend>>,
+}
+
+impl Drop for Returned<'_> {
+    fn drop(&mut self) {
+        if let Some(backend) = self.backend.take() {
+            self.core.inner.borrow_mut().backend = backend;
+        }
+    }
+}
+
+/// The backend's place while it synthesizes input: what's asked of the
+/// tree works, what needs the native side can't happen until it's back.
+struct Lent {
+    metrics: PlatformMetrics,
+    toolkit: Option<Toolkit>,
+}
+
+impl Lent {
+    fn busy() -> ! {
+        panic!("the backend is synthesizing input: nothing can reach it until that returns")
+    }
+}
+
+impl Backend for Lent {
+    fn init(&mut self, _events: EventSink) {}
+
+    fn metrics(&self) -> PlatformMetrics {
+        self.metrics.clone()
+    }
+
+    fn toolkit(&self) -> Option<Toolkit> {
+        self.toolkit
+    }
+
+    fn apply(&mut self, _batch: &[Command]) {
+        Lent::busy()
+    }
+
+    fn measure(&mut self, _id: NodeId, _request: MeasureRequest) -> Size {
+        Lent::busy()
+    }
+
+    fn perform(&mut self, _id: NodeId, _action: &A11yAction) -> Result<(), ActionError> {
+        Lent::busy()
+    }
+
+    fn synthesize(&mut self, _id: NodeId, _input: &SyntheticInput) -> Result<(), ActionError> {
+        Lent::busy()
+    }
+
+    fn native_state(&self, _id: NodeId) -> Option<NativeState> {
+        Lent::busy()
+    }
+
+    fn work_area(&self, _window: Option<NodeId>) -> Option<Size> {
+        Lent::busy()
+    }
+
+    fn capture(&mut self, _id: NodeId, _reply: crate::services::Reply<Result<Image, CaptureError>>) {
+        Lent::busy()
+    }
+
+    fn services(&self) -> Box<dyn crate::services::Services> {
+        Lent::busy()
+    }
+
+    fn set_app_info(&mut self, _info: &crate::app_info::AppInfo) {
+        Lent::busy()
+    }
+
+    fn locale(&self) -> std::rc::Rc<dyn crate::l10n::PlatformLocale> {
+        Lent::busy()
+    }
+
+    fn set_locale(&mut self, _language: &crate::l10n::LanguageIdentifier, _right_to_left: bool) {
+        Lent::busy()
     }
 }
 
