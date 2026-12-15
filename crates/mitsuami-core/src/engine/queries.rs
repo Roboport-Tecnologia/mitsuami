@@ -24,6 +24,14 @@ impl Core {
         self.inner.borrow().nodes.get(&id).map(|n| n.props.clone()).unwrap_or_default()
     }
 
+    /// Calls `f` with the props of `id` (none if it doesn't exist), without
+    /// copying them: a reader takes only the value it needs. `f` may query
+    /// the `Ui` but not change it.
+    pub fn with_props<R>(&self, id: NodeId, f: impl FnOnce(&[Prop]) -> R) -> R {
+        let inner = self.inner.borrow();
+        f(inner.nodes.get(&id).map_or(&[], |n| &n.props))
+    }
+
     /// What assistive technology is told of a node beyond its props: its
     /// label, description, value, and whether it's hidden from it.
     pub fn a11y(&self, id: NodeId) -> Option<crate::A11yProps> {

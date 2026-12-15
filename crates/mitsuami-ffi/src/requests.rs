@@ -264,8 +264,15 @@ impl Pending {
     }
 }
 
-/// Records a request, returning its id, which is its handle's.
-fn begin(user: *mut c_void, answer: Answer) -> u64 {
+/// Records a request, returning its id, which is its handle's: none once
+/// the instance is ending.
+fn begin(user: *mut c_void, answer: Answer) -> Result<u64> {
+    crate::not_ending()?;
+    Ok(record(user, answer))
+}
+
+/// Records a request, ending or not.
+fn record(user: *mut c_void, answer: Answer) -> u64 {
     let id = next_handle();
     STATE.with(|s| {
         let mut s = s.borrow_mut();
@@ -302,16 +309,26 @@ fn finish(id: u64) -> Option<*mut c_void> {
 }
 
 /// Answers every request still pending, cancelled, and takes down what
-/// they show: the instance is ending.
+/// they show: the instance is ending. Those its answers make (an
+/// extension's, which can't be refused) are answered too.
 pub(crate) fn cancel_all() {
-    let mut pending: Vec<(u64, Pending)> =
-        STATE.with(|s| s.borrow_mut().as_mut().map(|s| s.requests.drain().collect()).unwrap_or_default());
-    pending.sort_by_key(|(id, _)| *id);
-    for (id, mut p) in pending {
-        if let Some(task) = p.task.take() {
-            task.cancel();
+    // A cancelled answer may start another request (an extension's can't
+    // be refused as the instance ends): those are cancelled too, but only
+    // for so many rounds, so one that always starts another can't keep
+    // the run from ending.
+    for _ in 0..16 {
+        let mut pending: Vec<(u64, Pending)> =
+            STATE.with(|s| s.borrow_mut().as_mut().map(|s| s.requests.drain().collect()).unwrap_or_default());
+        if pending.is_empty() {
+            return;
         }
-        p.answer_cancelled(id);
+        pending.sort_by_key(|(id, _)| *id);
+        for (id, mut p) in pending {
+            if let Some(task) = p.task.take() {
+                task.cancel();
+            }
+            p.answer_cancelled(id);
+        }
     }
 }
 
@@ -408,8 +425,8 @@ fn report(
     request: MimiRequestType,
     user: *mut c_void,
     done: impl Future<Output = std::result::Result<(), ServiceError>> + 'static,
-) -> u64 {
-    let id = begin(user, Answer::Finished(request));
+) -> Result<u64> {
+    let id = begin(user, Answer::Finished(request))?;
     wait(ui, id, async move {
         let (outcome, message) = match done.await {
             Ok(()) => (MIMI_REQUEST_OUTCOME_COMPLETED, String::new()),
@@ -422,7 +439,7 @@ fn report(
             answer(Answer::Finished(request), id, user, outcome, &message);
         }
     });
-    id
+    Ok(id)
 }
 
 /// Shows an alert; `MIMI_TYPE_EVENT_DATA_ALERT_ANSWERED` says which button
@@ -445,6 +462,8 @@ pub unsafe extern "C" fn mimiShowAlert(
         let (info, _) = unsafe { input(alertInfo, "alertInfo", &[])? };
         crate::reserved_flags(info.flags, "alertInfo.flags")?;
         let ui = nodes::instance_ui(instance)?;
+        // Before what it starts: its answer would never come.
+        crate::not_ending()?;
         let window = owner(info.window)?;
         let title = unsafe { text(info.title, "alertInfo.title")? };
         let message = unsafe { text(info.message, "alertInfo.message")? };
@@ -482,7 +501,7 @@ pub unsafe extern "C" fn mimiShowAlert(
         }
         alert.destructive = destructive;
         let reply = ui.alert(window, alert);
-        let id = begin(info.userData, Answer::Alert);
+        let id = begin(info.userData, Answer::Alert)?;
         give(unsafe { request.as_mut() }, id);
         let shown_on = ui.clone();
         wait(&ui, id, async move {
@@ -573,7 +592,10 @@ pub(crate) fn extension_request<T: 'static>(
 ) {
     type Answer<T> = Box<dyn FnOnce(MimiRequest, *mut c_void, MimiRequestOutcome, Option<T>)>;
     let answer: Rc<RefCell<Option<Answer<T>>>> = Rc::new(RefCell::new(Some(Box::new(answer))));
-    let id = begin(user, self::Answer::Extension);
+    // It can't be refused (`extend::request` gives no error for it): one
+    // made as the instance ends is answered by the end's last
+    // `cancel_all`.
+    let id = record(user, self::Answer::Extension);
     let cancelled = answer.clone();
     STATE.with(|s| {
         if let Some(pending) = s.borrow_mut().as_mut().and_then(|s| s.requests.get_mut(&id)) {
@@ -648,6 +670,8 @@ pub unsafe extern "C" fn mimiShowOpenFileDialog(
     api("mimiShowOpenFileDialog", &[("instance", instance.0)], || {
         let (info, _) = unsafe { input(dialogInfo, "dialogInfo", &[])? };
         let ui = nodes::instance_ui(instance)?;
+        // Before what it starts: its answer would never come.
+        crate::not_ending()?;
         let window = owner(info.window)?;
         let known = MIMI_OPEN_FILE_DIALOG_FOLDERS_BIT | MIMI_OPEN_FILE_DIALOG_MULTIPLE_BIT;
         if info.flags & !known != 0 {
@@ -670,7 +694,7 @@ pub unsafe extern "C" fn mimiShowOpenFileDialog(
             asked = asked.filter(filter);
         }
         let reply = ui.open_file(window, asked);
-        let id = begin(info.userData, Answer::FileDialog);
+        let id = begin(info.userData, Answer::FileDialog)?;
         give(unsafe { request.as_mut() }, id);
         wait(&ui, id, async move { answer_paths(id, reply.await) });
         Ok(())
@@ -697,6 +721,8 @@ pub unsafe extern "C" fn mimiShowSaveFileDialog(
         let (info, _) = unsafe { input(dialogInfo, "dialogInfo", &[])? };
         crate::reserved_flags(info.flags, "dialogInfo.flags")?;
         let ui = nodes::instance_ui(instance)?;
+        // Before what it starts: its answer would never come.
+        crate::not_ending()?;
         let window = owner(info.window)?;
         let title = unsafe { text(info.title, "dialogInfo.title")? };
         let name = unsafe { text(info.name, "dialogInfo.name")? };
@@ -713,7 +739,7 @@ pub unsafe extern "C" fn mimiShowSaveFileDialog(
             asked = asked.filter(filter);
         }
         let reply = ui.save_file(window, asked);
-        let id = begin(info.userData, Answer::FileDialog);
+        let id = begin(info.userData, Answer::FileDialog)?;
         give(unsafe { request.as_mut() }, id);
         wait(&ui, id, async move { answer_paths(id, reply.await.map(|p| vec![p])) });
         Ok(())
@@ -742,8 +768,10 @@ pub unsafe extern "C" fn mimiSetClipboardText(
 ) -> MimiResult {
     api("mimiSetClipboardText", &[("instance", instance.0)], || {
         let ui = nodes::instance_ui(instance)?;
+        // Before what it starts: its answer would never come.
+        crate::not_ending()?;
         let text = unsafe { crate::text(text, "text")? };
-        let id = report(&ui, MIMI_REQUEST_TYPE_CLIPBOARD, userData, ui.set_clipboard_text(&text));
+        let id = report(&ui, MIMI_REQUEST_TYPE_CLIPBOARD, userData, ui.set_clipboard_text(&text))?;
         give(unsafe { request.as_mut() }, id);
         Ok(())
     })
@@ -767,8 +795,10 @@ pub unsafe extern "C" fn mimiRequestClipboardText(
 ) -> MimiResult {
     api("mimiRequestClipboardText", &[("instance", instance.0)], || {
         let ui = nodes::instance_ui(instance)?;
+        // Before what it starts: its answer would never come.
+        crate::not_ending()?;
         let reply = ui.clipboard_text();
-        let id = begin(userData, Answer::Clipboard);
+        let id = begin(userData, Answer::Clipboard)?;
         give(unsafe { request.as_mut() }, id);
         wait(&ui, id, async move {
             let text = reply.await;
@@ -807,6 +837,8 @@ pub unsafe extern "C" fn mimiLaunch(
         let (info, _) = unsafe { input(launchInfo, "launchInfo", &[])? };
         crate::reserved_flags(info.flags, "launchInfo.flags")?;
         let ui = nodes::instance_ui(instance)?;
+        // Before what it starts: its answer would never come.
+        crate::not_ending()?;
         let window = owner(info.window)?;
         if info.target.is_null() || unsafe { *info.target } == 0 {
             return Err(Error::of("launchInfo.target", "empty", "launchInfo.target is empty"));
@@ -823,7 +855,7 @@ pub unsafe extern "C" fn mimiLaunch(
                 ));
             }
         };
-        let id = report(&ui, MIMI_REQUEST_TYPE_LAUNCH, info.userData, ui.launch(window, target));
+        let id = report(&ui, MIMI_REQUEST_TYPE_LAUNCH, info.userData, ui.launch(window, target))?;
         give(unsafe { request.as_mut() }, id);
         Ok(())
     })
@@ -849,6 +881,8 @@ pub unsafe extern "C" fn mimiMoveToTrash(
         let (info, _) = unsafe { input(trashInfo, "trashInfo", &[])? };
         crate::reserved_flags(info.flags, "trashInfo.flags")?;
         let ui = nodes::instance_ui(instance)?;
+        // Before what it starts: its answer would never come.
+        crate::not_ending()?;
         let window = owner(info.window)?;
         let paths = unsafe { array(info.paths, info.pathCount, "trashInfo.paths")? }
             .iter()
@@ -858,7 +892,7 @@ pub unsafe extern "C" fn mimiMoveToTrash(
             return Err(Error::of("trashInfo.paths", "empty", "one of trashInfo.paths is empty"));
         }
         let trashing = ui.trash(window, paths);
-        let id = report(&ui, MIMI_REQUEST_TYPE_TRASH, info.userData, trashing);
+        let id = report(&ui, MIMI_REQUEST_TYPE_TRASH, info.userData, trashing)?;
         give(unsafe { request.as_mut() }, id);
         Ok(())
     })
@@ -884,6 +918,8 @@ pub unsafe extern "C" fn mimiShowNotification(
         let (info, _) = unsafe { input(notificationInfo, "notificationInfo", &[])? };
         crate::reserved_flags(info.flags, "notificationInfo.flags")?;
         let ui = nodes::instance_ui(instance)?;
+        // Before what it starts: its answer would never come.
+        crate::not_ending()?;
         let id = unsafe { text(info.id, "notificationInfo.id")? };
         let title = unsafe { text(info.title, "notificationInfo.title")? };
         let body = unsafe { text(info.body, "notificationInfo.body")? };
@@ -892,7 +928,7 @@ pub unsafe extern "C" fn mimiShowNotification(
             notification = notification.body(body);
         }
         notification.id = (!id.is_empty()).then_some(id);
-        let id = report(&ui, MIMI_REQUEST_TYPE_NOTIFICATION, info.userData, ui.notify(notification));
+        let id = report(&ui, MIMI_REQUEST_TYPE_NOTIFICATION, info.userData, ui.notify(notification))?;
         give(unsafe { request.as_mut() }, id);
         Ok(())
     })
@@ -945,13 +981,14 @@ pub unsafe extern "C" fn mimiCaptureWindow(
         if path.as_os_str().is_empty() {
             return Err(Error::of("path", "empty", "path is empty"));
         }
+        crate::not_ending()?;
         let image = ui.core().capture(id);
         let done = async move {
             let image = image.await.map_err(|e| ServiceError::Failed(format!("the capture failed: {e:?}")))?;
             write_png(&path, image.width, image.height, &image.rgba)
                 .map_err(|e| ServiceError::Failed(format!("{} can't be written: {e}", path.display())))
         };
-        let id = report(&ui, MIMI_REQUEST_TYPE_CAPTURE, userData, done);
+        let id = report(&ui, MIMI_REQUEST_TYPE_CAPTURE, userData, done)?;
         give(unsafe { request.as_mut() }, id);
         Ok(())
     })
@@ -1066,6 +1103,10 @@ pub struct MimiRequestCreateInfo {
 
 in_structure!(MimiRequestCreateInfo = MIMI_TYPE_REQUEST_CREATE_INFO);
 
+/// The most an extension's answer may be, in bytes: far more than any
+/// event's fields, and little to allocate.
+const MAX_ANSWER_SIZE: usize = 64 * 1024;
+
 thread_local! {
     /// The requests `mimiCreateRequest` made that wait, with their
     /// answers' types.
@@ -1101,6 +1142,7 @@ pub unsafe extern "C" fn mimiCreateRequest(
         *out = MimiRequest(0);
         crate::instance::check(instance)?;
         let ui = ui()?;
+        crate::not_ending()?;
         let (info, _) = unsafe { input(createInfo, "createInfo", &[])? };
         reserved_flags(info.flags, "createInfo.flags")?;
         crate::plugins::check_owned(instance, info.answerType, "createInfo.answerType")?;
@@ -1112,6 +1154,14 @@ pub unsafe extern "C" fn mimiCreateRequest(
             ));
         }
         let size = info.answerSize as usize;
+        // The library allocates it to answer a cancelled request.
+        if size > MAX_ANSWER_SIZE {
+            return Err(Error::of(
+                "createInfo.answerSize",
+                "large",
+                format!("createInfo.answerSize is {size}: an answer is at most {MAX_ANSWER_SIZE} bytes"),
+            ));
+        }
         if size < std::mem::size_of::<MimiEventDataRequestHeader>() {
             return Err(Error::of(
                 "createInfo.answerSize",
@@ -1123,7 +1173,7 @@ pub unsafe extern "C" fn mimiCreateRequest(
             ));
         }
         let node = if info.node.0 == 0 { None } else { Some(crate::node(info.node)?.1) };
-        let id = begin(info.userData, self::Answer::Extension);
+        let id = begin(info.userData, self::Answer::Extension)?;
         let (ty, cancelled, data) = (info.answerType, info.pfnCancelled, info.extensionData as usize);
         CREATED.with(|c| c.borrow_mut().insert(id, ty));
         STATE.with(|s| {

@@ -118,10 +118,16 @@ thread_local! {
 /// the rows the change takes out of the selection aren't reported as the
 /// user's choice.
 pub(crate) fn app_change<R>(f: impl FnOnce() -> R) -> R {
-    let outer = APP_CHANGE.replace(true);
-    let result = mitsuami::reactive::batch(f);
-    APP_CHANGE.set(outer);
-    result
+    // Put back in a drop: a panic `api` catches mustn't leave every later
+    // change of the user's taken for the app's.
+    struct Outer(bool);
+    impl Drop for Outer {
+        fn drop(&mut self) {
+            APP_CHANGE.set(self.0);
+        }
+    }
+    let _outer = Outer(APP_CHANGE.replace(true));
+    mitsuami::reactive::batch(f)
 }
 
 /// Sends `ROW_SELECTION_CHANGED` when the user changes `selected`, not
@@ -279,7 +285,7 @@ pub(crate) fn not_building() -> Result<()> {
 /// built, which isn't in its list yet, the list and what holds it can't go
 /// in it (they'd be inside themselves once it is).
 pub(crate) fn check_move(ui: &Ui, child: NodeId) -> Result<()> {
-    if is_host(child) {
+    if library_owned(ui, child) {
         return Err(Error::of(
             "child",
             "row-container",
@@ -305,6 +311,18 @@ pub(crate) fn check_move(ui: &Ui, child: NodeId) -> Result<()> {
 /// Whether `id` is a container made for a row or a cell.
 pub(crate) fn is_host(id: NodeId) -> bool {
     HOSTS.with(|h| h.borrow().contains(&id.raw()))
+}
+
+/// Whether `id` is a row's or cell's: the container the app built in, or
+/// the one the list holds it in (a list's, table's or tree's child). The
+/// list destroys them as it lets the row go; the app can't move, detach
+/// or destroy them.
+pub(crate) fn library_owned(ui: &Ui, id: NodeId) -> bool {
+    is_host(id)
+        || matches!(
+            ui.parent(id).and_then(|p| ui.kind(p)),
+            Some(WidgetKind::List | WidgetKind::Table | WidgetKind::Tree)
+        )
 }
 
 /// A row or cell the app builds: a container in the platform's row of the

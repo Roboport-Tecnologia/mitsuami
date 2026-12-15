@@ -81,7 +81,6 @@ pub unsafe extern "C" fn mimiCreateList(
             None => None,
         };
         let parent = nodes::new_parent(&ui, info.parent, WidgetKind::List)?;
-        let user = info.userData as usize;
         let me = Rc::new(Cell::new(0u64));
         let owner = Owner::new_root();
         let (state, id) = owner.with(|| {
@@ -94,8 +93,10 @@ pub unsafe extern "C" fn mimiCreateList(
                 move |key: u64| {
                     let list = MimiNode(of_row.get());
                     rows::Built(list, move |row| {
+                        // The node's userData now, as mimiSetNodeUserData may
+                        // have replaced what it was made with.
                         if crate::is_live(instance.0) {
-                            unsafe { build(list, row, key, user as *mut c_void) }
+                            unsafe { build(list, row, key, crate::user_data(list.id())) }
                         }
                     })
                 },

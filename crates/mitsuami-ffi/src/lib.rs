@@ -195,12 +195,17 @@ pub(crate) struct State {
     pub menu_listeners: HashMap<MimiMenuTarget, (events::Listener, usize)>,
     /// Whether its plug-ins were told it's ending (`pfnInstanceEnding`).
     pub ending_told: bool,
+    /// Whether it's ending (`events::end`, or destroyed): no request or
+    /// timer starts, as none would get its answer before it's gone.
+    pub ending: bool,
     /// What hears the instance's events about no node with the app
     /// (`mimiAddInstanceListener`), in the order added.
     pub instance_listeners: Vec<(events::Listener, usize)>,
     /// `NODE_DESTROYED` events waiting for the core's turn to end, and the
     /// task that delivers them.
     pub destroyed: VecDeque<u64>,
+    /// The nodes in `destroyed`, to ask of each event.
+    pub destroyed_set: std::collections::HashSet<u64>,
     pub waker: Option<Waker>,
     /// Tab views' titles as the app gave them: the core's follow the pages.
     pub tab_titles: HashMap<u64, Vec<String>>,
@@ -232,6 +237,32 @@ pub(crate) struct State {
     /// Nodes just put in a window, whose accessible names are checked
     /// once the turn is over.
     pub unnamed_check: Vec<u64>,
+    /// How many entries `names`, `shown` and the tab maps may hold before
+    /// [`State::prune`] looks for nodes gone.
+    pub prune_at: usize,
+}
+
+impl State {
+    /// Lets go of what's kept for nodes gone that never sent
+    /// `NODE_DESTROYED`, which takes it out for the others: nodes the app
+    /// didn't make (a row's container, a Rust view's) can be named, shown
+    /// and chosen in too. Only once they've doubled since, so it costs
+    /// little for each entry added.
+    pub(crate) fn prune(&mut self, ui: &Ui) {
+        let held = self.names.len() + self.shown.len() + self.tab_titles.len() + self.tab_wanted.len();
+        if held < self.prune_at {
+            return;
+        }
+        // A node waiting for its NODE_DESTROYED keeps its name until then.
+        let nodes = &self.nodes;
+        let keep = |id: u64| nodes.contains_key(&id) || ui.exists(NodeId::from_raw(id));
+        self.names.retain(|id, _| keep(*id));
+        self.shown.retain(|id| keep(*id));
+        self.tab_titles.retain(|id, _| keep(*id));
+        self.tab_wanted.retain(|id, _| keep(*id));
+        let held = self.names.len() + self.shown.len() + self.tab_titles.len() + self.tab_wanted.len();
+        self.prune_at = (held * 2).max(256);
+    }
 }
 
 thread_local! {
@@ -248,10 +279,15 @@ thread_local! {
 
 /// Runs `f`, a call that may run in a [`mid_turn`] callback.
 pub(crate) fn mid_turn_allowed<R>(f: impl FnOnce() -> R) -> R {
-    let outer = MID_TURN_ALLOWED.replace(true);
-    let result = f();
-    MID_TURN_ALLOWED.set(outer);
-    result
+    // Put back in a drop, as a panic `api` catches would skip it.
+    struct Outer(bool);
+    impl Drop for Outer {
+        fn drop(&mut self) {
+            MID_TURN_ALLOWED.set(self.0);
+        }
+    }
+    let _outer = Outer(MID_TURN_ALLOWED.replace(true));
+    f()
 }
 
 /// Runs `f`, a callback into the app the platform runs while it applies
@@ -271,6 +307,29 @@ pub(crate) fn mid_turn<R>(f: impl FnOnce() -> R) -> R {
     }
     let _done = Done(allowed);
     f()
+}
+
+/// An error once the instance is ending ([`State::ending`]): a request
+/// or timer started then would get its answer after `INSTANCE_ENDED`, or
+/// never.
+pub(crate) fn not_ending() -> Result<()> {
+    if STATE.with(|s| s.borrow().as_ref().is_some_and(|s| s.ending)) {
+        return Err(Error::new(
+            MIMI_ERROR_CALL_ORDER_INVALID,
+            "ending",
+            "the instance is ending: no request or timer starts, as it would get no answer",
+        ));
+    }
+    Ok(())
+}
+
+/// Notes that the instance is ending ([`not_ending`]).
+pub(crate) fn start_ending() {
+    STATE.with(|s| {
+        if let Some(s) = s.borrow_mut().as_mut() {
+            s.ending = true;
+        }
+    });
 }
 
 /// An error in a [`mid_turn`] callback.
@@ -709,7 +768,10 @@ pub(crate) unsafe fn write_array<T: Copy>(items: &[T], capacity: u32, count: *mu
 
 /// The app's data for a node, null for nodes it didn't make.
 pub(crate) fn user_data(id: NodeId) -> *mut c_void {
-    STATE.with(|s| s.borrow().as_ref().and_then(|s| s.nodes.get(&id.raw()).copied()).unwrap_or(0)) as *mut c_void
+    // Asked from what the platform calls back too (a drawing): never a
+    // panic there.
+    STATE.try_with(|s| s.try_borrow().ok()?.as_ref()?.nodes.get(&id.raw()).copied()).ok().flatten().unwrap_or(0)
+        as *mut c_void
 }
 
 /// An out pointer the app passed, checked before the call does anything.

@@ -161,7 +161,6 @@ pub unsafe extern "C" fn mimiCreateTable(
         };
         let options = rows::RowOptions::read(info.flags, info.estimatedRowHeight)?;
         let parent = nodes::new_parent(&ui, info.parent, WidgetKind::Table)?;
-        let user = info.userData as usize;
         let me = Rc::new(Cell::new(0u64));
         let owner = Owner::new_root();
         let (state, id) = owner.with(|| {
@@ -177,8 +176,10 @@ pub unsafe extern "C" fn mimiCreateTable(
                 let mut column = TableColumn::new(*title, move |key: u64| {
                     let table = MimiNode(of_cell.get());
                     rows::Built(table, move |cell| {
+                        // The node's userData now, as mimiSetNodeUserData may
+                        // have replaced what it was made with.
                         if crate::is_live(instance.0) {
-                            unsafe { build(table, cell, key, column_index, user as *mut c_void) }
+                            unsafe { build(table, cell, key, column_index, crate::user_data(table.id())) }
                         }
                     })
                 });

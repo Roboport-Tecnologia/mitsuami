@@ -423,8 +423,10 @@ pub unsafe extern "C" fn mimiCreateInstance(
                 timer_listeners: HashMap::new(),
                 menu_listeners: HashMap::new(),
                 ending_told: false,
+                ending: false,
                 instance_listeners: Vec::new(),
                 destroyed: VecDeque::new(),
+                destroyed_set: std::collections::HashSet::new(),
                 waker: None,
                 tab_titles: HashMap::new(),
                 tab_wanted: HashMap::new(),
@@ -438,6 +440,7 @@ pub unsafe extern "C" fn mimiCreateInstance(
                 names: HashMap::new(),
                 shown: std::collections::HashSet::new(),
                 unnamed_check: Vec::new(),
+                prune_at: 256,
             })
         });
         if embedded && let Err(error) = start_embedded(MimiInstance(handle)) {
@@ -847,11 +850,16 @@ pub extern "C" fn mimiDestroyInstance(instance: MimiInstance) -> MimiResult {
 fn forget() {
     // Its plug-ins first, while everything they made is whole, unless the
     // run's end told them.
+    crate::start_ending();
     let instance = SHARED.lock().ok().and_then(|s| s.as_ref().map(|s| s.instance)).unwrap_or(0);
     plugins::instance_ending(MimiInstance(instance));
     // What waits gets its answer, cancelled, as the run's end gives it
     // (`events::end`): a plug-in's `pfnCancelled` runs, and what an alert
     // or a dialog showed goes. A run that ended answered them already.
+    requests::cancel_all();
+    // What was posted and taken is delivered, as the run's end does: the
+    // next instance would drop it. A run that ended delivered it already.
+    timers::end_posts(instance);
     requests::cancel_all();
     // A listener always hears its node's end, where what follows the node
     // is let go of. The run's end told them (`events::end`); an instance
@@ -861,7 +869,8 @@ fn forget() {
     events::end_listeners();
     let state = STATE.with(|s| s.borrow_mut().take());
     if let Some(state) = state {
-        for owner in state.observers.into_iter().chain(state.tray).chain(state.sizes.into_values()) {
+        let menu_bars = state.menu_bars.into_values().map(|(owner, _)| owner);
+        for owner in state.observers.into_iter().chain(state.tray).chain(state.sizes.into_values()).chain(menu_bars) {
             owner.dispose();
         }
         for (task, _) in state.timers.into_values() {

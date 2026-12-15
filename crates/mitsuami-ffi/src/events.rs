@@ -832,14 +832,25 @@ pub unsafe extern "C" fn mimiGetNodeListenerData(
 /// run's end didn't tell them.
 pub(crate) fn end_listeners() {
     let instance = SHARED.lock().ok().and_then(|s| s.as_ref().map(|s| s.instance)).unwrap_or(0);
+    // Sorted once, newest last; listeners added meanwhile come in another
+    // round.
+    let mut ids: Vec<u64> = Vec::new();
     loop {
+        if ids.is_empty() {
+            ids =
+                STATE.with(|s| s.borrow().as_ref().map(|s| s.listeners.keys().copied().collect()).unwrap_or_default());
+            if ids.is_empty() {
+                break;
+            }
+            ids.sort_unstable();
+        }
+        let Some(id) = ids.pop() else { break };
         let next = STATE.with(|s| {
             let mut s = s.borrow_mut();
             let s = s.as_mut()?;
-            let id = s.listeners.keys().copied().max()?;
-            Some((id, s.listeners.remove(&id).unwrap_or_default(), s.nodes.get(&id).copied().unwrap_or(0)))
+            Some((s.listeners.remove(&id)?, s.nodes.get(&id).copied().unwrap_or(0)))
         });
-        let Some((id, listeners, user)) = next else { break };
+        let Some((listeners, user)) = next else { continue };
         let event = MimiEventDataNodeDestroyed {
             r#type: MIMI_TYPE_EVENT_DATA_NODE_DESTROYED,
             next: std::ptr::null(),
@@ -1029,7 +1040,7 @@ fn about_a_destroyed_node(event: *const MimiEventDataBaseHeader) -> bool {
     STATE.with(|s| {
         let s = s.borrow();
         let Some(s) = s.as_ref() else { return true };
-        s.destroyed.contains(&node)
+        s.destroyed_set.contains(&node)
             || s.ui.as_ref().and_then(|ui| ui.upgrade()).is_none_or(|ui| !ui.exists(NodeId::from_raw(node)))
     })
 }
@@ -1117,7 +1128,9 @@ impl Drop for Gone {
                 && let Some(s) = s.as_mut()
                 && s.nodes.contains_key(&id)
             {
-                s.destroyed.push_back(id);
+                if s.destroyed_set.insert(id) {
+                    s.destroyed.push_back(id);
+                }
                 if let Some(waker) = s.waker.take() {
                     waker.wake();
                 }
@@ -1133,7 +1146,9 @@ pub(crate) fn deliver_destroyed() {
             let mut s = s.borrow_mut();
             let s = s.as_mut()?;
             let id = s.destroyed.pop_front()?;
+            s.destroyed_set.remove(&id);
             s.tab_titles.remove(&id);
+            s.tab_wanted.remove(&id);
             if let Some(owner) = s.sizes.remove(&id) {
                 owner.dispose();
             }
@@ -1172,12 +1187,17 @@ pub(crate) fn end() {
     // Its plug-ins first, while everything they made is whole; then what's
     // pending gets its answer, then what was posted; the nodes'
     // NODE_DESTROYED come last, the last events naming them.
+    // No request or timer starts from here: it would get its answer after
+    // INSTANCE_ENDED, or never.
+    crate::start_ending();
     let instance = SHARED.lock().ok().and_then(|s| s.as_ref().map(|s| s.instance)).unwrap_or(0);
     plugins::instance_ending(MimiInstance(instance));
     requests::cancel_all();
     timers::stop_all();
     let instance = SHARED.lock().ok().and_then(|s| s.as_ref().map(|s| s.instance)).unwrap_or(0);
     timers::end_posts(instance);
+    // An extension's request made by what was posted can't be refused.
+    requests::cancel_all();
     warn_left_out();
     STATE.with(|s| {
         if let Some(s) = s.borrow_mut().as_mut() {
@@ -1186,8 +1206,8 @@ pub(crate) fn end() {
             // among them (queued oldest first): newest first, so a node's
             // children come before it.
             let mut all: Vec<u64> = s.destroyed.drain(..).collect();
-            let queued: std::collections::HashSet<u64> = all.iter().copied().collect();
-            all.extend(s.nodes.keys().copied().filter(|id| !queued.contains(id)));
+            let queued = &mut s.destroyed_set;
+            all.extend(s.nodes.keys().copied().filter(|id| queued.insert(*id)));
             all.sort_unstable_by(|a, b| b.cmp(a));
             s.destroyed.extend(all);
         }
@@ -1206,8 +1226,7 @@ fn warn_left_out() {
     let mut left: Vec<u64> = STATE.with(|s| {
         let s = s.borrow();
         let Some(s) = s.as_ref() else { return Vec::new() };
-        let destroyed: std::collections::HashSet<u64> = s.destroyed.iter().copied().collect();
-        s.nodes.keys().copied().filter(|id| !destroyed.contains(id)).collect()
+        s.nodes.keys().copied().filter(|id| !s.destroyed_set.contains(id)).collect()
     });
     left.retain(|id| {
         let id = NodeId::from_raw(*id);

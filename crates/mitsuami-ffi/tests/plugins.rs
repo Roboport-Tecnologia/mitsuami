@@ -420,6 +420,20 @@ async fn a_plug_in_registers_and_is_listed_enabled_and_found(app: TestApp) {
     let stray = [MimiExtensionFunction { name: c"mimiCreateNode".as_ptr(), pfnFunction: functions[0].pfnFunction }];
     let info = plugin::registration(plugin::NAME, plugin::NUMBER, &stray);
     assert_eq!(unsafe { mimiRegisterExtension(&info) }, MIMI_ERROR_VALIDATION_FAILURE);
+    // Its whole tag: XE's can't end in another's XXE.
+    let other = [MimiExtensionFunction { name: c"mimiCreateChartXXE".as_ptr(), pfnFunction: functions[0].pfnFunction }];
+    let info = plugin::registration(c"MIMI_XE_charts", 12001, &other);
+    assert_eq!(unsafe { mimiRegisterExtension(&info) }, MIMI_ERROR_VALIDATION_FAILURE);
+    // A plug-in is loaded by its file's whole path: a bare name would be
+    // looked for wherever the system looks, and none is the program.
+    assert_eq!(unsafe { mimiLoadExtensionLibrary(c"libmimi_nothing.so".as_ptr()) }, MIMI_ERROR_VALIDATION_FAILURE);
+    assert_eq!(unsafe { mimiLoadExtensionLibrary(std::ptr::null()) }, MIMI_ERROR_VALIDATION_FAILURE);
+    // What it requires is an extension's name.
+    let bogus = [c"bogus".as_ptr()];
+    let mut info = plugin::registration(plugin::NAME, plugin::NUMBER, &functions);
+    info.requiredExtensionCount = 1;
+    info.requiredExtensionNames = bogus.as_ptr();
+    assert_eq!(unsafe { mimiRegisterExtension(&info) }, MIMI_ERROR_VALIDATION_FAILURE);
     // Written against a newer API than the library's, or another major.
     let mut newer = plugin::registration(plugin::NAME, plugin::NUMBER, &functions);
     newer.apiVersion = mimiGetApiVersion() + (1 << 32);
@@ -431,6 +445,8 @@ async fn a_plug_in_registers_and_is_listed_enabled_and_found(app: TestApp) {
     // Once: its name is taken, and so is its number.
     assert_eq!(register(plugin::NAME, 12346), MIMI_ERROR_LIMIT_REACHED);
     assert_eq!(register(c"MIMI_XTEST_other", plugin::NUMBER), MIMI_ERROR_LIMIT_REACHED);
+    // And so are its functions: mimiGetInstanceProcAddr gives one by name.
+    assert_eq!(register(c"MIMI_XTEST_other", 12346), MIMI_ERROR_LIMIT_REACHED);
 
     // Listed with its version.
     let mut count = 0;
@@ -686,6 +702,11 @@ async fn a_plug_ins_request_answers_once_like_the_cores(app: TestApp) {
         assert_eq!(unsafe { mimiCreateRequest(instance.0, &info, &mut request) }, MIMI_ERROR_VALIDATION_FAILURE);
         info.answerType = plugin::MIMI_TYPE_EVENT_DATA_COUNT_ANSWERED_XTEST;
         info.answerSize = 8;
+        assert_eq!(unsafe { mimiCreateRequest(instance.0, &info, &mut request) }, MIMI_ERROR_VALIDATION_FAILURE);
+        // Nor more than an answer could need: a cancelled one is allocated.
+        info.answerSize = u32::MAX;
+        assert_eq!(unsafe { mimiCreateRequest(instance.0, &info, &mut request) }, MIMI_ERROR_VALIDATION_FAILURE);
+        info.answerSize = 64 * 1024 + 1;
         assert_eq!(unsafe { mimiCreateRequest(instance.0, &info, &mut request) }, MIMI_ERROR_VALIDATION_FAILURE);
         heard();
         seen();

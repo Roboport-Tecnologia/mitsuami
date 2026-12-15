@@ -2204,6 +2204,16 @@ async fn a_list_builds_the_rows_it_shows_and_reports_what_the_user_does(app: Tes
     let elsewhere = make(&instance, MIMI_NODE_KIND_CONTAINER, c"", c"elsewhere");
     assert_eq!(unsafe { mimiAppendChildren(elsewhere, 1, &row) }, MIMI_ERROR_VALIDATION_FAILURE);
     assert!(last_message().contains("[MIMI-AppendChildren-child-row-container]"), "{}", last_message());
+    // Nor is it detached, which would leave it the app's, which can't
+    // destroy it; nor is the container the list holds it in moved,
+    // detached or destroyed.
+    assert_eq!(mimiDetachNode(row), MIMI_ERROR_VALIDATION_FAILURE);
+    let mut host = MimiNode::NULL;
+    assert_eq!(unsafe { mimiGetParent(row, &mut host) }, MIMI_SUCCESS);
+    assert_ne!(host, MimiNode::NULL);
+    assert_eq!(mimiDetachNode(host), MIMI_ERROR_VALIDATION_FAILURE);
+    assert_eq!(mimiDestroyNode(host), MIMI_ERROR_CALL_ORDER_INVALID);
+    assert_eq!(unsafe { mimiAppendChildren(elsewhere, 1, &host) }, MIMI_ERROR_VALIDATION_FAILURE);
     assert_eq!(mimiDestroyNode(elsewhere), MIMI_SUCCESS);
     messages();
     heard();
@@ -3754,6 +3764,154 @@ async fn random_calls_fail_cleanly_and_keep_the_tree_whole(app: TestApp) {
     for seed in one.map_or(1..=20, |s| s..=s) {
         random_calls(&app, &instance, seed, steps).await;
     }
+}
+
+/// A tab view's page detached takes its title with it, as one destroyed
+/// does; document tabs keep the order the user moved them to when the app
+/// chooses one after, and a choice past their tabs waits for them.
+#[mitsuami_test::test]
+async fn tab_titles_follow_pages_detached_and_tabs_moved(app: TestApp) {
+    let instance = Instance::attach(app.ui());
+    let tabs = make(&instance, MIMI_NODE_KIND_TABS, c"", c"tabs");
+    let one = make(&instance, MIMI_NODE_KIND_CONTAINER, c"", c"one");
+    let two = make(&instance, MIMI_NODE_KIND_CONTAINER, c"", c"two");
+    let titles = [c"One".as_ptr(), c"Two".as_ptr()];
+    assert_eq!(
+        unsafe { mimiSetStringsProperty(tabs, MIMI_STRINGS_PROPERTY_TAB_TITLES, 2, titles.as_ptr()) },
+        MIMI_SUCCESS
+    );
+    assert_eq!(append(tabs, &[one, two]), MIMI_SUCCESS);
+    assert_eq!(mimiSetIndexProperty(tabs, MIMI_INDEX_PROPERTY_SELECTED, 1), MIMI_SUCCESS);
+    let docs = make(&instance, MIMI_NODE_KIND_DOCUMENT_TABS, c"", c"docs");
+    let names = [c"A".as_ptr(), c"B".as_ptr(), c"C".as_ptr()];
+    assert_eq!(
+        unsafe { mimiSetStringsProperty(docs, MIMI_STRINGS_PROPERTY_TAB_TITLES, 3, names.as_ptr()) },
+        MIMI_SUCCESS
+    );
+    assert_eq!(mimiSetBoolProperty(docs, MIMI_BOOL_PROPERTY_TABS_REORDERABLE, MIMI_TRUE), MIMI_SUCCESS);
+    let column = make(&instance, MIMI_NODE_KIND_CONTAINER, c"", c"column");
+    assert_eq!(append(column, &[tabs, docs]), MIMI_SUCCESS);
+    app.mount(move || Adopt(column));
+    app.settle().await;
+
+    assert_eq!(mimiDetachNode(two), MIMI_SUCCESS);
+    let props = app.ui().props(tabs.id());
+    assert!(props.contains(&Prop::TabTitles(vec!["One".into()])), "{props:?}");
+    assert!(props.contains(&Prop::SelectedIndex(Some(0))), "{props:?}");
+    app.settle().await;
+    assert_eq!(mimiDestroyNode(two), MIMI_SUCCESS);
+
+    app.get_by_role(Role::Tab, "A").move_to(2).await;
+    let moved: Vec<String> = vec!["B".into(), "C".into(), "A".into()];
+    assert!(app.ui().props(docs.id()).contains(&Prop::TabTitles(moved.clone())));
+    assert_eq!(mimiSetIndexProperty(docs, MIMI_INDEX_PROPERTY_SELECTED, 0), MIMI_SUCCESS);
+    assert!(app.ui().props(docs.id()).contains(&Prop::TabTitles(moved)));
+    let first = |node: MimiNode| {
+        let (mut count, mut written) = (0, 0);
+        let mut buffer = [0 as c_char; 8];
+        assert_eq!(
+            unsafe {
+                mimiGetStringsProperty(
+                    node,
+                    MIMI_STRINGS_PROPERTY_TAB_TITLES,
+                    0,
+                    &mut count,
+                    8,
+                    &mut written,
+                    buffer.as_mut_ptr(),
+                )
+            },
+            MIMI_SUCCESS
+        );
+        (count, unsafe { c_text(buffer.as_ptr()) })
+    };
+    assert_eq!(first(docs), (3, "B".to_string()));
+
+    // The backend is only ever asked for a tab there is.
+    assert_eq!(mimiSetIndexProperty(docs, MIMI_INDEX_PROPERTY_SELECTED, 5), MIMI_SUCCESS);
+    assert!(app.ui().props(docs.id()).iter().any(|p| matches!(p, Prop::SelectedIndex(Some(i)) if *i < 3)));
+    app.settle().await;
+    let six = [c"1".as_ptr(), c"2".as_ptr(), c"3".as_ptr(), c"4".as_ptr(), c"5".as_ptr(), c"6".as_ptr()];
+    assert_eq!(
+        unsafe { mimiSetStringsProperty(docs, MIMI_STRINGS_PROPERTY_TAB_TITLES, 6, six.as_ptr()) },
+        MIMI_SUCCESS
+    );
+    assert!(app.ui().props(docs.id()).contains(&Prop::SelectedIndex(Some(5))));
+    app.settle().await;
+}
+
+thread_local! {
+    /// The `userData` each row built was given.
+    static BUILT_WITH: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
+unsafe extern "C" fn build_noting_user(_list: MimiNode, _row: MimiNode, _key: MimiRowKey, user: *mut c_void) {
+    BUILT_WITH.with(|b| b.borrow_mut().push(unsafe { tag(user) }));
+}
+
+/// A row is built with its list's `userData` as it is then: what
+/// `mimiSetNodeUserData` set replaces what it was made with, which the
+/// app may have freed.
+#[mitsuami_test::test]
+async fn rows_are_built_with_the_lists_user_data_as_it_is_now(app: TestApp) {
+    let instance = Instance::attach(app.ui());
+    let mut sized = layout(MIMI_LAYOUT_HEIGHT_BIT);
+    sized.height = points(200.0);
+    let mut info = list_info(0);
+    info.next = (&sized as *const MimiLayoutInfo).cast();
+    info.pfnBuildRow = Some(build_noting_user);
+    let mut list = MimiNode::NULL;
+    assert_eq!(unsafe { mimiCreateList(instance.0, &info, &mut list) }, MIMI_SUCCESS);
+    assert_eq!(mimiSetNodeUserData(list, c"renamed".as_ptr() as *mut c_void), MIMI_SUCCESS);
+    app.mount(move || Adopt(list));
+    let keys = [1u64, 2];
+    assert_eq!(unsafe { mimiSetRows(list, 2, keys.as_ptr()) }, MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(BUILT_WITH.with(|b| b.take()), ["renamed", "renamed"]);
+}
+
+thread_local! {
+    /// The instance a posted callback makes a timer in, and what that
+    /// returned.
+    static POSTED_TO: std::cell::Cell<MimiInstance> = const { std::cell::Cell::new(MimiInstance(0)) };
+    static TIMER_MADE: std::cell::Cell<Option<MimiResult>> = const { std::cell::Cell::new(None) };
+}
+
+unsafe extern "C" fn make_a_timer(_user: *mut c_void) {
+    let info = MimiTimerCreateInfo {
+        r#type: MIMI_TYPE_TIMER_CREATE_INFO,
+        next: std::ptr::null(),
+        flags: 0,
+        intervalMilliseconds: 10,
+        userData: std::ptr::null_mut(),
+    };
+    let mut timer = MimiTimer(0);
+    TIMER_MADE.set(Some(unsafe { mimiCreateTimer(POSTED_TO.get(), &info, &mut timer) }));
+}
+
+/// What was posted is delivered as the instance ends, whether its run
+/// ended or it was destroyed without; what it starts then would get its
+/// answer after the instance's last event, or never: refused.
+#[mitsuami_test::test]
+async fn posts_are_delivered_as_the_instance_ends_and_start_nothing(app: TestApp) {
+    let instance = Instance::attach(app.ui());
+    POSTED_TO.set(instance.0);
+    TIMER_MADE.set(None);
+    assert_eq!(mimiPostCallback(instance.0, Some(make_a_timer), std::ptr::null_mut()), MIMI_SUCCESS);
+    assert_eq!(host::detach(instance.0), MIMI_SUCCESS);
+    assert_eq!(TIMER_MADE.get(), Some(MIMI_ERROR_CALL_ORDER_INVALID));
+    drop(instance);
+    messages();
+
+    // Destroyed with its run going on, as a host that runs the Ui itself
+    // and doesn't detach.
+    let instance = Instance::attach(app.ui());
+    POSTED_TO.set(instance.0);
+    TIMER_MADE.set(None);
+    assert_eq!(mimiPostCallback(instance.0, Some(make_a_timer), std::ptr::null_mut()), MIMI_SUCCESS);
+    drop(instance);
+    assert_eq!(TIMER_MADE.get(), Some(MIMI_ERROR_CALL_ORDER_INVALID));
+    messages();
 }
 
 mitsuami_test::main!();

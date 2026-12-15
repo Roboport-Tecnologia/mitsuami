@@ -408,15 +408,16 @@ pub extern "C" fn mimiSetNodeUserData(node: MimiNode, userData: *mut c_void) -> 
 pub unsafe extern "C" fn mimiSetNodeDebugName(node: MimiNode, name: *const c_char) -> MimiResult {
     api("mimiSetNodeDebugName", &[("node", node.0)], || {
         kinds::node("mimiSetNodeDebugName", "node", node)?;
-        crate::node(node)?;
+        let (ui, _) = crate::node(node)?;
         let name = unsafe { text(name, "name")? };
         STATE.with(|s| {
             let mut s = s.borrow_mut();
-            let names = &mut s.as_mut().expect("checked").names;
+            let s = s.as_mut().expect("checked");
             if name.is_empty() {
-                names.remove(&node.0);
+                s.names.remove(&node.0);
             } else {
-                names.insert(node.0, c_string(&name));
+                s.names.insert(node.0, c_string(&name));
+                s.prune(&ui);
             }
         });
         Ok(())
@@ -440,7 +441,7 @@ pub extern "C" fn mimiDestroyNode(node: MimiNode) -> MimiResult {
         }
         rows::not_building()?;
         let (ui, id) = crate::node(node)?;
-        if rows::is_host(id) {
+        if rows::library_owned(&ui, id) {
             return Err(Error::new(
                 MIMI_ERROR_CALL_ORDER_INVALID,
                 "row-container",
@@ -598,6 +599,7 @@ pub(crate) fn in_window(ui: &Ui, node: NodeId) {
                 s.unnamed_check.push(id);
             }
         }
+        s.prune(ui);
         first && !s.unnamed_check.is_empty()
     });
     // Once the turn is over, so labels set after the append count.
@@ -613,16 +615,18 @@ pub(crate) fn place(ui: &Ui, parent: NodeId, child: NodeId, index: Option<usize>
     // Children are in rank order, and the higher ranks are few and last:
     // counting from the ends costs little for the common case, content
     // appended to a container of content.
+    let before = ui.parent(child);
     let (first, last) = ui.core().with_children(parent, |children| {
         let rank_of = |c: &NodeId| ui.kind(*c).map_or(0, rank);
         let siblings = || children.iter().filter(|c| **c != child);
-        let count = siblings().count();
+        // Its parent says whether it's among them, without a walk through
+        // them all for each node appended.
+        let count = children.len() - usize::from(before == Some(parent));
         let first = siblings().take_while(|c| rank_of(c) < child_rank).count();
         let after = siblings().rev().take_while(|c| rank_of(c) > child_rank).count();
         (first, count - after)
     });
     let index = index.map_or(last, |i| i.clamp(first, last));
-    let before = ui.parent(child);
     ui.insert_child(parent, child, Some(index));
     in_window(ui, child);
     // Tab views keep a title per page.
@@ -706,15 +710,19 @@ pub extern "C" fn mimiDetachNode(node: MimiNode) -> MimiResult {
         kinds::node("mimiDetachNode", "node", node)?;
         let (ui, id) = crate::node(node)?;
         let Some(parent) = ui.parent(id) else { return Ok(()) };
-        if let Some(kind @ (WidgetKind::List | WidgetKind::Table | WidgetKind::Tree)) = ui.kind(parent) {
+        // Detached, a row's container would be the app's to destroy, which
+        // it can't: it would stay for good.
+        if rows::library_owned(&ui, id) {
             return Err(Error::of(
                 "node",
                 "row",
-                format!("node is a row of a {kind:?}, which the library takes out as it lets it go"),
+                "node is a row's or cell's own container, which the library takes out as it lets it go",
             ));
         }
         let rest = ui.children(parent).into_iter().filter(|c| *c != id).collect();
         ui.set_children(parent, rest);
+        // A page gone from a tab view takes its title with it.
+        props::sync_tabs(&ui, parent);
         Ok(())
     })
 }

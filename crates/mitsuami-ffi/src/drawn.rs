@@ -139,7 +139,6 @@ pub(crate) struct DrawnProps {
 
 struct Callback {
     draw: unsafe extern "C" fn(MimiNode, MimiCanvas, MimiExtent2Df, *mut c_void),
-    user: usize,
     node: Cell<u64>,
     /// The instance it was made in: once it's destroyed, nothing's drawn.
     instance: u64,
@@ -213,7 +212,10 @@ impl Drawn for FfiDrawn {
         let _done = Done;
         let cb = &props.draw;
         let extent = MimiExtent2Df { width: size.width, height: size.height };
-        unsafe { (cb.draw)(MimiNode(cb.node.get()), MimiCanvas(handle), extent, cb.user as *mut c_void) };
+        // The node's userData now, as mimiSetNodeUserData may have replaced
+        // what it was made with.
+        let node = NodeId::from_raw(cb.node.get());
+        unsafe { (cb.draw)(node.into(), MimiCanvas(handle), extent, crate::user_data(node)) };
     }
 
     fn pointer(_: &DrawnProps, _: Size, event: &PointerEvent) -> Option<DrawnEvent> {
@@ -309,8 +311,7 @@ pub unsafe extern "C" fn mimiCreateDrawn(
             None => None,
         };
         let parent = nodes::new_parent(&ui, info.parent, mitsuami::core::WidgetKind::Custom(FfiDrawn::NAME))?;
-        let callback =
-            Rc::new(Callback { draw, user: info.userData as usize, node: Cell::new(0), instance: instance.0 });
+        let callback = Rc::new(Callback { draw, node: Cell::new(0), instance: instance.0 });
         let me = Rc::new(Cell::new(0u64));
         let owner = Owner::new_root();
         let (props, id) = owner.with(|| {

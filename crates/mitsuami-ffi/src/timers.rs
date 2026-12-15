@@ -47,6 +47,8 @@ pub unsafe extern "C" fn mimiCreateTimer(
         let out = unsafe { out_ref(timer, "timer")? };
         let (info, _) = unsafe { input(createInfo, "createInfo", &[])? };
         let ui = nodes::instance_ui(instance)?;
+        // It would never fire: the end stops the timers before it.
+        crate::not_ending()?;
         if info.flags & !MIMI_TIMER_CREATE_REPEAT_BIT != 0 {
             return Err(Error::of(
                 "createInfo.flags",

@@ -11,14 +11,23 @@ use std::ffi::c_char;
 
 use mitsuami::core::services::Shortcut;
 use mitsuami::core::style::TextDirection;
-use mitsuami::core::{Color, ImageSource, Key, NodeId, Prop, Suggestion, TextAlign, Ui, find_prop};
+use mitsuami::core::{Color, ImageSource, Key, NodeId, Prop, Suggestion, TextAlign, Ui, UiCore, find_prop};
 
 use super::*;
 use crate::props::{EnumTarget, bool_prop, color_prop, enum_target, number_prop, strings_prop, text_prop};
 
-/// The prop of `like`'s kind that node `id` has, if it has one.
+/// The prop of `like`'s kind that node `id` has, if it has one: that one
+/// copied, not the node's others.
 fn held(ui: &Ui, id: NodeId, like: &Prop) -> Option<Prop> {
-    ui.props(id).into_iter().find(|p| std::mem::discriminant(p) == std::mem::discriminant(like))
+    with_props(ui, id, |props| {
+        props.iter().find(|p| std::mem::discriminant(*p) == std::mem::discriminant(like)).cloned()
+    })
+}
+
+/// Calls `f` with node `id`'s props, borrowed: a getter copies only what
+/// it gives.
+fn with_props<R>(ui: &Ui, id: NodeId, f: impl FnOnce(&[Prop]) -> R) -> R {
+    ui.core().with_props(id, f)
 }
 
 /// A property's value before any set, on a node of `ui`'s `id`'s kind:
@@ -66,12 +75,11 @@ pub unsafe extern "C" fn mimiGetTextProperty(
     api("mimiGetTextProperty", &[("node", node.0)], || {
         kinds::node("mimiGetTextProperty", "node", node)?;
         let (ui, id) = crate::node(node)?;
-        let props = ui.props(id);
         let text = |value: Option<String>| value.unwrap_or_default().into_bytes();
         let bytes: Vec<u8> = match text_prop(property, b"x", "value")? {
             Some(like) => {
                 check_prop(&ui, id, &like)?;
-                match property {
+                with_props(&ui, id, |props| match property {
                     MIMI_TEXT_PROPERTY_FILE => {
                         find_prop!(props, File).map(|p| paths::c_path(&p).into_bytes()).unwrap_or_default()
                     }
@@ -88,7 +96,7 @@ pub unsafe extern "C" fn mimiGetTextProperty(
                     MIMI_TEXT_PROPERTY_ICON => text(find_prop!(props, Icon)),
                     MIMI_TEXT_PROPERTY_ERROR => text(find_prop!(props, Error).flatten()),
                     _ => unreachable!("text_prop knows its properties"),
-                }
+                })
             }
             // Not props: any node has them.
             None => {
@@ -138,14 +146,18 @@ pub unsafe extern "C" fn mimiGetBoolProperty(
             }
             // Not props: on is set, off is as it started.
             None => {
-                let props = ui.props(id);
+                let menu_set = |props: &[Prop]| match property {
+                    MIMI_BOOL_PROPERTY_BUILDS_CONTEXT_MENU => find_prop!(props, ContextMenuOnOpen).flatten().is_some(),
+                    _ => find_prop!(props, MenuOnOpen).flatten().is_some(),
+                };
                 let on = match property {
                     MIMI_BOOL_PROPERTY_A11Y_HIDDEN => ui.a11y(id).is_some_and(|a| a.hidden),
                     MIMI_BOOL_PROPERTY_REPORTS_SIZE => {
                         STATE.with(|s| s.borrow().as_ref().is_some_and(|s| s.sizes.contains_key(&id.raw())))
                     }
-                    MIMI_BOOL_PROPERTY_BUILDS_CONTEXT_MENU => find_prop!(props, ContextMenuOnOpen).flatten().is_some(),
-                    MIMI_BOOL_PROPERTY_BUILDS_BUTTON_MENU => find_prop!(props, MenuOnOpen).flatten().is_some(),
+                    MIMI_BOOL_PROPERTY_BUILDS_CONTEXT_MENU | MIMI_BOOL_PROPERTY_BUILDS_BUTTON_MENU => {
+                        with_props(&ui, id, menu_set)
+                    }
                     _ => unreachable!("bool_prop knows its properties"),
                 };
                 on.then_some(true)
@@ -223,13 +235,15 @@ pub unsafe extern "C" fn mimiGetNumberRange(
         let (low, high) = unsafe { (out_ref(min, "min")?, out_ref(max, "max")?) };
         let by = unsafe { out_ref(step, "step")? };
         let (ui, id) = crate::node(node)?;
-        let props = ui.props(id);
-        let range = props.iter().find_map(|p| match p {
-            Prop::Range { min, max } => Some((*min, *max)),
-            _ => None,
+        let (range, step) = with_props(&ui, id, |props| {
+            let range = props.iter().find_map(|p| match p {
+                Prop::Range { min, max } => Some((*min, *max)),
+                _ => None,
+            });
+            (range, find_prop!(props, Step).flatten())
         });
         (*low, *high) = range.unwrap_or((0.0, 0.0));
-        *by = find_prop!(props, Step).flatten().unwrap_or(0.0);
+        *by = step.unwrap_or(0.0);
         unsafe { say_set(set, range.is_some()) };
         Ok(())
     })
@@ -357,30 +371,43 @@ pub unsafe extern "C" fn mimiGetStringsProperty(
         let written = unsafe { out_ref(countOutput, "countOutput")? };
         (*count, *written) = (0, 0);
         let (ui, id) = crate::node(node)?;
-        let props = ui.props(id);
-        let values: Vec<String> = match strings_prop(property, Vec::new())? {
+        // How many there are and the one asked for, copied alone: reading
+        // each in turn stays linear.
+        let pick = |values: Option<&Vec<String>>| {
+            (values.map_or(0, Vec::len), values.and_then(|v| v.get(index as usize)).cloned())
+        };
+        let (len, value) = match strings_prop(property, Vec::new())? {
             Some(like) => {
                 check_prop(&ui, id, &like)?;
-                match property {
-                    MIMI_STRINGS_PROPERTY_OPTIONS => find_prop!(props, Options),
-                    MIMI_STRINGS_PROPERTY_TAB_ICONS => find_prop!(props, TabIcons),
-                    _ => unreachable!("strings_prop knows its properties"),
-                }
-                .unwrap_or_default()
+                with_props(&ui, id, |props| {
+                    pick(props.iter().find_map(|p| match (property, p) {
+                        (MIMI_STRINGS_PROPERTY_OPTIONS, Prop::Options(v))
+                        | (MIMI_STRINGS_PROPERTY_TAB_ICONS, Prop::TabIcons(v)) => Some(v),
+                        _ => None,
+                    }))
+                })
             }
-            // The app's titles, which the tab view shows those its pages
-            // reach of.
+            // A tab view's: the app's titles, which it shows those its
+            // pages reach of. Document tabs' are the core's, in the order
+            // the user left them.
             None => {
                 check_prop(&ui, id, &Prop::TabTitles(Vec::new()))?;
-                STATE
-                    .with(|s| s.borrow().as_ref().and_then(|s| s.tab_titles.get(&id.raw()).cloned()))
-                    .unwrap_or_default()
+                if ui.kind(id) == Some(mitsuami::core::WidgetKind::DocumentTabs) {
+                    with_props(&ui, id, |props| {
+                        pick(props.iter().find_map(|p| match p {
+                            Prop::TabTitles(v) => Some(v),
+                            _ => None,
+                        }))
+                    })
+                } else {
+                    STATE.with(|s| pick(s.borrow().as_ref().and_then(|s| s.tab_titles.get(&id.raw()))))
+                }
             }
         };
-        *count = u32::try_from(values.len())
-            .map_err(|_| Error::new(MIMI_ERROR_RUNTIME_FAILURE, "internal", "too many to count"))?;
-        match values.get(index as usize) {
-            Some(value) => unsafe { write_string(value, capacityInput, countOutput, buffer) },
+        *count =
+            u32::try_from(len).map_err(|_| Error::new(MIMI_ERROR_RUNTIME_FAILURE, "internal", "too many to count"))?;
+        match value {
+            Some(value) => unsafe { write_string(&value, capacityInput, countOutput, buffer) },
             None => Ok(()),
         }
     })
@@ -411,7 +438,8 @@ pub unsafe extern "C" fn mimiGetIndexProperty(
             return Err(unknown("property", property, "MimiIndexProperty"));
         }
         check_prop(&ui, id, &Prop::SelectedIndex(None))?;
-        let has = find_prop!(ui.props(id), SelectedIndex).map(|i| i.and_then(|i| i32::try_from(i).ok()).unwrap_or(-1));
+        let has = with_props(&ui, id, |props| find_prop!(props, SelectedIndex))
+            .map(|i| i.and_then(|i| i32::try_from(i).ok()).unwrap_or(-1));
         *out = has.or_else(|| default_of(defaults::INDEXES, property, &ui, id)).unwrap_or(-1);
         unsafe { say_set(set, has.is_some()) };
         Ok(())
@@ -523,7 +551,7 @@ pub unsafe extern "C" fn mimiGetSuggestionCount(node: MimiNode, suggestionCount:
         kinds::node("mimiGetSuggestionCount", "node", node)?;
         let count = unsafe { out_ref(suggestionCount, "suggestionCount")? };
         *count = 0;
-        *count = u32::try_from(suggestions(node)?.len())
+        *count = u32::try_from(suggestions(node, usize::MAX)?.0)
             .map_err(|_| Error::new(MIMI_ERROR_RUNTIME_FAILURE, "internal", "too many"))?;
         Ok(())
     })
@@ -582,20 +610,27 @@ pub unsafe extern "C" fn mimiGetSuggestionDetail(
     })
 }
 
-/// A field's suggestions.
-fn suggestions(node: MimiNode) -> Result<Vec<Suggestion>> {
+/// How many suggestions a field has, and the one at `index` if there's
+/// one: copied alone.
+fn suggestions(node: MimiNode, index: usize) -> Result<(usize, Option<Suggestion>)> {
     let (ui, id) = crate::node(node)?;
-    Ok(find_prop!(ui.props(id), Suggestions).unwrap_or_default())
+    Ok(with_props(&ui, id, |props| {
+        let all = props.iter().find_map(|p| match p {
+            Prop::Suggestions(all) => Some(all),
+            _ => None,
+        });
+        (all.map_or(0, Vec::len), all.and_then(|a| a.get(index)).cloned())
+    }))
 }
 
 /// A field's suggestion `index`, or why there's none.
 fn suggestion(node: MimiNode, index: u32) -> Result<Suggestion> {
-    let mut all = suggestions(node)?;
-    let count = all.len();
-    if index as usize >= count {
-        return Err(Error::of("index", "range", format!("index is {index}, and the field has {count} suggestions")));
+    match suggestions(node, index as usize)? {
+        (_, Some(one)) => Ok(one),
+        (count, None) => {
+            Err(Error::of("index", "range", format!("index is {index}, and the field has {count} suggestions")))
+        }
     }
-    Ok(all.swap_remove(index as usize))
 }
 
 /// A shortcut as the API has it.
@@ -648,7 +683,7 @@ pub unsafe extern "C" fn mimiGetKeys(
         kinds::node("mimiGetKeys", "node", node)?;
         let (ui, id) = crate::node(node)?;
         let all: Vec<MimiShortcut> =
-            find_prop!(ui.props(id), Keys).unwrap_or_default().iter().map(shortcut_of).collect();
+            with_props(&ui, id, |props| find_prop!(props, Keys)).unwrap_or_default().iter().map(shortcut_of).collect();
         unsafe { write_array(&all, keyCapacityInput, keyCountOutput, keys) }
     })
 }

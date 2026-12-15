@@ -3,7 +3,7 @@
 
 use mitsuami::core::services::Shortcut;
 use mitsuami::core::style::TextDirection;
-use mitsuami::core::{Color, ImageSource, Key, Prop, Role, TextAlign, WidgetKind};
+use mitsuami::core::{Color, ImageSource, Key, Prop, Role, TextAlign, UiCore, WidgetKind};
 
 use super::*;
 
@@ -1044,21 +1044,26 @@ pub unsafe extern "C" fn mimiSetStringsProperty(
         kinds::node("mimiSetStringsProperty", "node", node)?;
         let (ui, id) = crate::node(node)?;
         let values = unsafe { strings(values, valueCount, "values")? };
-        let Some(prop) = strings_prop(property, values.clone())? else {
+        if property != MIMI_STRINGS_PROPERTY_TAB_TITLES {
+            let prop = strings_prop(property, values)?.expect("only tab titles have no prop");
+            return crate::set_prop(&ui, id, prop);
+        }
+        check_prop(&ui, id, &Prop::TabTitles(Vec::new()))?;
+        if ui.kind(id) == Some(WidgetKind::DocumentTabs) {
+            // Document tabs' titles are their tabs: the core keeps them,
+            // in the order the user moves them to.
+            ui.set_prop(id, Prop::TabTitles(values));
+        } else {
             // Tab views keep the app's titles, and show those their pages
             // reach.
-            check_prop(&ui, id, &Prop::TabTitles(Vec::new()))?;
-            {
-                STATE.with(|s| {
-                    if let Some(s) = s.borrow_mut().as_mut() {
-                        s.tab_titles.insert(id.raw(), values);
-                    }
-                });
-                sync_tabs(&ui, id);
-                return Ok(());
-            }
-        };
-        crate::set_prop(&ui, id, prop)?;
+            STATE.with(|s| {
+                if let Some(s) = s.borrow_mut().as_mut() {
+                    s.tab_titles.insert(id.raw(), values);
+                    s.prune(&ui);
+                }
+            });
+        }
+        sync_tabs(&ui, id);
         Ok(())
     })
 }
@@ -1086,7 +1091,13 @@ pub extern "C" fn mimiSetIndexProperty(node: MimiNode, property: MimiIndexProper
                 format!("index {i} is past the sidebar's {} items", sidebar_items(&ui, id)),
             ));
         }
+        // The core keeps a tab view's choice to its pages, not document
+        // tabs': one past their tabs waits for them (`sync_tabs`), and
+        // the backend is asked only for a tab there is.
+        let past_tabs =
+            ui.kind(id) == Some(WidgetKind::DocumentTabs) && index.is_some_and(|i| i >= document_tab_count(&ui, id));
         match property {
+            MIMI_INDEX_PROPERTY_SELECTED if past_tabs => check_prop(&ui, id, &Prop::SelectedIndex(index))?,
             MIMI_INDEX_PROPERTY_SELECTED => crate::set_prop(&ui, id, Prop::SelectedIndex(index))?,
             other => return Err(unknown("property", other, "MimiIndexProperty")),
         }
@@ -1098,6 +1109,7 @@ pub extern "C" fn mimiSetIndexProperty(node: MimiNode, property: MimiIndexProper
                         Some(i) => s.tab_wanted.insert(id.raw(), i),
                         None => s.tab_wanted.remove(&id.raw()),
                     };
+                    s.prune(&ui);
                 }
             });
         }
@@ -1108,13 +1120,28 @@ pub extern "C" fn mimiSetIndexProperty(node: MimiNode, property: MimiIndexProper
 
 /// How many items a sidebar's sections hold.
 pub(crate) fn sidebar_items(ui: &Ui, id: NodeId) -> usize {
-    ui.props(id)
-        .iter()
-        .find_map(|p| match p {
-            Prop::Sections(sections) => Some(sections.iter().map(|s| s.items.len()).sum()),
-            _ => None,
-        })
-        .unwrap_or(0)
+    ui.core().with_props(id, |props| {
+        props
+            .iter()
+            .find_map(|p| match p {
+                Prop::Sections(sections) => Some(sections.iter().map(|s| s.items.len()).sum()),
+                _ => None,
+            })
+            .unwrap_or(0)
+    })
+}
+
+/// How many tabs document tabs have: their titles, as the core has them.
+fn document_tab_count(ui: &Ui, id: NodeId) -> usize {
+    ui.core().with_props(id, |props| {
+        props
+            .iter()
+            .find_map(|p| match p {
+                Prop::TabTitles(titles) => Some(titles.len()),
+                _ => None,
+            })
+            .unwrap_or(0)
+    })
 }
 
 /// What a search field suggests for its text: titles, and as many details
@@ -1290,29 +1317,36 @@ pub extern "C" fn mimiSetA11yLabelledBy(node: MimiNode, label: MimiNode) -> Mimi
 /// chooses a page in. Titles past the pages wait for theirs; a page
 /// without one has an empty title. With pages, one shows (the first if
 /// the chosen one isn't there); without, none. Document tabs have no
-/// pages: their titles are their tabs. Does nothing to other nodes.
+/// pages: their titles, the core's, are their tabs. Does nothing to other
+/// nodes.
 pub(crate) fn sync_tabs(ui: &Ui, id: NodeId) {
     let kind = ui.kind(id);
-    if !matches!(kind, Some(WidgetKind::Tabs | WidgetKind::DocumentTabs)) {
-        return;
-    }
-    let given =
-        STATE.with(|s| s.borrow().as_ref().and_then(|s| s.tab_titles.get(&id.raw()).cloned())).unwrap_or_default();
     let (titles, count) = match kind {
         Some(WidgetKind::Tabs) => {
-            let pages = ui.children(id).len();
-            let mut titles = given;
+            let pages = ui.core().with_children(id, <[NodeId]>::len);
+            let mut titles: Vec<String> = STATE
+                .with(|s| {
+                    s.borrow()
+                        .as_ref()
+                        .and_then(|s| s.tab_titles.get(&id.raw()).map(|t| t.iter().take(pages).cloned().collect()))
+                })
+                .unwrap_or_default();
             titles.resize(pages, String::new());
-            (titles, pages)
+            (Some(titles), pages)
         }
-        _ => {
-            let count = given.len();
-            (given, count)
+        // Kept as they are: the user may have moved them since the app
+        // set them.
+        Some(WidgetKind::DocumentTabs) => {
+            let has = ui.core().with_props(id, |props| props.iter().any(|p| matches!(p, Prop::TabTitles(_))));
+            ((!has).then(Vec::new), document_tab_count(ui, id))
         }
+        _ => return,
     };
-    let chosen = ui.props(id).iter().find_map(|p| match p {
-        Prop::SelectedIndex(i) => Some(*i),
-        _ => None,
+    let chosen = ui.core().with_props(id, |props| {
+        props.iter().find_map(|p| match p {
+            Prop::SelectedIndex(i) => Some(*i),
+            _ => None,
+        })
     });
     // The page the app chose before there were that many, once there are;
     // then the choice is the tab view's, the user's included.
@@ -1326,11 +1360,15 @@ pub(crate) fn sync_tabs(ui: &Ui, id: NodeId) {
     }
     // Until then it stays the choice, past the pages there are, as the
     // core keeps it: a page shown meanwhile would come back as the user's.
+    // The core keeps document tabs' choice as it's given, so they're
+    // given one of their tabs meanwhile, as a tab view shows one.
     let shown = match wanted {
-        Some(i) => Some(i),
-        None => chosen.flatten().filter(|i| *i < count).or((count > 0).then_some(0)),
+        Some(i) if kind == Some(WidgetKind::Tabs) || i < count => Some(i),
+        _ => chosen.flatten().filter(|i| *i < count).or((count > 0).then_some(0)),
     };
-    ui.set_prop(id, Prop::TabTitles(titles));
+    if let Some(titles) = titles {
+        ui.set_prop(id, Prop::TabTitles(titles));
+    }
     if chosen != Some(shown) {
         ui.set_prop(id, Prop::SelectedIndex(shown));
     }
