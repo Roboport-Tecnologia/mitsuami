@@ -182,60 +182,99 @@ pub unsafe extern "C" fn mimiRegisterExtension(registrationInfo: *const MimiExte
         let required = unsafe {
             array(info.requiredExtensionNames, info.requiredExtensionCount, "registrationInfo.requiredExtensionNames")?
         };
-        let mut requires: Vec<&'static str> = Vec::new();
+        // Read and checked before anything is kept for good: a refused
+        // registration leaves nothing behind.
+        let named = |list: &str, i: usize, pointer: *const c_char| -> Result<String> {
+            let what = format!("registrationInfo.{list}[{i}]");
+            let other = unsafe { text(pointer, &what)? };
+            if tag_of(&other).is_none() {
+                return Err(Error::of(
+                    &what,
+                    "form",
+                    format!("{other:?} isn't an extension's name: MIMI_<TAG>_<name>"),
+                ));
+            }
+            Ok(other)
+        };
+        let mut requires: Vec<String> = Vec::new();
         for (i, required) in required.iter().enumerate() {
-            let required = unsafe { text(*required, &format!("registrationInfo.requiredExtensionNames[{i}]"))? };
-            requires.push(String::leak(required));
+            requires.push(named("requiredExtensionNames", i, *required)?);
         }
         let used =
             unsafe { array(info.usedExtensionNames, info.usedExtensionCount, "registrationInfo.usedExtensionNames")? };
-        let mut uses: Vec<&'static str> = Vec::new();
+        let mut uses: Vec<String> = Vec::new();
         for (i, used) in used.iter().enumerate() {
-            let used = unsafe { text(*used, &format!("registrationInfo.usedExtensionNames[{i}]"))? };
-            uses.push(String::leak(used));
+            uses.push(named("usedExtensionNames", i, *used)?);
         }
         let listed = unsafe { array(info.functions, info.functionCount, "registrationInfo.functions")? };
-        let mut functions: Vec<extend::Function> = Vec::new();
+        let mut functions = Vec::new();
         for (i, function) in listed.iter().enumerate() {
             let what = format!("registrationInfo.functions[{i}]");
             let function_name = unsafe { text(function.name, &format!("{what}.name"))? };
-            // Its tag's, so it can't be taken for the core's or another's.
-            if !function_name.starts_with("mimi") || !function_name.ends_with(tag) {
+            // Its tag's, so it can't be taken for the core's or another's:
+            // the whole tag, after the name's own lowercase or digits, so
+            // tag CME can't claim ACME's mimiCreateChartACME.
+            let stem = function_name.strip_suffix(tag).filter(|stem| stem.len() > "mimi".len());
+            let whole_tag = stem.is_some_and(|stem| !stem.ends_with(|c: char| c.is_ascii_uppercase()));
+            if !function_name.starts_with("mimi") || !whole_tag {
                 return Err(Error::of(
                     &format!("{what}.name"),
                     "form",
                     format!("{function_name:?} isn't one of {name}'s functions: mimi…{tag}"),
                 ));
             }
-            if functions.iter().any(|f| f.name == function_name) {
+            if functions.iter().any(|(f, _): &(String, _)| *f == function_name) {
                 return Err(Error::of(&format!("{what}.name"), "twice", format!("{function_name} is listed twice")));
             }
             let pointer = function.pfnFunction.ok_or_else(|| {
                 Error::of(&format!("{what}.pfnFunction"), "null", format!("{what}.pfnFunction is NULL"))
             })?;
-            functions.push(extend::Function { name: String::leak(function_name), pointer });
+            functions.push((function_name, pointer));
         }
+        let leak_all = |names: Vec<String>| -> &'static [&'static str] {
+            Vec::leak(names.into_iter().map(String::leak).map(|n| &*n).collect())
+        };
         let extension = extend::Extension {
             name: String::leak(name),
             version: info.extensionVersion,
             number,
-            requires: Vec::leak(requires),
-            functions: Vec::leak(functions),
+            requires: leak_all(requires),
+            functions: Vec::leak(
+                functions
+                    .into_iter()
+                    .map(|(name, pointer)| extend::Function { name: String::leak(name), pointer })
+                    .collect(),
+            ),
             kinds: &[],
         };
+        let uses = leak_all(uses).to_vec();
         let name = extension.name;
         let ending = info.pfnInstanceEnding;
+        let functions = extension.functions;
         extend::register(extension, uses, ending).map_err(|taken| {
             Error::new(
                 MIMI_ERROR_LIMIT_REACHED,
                 "registrationInfo-taken",
                 if taken.name == name {
                     format!("this library has {name} already: it's registered once")
-                } else {
+                } else if taken.number == number {
                     format!("{name}'s number, {number}, is {}'s here: one of the two picks another", taken.name)
+                } else {
+                    let shared = functions
+                        .iter()
+                        .find(|f| taken.functions.iter().any(|g| g.name == f.name))
+                        .map_or("", |f| f.name);
+                    format!("{name}'s function {shared} is {}'s here already", taken.name)
                 },
             )
-        })
+        })?;
+        // A plug-in's main that fails takes back what it registered.
+        LOADING.with(|loading| {
+            if let Some(names) = loading.borrow_mut().last_mut() {
+                names.push(name);
+            }
+        });
+        Ok(())
     })
 }
 
@@ -260,18 +299,25 @@ pub unsafe extern "C" fn mimiIsExtensionEnabled(
         let out = unsafe { out_ref(enabled, "enabled")? };
         *out = MIMI_FALSE;
         let name = unsafe { text(extensionName, "extensionName")? };
-        *out = events::flag(enabled_names(instance)?.contains(&name.as_str()));
+        *out = events::flag(with_enabled(instance, |enabled| enabled.contains(&name.as_str()))?);
         Ok(())
     })
 }
 
-/// The extensions `instance` enabled, from any thread.
-fn enabled_names(instance: MimiInstance) -> Result<Vec<&'static str>> {
+/// What `read` says of the extensions `instance` enabled, from any
+/// thread, read where they're kept: every plug-in call asks, so they
+/// aren't copied for it.
+fn with_enabled<T>(instance: MimiInstance, read: impl FnOnce(&[&'static str]) -> T) -> Result<T> {
     let shared = SHARED.lock().map_err(|_| Error::new(MIMI_ERROR_RUNTIME_FAILURE, "internal", "poisoned"))?;
     match &*shared {
-        Some(s) if s.instance == instance.0 && instance.0 != 0 => Ok(s.enabled.clone()),
+        Some(s) if s.instance == instance.0 && instance.0 != 0 => Ok(read(&s.enabled)),
         _ => Err(Error::new(MIMI_ERROR_HANDLE_INVALID, "instance", format!("instance {} doesn't exist", instance.0))),
     }
+}
+
+/// The extensions `instance` enabled, from any thread.
+fn enabled_names(instance: MimiInstance) -> Result<Vec<&'static str>> {
+    with_enabled(instance, <[_]>::to_vec)
 }
 
 /// Tells the instance's debug messenger a message, as the library tells
@@ -295,7 +341,7 @@ pub unsafe extern "C" fn mimiSubmitDebugMessage(
     callbackData: *const MimiDebugMessengerCallbackData,
 ) -> MimiResult {
     api("mimiSubmitDebugMessage", &[("instance", instance.0)], || {
-        enabled_names(instance)?;
+        with_enabled(instance, |_| ())?;
         let severities = [
             MIMI_DEBUG_MESSAGE_SEVERITY_VERBOSE_BIT,
             MIMI_DEBUG_MESSAGE_SEVERITY_INFO_BIT,
@@ -461,8 +507,26 @@ pub unsafe extern "C" fn plugin_proc_addr(
 /// returns.
 pub type PFN_mimiExtensionMain = Option<unsafe extern "C" fn(loadInfo: *const MimiExtensionLoadInfo) -> MimiResult>;
 
-/// The plug-ins loaded, by their paths: one is loaded once.
-static LOADED: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+/// Where a plug-in's load is.
+#[derive(PartialEq)]
+enum Load {
+    /// Its main is running, on this thread.
+    Running(std::thread::ThreadId),
+    Done,
+}
+
+/// The plug-ins loaded or loading, by their canonical paths: one is
+/// loaded once.
+static LOADED: std::sync::Mutex<Vec<(PathBuf, Load)>> = std::sync::Mutex::new(Vec::new());
+
+/// Told each time a load ends, for another thread loading the same file.
+static LOAD_ENDED: std::sync::Condvar = std::sync::Condvar::new();
+
+thread_local! {
+    /// The extensions registered by each main running on this thread (a
+    /// main may load a plug-in of its own): taken back if it fails.
+    static LOADING: std::cell::RefCell<Vec<Vec<&'static str>>> = const { std::cell::RefCell::new(Vec::new()) };
+}
 
 /// Loads the plug-in at `path` and calls its `mimiExtensionMain`, which
 /// registers its extensions: before the instance that enables them is
@@ -486,6 +550,16 @@ static LOADED: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new()
 pub unsafe extern "C" fn mimiLoadExtensionLibrary(path: *const c_char) -> MimiResult {
     api("mimiLoadExtensionLibrary", &[], || {
         let path = unsafe { paths::path(path, "path")? };
+        // A bare name would be looked for where the system looks for
+        // libraries (and an empty one is the program), not where the app
+        // meant: the path names the file.
+        if !path.is_absolute() {
+            return Err(Error::of(
+                "path",
+                "absolute",
+                format!("{:?} isn't an absolute path: give the plug-in's file", path.display()),
+            ));
+        }
         load(&path)
     })
 }
@@ -493,22 +567,42 @@ pub unsafe extern "C" fn mimiLoadExtensionLibrary(path: *const c_char) -> MimiRe
 /// Why a library isn't a plug-in when it has no entry point.
 const NO_MAIN: &str = "it has no mimiExtensionMain";
 
-/// Loads the plug-in at `path`, once.
+/// Loads the plug-in at `path`, once: the file it names, whatever links
+/// lead to it, is what's loaded.
 fn load(path: &Path) -> Result<()> {
-    let known = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    // Marked as loaded before its main runs, and the lock let go: a main
+    let known = std::fs::canonicalize(path).map_err(|why| {
+        Error::new(MIMI_ERROR_FILE_ACCESS_ERROR, "path-load", format!("{} can't be loaded: {why}", path.display()))
+    })?;
+    // Marked as loading before its main runs, and the lock let go: a main
     // that loads a plug-in of its own (or lists the extensions) would
-    // otherwise wait on this thread's own lock for good.
+    // otherwise wait on this thread's own lock for good. Another thread
+    // loading the same file waits for this load's end, so it isn't told
+    // the plug-in is there before its main has registered it.
+    let me = std::thread::current().id();
     {
         let mut loaded = LOADED.lock().unwrap_or_else(|e| e.into_inner());
-        if loaded.contains(&known) {
-            return Ok(());
+        loop {
+            match loaded.iter().find(|(p, _)| *p == known).map(|(_, load)| load) {
+                Some(Load::Done) => return Ok(()),
+                // This thread's own main, loading it again.
+                Some(Load::Running(thread)) if *thread == me => return Ok(()),
+                Some(Load::Running(_)) => loaded = LOAD_ENDED.wait(loaded).unwrap_or_else(|e| e.into_inner()),
+                None => break,
+            }
         }
-        loaded.push(known.clone());
+        loaded.push((known.clone(), Load::Running(me)));
     }
-    let unmark = || LOADED.lock().unwrap_or_else(|e| e.into_inner()).retain(|p| *p != known);
-    let main = platform::main_of(path).map_err(|why| {
-        unmark();
+    let end = |done: bool| {
+        let mut loaded = LOADED.lock().unwrap_or_else(|e| e.into_inner());
+        if done {
+            loaded.iter_mut().filter(|(p, _)| *p == known).for_each(|(_, load)| *load = Load::Done);
+        } else {
+            loaded.retain(|(p, _)| *p != known);
+        }
+        LOAD_ENDED.notify_all();
+    };
+    let main = platform::main_of(&known).map_err(|why| {
+        end(false);
         Error::new(MIMI_ERROR_FILE_ACCESS_ERROR, "path-load", format!("{} isn't a plug-in: {why}", path.display()))
     })?;
     // Its own calls (mimiRegisterExtension) report what they refuse.
@@ -518,15 +612,20 @@ fn load(path: &Path) -> Result<()> {
         apiVersion: API_VERSION,
         pfnGetProcAddr: Some(plugin_proc_addr),
     };
+    LOADING.with(|loading| loading.borrow_mut().push(Vec::new()));
     let result = unsafe { main(&info) };
+    let registered = LOADING.with(|loading| loading.borrow_mut().pop()).unwrap_or_default();
     if result != MIMI_SUCCESS {
-        unmark();
+        // What it registered before it failed goes with it.
+        extend::unregister(&registered);
+        end(false);
         return Err(Error::new(
             MIMI_ERROR_INITIALIZATION_FAILED,
             "path-main",
             format!("{}'s mimiExtensionMain returned {}", path.display(), result::name_of(result)),
         ));
     }
+    end(true);
     Ok(())
 }
 
@@ -594,10 +693,26 @@ pub(crate) fn discover() {
                 .collect();
             files.sort();
             for file in files {
-                if let Err(why) = platform::only_ours(&file) {
-                    eprintln!("mitsuami: {}: {why}: it isn't loaded", file.display());
-                    continue;
-                }
+                // A link is followed to the file it names, whose folder
+                // must be as safe as this one: another account that can
+                // write there could swap the file once it's been checked.
+                let real = std::fs::canonicalize(&file).map_err(|e| e.to_string()).and_then(|real| {
+                    platform::only_ours(&real)?;
+                    match real.parent() {
+                        Some(parent) if Some(parent) != std::fs::canonicalize(&folder).ok().as_deref() => {
+                            platform::only_ours(parent)?
+                        }
+                        _ => {}
+                    }
+                    Ok(real)
+                });
+                let file = match real {
+                    Ok(real) => real,
+                    Err(why) => {
+                        eprintln!("mitsuami: {}: {why}: it isn't loaded", file.display());
+                        continue;
+                    }
+                };
                 if let Err(error) = load(&file) {
                     // A folder of plug-ins may hold libraries that aren't
                     // (a plug-in's own dependencies, a build's other
@@ -640,8 +755,26 @@ mod platform {
         (program.is_absolute() && program.file_name() == path.file_name()).then_some(program)
     }
 
-    /// Whether the process runs with more rights than who started it.
+    /// Whether the process runs with more rights than who started it: set
+    /// user or group ids, or what the system marks as such for its own
+    /// loader (file capabilities, a security module's transition), for
+    /// which it ignores `LD_LIBRARY_PATH` too.
     pub fn privileged() -> bool {
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        if unsafe { libc::getauxval(libc::AT_SECURE) } != 0 {
+            return true;
+        }
+        #[cfg(any(
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "freebsd",
+            target_os = "openbsd",
+            target_os = "netbsd",
+            target_os = "dragonfly"
+        ))]
+        if unsafe { libc::issetugid() } != 0 {
+            return true;
+        }
         unsafe { libc::getuid() != libc::geteuid() || libc::getgid() != libc::getegid() }
     }
 
@@ -771,6 +904,13 @@ mod platform {
 /// Tells each plug-in whose extension `instance` enabled that it's ending
 /// (`pfnInstanceEnding`), once.
 pub(crate) fn instance_ending(instance: MimiInstance) {
+    // A host's core keeps the hook of every instance attached to it: one
+    // destroyed since must not take the current one's turn, nor hand its
+    // plug-ins a dead handle.
+    let current = SHARED.lock().ok().and_then(|s| s.as_ref().map(|s| s.instance));
+    if current != Some(instance.0) {
+        return;
+    }
     let told = STATE.with(|s| s.borrow_mut().as_mut().map(|s| std::mem::replace(&mut s.ending_told, true)));
     if told != Some(false) {
         return;

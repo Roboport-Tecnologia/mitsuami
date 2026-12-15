@@ -112,6 +112,7 @@ pub unsafe extern "C" fn mimiCreateQtViewROP(
 ) -> MimiResult {
     extend::extension_api(&EXTENSION, "mimiCreateQtViewROP", &[("instance", instance.0)], || {
         let out = unsafe { extend::out_ref(view, "view")? };
+        *out = MimiNode::NULL;
         let (info, _) = unsafe { extend::input(createInfo, "createInfo", &[])? };
         extend::reserved_flags(info.flags, "createInfo.flags")?;
         let create = info
@@ -145,6 +146,7 @@ pub unsafe extern "C" fn mimiLoadQmlROP(
     // Called from pfnCreate, mid-turn: it only asks Qt for an item.
     extend::extension_api_mid_turn(&EXTENSION, "mimiLoadQmlROP", &[("instance", instance.0)], || {
         let out = unsafe { extend::out_ref(item, "item")? };
+        *out = std::ptr::null_mut();
         extend::instance_ui(instance)?;
         let qml = unsafe { extend::text(qml, "qml")? };
         let loaded = mitsuami::kirigami::QmlObject::try_load(&qml)
@@ -280,6 +282,7 @@ pub unsafe extern "C" fn mimiFindQtObjectROP(
 ) -> MimiResult {
     extend::extension_api_mid_turn(&EXTENSION, "mimiFindQtObjectROP", &[], || {
         let out = unsafe { extend::out_ref(found, "found")? };
+        *out = std::ptr::null_mut();
         let object = unsafe { qt_object(object)? };
         let property = unsafe { extend::text(property, "property")? };
         let value = unsafe { extend::text(value, "value")? };
@@ -306,6 +309,7 @@ pub unsafe extern "C" fn mimiGetQtObjectPropertyROP(
 ) -> MimiResult {
     extend::extension_api_mid_turn(&EXTENSION, "mimiGetQtObjectPropertyROP", &[], || {
         let out = unsafe { extend::out_ref(value, "value")? };
+        *out = std::ptr::null_mut();
         let object = unsafe { qt_object(object)? };
         let name = unsafe { property_name(name)? };
         *out = object.object(&name).map_or(std::ptr::null_mut(), |o| o.as_ptr());

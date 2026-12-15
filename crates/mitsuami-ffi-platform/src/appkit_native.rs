@@ -102,6 +102,7 @@ pub unsafe extern "C" fn mimiCreateAppKitViewROP(
 ) -> MimiResult {
     extend::extension_api(&EXTENSION, "mimiCreateAppKitViewROP", &[("instance", instance.0)], || {
         let out = unsafe { extend::out_ref(view, "view")? };
+        *out = MimiNode::NULL;
         let (info, _) = unsafe { extend::input(createInfo, "createInfo", &[])? };
         extend::reserved_flags(info.flags, "createInfo.flags")?;
         let create = info

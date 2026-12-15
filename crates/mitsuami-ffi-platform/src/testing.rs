@@ -113,6 +113,7 @@ pub unsafe extern "C" fn mimiFindNodeByA11yLabelROP(
 ) -> MimiResult {
     extend::extension_api(&EXTENSION, "mimiFindNodeByA11yLabelROP", &[("window", window.0)], || {
         let out = unsafe { extend::out_ref(node, "node")? };
+        *out = MimiNode::NULL;
         let (ui, id) = self::window(window)?;
         let label = unsafe { extend::text(label, "label")? };
         // The tree is the native one's: up to date first, as a capture's.

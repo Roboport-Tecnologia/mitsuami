@@ -145,8 +145,10 @@ pub(crate) fn uses(name: &str) -> Vec<&'static str> {
     uses.iter().find(|(of, _)| *of == name).map(|(_, uses)| uses.clone()).unwrap_or_default()
 }
 
-/// Adds a plug-in's extension to the library's, unless one has its name or
-/// number already: then the one that has.
+/// Adds a plug-in's extension to the library's, unless one has its name,
+/// its number or one of its functions' names already: then the one that
+/// has. `mimiGetInstanceProcAddr` gives the first with a name, so a name
+/// two extensions share would hand one's function out as the other's.
 pub(crate) fn register(
     extension: Extension,
     uses: Vec<&'static str>,
@@ -154,8 +156,11 @@ pub(crate) fn register(
 ) -> std::result::Result<(), &'static Extension> {
     // Held across the check, so two threads can't both take a name.
     let mut registered = REGISTERED.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(taken) =
-        listed().chain(registered.iter().copied()).find(|e| e.name == extension.name || e.number == extension.number)
+    let shares_a_function =
+        |e: &Extension| e.functions.iter().any(|f| extension.functions.iter().any(|g| g.name == f.name));
+    if let Some(taken) = listed()
+        .chain(registered.iter().copied())
+        .find(|e| e.name == extension.name || e.number == extension.number || shares_a_function(e))
     {
         return Err(taken);
     }
@@ -165,6 +170,14 @@ pub(crate) fn register(
     }
     registered.push(Box::leak(Box::new(extension)));
     Ok(())
+}
+
+/// Takes back the extensions a plug-in registered before its main failed:
+/// the load failed, so none of it is the library's.
+pub(crate) fn unregister(names: &[&str]) {
+    REGISTERED.lock().unwrap_or_else(|e| e.into_inner()).retain(|e| !names.contains(&e.name));
+    USES.lock().unwrap_or_else(|e| e.into_inner()).retain(|(of, _)| !names.contains(of));
+    ENDING.lock().unwrap_or_else(|e| e.into_inner()).retain(|(of, _)| !names.contains(of));
 }
 
 /// The library's extensions: those its crate listed, one listed twice (in
