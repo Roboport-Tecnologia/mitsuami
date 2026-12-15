@@ -129,7 +129,7 @@ MIMI_API MimiResult mimiLoadQmlROP(MimiInstance instance, const char* qml,
 /**
  * Sets a property of a QML object (a tweak's item, or one found in it):
  * what C can't do itself, `QObject::setProperty`, as Rust's `QmlObject`
- * does (`flat`, `keyNavigationWraps`). A name the object hasn't is a
+ * does (a button's `flat`, `keyNavigationWraps`). A name the object hasn't is a
  * dynamic property it gets, as Qt makes one. A tweak may call it.
  *
  * `object` is a live `QObject *` on the instance's thread; `name` is a

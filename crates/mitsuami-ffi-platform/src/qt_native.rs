@@ -180,7 +180,7 @@ unsafe fn property_name(name: *const std::ffi::c_char) -> extend::Result<String>
 
 /// Sets a property of a QML object (a tweak's item, or one found in it):
 /// what C can't do itself, `QObject::setProperty`, as Rust's `QmlObject`
-/// does (`flat`, `keyNavigationWraps`). A name the object hasn't is a
+/// does (a button's `flat`, `keyNavigationWraps`). A name the object hasn't is a
 /// dynamic property it gets, as Qt makes one. A tweak may call it.
 ///
 /// # Safety

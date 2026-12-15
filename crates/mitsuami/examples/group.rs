@@ -33,8 +33,12 @@ pub fn settings() -> impl View {
             "GTK: the activatable class highlights the card under the pointer.",
         ),
         kde => (
-            mitsuami::kirigami::tweak(|b: &mitsuami::kirigami::QmlObject| b.set_bool("flat", true)),
-            "Qt Quick: flat draws the group box without its frame.",
+            mitsuami::kirigami::tweak(|b: &mitsuami::kirigami::QmlObject| {
+                if let Some(frame) = b.object("background") {
+                    frame.set_bool("visible", false)
+                }
+            }),
+            "Qt Quick: hiding its background draws the group box without its frame.",
         ),
         windows => (
             mitsuami::winui::tweak(|card: &mitsuami::winui::bindings::Border| {
