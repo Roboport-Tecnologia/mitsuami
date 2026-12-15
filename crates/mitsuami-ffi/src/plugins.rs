@@ -212,10 +212,15 @@ pub unsafe extern "C" fn mimiRegisterExtension(registrationInfo: *const MimiExte
             let what = format!("registrationInfo.functions[{i}]");
             let function_name = unsafe { text(function.name, &format!("{what}.name"))? };
             // Its tag's, so it can't be taken for the core's or another's:
-            // the whole tag, after the name's own lowercase or digits, so
-            // tag CME can't claim ACME's mimiCreateChartACME.
+            // tag CME can't claim mimiCreateChartACME while there's an
+            // ACME, whose tag is the longer end of that name. An acronym
+            // before the tag is the name's own (mimiGetURLACME).
             let stem = function_name.strip_suffix(tag).filter(|stem| stem.len() > "mimi".len());
-            let whole_tag = stem.is_some_and(|stem| !stem.ends_with(|c: char| c.is_ascii_uppercase()));
+            let longer = extend::all()
+                .into_iter()
+                .filter_map(|e| tag_of(e.name))
+                .any(|other| other.len() > tag.len() && other.ends_with(tag) && function_name.ends_with(other));
+            let whole_tag = stem.is_some() && !longer;
             if !function_name.starts_with("mimi") || !whole_tag {
                 return Err(Error::of(
                     &format!("{what}.name"),
@@ -523,6 +528,10 @@ static LOADED: std::sync::Mutex<Vec<(PathBuf, Load)>> = std::sync::Mutex::new(Ve
 static LOAD_ENDED: std::sync::Condvar = std::sync::Condvar::new();
 
 thread_local! {
+    /// This thread is discovering: a plug-in's main that lists the
+    /// extensions would call `discover` again, inside its `call_once`.
+    static DISCOVERING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+
     /// The extensions registered by each main running on this thread (a
     /// main may load a plug-in of its own): taken back if it fails.
     static LOADING: std::cell::RefCell<Vec<Vec<&'static str>>> = const { std::cell::RefCell::new(Vec::new()) };
@@ -567,10 +576,31 @@ pub unsafe extern "C" fn mimiLoadExtensionLibrary(path: *const c_char) -> MimiRe
 /// Why a library isn't a plug-in when it has no entry point.
 const NO_MAIN: &str = "it has no mimiExtensionMain";
 
+/// The file `path` names, links followed: what's checked and loaded.
+/// Windows can't canonicalize on some volumes (RAM disks, some network
+/// shares), where the path is taken as given, and writes what it can as
+/// `\\?\` paths, which the loader is given without that prefix.
+fn real(path: &Path) -> std::io::Result<PathBuf> {
+    match std::fs::canonicalize(path) {
+        #[cfg(windows)]
+        Ok(real) => {
+            let Some(text) = real.to_str() else { return Ok(real) };
+            Ok(match text.strip_prefix(r"\\?\UNC\") {
+                Some(share) => PathBuf::from(format!(r"\\{share}")),
+                None => text.strip_prefix(r"\\?\").map_or_else(|| real.clone(), PathBuf::from),
+            })
+        }
+        #[cfg(not(windows))]
+        Ok(real) => Ok(real),
+        Err(_) if cfg!(windows) && path.is_absolute() => Ok(path.to_path_buf()),
+        Err(why) => Err(why),
+    }
+}
+
 /// Loads the plug-in at `path`, once: the file it names, whatever links
 /// lead to it, is what's loaded.
 fn load(path: &Path) -> Result<()> {
-    let known = std::fs::canonicalize(path).map_err(|why| {
+    let known = real(path).map_err(|why| {
         Error::new(MIMI_ERROR_FILE_ACCESS_ERROR, "path-load", format!("{} can't be loaded: {why}", path.display()))
     })?;
     // Marked as loading before its main runs, and the lock let go: a main
@@ -586,6 +616,14 @@ fn load(path: &Path) -> Result<()> {
                 Some(Load::Done) => return Ok(()),
                 // This thread's own main, loading it again.
                 Some(Load::Running(thread)) if *thread == me => return Ok(()),
+                // A thread that's inside a load or the discovery itself
+                // doesn't wait: the loading thread may be waiting on it (a
+                // main listing the extensions waits for the discovery; two
+                // plug-ins' mains may load each other). The load goes on
+                // there, as it did before another thread could wait.
+                Some(Load::Running(_)) if DISCOVERING.with(|d| d.get()) || LOADING.with(|l| !l.borrow().is_empty()) => {
+                    return Ok(());
+                }
                 Some(Load::Running(_)) => loaded = LOAD_ENDED.wait(loaded).unwrap_or_else(|e| e.into_inner()),
                 None => break,
             }
@@ -616,7 +654,11 @@ fn load(path: &Path) -> Result<()> {
     let result = unsafe { main(&info) };
     let registered = LOADING.with(|loading| loading.borrow_mut().pop()).unwrap_or_default();
     if result != MIMI_SUCCESS {
-        // What it registered before it failed goes with it.
+        // What it registered before it failed goes with it, but for what
+        // an instance made meanwhile on another thread already enabled:
+        // its functions stay found.
+        let enabled = SHARED.lock().ok().and_then(|s| s.as_ref().map(|s| s.enabled.clone())).unwrap_or_default();
+        let registered: Vec<&str> = registered.into_iter().filter(|name| !enabled.contains(name)).collect();
         extend::unregister(&registered);
         end(false);
         return Err(Error::new(
@@ -640,11 +682,6 @@ fn load(path: &Path) -> Result<()> {
 /// as is one whose extension an earlier one registered.
 pub(crate) fn discover() {
     static ONCE: std::sync::Once = std::sync::Once::new();
-    thread_local! {
-        /// This thread is discovering: a plug-in's main that lists the
-        /// extensions would call this again, inside `call_once`.
-        static DISCOVERING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    }
     if DISCOVERING.with(|d| d.get()) {
         return;
     }
@@ -696,10 +733,10 @@ pub(crate) fn discover() {
                 // A link is followed to the file it names, whose folder
                 // must be as safe as this one: another account that can
                 // write there could swap the file once it's been checked.
-                let real = std::fs::canonicalize(&file).map_err(|e| e.to_string()).and_then(|real| {
+                let real = self::real(&file).map_err(|e| e.to_string()).and_then(|real| {
                     platform::only_ours(&real)?;
                     match real.parent() {
-                        Some(parent) if Some(parent) != std::fs::canonicalize(&folder).ok().as_deref() => {
+                        Some(parent) if Some(parent) != self::real(&folder).ok().as_deref() => {
                             platform::only_ours(parent)?
                         }
                         _ => {}

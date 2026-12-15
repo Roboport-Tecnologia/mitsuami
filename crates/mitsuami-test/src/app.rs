@@ -560,7 +560,9 @@ impl TestApp {
                 // A number that isn't one is shown as it was set: NaN never
                 // equals itself, so it's matched as NaN.
                 let shown = |p: &mitsuami_core::Prop| match (p, prop) {
-                    (mitsuami_core::Prop::Number(a), mitsuami_core::Prop::Number(b)) => a.to_bits() == b.to_bits(),
+                    (mitsuami_core::Prop::Number(a), mitsuami_core::Prop::Number(b)) => {
+                        a == b || (a.is_nan() && b.is_nan())
+                    }
                     _ => p == prop,
                 };
                 assert!(

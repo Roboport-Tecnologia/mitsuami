@@ -420,10 +420,6 @@ async fn a_plug_in_registers_and_is_listed_enabled_and_found(app: TestApp) {
     let stray = [MimiExtensionFunction { name: c"mimiCreateNode".as_ptr(), pfnFunction: functions[0].pfnFunction }];
     let info = plugin::registration(plugin::NAME, plugin::NUMBER, &stray);
     assert_eq!(unsafe { mimiRegisterExtension(&info) }, MIMI_ERROR_VALIDATION_FAILURE);
-    // Its whole tag: XE's can't end in another's XXE.
-    let other = [MimiExtensionFunction { name: c"mimiCreateChartXXE".as_ptr(), pfnFunction: functions[0].pfnFunction }];
-    let info = plugin::registration(c"MIMI_XE_charts", 12001, &other);
-    assert_eq!(unsafe { mimiRegisterExtension(&info) }, MIMI_ERROR_VALIDATION_FAILURE);
     // A plug-in is loaded by its file's whole path: a bare name would be
     // looked for wherever the system looks, and none is the program.
     assert_eq!(unsafe { mimiLoadExtensionLibrary(c"libmimi_nothing.so".as_ptr()) }, MIMI_ERROR_VALIDATION_FAILURE);
