@@ -843,7 +843,8 @@ typedef int32_t MimiNumberProperty;
 enum {
   /**
    * A progress bar's, a slider's or a number field's value; a split's first
-   * pane's length, in points.
+   * pane's length, in points. A slider's or number field's is kept within
+   * its range (`mimiSetNumberRange`).
    */
   MIMI_NUMBER_PROPERTY_VALUE = 1,
   /**
@@ -5830,10 +5831,11 @@ MIMI_API MimiResult mimiSetNumberProperty(MimiNode node,
 
 /**
  * A slider's or number field's range, and its step (0: the platform's).
- * Set it before its value: the platform clamps the value it shows into
- * the new range, and sends no `NUMBER_CHANGED` for it, as for any change
- * the app makes. An app (or a binding) keeping the value clamps its own
- * copy too, or sets the value again after.
+ * A value past the new range moves to its nearer end, as the platform
+ * shows it, and `mimiGetNumberProperty` reads it there; a value set past
+ * the range later does the same. No `NUMBER_CHANGED` comes for it, as for
+ * any change the app makes: an app (or a binding) keeping the value
+ * clamps its own copy too.
  */
 MIMI_API MimiResult mimiSetNumberRange(MimiNode node, double min, double max,
                                        double step);

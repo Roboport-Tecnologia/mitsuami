@@ -257,6 +257,16 @@ async fn numbers_choices_colours_and_lists_read_back(app: TestApp) {
     assert_eq!(mimiSetNumberProperty(slider, MIMI_NUMBER_PROPERTY_VALUE, 4.0), MIMI_SUCCESS);
     assert_eq!(number(slider, MIMI_NUMBER_PROPERTY_VALUE), (MIMI_SUCCESS, true, 4.0));
     assert_eq!(range(label).0, MIMI_ERROR_VALIDATION_FAILURE);
+    // A value past the range reads back as the platform shows it: at the
+    // range's end, whether the value or the range came first.
+    assert_eq!(mimiSetNumberProperty(slider, MIMI_NUMBER_PROPERTY_VALUE, 50.0), MIMI_SUCCESS);
+    assert_eq!(number(slider, MIMI_NUMBER_PROPERTY_VALUE), (MIMI_SUCCESS, true, 10.0));
+    let input = make(&instance, MIMI_NODE_KIND_NUMBER_INPUT, column, c"");
+    assert_eq!(mimiSetNumberProperty(input, MIMI_NUMBER_PROPERTY_VALUE, 50.0), MIMI_SUCCESS);
+    assert_eq!(mimiSetNumberRange(input, 0.0, 10.0, 1.0), MIMI_SUCCESS);
+    assert_eq!(number(input, MIMI_NUMBER_PROPERTY_VALUE), (MIMI_SUCCESS, true, 10.0));
+    assert_eq!(mimiSetNumberRange(input, 20.0, 30.0, 1.0), MIMI_SUCCESS);
+    assert_eq!(number(input, MIMI_NUMBER_PROPERTY_VALUE), (MIMI_SUCCESS, true, 20.0));
 
     // A choice of the enum its property names.
     assert_eq!(choice(label, MIMI_ENUM_PROPERTY_TEXT_STYLE).2, MIMI_TEXT_STYLE_BODY);

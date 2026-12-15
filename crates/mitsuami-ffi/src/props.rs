@@ -266,7 +266,8 @@ pub const MIMI_BOOL_PROPERTY_TRANSPARENT: MimiBoolProperty = 38;
 /// A node's number that `mimiSetNumberProperty` sets.
 pub type MimiNumberProperty = i32;
 /// A progress bar's, a slider's or a number field's value; a split's first
-/// pane's length, in points.
+/// pane's length, in points. A slider's or number field's is kept within
+/// its range (`mimiSetNumberRange`).
 ///
 /// @default 0 MIMI_NODE_KIND_SPLIT=platform
 pub const MIMI_NUMBER_PROPERTY_VALUE: MimiNumberProperty = 1;
@@ -836,10 +837,11 @@ pub extern "C" fn mimiSetNumberProperty(node: MimiNode, property: MimiNumberProp
 }
 
 /// A slider's or number field's range, and its step (0: the platform's).
-/// Set it before its value: the platform clamps the value it shows into
-/// the new range, and sends no `NUMBER_CHANGED` for it, as for any change
-/// the app makes. An app (or a binding) keeping the value clamps its own
-/// copy too, or sets the value again after.
+/// A value past the new range moves to its nearer end, as the platform
+/// shows it, and `mimiGetNumberProperty` reads it there; a value set past
+/// the range later does the same. No `NUMBER_CHANGED` comes for it, as for
+/// any change the app makes: an app (or a binding) keeping the value
+/// clamps its own copy too.
 ///
 /// @errors node
 /// @param min default=0

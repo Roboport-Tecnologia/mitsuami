@@ -161,6 +161,9 @@ impl Core {
         // first, before the backend sees it (`always_chosen`).
         let prop = match prop {
             Prop::SelectedIndex(index) => Prop::SelectedIndex(self.choosable(id, index)),
+            // A value past the range is shown at its end: what's kept is
+            // what's shown (`within_range`).
+            Prop::Number(value) => Prop::Number(self.within_range(id, value)),
             prop => prop,
         };
         {
@@ -210,6 +213,41 @@ impl Core {
         if let Some(chosen) = self.always_chosen(id) {
             self.set_prop(id, Prop::SelectedIndex(chosen));
         }
+        if let Some(value) = self.clamped_by_range(id) {
+            self.set_prop(id, Prop::Number(value));
+        }
+    }
+
+    /// A slider's or number input's value within its range, as every
+    /// platform's control clamps it: none can show a value past its ends.
+    /// The Rust builders clamp before they set it; the C API's setters
+    /// don't, so the core does, and the value kept is the one shown.
+    fn within_range(&self, id: NodeId, value: f64) -> f64 {
+        let inner = self.inner.borrow();
+        let Some(node) = inner.nodes.get(&id) else { return value };
+        if !matches!(node.kind, WidgetKind::Slider | WidgetKind::NumberInput) {
+            return value;
+        }
+        match node.props.iter().find_map(|p| match p {
+            Prop::Range { min, max } => Some((*min, *max)),
+            _ => None,
+        }) {
+            // Not `clamp`, which panics on a range given upside down.
+            Some((min, max)) => value.max(min).min(max),
+            None => value,
+        }
+    }
+
+    /// The value a new range clamps a slider's or number input's to, if it
+    /// moves it.
+    fn clamped_by_range(&self, id: NodeId) -> Option<f64> {
+        let value = {
+            let inner = self.inner.borrow();
+            let node = inner.nodes.get(&id)?;
+            crate::find_prop!(node.props, Number)?
+        };
+        let within = self.within_range(id, value);
+        (within != value).then_some(within)
     }
 
     /// A `Tabs` or `Select` with tabs or options always has one chosen, the

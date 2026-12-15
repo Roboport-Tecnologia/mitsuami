@@ -1393,7 +1393,7 @@
         <enum value="38" name="MIMI_BOOL_PROPERTY_TRANSPARENT" default="MIMI_FALSE" kinds="MIMI_NODE_KIND_GPU_SURFACE" comment="Where what the app presents isn't opaque, the window's backdrop shows through the GPU surface (AppKit's vibrancy)."/>
     </enums>
     <enums name="MimiNumberProperty" type="enum" comment="A node's number that `mimiSetNumberProperty` sets.">
-        <enum value="1" name="MIMI_NUMBER_PROPERTY_VALUE" default="0" defaults="MIMI_NODE_KIND_SPLIT=platform" kinds="MIMI_NODE_KIND_SLIDER,MIMI_NODE_KIND_NUMBER_INPUT,MIMI_NODE_KIND_SPLIT" comment="A progress bar's, a slider's or a number field's value; a split's first pane's length, in points."/>
+        <enum value="1" name="MIMI_NUMBER_PROPERTY_VALUE" default="0" defaults="MIMI_NODE_KIND_SPLIT=platform" kinds="MIMI_NODE_KIND_SLIDER,MIMI_NODE_KIND_NUMBER_INPUT,MIMI_NODE_KIND_SPLIT" comment="A progress bar's, a slider's or a number field's value; a split's first pane's length, in points. A slider's or number field's is kept within its range (`mimiSetNumberRange`)."/>
         <enum value="2" name="MIMI_NUMBER_PROPERTY_ICON_SIZE" default="platform" kinds="MIMI_NODE_KIND_ICON,MIMI_NODE_KIND_FILE_ICON" comment="An icon's size, in points."/>
         <enum value="3" name="MIMI_NUMBER_PROPERTY_MAX_LINES" default="0" kinds="MIMI_NODE_KIND_TEXT" comment="A text's most lines, the last cut off with the platform's ellipsis; 0 shows them all."/>
         <enum value="4" name="MIMI_NUMBER_PROPERTY_LINES" default="3" kinds="MIMI_NODE_KIND_TEXT_AREA" comment="How many lines tall a text area is at its natural size; it scrolls past them."/>
@@ -2680,7 +2680,7 @@ It's refused if it was written against another major of the API or a newer minor
             <param default="0"><type>double</type> <name>min</name></param>
             <param default="100"><type>double</type> <name>max</name></param>
             <param default="0"><type>double</type> <name>step</name></param>
-            <comment>A slider's or number field's range, and its step (0: the platform's). Set it before its value: the platform clamps the value it shows into the new range, and sends no `NUMBER_CHANGED` for it, as for any change the app makes. An app (or a binding) keeping the value clamps its own copy too, or sets the value again after.</comment>
+            <comment>A slider's or number field's range, and its step (0: the platform's). A value past the new range moves to its nearer end, as the platform shows it, and `mimiGetNumberProperty` reads it there; a value set past the range later does the same. No `NUMBER_CHANGED` comes for it, as for any change the app makes: an app (or a binding) keeping the value clamps its own copy too.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiSetEnumProperty</name></proto>
