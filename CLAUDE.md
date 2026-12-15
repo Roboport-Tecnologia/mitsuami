@@ -47,7 +47,11 @@ app can. A feature isn't done until it's in both, in the same change:
   the C calls.
 - Once 1.0 is released, the C API only grows as
   `crates/mitsuami-ffi/DESIGN.md` §15 allows: new calls, values, flag bits
-  and chained structs, never a changed layout or signature.
+  and chained structs, never a changed layout or signature. mitsuami-ffi-gen's
+  `compat` test holds the registries to their baselines
+  (`registry/baseline/`); before 1.0 a break is accepted on purpose with
+  `MITSUAMI_ACCEPT_ABI_BREAK=1 cargo test -p mitsuami-ffi-gen --test compat`,
+  never as a side effect of regenerating the header.
 - The `mimi*` calls are primitives, Vulkan-style; ergonomics are the
   bindings' (libmitsuami's C and C++ wrappers, mitsuamia's C#), generated
   from the registry. Tell their sessions what changed in the API.
@@ -199,7 +203,10 @@ WinUI bindings are generated: add types and members to
    version, the README's install snippets (`mitsuami = "1.3"`). Any cargo
    command then updates `Cargo.lock`; refresh the examples' own lockfiles too
    (`cargo metadata --manifest-path examples/<name>/Cargo.toml` for
-   `showcase` and `gpu-surface`).
+   `showcase` and `gpu-surface`). From the release that publishes the C API
+   (3.0) on, once `cargo test -p mitsuami-ffi-gen --test compat` passes,
+   make the release's registries the baselines the next one is held to
+   (`MITSUAMI_ACCEPT_ABI_BREAK=1`, same test).
 2. Write `docs/release-notes/vX.Y.Z.md`: a one-line summary
    ("mitsuami 1.3.5 keeps …"), then a section per platform (`## macOS
    (AppKit)`, `## Linux (GTK)`, …) with a bullet per change, a bold

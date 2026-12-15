@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<registry>
+    <comment>The MIMI_ROP_appkit_surface extension to mitsuami's C API: a fragment to merge with mimi.xml. Generated from the crate's Rust source by mitsuami-ffi-gen: don't edit.</comment>
+    <types>
+        <type category="struct" name="MimiAppKitSurfaceROP" returnedonly="true">
+            <comment>A surface's `NSView *`: valid while the `MimiSurface` is acquired.</comment>
+            <member values="MIMI_TYPE_APP_KIT_SURFACE_ROP"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true"><type>void</type>* <name>next</name></member>
+            <member><type>void</type>* <name>view</name><comment>The `NSView *`.</comment></member>
+        </type>
+    </types>
+    <enums name="API Constants" comment="Constants that aren't an enum's">
+    </enums>
+    <commands>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_FEATURE_UNSUPPORTED,MIMI_ERROR_FUNCTION_UNSUPPORTED,MIMI_ERROR_RUNTIME_FAILURE" thread="any">
+            <proto><type>MimiResult</type> <name>mimiGetAppKitSurfaceROP</name></proto>
+            <param><type>MimiSurface</type> <name>surface</name></param>
+            <param><type>MimiAppKitSurfaceROP</type>* <name>handles</name></param>
+            <comment>A surface's `NSView`, from any thread: `MIMI_ERROR_FEATURE_UNSUPPORTED` if it isn't an AppKit surface.
+
+`handles` points to a `MimiAppKitSurfaceROP`, its `type` set.</comment>
+        </command>
+    </commands>
+    <extensions>
+        <extension name="MIMI_ROP_appkit_surface" number="9" type="instance" supported="mimi">
+            <require>
+                <enum value="1" name="MIMI_ROP_appkit_surface_SPEC_VERSION"/>
+                <enum value="&quot;MIMI_ROP_appkit_surface&quot;" name="MIMI_ROP_APPKIT_SURFACE_EXTENSION_NAME"/>
+                <enum value="1000008001" extends="MimiStructureType" name="MIMI_TYPE_APP_KIT_SURFACE_ROP"/>
+                <type name="MimiAppKitSurfaceROP"/>
+                <command name="mimiGetAppKitSurfaceROP"/>
+            </require>
+        </extension>
+    </extensions>
+</registry>

@@ -1301,15 +1301,7 @@ Known to be missing where it hasn't run:
 
 In the order it's needed.
 
-**1. A test for §15.** The registry is the contract once 1.0 is out, and
-nothing checks it. A test that compares the generated `mimi.xml` with
-the last released one and fails on what §15 forbids: a command's
-parameters, a struct's members, a value's number, a removed name. Each
-extension's fragment the same. It's the generator's, as it has both
-models; it starts as soon as there's a release to compare with, and
-before that against a snapshot, so the rules are exercised.
-
-**2. Publishing.** mitsuami-ffi, mitsuami-sys and mitsuami-ffi-gen go to
+**1. Publishing.** mitsuami-ffi, mitsuami-sys and mitsuami-ffi-gen go to
 crates.io with mitsuami 3.0, the generator installable (`cargo install
 mitsuami-ffi-gen`), and mitsuami-model, mitsuami-widgets and
 mitsuami-calls with them. It holds the core's registry and header by
@@ -1318,7 +1310,7 @@ hasn't: the header test writes copies into the generator's own crate,
 checked stale as the rest is. Until then they come from git, and a
 plug-in's manifest names the branch.
 
-**3. Unloading.** Not designed, and not planned: a registered extension
+**2. Unloading.** Not designed, and not planned: a registered extension
 lives as long as the process. Its listeners and the app's handles to its
 nodes would have to end first, and nothing asks for it.
 
@@ -1691,6 +1683,21 @@ rules. One that must change incompatibly is replaced by another of a new
 name (`MIMI_ROP_testing2`), which a library can list beside the old.
 Which extensions 1.0 settles: the core's, and those libmitsuami ships:
 mitsuami-ffi-platform's and `MIMI_ROP_extras`.
+
+**Checked.** mitsuami-ffi-gen's `compat` test holds the registry to
+these rules: the core's `mimi.xml` and each platform extension's
+fragment, against its baseline in `registry/baseline/`. It fails on a
+name gone, a command's or a callback's signature changed (its
+parameters' names too, which bindings call by), a member added, moved,
+retyped or taken from a struct the app allocates or a value struct, a
+struct only the library allocates (`returnedonly`) changed but at its
+end, and a value's or an extension's number moved. Comments and registry
+attributes are left out, as words. Until 1.0 a baseline is a snapshot,
+and a break is made on purpose: `MITSUAMI_ACCEPT_ABI_BREAK=1 cargo test
+-p mitsuami-ffi-gen --test compat` makes the registries as they are the
+baselines. From 1.0 a baseline is the last release's, written as the
+release is made. A plug-in's author checks a fragment the same way:
+`mitsuami-ffi-gen compat <old.xml> <new.xml>`.
 
 **Plug-ins** are held by the same rules from the other side: what a
 plug-in built for 1.x calls is there in every later 1.x, and it's refused

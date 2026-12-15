@@ -46,6 +46,8 @@
 //! wrong where cbindgen's is right. Where a C and a C++ compiler are
 //! installed, the header must compile with both, warnings as errors.
 
+pub mod compat;
+
 use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write;
 use std::path::{Path, PathBuf};

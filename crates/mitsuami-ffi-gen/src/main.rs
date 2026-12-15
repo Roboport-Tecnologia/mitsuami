@@ -5,6 +5,7 @@
 //! mitsuami-ffi-gen <crate folder> [--check] [--reservations <file>] [--file <name.rs>]
 //!                                 [--no-format] [--oracle]
 //! mitsuami-ffi-gen adhoc <MIMI_XTAG_name>
+//! mitsuami-ffi-gen compat <old.xml> <new.xml>
 //! ```
 
 use std::path::PathBuf;
@@ -28,7 +29,12 @@ mitsuami-ffi-gen <crate folder> [options]
     --oracle                Checks the header against cbindgen's too.
 
 mitsuami-ffi-gen adhoc <MIMI_XTAG_name>
-    The number for an extension nobody reserved one for, from its name.";
+    The number for an extension nobody reserved one for, from its name.
+
+mitsuami-ffi-gen compat <old.xml> <new.xml>
+    Fails if the newer registry (or fragment) breaks what the older one
+    promised, by DESIGN.md §15: a name gone, a signature or an app's
+    struct changed, a number moved. Adding and rewording pass.";
 
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
@@ -39,6 +45,28 @@ fn main() -> ExitCode {
     if first == "--help" || first == "-h" {
         println!("{USAGE}");
         return ExitCode::SUCCESS;
+    }
+    if first == "compat" {
+        let (Some(old), Some(new)) = (args.next(), args.next()) else {
+            eprintln!("{USAGE}");
+            return ExitCode::from(2);
+        };
+        let read = |path: &str| std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"));
+        let found = read(&old).and_then(|old| read(&new).and_then(|new| mitsuami_ffi_gen::compat::breaks(&old, &new)));
+        return match found {
+            Err(error) => {
+                eprintln!("{error}");
+                ExitCode::from(2)
+            }
+            Ok(found) if found.is_empty() => ExitCode::SUCCESS,
+            Ok(found) => {
+                for line in &found {
+                    eprintln!("{line}");
+                }
+                eprintln!("{} change(s) that §15 doesn't allow", found.len());
+                ExitCode::FAILURE
+            }
+        };
     }
     if first == "adhoc" {
         let Some(name) = args.next() else {

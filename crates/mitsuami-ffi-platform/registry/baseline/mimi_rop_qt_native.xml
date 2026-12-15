@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<registry>
+    <comment>The MIMI_ROP_qt_native extension to mitsuami's C API: a fragment to merge with mimi.xml. Generated from the crate's Rust source by mitsuami-ffi-gen: don't edit.</comment>
+    <types>
+        <type category="bitmask" bitvalues="MimiQtViewCreateFlagBitsROP">typedef <type>MimiFlags64</type> <name>MimiQtViewCreateFlagsROP</name>;<comment>`MimiQtViewCreateInfoROP`'s flags: none yet.</comment></type>
+        <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiQtTweakCallbackROP</name>)(<type>MimiNode</type> <name>node</name>, <type>void</type>* <name>item</name>, <type>void</type>* <name>userData</name>);<comment>Runs on a node's `QObject *` (`item`, its `QQuickItem`, borrowed for the call). `userData` is the one it was set with.
+
+It may make no mimi calls: the platform runs it while it changes the tree, and they fail with `MIMI_ERROR_CALL_ORDER_INVALID`.</comment></type>
+        <type category="funcpointer">typedef <type>void</type>* (*<name>PFN_mimiCreateQtViewCallbackROP</name>)(<type>void</type>* <name>userData</name>);<comment>Makes the `QObject *` (a `QQuickItem`) a view hosts, once, when the platform makes its node, which then owns it: `mimiLoadQmlROP` makes one from QML. NULL: an empty item. `userData` is the view's.
+
+It may make no mimi calls but `mimiLoadQmlROP`: the platform runs it while it changes the tree, and they fail with `MIMI_ERROR_CALL_ORDER_INVALID`.</comment></type>
+        <type category="struct" name="MimiQtViewCreateInfoROP">
+            <comment>What `mimiCreateQtViewROP` makes.</comment>
+            <member values="MIMI_TYPE_QT_VIEW_CREATE_INFO_ROP"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiQtViewCreateFlagsROP</type> <name>flags</name><comment>Reserved: 0.</comment></member>
+            <member optional="true"><type>MimiNode</type> <name>parent</name></member>
+            <member optional="true"><type>void</type>* <name>userData</name><comment>Given back in its events and to `pfnCreate`.</comment></member>
+            <member><type>PFN_mimiCreateQtViewCallbackROP</type> <name>pfnCreate</name><comment>Required.</comment></member>
+        </type>
+    </types>
+    <enums name="API Constants" comment="Constants that aren't an enum's">
+    </enums>
+    <enums name="MimiQtViewCreateFlagBitsROP" type="bitmask">
+    </enums>
+    <commands>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED">
+            <proto><type>MimiResult</type> <name>mimiSetQtTweakROP</name></proto>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
+            <param optional="true"><type>PFN_mimiQtTweakCallbackROP</type> <name>pfnTweak</name></param>
+            <param optional="true"><type>void</type>* <name>userData</name></param>
+            <comment>Runs `pfnTweak` on a node's `QtWidget` after its other properties are set, and again whenever they change, so what it sets wins: keep it idempotent. A later call replaces it; NULL takes it away. Not for drawn widgets and native views, which have none of mitsuami's widgets.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED">
+            <proto><type>MimiResult</type> <name>mimiCreateQtViewROP</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param>const <type>MimiQtViewCreateInfoROP</type>* <name>createInfo</name></param>
+            <param kind="MIMI_NODE_KIND_NATIVE_VIEW"><type>MimiNode</type>* <name>view</name></param>
+            <comment>Makes a node that hosts a QML item of the app's, for what no node covers: `pfnCreate` makes it when the platform makes the node, which then owns it. It's as large as Qt measures it; a layout changes that.
+
+`createInfo` points to a valid `MimiQtViewCreateInfoROP`; `view` is valid for a write.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED">
+            <proto><type>MimiResult</type> <name>mimiLoadQmlROP</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param optional="true" len="null-terminated">const <type>char</type>* <name>qml</name></param>
+            <param><type>void</type>** <name>item</name></param>
+            <comment>Makes a QML item from `qml`, mitsuami's imports in front (`&quot;QQC2.SpinBox { to: 5 }&quot;`), for `pfnCreate` to return: `*item` is its `QObject *`. QML that doesn't load is `MIMI_ERROR_VALIDATION_FAILURE`, the messenger saying why.
+
+`qml` is a NUL-terminated string; `item` is valid for a write.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED">
+            <proto><type>MimiResult</type> <name>mimiSetQtBoolPropertyROP</name></proto>
+            <param><type>void</type>* <name>object</name></param>
+            <param optional="true" len="null-terminated">const <type>char</type>* <name>name</name></param>
+            <param><type>MimiBool32</type> <name>value</name></param>
+            <comment>Sets a property of a QML object (a tweak's item, or one found in it): what C can't do itself, `QObject::setProperty`, as Rust's `QmlObject` does (a button's `flat`, `keyNavigationWraps`). A name the object hasn't is a dynamic property it gets, as Qt makes one. A tweak may call it.
+
+`object` is a live `QObject *` on the instance's thread; `name` is a NUL-terminated string.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED">
+            <proto><type>MimiResult</type> <name>mimiSetQtIntPropertyROP</name></proto>
+            <param><type>void</type>* <name>object</name></param>
+            <param optional="true" len="null-terminated">const <type>char</type>* <name>name</name></param>
+            <param><type>int32_t</type> <name>value</name></param>
+            <comment>`mimiSetQtBoolPropertyROP`, for an `int` (`snapMode`, `wrapMode`).
+
+As `mimiSetQtBoolPropertyROP`'s.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED">
+            <proto><type>MimiResult</type> <name>mimiSetQtRealPropertyROP</name></proto>
+            <param><type>void</type>* <name>object</name></param>
+            <param optional="true" len="null-terminated">const <type>char</type>* <name>name</name></param>
+            <param><type>double</type> <name>value</name></param>
+            <comment>`mimiSetQtBoolPropertyROP`, for a `real` (`padding`, `verticalStepSize`).
+
+As `mimiSetQtBoolPropertyROP`'s.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED">
+            <proto><type>MimiResult</type> <name>mimiSetQtStringPropertyROP</name></proto>
+            <param><type>void</type>* <name>object</name></param>
+            <param optional="true" len="null-terminated">const <type>char</type>* <name>name</name></param>
+            <param optional="true" len="null-terminated">const <type>char</type>* <name>value</name></param>
+            <comment>`mimiSetQtBoolPropertyROP`, for a `string` (UTF-8).
+
+As `mimiSetQtBoolPropertyROP`'s; `value` is a NUL-terminated string.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED">
+            <proto><type>MimiResult</type> <name>mimiFindQtObjectROP</name></proto>
+            <param><type>void</type>* <name>object</name></param>
+            <param optional="true" len="null-terminated">const <type>char</type>* <name>property</name></param>
+            <param optional="true" len="null-terminated">const <type>char</type>* <name>value</name></param>
+            <param><type>void</type>** <name>found</name></param>
+            <comment>A QML object inside `object` (its `QObject` children, all the way down) whose `property` reads as `value` (`&quot;scrollFlickableTarget&quot;`, `&quot;true&quot;`: the desktop style's wheel handler), as Rust's `QmlObject::find`: `*found` is it, or NULL when none is. A tweak may call it.
+
+`object` is a live `QObject *` on the instance's thread; `property` and `value` are NUL-terminated strings; `found` is valid for a write.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED">
+            <proto><type>MimiResult</type> <name>mimiGetQtObjectPropertyROP</name></proto>
+            <param><type>void</type>* <name>object</name></param>
+            <param optional="true" len="null-terminated">const <type>char</type>* <name>name</name></param>
+            <param><type>void</type>** <name>value</name></param>
+            <comment>The object an object-valued property of a QML object holds (`palette`, which Qt makes with no parent, so no find reaches it): `*value` is its `QObject *`, for the setters, or NULL when the property holds none, as Rust's `QmlObject::object`. A tweak may call it.
+
+`object` is a live `QObject *` on the instance's thread; `name` is a NUL-terminated string; `value` is valid for a write.</comment>
+        </command>
+    </commands>
+    <extensions>
+        <extension name="MIMI_ROP_qt_native" number="5" type="instance" supported="mimi">
+            <require>
+                <enum value="1" name="MIMI_ROP_qt_native_SPEC_VERSION"/>
+                <enum value="&quot;MIMI_ROP_qt_native&quot;" name="MIMI_ROP_QT_NATIVE_EXTENSION_NAME"/>
+                <enum value="1000004001" extends="MimiStructureType" name="MIMI_TYPE_QT_VIEW_CREATE_INFO_ROP"/>
+                <type name="MimiQtViewCreateFlagsROP"/>
+                <type name="PFN_mimiQtTweakCallbackROP"/>
+                <type name="PFN_mimiCreateQtViewCallbackROP"/>
+                <type name="MimiQtViewCreateInfoROP"/>
+                <command name="mimiSetQtTweakROP"/>
+                <command name="mimiCreateQtViewROP"/>
+                <command name="mimiLoadQmlROP"/>
+                <command name="mimiSetQtBoolPropertyROP"/>
+                <command name="mimiSetQtIntPropertyROP"/>
+                <command name="mimiSetQtRealPropertyROP"/>
+                <command name="mimiSetQtStringPropertyROP"/>
+                <command name="mimiFindQtObjectROP"/>
+                <command name="mimiGetQtObjectPropertyROP"/>
+            </require>
+        </extension>
+    </extensions>
+</registry>

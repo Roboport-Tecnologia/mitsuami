@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<registry>
+    <comment>The MIMI_ROP_winui_native extension to mitsuami's C API: a fragment to merge with mimi.xml. Generated from the crate's Rust source by mitsuami-ffi-gen: don't edit.</comment>
+    <types>
+        <type category="bitmask" bitvalues="MimiWinUiViewCreateFlagBitsROP">typedef <type>MimiFlags64</type> <name>MimiWinUiViewCreateFlagsROP</name>;<comment>`MimiWinUiViewCreateInfoROP`'s flags: none yet.</comment></type>
+        <type name="MimiMenuBarPlaceROP" category="enum"/>
+        <type name="MimiToolbarPlaceROP" category="enum"/>
+        <type name="MimiWindowPlacementROP" category="enum"/>
+        <type name="MimiFullScreenMenuBarROP" category="enum"/>
+        <type category="funcpointer">typedef <type>void</type> (*<name>PFN_mimiWinUiTweakCallbackROP</name>)(<type>MimiNode</type> <name>node</name>, <type>void</type>* <name>element</name>, <type>void</type>* <name>userData</name>);<comment>Runs on a node's `UIElement` (`element`, its `IInspectable *`, borrowed for the call). `userData` is the one it was set with.
+
+It may make no mimi calls: the platform runs it while it changes the tree, and they fail with `MIMI_ERROR_CALL_ORDER_INVALID`.</comment></type>
+        <type category="funcpointer">typedef <type>void</type>* (*<name>PFN_mimiCreateWinUiViewCallbackROP</name>)(<type>void</type>* <name>userData</name>);<comment>Makes the `UIElement` (its `IInspectable *`) a view hosts, once, when the platform makes its node, with a reference the node takes; NULL: an empty grid. `userData` is the view's.
+
+It may make no mimi calls: the platform runs it while it changes the tree, and they fail with `MIMI_ERROR_CALL_ORDER_INVALID`.</comment></type>
+        <type category="struct" name="MimiWinUiViewCreateInfoROP">
+            <comment>What `mimiCreateWinUiViewROP` makes.</comment>
+            <member values="MIMI_TYPE_WIN_UI_VIEW_CREATE_INFO_ROP"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true">const <type>void</type>* <name>next</name></member>
+            <member><type>MimiWinUiViewCreateFlagsROP</type> <name>flags</name><comment>Reserved: 0.</comment></member>
+            <member optional="true"><type>MimiNode</type> <name>parent</name></member>
+            <member optional="true"><type>void</type>* <name>userData</name><comment>Given back in its events and to `pfnCreate`.</comment></member>
+            <member><type>PFN_mimiCreateWinUiViewCallbackROP</type> <name>pfnCreate</name><comment>Required.</comment></member>
+        </type>
+    </types>
+    <enums name="API Constants" comment="Constants that aren't an enum's">
+    </enums>
+    <enums name="MimiMenuBarPlaceROP" type="enum" comment="Where the app's windows put the menu bar `mimiSetMenuBar` gives them, as `mitsuami::winui::MenuBarPlace`. Its values are in the extension's thousand, as all its values are.">
+        <enum value="1000003401" name="MIMI_MENU_BAR_PLACE_BELOW_TITLE_BAR_ROP" comment="A bar under the title bar, Windows' default."/>
+        <enum value="1000003402" name="MIMI_MENU_BAR_PLACE_IN_TITLE_BAR_ROP" comment="A bar in the title bar, after the title."/>
+        <enum value="1000003403" name="MIMI_MENU_BAR_PLACE_IN_TITLE_BAR_START_ROP" comment="A bar in the title bar, before the title."/>
+        <enum value="1000003404" name="MIMI_MENU_BAR_PLACE_BUTTON_IN_TITLE_BAR_ROP" comment="A button at the title bar's start that opens the menus, as Visual Studio's compact menu, leaving the title bar room for document tabs."/>
+    </enums>
+    <enums name="MimiToolbarPlaceROP" type="enum" comment="Where the app's windows put their toolbar, as `mitsuami::winui::ToolbarPlace`.">
+        <enum value="1000003411" name="MIMI_TOOLBAR_PLACE_BELOW_TITLE_BAR_ROP" comment="On its own row under the title bar, after the menu bar: the default."/>
+        <enum value="1000003412" name="MIMI_TOOLBAR_PLACE_IN_TITLE_BAR_START_ROP" comment="In the title bar, between the title and the caption buttons, as File Explorer's: after the title, in the middle, or at the end."/>
+        <enum value="1000003413" name="MIMI_TOOLBAR_PLACE_IN_TITLE_BAR_CENTER_ROP" comment=""/>
+        <enum value="1000003414" name="MIMI_TOOLBAR_PLACE_IN_TITLE_BAR_END_ROP" comment=""/>
+    </enums>
+    <enums name="MimiWindowPlacementROP" type="enum" comment="Where the app's windows open, as `mitsuami::winui::WindowPlacement`.">
+        <enum value="1000003421" name="MIMI_WINDOW_PLACEMENT_SYSTEM_ROP" comment="Where Windows puts a new window, cascading them: the default."/>
+        <enum value="1000003422" name="MIMI_WINDOW_PLACEMENT_CENTRED_ROP" comment="Centred on the display's work area, as AppKit opens windows."/>
+    </enums>
+    <enums name="MimiFullScreenMenuBarROP" type="enum" comment="A menu bar in the title bar in full screen, as `mitsuami::winui::FullScreenMenuBar`.">
+        <enum value="1000003431" name="MIMI_FULL_SCREEN_MENU_BAR_HIDDEN_ROP" comment="Hidden with the title bar: the default."/>
+        <enum value="1000003432" name="MIMI_FULL_SCREEN_MENU_BAR_AT_TOP_EDGE_ROP" comment="Shown over the content while the pointer is at the screen's top edge, as macOS shows its menu bar in full screen."/>
+    </enums>
+    <enums name="MimiWinUiViewCreateFlagBitsROP" type="bitmask">
+    </enums>
+    <commands>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED">
+            <proto><type>MimiResult</type> <name>mimiSetWinUiTweakROP</name></proto>
+            <param kinds="all"><type>MimiNode</type> <name>node</name></param>
+            <param optional="true"><type>PFN_mimiWinUiTweakCallbackROP</type> <name>pfnTweak</name></param>
+            <param optional="true"><type>void</type>* <name>userData</name></param>
+            <comment>Runs `pfnTweak` on a node's `WinUiWidget` after its other properties are set, and again whenever they change, so what it sets wins: keep it idempotent. A later call replaces it; NULL takes it away. Not for drawn widgets and native views, which have none of mitsuami's widgets.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED">
+            <proto><type>MimiResult</type> <name>mimiCreateWinUiViewROP</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param>const <type>MimiWinUiViewCreateInfoROP</type>* <name>createInfo</name></param>
+            <param kind="MIMI_NODE_KIND_NATIVE_VIEW"><type>MimiNode</type>* <name>view</name></param>
+            <comment>Makes a node that hosts a XAML element of the app's, for what no node covers: `pfnCreate` makes it when the platform makes the node, which then owns it. It's as large as WinUI measures it; a layout changes that.
+
+`createInfo` points to a valid `MimiWinUiViewCreateInfoROP`; `view` is valid for a write.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED">
+            <proto><type>MimiResult</type> <name>mimiSetMenuBarPlaceROP</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param><type>MimiMenuBarPlaceROP</type> <name>place</name></param>
+            <comment>Where the app's windows put their menu bar, for all of them: set it after making the instance and before running it (`mimiRunInstance`), as WinUI takes it when it starts.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED">
+            <proto><type>MimiResult</type> <name>mimiSetWinUiPropertyROP</name></proto>
+            <param><type>void</type>* <name>element</name></param>
+            <param optional="true" len="null-terminated">const <type>char</type>* <name>name</name></param>
+            <param optional="true" len="null-terminated">const <type>char</type>* <name>value</name></param>
+            <comment>Sets a XAML property of an element (a tweak's, or one inside it) by its name, the value in XAML's own syntax (`&quot;8&quot;`, `&quot;True&quot;`, `&quot;Left&quot;`, `&quot;4,0,4,0&quot;`), as markup sets it: an attached one as `&quot;ScrollViewer.IsScrollInertiaEnabled&quot;`. XAML resolves the name on the element's type and converts the value, so C needs no COM. A property the type hasn't, or a value that isn't one of it, fails, saying why. A value starting with `{` is a markup extension, as in markup. A `{ThemeResource …}` follows the theme live, as markup's does: XAML resolves one only in a style, so it's a setter in a style the element wears, based on the one it had, which every theme resource set on it shares. The app's own classes need XAML metadata C apps haven't: set their properties on the platform's elements inside. A tweak may call it.
+
+`element` is a live `IInspectable *` on the instance's thread; `name` and `value` are NUL-terminated strings.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED">
+            <proto><type>MimiResult</type> <name>mimiMergeWinUiResourcesROP</name></proto>
+            <param><type>void</type>* <name>element</name></param>
+            <param optional="true" len="null-terminated">const <type>char</type>* <name>resourceDictionaryXaml</name></param>
+            <comment>Merges a `ResourceDictionary`, in XAML, into an element's resources, as markup's `MergedDictionaries` does: theme resources the element and what's in it then take (a chosen tab in the content's colour). Each call merges another: merge once per element, in a view's `pfnCreate` or the first time a tweak runs, not each time (a tweak runs again after its node's props change).
+
+`element` is a live `IInspectable *` on the instance's thread; `resourceDictionaryXaml` is a NUL-terminated string.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED">
+            <proto><type>MimiResult</type> <name>mimiSetToolbarPlaceROP</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param><type>MimiToolbarPlaceROP</type> <name>place</name></param>
+            <comment>Where the app's windows put their toolbar, for all of them: set it after making the instance and before running it, as the menu bar's place.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED">
+            <proto><type>MimiResult</type> <name>mimiSetWindowPlacementROP</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param><type>MimiWindowPlacementROP</type> <name>placement</name></param>
+            <comment>Where the app's windows open, for all of them: set it after making the instance and before running it. Dialogs are centred on their owner either way.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED">
+            <proto><type>MimiResult</type> <name>mimiSetFullScreenMenuBarROP</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param><type>MimiFullScreenMenuBarROP</type> <name>menuBar</name></param>
+            <comment>Whether a menu bar in the title bar (`mimiSetMenuBarPlaceROP`) shows in full screen when the pointer reaches the top edge: set it after making the instance and before running it.</comment>
+        </command>
+    </commands>
+    <extensions>
+        <extension name="MIMI_ROP_winui_native" number="4" type="instance" supported="mimi">
+            <require>
+                <enum value="1" name="MIMI_ROP_winui_native_SPEC_VERSION"/>
+                <enum value="&quot;MIMI_ROP_winui_native&quot;" name="MIMI_ROP_WINUI_NATIVE_EXTENSION_NAME"/>
+                <enum value="1000003001" extends="MimiStructureType" name="MIMI_TYPE_WIN_UI_VIEW_CREATE_INFO_ROP"/>
+                <type name="MimiWinUiViewCreateFlagsROP"/>
+                <type name="MimiMenuBarPlaceROP"/>
+                <type name="MimiToolbarPlaceROP"/>
+                <type name="MimiWindowPlacementROP"/>
+                <type name="MimiFullScreenMenuBarROP"/>
+                <type name="PFN_mimiWinUiTweakCallbackROP"/>
+                <type name="PFN_mimiCreateWinUiViewCallbackROP"/>
+                <type name="MimiWinUiViewCreateInfoROP"/>
+                <command name="mimiSetWinUiTweakROP"/>
+                <command name="mimiCreateWinUiViewROP"/>
+                <command name="mimiSetMenuBarPlaceROP"/>
+                <command name="mimiSetWinUiPropertyROP"/>
+                <command name="mimiMergeWinUiResourcesROP"/>
+                <command name="mimiSetToolbarPlaceROP"/>
+                <command name="mimiSetWindowPlacementROP"/>
+                <command name="mimiSetFullScreenMenuBarROP"/>
+            </require>
+        </extension>
+    </extensions>
+</registry>

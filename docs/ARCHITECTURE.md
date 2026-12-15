@@ -2219,7 +2219,7 @@ Every milestone is done: M0 (core and test harness), M0.5 (the WinUI spike), M1 
 
 Next:
 
-- **The C API's 1.0** (with mitsuami 3.0): publishing mitsuami-ffi, mitsuami-sys, mitsuami-ffi-gen, mitsuami-model, mitsuami-widgets and mitsuami-calls; then the registry test that holds the ABI to `DESIGN.md` §15, deferred until then since the ABI may still break.
+- **The C API's 1.0** (with mitsuami 3.0): publishing mitsuami-ffi, mitsuami-sys, mitsuami-ffi-gen, mitsuami-model, mitsuami-widgets and mitsuami-calls. The registry is already held to `DESIGN.md` §15 against a snapshot (mitsuami-ffi-gen's `compat` test); from 1.0 its baselines are the release's.
 - **Visual baselines** reviewed by eye on every platform: development has moved faster than baselines could follow.
 - **Accessibility for drawn widgets** (native controls already get their labels and roles), a fixed text scale in tests, capabilities (§11), and animations.
 - **Shell components:** `Preferences`.
