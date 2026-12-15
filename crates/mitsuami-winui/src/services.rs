@@ -114,7 +114,9 @@ impl WinUiServices {
         let (gone, kept): (Vec<_>, _) =
             std::mem::take(&mut self.pickers).into_iter().partition(|p| which(p.dialog, Some(p.window)));
         self.pickers = kept;
-        gone.iter().for_each(|picker| (picker.cancel)());
+        // Only those still waiting: an answered picker's cancel would close
+        // every dialog its window owns now, a newer picker or a message box.
+        gone.iter().filter(|p| later::is_parked(p.ticket)).for_each(|picker| (picker.cancel)());
     }
 }
 

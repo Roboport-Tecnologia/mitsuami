@@ -178,4 +178,32 @@ async fn focus_in_a_row_that_goes_stays_near(app: TestApp) {
     }
 }
 
+/// A focused control goes even when the control beside it holds focus in
+/// something that isn't an element: a link in a text block, which WinUI's
+/// `FindFirstFocusableElement` gives as the `Hyperlink` itself. Keeping
+/// focus near is the backend's best effort, never a reason to fail.
+#[cfg(windows)]
+#[mitsuami_test::test(core)]
+async fn a_control_goes_beside_a_link_in_text(app: TestApp) {
+    use mitsuami::winui::bindings as w;
+    use mitsuami::winui::windows_core::Interface;
+    let shown = signal(true);
+    app.mount(move || {
+        let link = mitsuami::winui::tweak(|border: &w::Border| {
+            let markup = r#"<TextBlock xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><Hyperlink>A link</Hyperlink></TextBlock>"#;
+            let text: w::UIElement = w::XamlReader::Load(markup)?.cast()?;
+            border.cast::<w::IBorder>()?.SetChild(&text)
+        });
+        Column::new().children((
+            Show::new(move || shown.get(), move || Button::new("Remove").on_click(move || shown.set(false))),
+            Separator::new().native(link),
+        ))
+    });
+    let remove = app.get_by_role(Role::Button, "Remove");
+    remove.focus().await;
+    remove.click().await;
+    app.settle().await;
+    app.expect(by_role(Role::Button, "Remove")).not_to_exist().await;
+}
+
 mitsuami_test::main!();

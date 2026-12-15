@@ -1229,7 +1229,10 @@ impl List {
         self.data.borrow_mut().at_end = false;
         let selected = self.data.borrow().selection.clone();
         let new_items: Vec<IInspectable> = insert.iter().map(|k| boxed(&k.0.to_string())).collect();
-        {
+        // As in `set_rows`: most of a long list changed (rows given to an
+        // empty one) goes in one go, not a change per row.
+        let changed = (end - at) + new_items.len();
+        let all = {
             let mut d = self.data.borrow_mut();
             let d = &mut *d;
             d.items.splice(at..end, new_items.iter().cloned());
@@ -1246,10 +1249,15 @@ impl List {
             for (i, key) in d.rows[at..moved_to].iter().enumerate() {
                 d.index.insert(*key, at + i);
             }
-        }
+            let replace_all = changed > REPLACE_ALL_FROM && changed > d.rows.len() / 2;
+            replace_all.then(|| d.items.iter().cloned().map(Some).collect::<Vec<_>>())
+        };
         let items = self.items()?;
         self.data.borrow_mut().muted = true;
         let spliced = (|| -> R<()> {
+            if let Some(all) = &all {
+                return items.ReplaceAll(all);
+            }
             // From the end, so the rows still to go don't move.
             for i in (at..end).rev() {
                 items.RemoveAt(i as u32)?;

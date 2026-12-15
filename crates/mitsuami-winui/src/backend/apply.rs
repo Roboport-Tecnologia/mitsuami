@@ -245,7 +245,7 @@ impl State {
                         let children = self.children(*parent, command)?;
                         let mut index = 0;
                         if children.IndexOf(&child_element, &mut index)? {
-                            super::focus::keep_focus_near(&children, index, &child_element)?;
+                            super::focus::keep_focus_near(&children, index, &child_element);
                             children.RemoveAt(index)?;
                         }
                         // A split's pane goes without its cut (see SetFrame).
@@ -382,11 +382,18 @@ impl State {
                     split.pane_placed(x, y, frame.width() as f64, frame.height() as f64)?;
                     // Cut at the divider: a pane left less room than its
                     // content (the app's least length lets it be) doesn't
-                    // draw over the other, which a canvas would.
-                    let clip = w::RectangleGeometry::new()?;
+                    // draw over the other, which a canvas would. The pane's
+                    // clip is made once and moved after: a divider dragged
+                    // places the panes every frame.
                     let rect = w::Rect { x: 0.0, y: 0.0, width: frame.width(), height: frame.height() };
-                    clip.cast::<w::IRectangleGeometry>()?.SetRect(rect)?;
-                    element.SetClip(&clip)?;
+                    match element.Clip() {
+                        Ok(clip) => clip.cast::<w::IRectangleGeometry>()?.SetRect(rect)?,
+                        Err(_) => {
+                            let clip = w::RectangleGeometry::new()?;
+                            clip.cast::<w::IRectangleGeometry>()?.SetRect(rect)?;
+                            element.SetClip(&clip)?;
+                        }
+                    }
                 }
                 // The app draws its next frame at the new size: no waiting for
                 // XAML's.
