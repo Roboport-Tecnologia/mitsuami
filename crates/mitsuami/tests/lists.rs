@@ -597,7 +597,7 @@ async fn a_tweak_runs_on_the_native_list_view_after_its_rows(app: TestApp) {
 /// WinUI's list view animates rows in; an app can turn that off for one
 /// list, and the others keep theirs. The other platforms' lists don't
 /// animate rows in.
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn winui_item_animations_can_be_turned_off(app: TestApp) {
     let log = Rc::new(RefCell::new(Vec::new()));
     let (still, animated) = (signal(items(3)), signal(items(3)));

@@ -1075,7 +1075,7 @@ async fn keeps_its_caret(app: TestApp) {
 /// Alt held, as Windows has it), and characters no key typed are an input
 /// method's.
 #[cfg(windows)]
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn types_through_windows_text_input(app: TestApp) {
     use mitsuami::raw_window_handle::RawWindowHandle;
 
@@ -1382,7 +1382,7 @@ fn xaml_window(seen: &Rc<RefCell<Vec<Seen>>>) -> isize {
 /// input methods compose. It focused the canvas, and Japanese typed as
 /// Latin letters after it.
 #[cfg(windows)]
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn keeps_input_methods_through_a_click_on_windows(app: TestApp) {
     use mitsuami::raw_window_handle::RawWindowHandle;
 
@@ -1423,7 +1423,7 @@ async fn keeps_input_methods_through_a_click_on_windows(app: TestApp) {
 /// box, so keys type as letters; turned back on, focus goes to the box,
 /// where they compose.
 #[cfg(windows)]
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn takes_focus_from_the_text_box_with_input_methods_off_on_windows(app: TestApp) {
     let input_method = signal(true);
     let seen = Rc::new(RefCell::new(Vec::new()));
