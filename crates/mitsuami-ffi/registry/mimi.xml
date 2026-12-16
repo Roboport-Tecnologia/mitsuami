@@ -32,7 +32,6 @@
 #define MIMI_DEFINE_HANDLE(object) typedef uint64_t object;
 #endif</type>
         <type category="define">#define <name>MIMI_NULL_HANDLE</name> 0</type>
-        <type category="define">#define <name>MIMI_API_VERSION_1_0</name> <type>MIMI_MAKE_VERSION</type>(1, 0, 0)</type>
         <type category="basetype">typedef <type>uint64_t</type> <name>MimiRowKey</name>;<comment>A row's key: the app's, unique among a list's, table's or tree's rows.</comment></type>
         <type category="basetype">typedef <type>uint32_t</type> <name>MimiBool32</name>;<comment>A boolean, 32 bits as Vulkan's and OpenXR's are, so bindings don't guess C's `bool`. 0 is false and any other value true, as in C's own tests; the library only ever writes `MIMI_TRUE` or `MIMI_FALSE`.</comment></type>
         <type category="basetype">typedef <type>uint64_t</type> <name>MimiVersion</name>;<comment>A version: `MIMI_MAKE_VERSION(major, minor, patch)`.</comment></type>
@@ -796,7 +795,7 @@
             <member values="MIMI_TYPE_EXTENSION_REGISTRATION_INFO"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>MimiExtensionRegistrationFlags</type> <name>flags</name><comment>Reserved: 0.</comment></member>
-            <member><type>MimiVersion</type> <name>apiVersion</name><comment>The API version the plug-in needs: the minor of the newest function it calls without first asking whether the library has it (`MIMI_API_VERSION_1_0`). Not `MIMI_CURRENT_API_VERSION`, the header's: built with a newer header, the plug-in would be refused by an older library that has all it calls.</comment></member>
+            <member><type>MimiVersion</type> <name>apiVersion</name><comment>The API version the plug-in was written against (`MIMI_CURRENT_API_VERSION`): the newest it calls.</comment></member>
             <member optional="true" len="null-terminated">const <type>char</type>* <name>extensionName</name><comment>`MIMI_&lt;TAG&gt;_&lt;name&gt;`, as the registry reserves it, or with a tag that starts with `X` for a number nobody reserved.</comment></member>
             <member><type>uint32_t</type> <name>extensionVersion</name><comment>Its own version, which `mimiEnumerateInstanceExtensionProperties` gives.</comment></member>
             <member><type>uint32_t</type> <name>extensionNumber</name><comment>Its number: its values are `1000000000 + (number - 1) * 1000` and the 999 after. The one the registry reserved for its name, or one of `MIMI_ADHOC_EXTENSION_NUMBER_FIRST` to `…_LAST`.</comment></member>
@@ -2725,7 +2724,7 @@ The extension's language follows the app's: the language the app shows when the 
             <param>const <type>MimiExtensionRegistrationInfo</type>* <name>registrationInfo</name></param>
             <comment>Adds an extension to those this library has, for the rest of the process: what a plug-in does as it's loaded, before the instance that enables it is made. From then on `mimiEnumerateInstanceExtensionProperties` lists it, an instance enables it by name, and `mimiGetInstanceProcAddr` gives that instance its functions. The strings and arrays are copied.
 
-It's refused if it needs another major of the API or a newer minor than this library's (`MIMI_ERROR_API_VERSION_UNSUPPORTED`), and if its name or its number is another extension's here (`MIMI_ERROR_LIMIT_REACHED`): two that picked one unreserved number, or one plug-in loaded twice. A tag that starts with `X` goes with a number of the unreserved range, and no other does. Any thread may call it, with or without an instance.
+It's refused if it was written against another major of the API or a newer minor than this library's (`MIMI_ERROR_API_VERSION_UNSUPPORTED`), and if its name or its number is another extension's here (`MIMI_ERROR_LIMIT_REACHED`): two that picked one unreserved number, or one plug-in loaded twice. A tag that starts with `X` goes with a number of the unreserved range, and no other does. Any thread may call it, with or without an instance.
 
 `registrationInfo` points to a valid `MimiExtensionRegistrationInfo`.</comment>
         </command>
@@ -3478,7 +3477,6 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <type name="MIMI_UNQUALIFIED_SUCCESS"/>
             <type name="MIMI_DEFINE_HANDLE"/>
             <type name="MIMI_NULL_HANDLE"/>
-            <type name="MIMI_API_VERSION_1_0"/>
             <type name="MimiRowKey"/>
             <type name="MimiBool32"/>
             <type name="MimiVersion"/>

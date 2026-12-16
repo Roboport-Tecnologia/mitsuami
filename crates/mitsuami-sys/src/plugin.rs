@@ -3,12 +3,6 @@
 //! as the library's functions do (the instance enabled it, an error is a
 //! result and a message to the debug messenger, a panic isn't the app's).
 //!
-//! It loads in any library of its major that has what it calls: [`load`]
-//! registers it as needing the major's first version, and a function of a
-//! later minor is an `Option` in [`Api`], `None` in an older library. One
-//! that calls such a function without asking says so with
-//! [`load_requiring`] and that minor (`MIMI_API_VERSION_1_1`).
-//!
 //! ```ignore
 //! pub static EXTENSION: Extension = Extension {
 //!     name: c"MIMI_XACME_chart",
@@ -132,117 +126,32 @@ pub fn guard<T>(instance: MimiInstance, callback: &CStr, f: impl FnOnce() -> T) 
     None
 }
 
-/// The first version of the major these declarations are of: what a
-/// plug-in needs unless it says otherwise.
-const BASE_API_VERSION: MimiVersion = MIMI_CURRENT_API_VERSION >> 48 << 48;
-
 /// What a plug-in's `mimiExtensionMain` does: gets the core's functions
-/// through what it's handed, and registers `extensions` as needing the
-/// API's major's first version (1.0), which every library of the major
-/// has. A plug-in that calls a later minor's function only where it's
-/// there (not `None`) needs no more. `MIMI_ERROR_API_VERSION_UNSUPPORTED`:
-/// the library is another major, or lacks a function its version has.
+/// through what it's handed, and registers `extensions`.
+/// `MIMI_ERROR_API_VERSION_UNSUPPORTED`: the library is another major, or
+/// lacks a function these declarations have.
 ///
 /// # Safety
 /// `info` is what the library gave `mimiExtensionMain`.
 pub unsafe fn load(info: *const MimiExtensionLoadInfo, extensions: &[&Extension]) -> MimiResult {
-    unsafe { load_requiring(info, extensions, BASE_API_VERSION) }
-}
-
-/// [`load`] for a plug-in that needs API `version`
-/// (`MIMI_API_VERSION_1_1`): one that calls a function of that minor
-/// without asking whether it's there. A library of an older minor, or of
-/// another major, is `MIMI_ERROR_API_VERSION_UNSUPPORTED`.
-///
-/// # Safety
-/// `info` is what the library gave `mimiExtensionMain`.
-pub unsafe fn load_requiring(
-    info: *const MimiExtensionLoadInfo,
-    extensions: &[&Extension],
-    version: MimiVersion,
-) -> MimiResult {
     let Some(info) = (unsafe { info.as_ref() }) else { return MIMI_ERROR_VALIDATION_FAILURE };
-    // The patch is no matter: a minor adds, a patch fixes.
-    if info.apiVersion >> 48 != version >> 48 || info.apiVersion >> 32 < version >> 32 {
+    if info.apiVersion >> 48 != MIMI_CURRENT_API_VERSION >> 48 {
         return MIMI_ERROR_API_VERSION_UNSUPPORTED;
     }
     let api = match API.get() {
         Some(api) => api,
-        None => match unsafe { Lookup::new(info.pfnGetProcAddr, info.apiVersion) }.and_then(|l| Api::from_lookup(&l)) {
+        None => match unsafe { Api::load(info.pfnGetProcAddr) } {
             Ok(api) => API.get_or_init(|| api),
             Err(_) => return MIMI_ERROR_API_VERSION_UNSUPPORTED,
         },
     };
     for extension in extensions {
-        let result = extension.register_requiring(api, version);
+        let result = extension.register(api);
         if result != MIMI_SUCCESS {
             return result;
         }
     }
     MIMI_SUCCESS
-}
-
-/// A library's lookup (`MimiExtensionLoadInfo.pfnGetProcAddr`) and its API
-/// version: what [`Api::from_lookup`] finds the core's functions through.
-#[derive(Clone, Copy)]
-pub struct Lookup {
-    get: unsafe extern "C" fn(MimiInstance, *const c_char, *mut PFN_mimiVoidFunction) -> MimiResult,
-    version: MimiVersion,
-}
-
-impl Lookup {
-    /// `get`, of a library of API `version`
-    /// (`MimiExtensionLoadInfo.apiVersion`).
-    ///
-    /// # Safety
-    /// `get` is a library's lookup, and gives each function as these
-    /// declarations have it.
-    pub unsafe fn new(get: PFN_mimiGetProcAddr, version: MimiVersion) -> core::result::Result<Lookup, &'static CStr> {
-        Ok(Lookup { get: get.ok_or(c"pfnGetProcAddr")?, version })
-    }
-
-    /// `get`, of the library whose version its `mimiGetApiVersion` says.
-    ///
-    /// # Safety
-    /// As [`new`](Lookup::new)'s.
-    pub unsafe fn asking(get: PFN_mimiGetProcAddr) -> core::result::Result<Lookup, &'static CStr> {
-        let lookup = unsafe { Lookup::new(get, 0)? };
-        let ask = lookup.required(c"mimiGetApiVersion")?;
-        let ask = unsafe { core::mem::transmute::<unsafe extern "C" fn(), unsafe extern "C" fn() -> MimiVersion>(ask) };
-        Ok(Lookup { version: unsafe { ask() }, ..lookup })
-    }
-
-    /// The library's API version.
-    pub fn version(&self) -> MimiVersion {
-        self.version
-    }
-
-    /// The function `name`, if the library has it.
-    pub fn find(&self, name: &CStr) -> Option<unsafe extern "C" fn()> {
-        let mut function: PFN_mimiVoidFunction = None;
-        unsafe { (self.get)(MimiInstance::NULL, name.as_ptr(), &mut function) };
-        function
-    }
-
-    /// A function the library has by its version; its name if it hasn't.
-    pub fn required(&self, name: &'static CStr) -> core::result::Result<unsafe extern "C" fn(), &'static CStr> {
-        self.find(name).ok_or(name)
-    }
-
-    /// A function that came in API `since`: `None` where the library is of
-    /// an older minor and hasn't it. One that's of the library's version
-    /// is required, as [`required`](Lookup::required)'s are.
-    pub fn optional(
-        &self,
-        name: &'static CStr,
-        since: MimiVersion,
-    ) -> core::result::Result<Option<unsafe extern "C" fn()>, &'static CStr> {
-        match self.find(name) {
-            Some(function) => Ok(Some(function)),
-            None if self.version >> 32 < since >> 32 => Ok(None),
-            None => Err(name),
-        }
-    }
 }
 
 impl Extension {
@@ -252,15 +161,8 @@ impl Extension {
         1_000_000_000 + (self.number as i32 - 1) * 1000
     }
 
-    /// Registers it with the library (`mimiRegisterExtension`), as
-    /// needing the API's major's first version, as [`load`] does.
+    /// Registers it with the library (`mimiRegisterExtension`).
     pub fn register(&self, api: &Api) -> MimiResult {
-        self.register_requiring(api, BASE_API_VERSION)
-    }
-
-    /// Registers it as needing API `version`: the library refuses it if
-    /// it's of an older minor (`MIMI_ERROR_API_VERSION_UNSUPPORTED`).
-    pub fn register_requiring(&self, api: &Api, version: MimiVersion) -> MimiResult {
         let requires: Vec<*const c_char> = self.requires.iter().map(|r| r.as_ptr()).collect();
         let uses: Vec<*const c_char> = self.uses.iter().map(|u| u.as_ptr()).collect();
         let functions: Vec<MimiExtensionFunction> = self
@@ -269,7 +171,7 @@ impl Extension {
             .map(|f| MimiExtensionFunction { name: f.name.as_ptr(), pfnFunction: Some(f.pointer) })
             .collect();
         let info = MimiExtensionRegistrationInfo {
-            apiVersion: version,
+            apiVersion: MIMI_CURRENT_API_VERSION,
             extensionName: self.name.as_ptr(),
             extensionVersion: self.version,
             extensionNumber: self.number,

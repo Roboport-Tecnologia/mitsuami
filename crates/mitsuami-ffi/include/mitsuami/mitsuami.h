@@ -28,9 +28,6 @@
 /** The API this header declares: what `MimiApplicationInfo.apiVersion` takes.
  */
 #define MIMI_CURRENT_API_VERSION MIMI_MAKE_VERSION(1, 0, 0)
-/** Each minor version of the API: what a plug-in needs, as
- * `MimiExtensionRegistrationInfo.apiVersion` says. */
-#define MIMI_API_VERSION_1_0 MIMI_MAKE_VERSION(1, 0, 0)
 
 /** Whether a `MimiResult` succeeded (`MIMI_SUCCESS` or a positive code) or
  * failed. */
@@ -3872,11 +3869,8 @@ struct MimiExtensionRegistrationInfo {
    */
   MimiExtensionRegistrationFlags flags;
   /**
-   * The API version the plug-in needs: the minor of the newest
-   * function it calls without first asking whether the library has it
-   * (`MIMI_API_VERSION_1_0`). Not `MIMI_CURRENT_API_VERSION`, the
-   * header's: built with a newer header, the plug-in would be refused
-   * by an older library that has all it calls.
+   * The API version the plug-in was written against
+   * (`MIMI_CURRENT_API_VERSION`): the newest it calls.
    */
   MimiVersion apiVersion;
   /**
@@ -5966,8 +5960,8 @@ MIMI_API MimiResult mimiGetNodeKind(MimiNode node, MimiNodeKind* kind);
  * enables it by name, and `mimiGetInstanceProcAddr` gives that instance
  * its functions. The strings and arrays are copied.
  *
- * It's refused if it needs another major of the API or a newer minor
- * than this library's (`MIMI_ERROR_API_VERSION_UNSUPPORTED`),
+ * It's refused if it was written against another major of the API or a
+ * newer minor than this library's (`MIMI_ERROR_API_VERSION_UNSUPPORTED`),
  * and if its name or its number is another extension's here
  * (`MIMI_ERROR_LIMIT_REACHED`): two that picked one unreserved number,
  * or one plug-in loaded twice. A tag that starts with `X` goes with a

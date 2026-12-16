@@ -495,7 +495,6 @@ Children: `mimiAppendChildren(parent, count, children)` (one or many),
 #define MIMI_MAKE_VERSION(major, minor, patch) \
     ((((major) & 0xffffULL) << 48) | (((minor) & 0xffffULL) << 32) | ((patch) & 0xffffffffULL))
 #define MIMI_CURRENT_API_VERSION MIMI_MAKE_VERSION(1, 0, 0)
-#define MIMI_API_VERSION_1_0 MIMI_MAKE_VERSION(1, 0, 0)  /* one per minor */
 #define MIMI_VERSION_MAJOR(v) ...
 ```
 
@@ -504,14 +503,6 @@ Children: `mimiAppendChildren(parent, count, children)` (one or many),
 `MIMI_ERROR_API_VERSION_UNSUPPORTED` if the library's major differs or its
 minor is older. `mimiGetApiVersion` says which the library has. libmitsuami's
 version, and so its soname, is the API version: 1.0.0 is `.so.1`.
-
-Each function belongs to the minor it came in. The source marks one a
-later minor added (`@since 1.1`); one with no mark is its major's first.
-The registry lists each in its minor's `<feature>`, as Vulkan's and
-OpenXR's do (`MIMI_VERSION_1_0`, then `MIMI_VERSION_1_1` with what 1.1
-added), and its doc says "Since API 1.1". Each minor has its
-`MIMI_API_VERSION_<major>_<minor>`. A library of an older minor hasn't a
-later one's functions: its lookups give none for them.
 
 ### Extensions
 
@@ -607,22 +598,13 @@ pointers; it links none of the functions. What it returns but
 `MIMI_SUCCESS` fails the load. A plug-in stays loaded for the process:
 there's no unloading (§14).
 
-A plug-in may be built with a newer header than its library's, and still
-load there as long as what it calls is there. So it needs every function
-of the library's minor (`loadInfo->apiVersion`), and takes a later minor's
-as optional: one the lookup doesn't give is left alone, or the plug-in
-does without it. mitsuami-sys does this for Rust: in its `Api` a function
-of the major's first version is a plain pointer, and a later minor's is
-an `Option`, `None` where the library is older. `Api::load` fails only
-for a function missing from the library's own version.
-
 It then registers what it holds, once per extension:
 
 ```c
 typedef struct MimiExtensionRegistrationInfo {
     MimiStructureType type; const void *next;
     MimiExtensionRegistrationFlags flags;       /* reserved: 0 */
-    MimiVersion apiVersion;                     /* what it needs: MIMI_API_VERSION_1_0 */
+    MimiVersion apiVersion;                     /* what it was written against */
     const char *extensionName;                  /* "MIMI_ACME_charts" */
     uint32_t extensionVersion;
     uint32_t extensionNumber;
@@ -634,18 +616,13 @@ typedef struct MimiExtensionRegistrationInfo {
 MimiResult mimiRegisterExtension(const MimiExtensionRegistrationInfo *registrationInfo);
 ```
 
-Its `apiVersion` is the version it needs, not the header's it was built
-with: the minor of the newest function it calls without first asking
-whether the library has it. `MIMI_CURRENT_API_VERSION` there would have
-a plug-in built with a newer header refused by an older library that has
-all it calls. mitsuami-sys's `load` registers as needing the major's
-first version (`MIMI_API_VERSION_1_0`); `load_requiring` takes another.
-
 From then on it's listed, enabled by name and found by
 `mimiGetInstanceProcAddr` as the library's own are. It's refused:
 
-- if it needs another major, or a newer minor than the library's
-  (`MIMI_ERROR_API_VERSION_UNSUPPORTED`);
+- written against another major, or a newer minor than the library's
+  (`MIMI_ERROR_API_VERSION_UNSUPPORTED`). A newer point release isn't
+  refused: a patch adds no function (§15), so the plug-in finds all it
+  calls;
 - if its name or its number is another extension's here
   (`MIMI_ERROR_LIMIT_REACHED`): the same plug-in found twice, or two that
   took one unreserved number;
@@ -1702,9 +1679,7 @@ info has `flags`, and every struct the app allocates that may grow has
 
 **What a minor version may add:**
 - Functions, structs, handles, node kinds, properties, event types,
-  request types, result codes, and values of any enum. A function is
-  marked with the minor it came in (`@since 1.1`, §10), so a plug-in can
-  tell it may be missing.
+  request types, result codes, and values of any enum.
 - Bits of a `flags` field. Each create and request info has one, reserved
   as 0 until its first bit; a library that doesn't know a bit refuses it
   (`MIMI_ERROR_VALIDATION_FAILURE`), and an app can't meet an older
@@ -1781,12 +1756,10 @@ release is made. A plug-in's author checks a fragment the same way:
 
 **Plug-ins** are held by the same rules from the other side: what a
 plug-in built for 1.x calls is there in every later 1.x, and it's refused
-by a library older than the minor it says it needs (§10). Built with a
-newer header than its library's, it still loads there: it takes a later
-minor's functions as optional, and needs no more than the minor of those
-it calls without asking. What the library gives a plug-in as it loads
-(`MimiExtensionLoadInfo`) is the library's to allocate, so it may grow at
-its end; what a plug-in passes (`MimiExtensionRegistrationInfo`,
-`MimiRequestCreateInfo`) grows by `next`. An unreserved extension (an `X` tag) promises nothing: its names
+by a library older than the minor it was written against (§10). What the
+library gives a plug-in as it loads (`MimiExtensionLoadInfo`) is the
+library's to allocate, so it may grow at its end; what a plug-in passes
+(`MimiExtensionRegistrationInfo`, `MimiRequestCreateInfo`) grows by
+`next`. An unreserved extension (an `X` tag) promises nothing: its names
 and numbers change when it's reserved.
 
