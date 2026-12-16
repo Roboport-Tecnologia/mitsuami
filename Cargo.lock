@@ -879,6 +879,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "mitsuami-l10n-plugin"
+version = "3.0.0-alpha.1"
+dependencies = [
+ "mitsuami-calls",
+ "mitsuami-model",
+ "mitsuami-sys",
+ "mitsuami-widgets",
+]
+
+[[package]]
 name = "mitsuami-linux"
 version = "3.0.0-alpha.1"
 dependencies = [

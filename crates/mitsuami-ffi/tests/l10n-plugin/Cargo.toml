@@ -1,0 +1,30 @@
+[package]
+name = "mitsuami-l10n-plugin"
+description = "A plug-in with catalogs of its own, built as a library of its own, for mitsuami-ffi's plugin_library test"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish = false
+
+[lib]
+# A plug-in, which the test loads as an app would (`mimiLoadExtensionLibrary`):
+# its copy of the model has no Localization, so it translates with its host's.
+name = "mimi_xlocale_words"
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+# As a real plug-in's: the calls and the model, and no core, which would be a
+# second one in the host's process.
+[dependencies]
+mitsuami-sys.workspace = true
+mitsuami-calls.workspace = true
+mitsuami-model.workspace = true
+mitsuami-widgets.workspace = true
+
+[lints]
+workspace = true

@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
-members = ["crates/*"]
+# The plug-in mitsuami-ffi's plugin_library test builds and loads.
+members = ["crates/*", "crates/mitsuami-ffi/tests/l10n-plugin"]
 
 [workspace.package]
 version = "3.0.0-alpha.1"

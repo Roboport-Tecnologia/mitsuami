@@ -74,3 +74,8 @@ harness = false
 [[test]]
 name = "parity"
 harness = false
+
+# Builds tests/l10n-plugin, a plug-in in a library of its own, and loads it.
+[[test]]
+name = "plugin_library"
+harness = false
