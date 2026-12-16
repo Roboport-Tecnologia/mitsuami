@@ -872,7 +872,8 @@ async fn a_store_s_rows_added_in_a_turn_are_one_splice(app: TestApp) {
         matches!(sent.as_slice(), [Command::SpliceRows { at: 3, remove: 0, insert, .. }] if insert.len() == 4),
         "{sent:?}"
     );
-    assert_eq!(names(&app), ["Item 0", "Item 1", "Item 2", "Item 3", "Item 9"]);
+    // The rows in view, not all mounted: AppKit mounts rows past its view.
+    assert_eq!(in_view(&app), [0, 1, 2, 3, 9]);
     assert!(app.get_by_role(Role::ListItem, "Item 1").node().selected == Some(true));
 }
 
