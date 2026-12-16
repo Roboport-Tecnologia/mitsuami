@@ -44,8 +44,11 @@ pub struct MimiExtensionRegistrationInfo {
     pub next: *const c_void,
     /// Reserved: 0.
     pub flags: MimiExtensionRegistrationFlags,
-    /// The API version the plug-in was written against
-    /// (`MIMI_CURRENT_API_VERSION`): the newest it calls.
+    /// The API version the plug-in needs: the minor of the newest
+    /// function it calls without first asking whether the library has it
+    /// (`MIMI_API_VERSION_1_0`). Not `MIMI_CURRENT_API_VERSION`, the
+    /// header's: built with a newer header, the plug-in would be refused
+    /// by an older library that has all it calls.
     pub apiVersion: MimiVersion,
     /// `MIMI_<TAG>_<name>`, as the registry reserves it, or with a tag
     /// that starts with `X` for a number nobody reserved.
@@ -109,8 +112,8 @@ fn tag_of(name: &str) -> Option<&str> {
 /// enables it by name, and `mimiGetInstanceProcAddr` gives that instance
 /// its functions. The strings and arrays are copied.
 ///
-/// It's refused if it was written against another major of the API or a
-/// newer minor than this library's (`MIMI_ERROR_API_VERSION_UNSUPPORTED`),
+/// It's refused if it needs another major of the API or a newer minor
+/// than this library's (`MIMI_ERROR_API_VERSION_UNSUPPORTED`),
 /// and if its name or its number is another extension's here
 /// (`MIMI_ERROR_LIMIT_REACHED`): two that picked one unreserved number,
 /// or one plug-in loaded twice. A tag that starts with `X` goes with a
@@ -134,7 +137,7 @@ pub unsafe extern "C" fn mimiRegisterExtension(registrationInfo: *const MimiExte
             return Err(Error::of(
                 "registrationInfo.apiVersion",
                 "zero",
-                "registrationInfo.apiVersion is 0: set it to MIMI_CURRENT_API_VERSION",
+                "registrationInfo.apiVersion is 0: set it to the API version the plug-in needs (MIMI_API_VERSION_1_0)",
             ));
         }
         let name = unsafe { text(info.extensionName, "registrationInfo.extensionName")? };
@@ -142,7 +145,7 @@ pub unsafe extern "C" fn mimiRegisterExtension(registrationInfo: *const MimiExte
             return Err(Error::new(
                 MIMI_ERROR_API_VERSION_UNSUPPORTED,
                 "registrationInfo-apiVersion-unsupported",
-                format!("{name} is for API {major}.{minor}, and this library has {ours}.{our_minor}"),
+                format!("{name} needs API {major}.{minor}, and this library has {ours}.{our_minor}"),
             ));
         }
         let tag = tag_of(&name).filter(|_| name.len() < MIMI_MAX_EXTENSION_NAME_SIZE).ok_or_else(|| {

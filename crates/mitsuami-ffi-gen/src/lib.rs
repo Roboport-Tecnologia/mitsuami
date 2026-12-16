@@ -416,7 +416,7 @@ pub fn generate(library: &Library) {
                 let attrs = fact_attributes(&api, facts.as_ref());
                 EXTRA.with(|e| *e.borrow_mut() = attrs);
             }
-            let header = laid_out("mitsuami.h", header(&api));
+            let header = if library.format { laid_out("mitsuami.h", header(&api)) } else { Text::Final(header(&api)) };
             if library.oracle {
                 oracle(dir, &api, || Api::read(&dir.join("src"), None, None), true);
             }
@@ -926,6 +926,9 @@ struct Command {
     any_thread: bool,
     /// Needs no instance: `mimiGetInstanceProcAddr` gives it without one.
     global: bool,
+    /// The API version it came in (`@since 1.1`), as major and minor;
+    /// `None` for its major's first, as every function was at 1.0.
+    since: Option<(u64, u64)>,
     /// Its body, without spaces: what it calls is checked.
     body: String,
 }
@@ -1231,6 +1234,18 @@ impl Api {
     }
 
     fn check(&mut self, base: Option<&Api>) {
+        // A function's `@since` is a minor of this major the API has. An
+        // extension's functions come with its own version instead.
+        for c in &self.commands {
+            let Some((major, minor)) = c.since else { continue };
+            assert!(base.is_none(), "{}: @since is for the core's functions: an extension versions on its own", c.name);
+            let (ours, our_minor, _) = self.version;
+            assert!(
+                major == ours && minor <= our_minor,
+                "{}: @since {major}.{minor}, and the API is {ours}.{our_minor}",
+                c.name
+            );
+        }
         // A getter's setter (`@gets`), a command of this API or the base's;
         // every two-call's capacity, with the count output that goes with
         // it, which the registry ties to its buffer (count=).
@@ -1762,11 +1777,22 @@ fn command(f: &syn::ItemFn) -> Command {
         Some(other) => panic!("{name}: @thread {other}: only `any`"),
     };
     let global = doc.tag("global").is_some();
+    let since = doc.tag("since").map(|tag| {
+        let parsed = tag.split_once('.').and_then(|(major, minor)| Some((major.parse().ok()?, minor.parse().ok()?)));
+        parsed.unwrap_or_else(|| panic!("{name}: @since {tag}: a major and a minor, `@since 1.1`"))
+    });
+    // A function of its major's first version needs no tag.
+    let since = since.filter(|&(_, minor)| minor > 0);
+    let mut doc = doc;
+    if let Some((major, minor)) = since {
+        // Said in the header and the registry's comment too, for C's plug-ins.
+        doc.lines.extend([String::new(), format!("Since API {major}.{minor}: a library of an older minor hasn't it.")]);
+    }
     let body: String = {
         use quote::ToTokens;
         f.block.to_token_stream().to_string().chars().filter(|c| !c.is_whitespace()).collect()
     };
-    Command { name, doc, ret, params, successes, errors, any_thread, global, body }
+    Command { name, doc, ret, params, successes, errors, any_thread, global, since, body }
 }
 
 /// The buffer a two-call's count output counts: the parameter whose
@@ -1899,6 +1925,9 @@ fn struct_order(api: &Api) -> Vec<&Struct> {
 
 fn prelude(api: &Api) -> String {
     let (major, minor, patch) = api.version;
+    let versions: String = (0..=minor)
+        .map(|later| format!("#define MIMI_API_VERSION_{major}_{later} MIMI_MAKE_VERSION({major}, {later}, 0)\n"))
+        .collect();
     format!(
         r#"#if defined(_WIN32) && !defined(MIMI_STATIC)
 #define MIMI_API __declspec(dllimport)
@@ -1914,7 +1943,8 @@ fn prelude(api: &Api) -> String {
 #define MIMI_VERSION_PATCH(version) ((uint32_t)((uint64_t)(version) & 0xffffffffULL))
 /** The API this header declares: what `MimiApplicationInfo.apiVersion` takes. */
 #define MIMI_CURRENT_API_VERSION MIMI_MAKE_VERSION({major}, {minor}, {patch})
-
+/** Each minor version of the API: what a plug-in needs, as `MimiExtensionRegistrationInfo.apiVersion` says. */
+{versions}
 /** Whether a `MimiResult` succeeded (`MIMI_SUCCESS` or a positive code) or failed. */
 #define MIMI_SUCCEEDED(result) ((result) >= 0)
 #define MIMI_FAILED(result) ((result) < 0)
@@ -2471,48 +2501,76 @@ fn rust_sys(api: &Api) -> String {
         r,
         "//! mitsuami's C API, declared for Rust: for plug-ins, which call it through the table\n\
          //! [`Api`] that their `mimiExtensionMain` fills from what it's handed, and link none of\n\
-         //! it. {BANNER}\n\n\
+         //! it. {BANNER}\n//!\n\
+         //! A function the API added in a later minor than its major's first is an `Option` in\n\
+         //! [`Api`]: `None` in a library of an older minor, so a plug-in built with newer\n\
+         //! declarations still loads there. One states the minor it needs as it loads\n\
+         //! ([`load_requiring`]); [`load`] needs the major's first.\n\n\
          #![allow(non_camel_case_types, non_snake_case, non_upper_case_globals)]\n\
          #![allow(clippy::identity_op, clippy::erasing_op, clippy::derivable_impls)]\n\n\
          use core::ffi::{{CStr, c_char, c_void}};\n\n\
          // What a plug-in is written with, by hand. Its `Error` and `Result` stay in it:\n\
          // the names are everyone's.\n\
          pub mod plugin;\n\
-         pub use plugin::{{Extension, Function, api, c_string, listener_data, load, ok, say, text}};\n\n\
+         pub use plugin::{{Extension, Function, api, c_string, listener_data, load, load_requiring, ok, say, text}};\n\n\
          // The extensions a library may have in it, each declared in a module of its own.\n\
          pub mod extensions;\n\n\
-         /// The API these declarations are of: what a plug-in registers with.\n\
-         pub const MIMI_CURRENT_API_VERSION: MimiVersion = ({major} << 48) | ({minor} << 32) | {patch};\n"
+         /// The API these declarations are of.\n\
+         pub const MIMI_CURRENT_API_VERSION: MimiVersion = ({major} << 48) | ({minor} << 32) | {patch};"
     );
+    for later in 0..=minor {
+        let _ = writeln!(
+            r,
+            "/// API {major}.{later}: what a plug-in that calls nothing newer needs.\n\
+             pub const MIMI_API_VERSION_{major}_{later}: MimiVersion = ({major} << 48) | ({later} << 32);"
+        );
+    }
+    r.push('\n');
     rust_items(api, &mut r);
     let mut commands: Vec<&Command> = api.commands.iter().collect();
     commands.sort_by(|a, b| a.name.cmp(&b.name));
     r.push_str(
         "\n/// Every function of the core, as a plug-in has them: looked up by name once, as it's\n\
-         /// loaded.\n#[derive(Clone, Copy)]\npub struct Api {\n",
+         /// loaded. One that came after the major's first is an `Option`: `None` where the\n\
+         /// library is of an older minor.\n#[derive(Clone, Copy)]\npub struct Api {\n",
     );
     for c in &commands {
-        let _ = writeln!(r, "{}    pub {}: {},", rust_doc(&c.doc, "    "), c.name, rust_signature(&c.ret, &c.params));
+        let signature = rust_signature(&c.ret, &c.params);
+        let ty = if c.since.is_some() { format!("Option<{signature}>") } else { signature };
+        let _ = writeln!(r, "{}    pub {}: {ty},", rust_doc(&c.doc, "    "), c.name);
     }
     r.push_str(
         "}\n\nimpl Api {\n    /// The core's functions, through the lookup `mimiExtensionMain` was handed\n    \
-         /// (`MimiExtensionLoadInfo.pfnGetProcAddr`). The name of one the library doesn't\n    \
-         /// have, if any: it's older than these declarations.\n    ///\n    /// # Safety\n    \
-         /// `get` is a library's lookup, and the library has this API's major.\n    \
+         /// (`MimiExtensionLoadInfo.pfnGetProcAddr`), in the library its `mimiGetApiVersion`\n    \
+         /// says it is: [`from_lookup`](Api::from_lookup).\n    ///\n    /// # Safety\n    \
+         /// `get` is a library's lookup.\n    \
          pub unsafe fn load(get: PFN_mimiGetProcAddr) -> core::result::Result<Api, &'static CStr> {\n        \
-         let get = get.ok_or(c\"pfnGetProcAddr\")?;\n        \
-         let find = |name: &'static CStr| {\n            \
-         let mut function: PFN_mimiVoidFunction = None;\n            \
-         unsafe { get(MimiInstance::NULL, name.as_ptr(), &mut function) };\n            \
-         function.ok_or(name)\n        };\n        Ok(Api {\n",
+         Api::from_lookup(&unsafe { plugin::Lookup::asking(get) }?)\n    }\n\n    \
+         /// The core's functions, through `lookup`. Those of the library's version are\n    \
+         /// required: the name of one it doesn't have, if any. Those of a newer minor are\n    \
+         /// `None` where it hasn't them.\n    \
+         pub fn from_lookup(lookup: &plugin::Lookup) -> core::result::Result<Api, &'static CStr> {\n        \
+         Ok(Api {\n",
     );
     for c in &commands {
-        let _ = writeln!(
-            r,
-            "            {0}: unsafe {{ core::mem::transmute::<unsafe extern \"C\" fn(), {1}>(find(c\"{0}\")?) }},",
-            c.name,
-            rust_signature(&c.ret, &c.params)
-        );
+        let signature = rust_signature(&c.ret, &c.params);
+        match c.since {
+            None => {
+                let _ = writeln!(
+                    r,
+                    "            {0}: unsafe {{ core::mem::transmute::<unsafe extern \"C\" fn(), {signature}>(lookup.required(c\"{0}\")?) }},",
+                    c.name
+                );
+            }
+            Some((major, minor)) => {
+                let _ = writeln!(
+                    r,
+                    "            {0}: lookup.optional(c\"{0}\", MIMI_API_VERSION_{major}_{minor})?.map(|f| unsafe {{ \
+                     core::mem::transmute::<unsafe extern \"C\" fn(), {signature}>(f) }}),",
+                    c.name
+                );
+            }
+        }
     }
     r.push_str("        })\n    }\n}\n");
     r
@@ -2778,17 +2836,28 @@ fn registry(api: &Api, reservations: &Reservations) -> String {
     for (_, text) in &defines {
         let _ = writeln!(x, "        <type category=\"define\">{text}</type>");
     }
+    for later in 0..=minor {
+        let _ = writeln!(
+            x,
+            "        <type category=\"define\">#define <name>MIMI_API_VERSION_{major}_{later}</name> \
+             <type>MIMI_MAKE_VERSION</type>({major}, {later}, 0)</type>"
+        );
+    }
     api_types(api, &mut x);
     x.push_str("    </types>\n");
 
     api_enums_and_commands(api, &mut x);
     helpers_xml(&mut x);
 
-    let _ = writeln!(x, "    <feature api=\"mimi\" name=\"MIMI_VERSION_{major}_{minor}\" number=\"{major}.{minor}\">");
+    // A feature per minor version, as Vulkan's and OpenXR's are: its
+    // major's first has the types and the functions of no `@since`, each
+    // later one what it added.
+    let _ = writeln!(x, "    <feature api=\"mimi\" name=\"MIMI_VERSION_{major}_0\" number=\"{major}.0\">");
     x.push_str("        <require>\n");
     for (name, _) in &defines {
         let _ = writeln!(x, "            <type name=\"{name}\"/>");
     }
+    let _ = writeln!(x, "            <type name=\"MIMI_API_VERSION_{major}_0\"/>");
     let types = api
         .basetypes
         .iter()
@@ -2804,10 +2873,20 @@ fn registry(api: &Api, reservations: &Reservations) -> String {
     for (name, _, _, _) in &api.constants {
         let _ = writeln!(x, "            <enum name=\"{name}\"/>");
     }
-    for c in &api.commands {
+    for c in api.commands.iter().filter(|c| c.since.is_none()) {
         let _ = writeln!(x, "            <command name=\"{}\"/>", c.name);
     }
     x.push_str("        </require>\n    </feature>\n");
+    for later in 1..=minor {
+        let _ =
+            writeln!(x, "    <feature api=\"mimi\" name=\"MIMI_VERSION_{major}_{later}\" number=\"{major}.{later}\">");
+        x.push_str("        <require>\n");
+        let _ = writeln!(x, "            <type name=\"MIMI_API_VERSION_{major}_{later}\"/>");
+        for c in api.commands.iter().filter(|c| c.since == Some((major, later))) {
+            let _ = writeln!(x, "            <command name=\"{}\"/>", c.name);
+        }
+        x.push_str("        </require>\n    </feature>\n");
+    }
     // Reserved numbers; what each extension adds is in its own registry
     // fragment, generated from its source.
     x.push_str("    <extensions>\n");

@@ -1425,4 +1425,122 @@ async fn a_rust_plug_in_translates_through_its_host(app: TestApp) {
     messages();
 }
 
+/// A library older than mitsuami-sys's declarations, as a Rust plug-in
+/// meets it: a lookup that says its API is `OLDER` and hasn't `HIDDEN`.
+/// Every function is 1.0's until 1.0 is released, so the one it hides
+/// stands for a later minor's.
+mod older {
+    use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    pub const OLDER: mitsuami_sys::MimiVersion = mitsuami_sys::MIMI_API_VERSION_1_0 | 7;
+    pub const NEWER: mitsuami_sys::MimiVersion = mitsuami_sys::MIMI_API_VERSION_1_0 + (1 << 32);
+    pub const HIDDEN: &CStr = c"mimiSetLanguage";
+    /// Whether it hides `HIDDEN`.
+    pub static HIDES: AtomicBool = AtomicBool::new(true);
+
+    unsafe extern "C" fn version() -> mitsuami_sys::MimiVersion {
+        OLDER
+    }
+
+    pub unsafe extern "C" fn lookup(
+        instance: mitsuami_sys::MimiInstance,
+        name: *const c_char,
+        function: *mut mitsuami_sys::PFN_mimiVoidFunction,
+    ) -> mitsuami_sys::MimiResult {
+        let asked = unsafe { CStr::from_ptr(name) };
+        if asked == HIDDEN && HIDES.load(Ordering::Relaxed) {
+            unsafe { *function = None };
+            return mitsuami_sys::MIMI_ERROR_FUNCTION_UNSUPPORTED;
+        }
+        if asked == c"mimiGetApiVersion" {
+            let version =
+                unsafe { std::mem::transmute::<unsafe extern "C" fn() -> u64, unsafe extern "C" fn()>(version) };
+            unsafe { *function = Some(version) };
+            return mitsuami_sys::MIMI_SUCCESS;
+        }
+        // The same function: the two crates declare one ABI.
+        let host = unsafe {
+            std::mem::transmute::<
+                unsafe extern "C" fn(MimiInstance, *const c_char, *mut PFN_mimiVoidFunction) -> MimiResult,
+                unsafe extern "C" fn(
+                    mitsuami_sys::MimiInstance,
+                    *const c_char,
+                    *mut mitsuami_sys::PFN_mimiVoidFunction,
+                ) -> mitsuami_sys::MimiResult,
+            >(host::proc_addr)
+        };
+        unsafe { host(instance, name, function) }
+    }
+
+    pub static PLAIN: mitsuami_sys::Extension = mitsuami_sys::Extension {
+        name: c"MIMI_XOLDER_plain",
+        version: 1,
+        number: 12400,
+        requires: &[],
+        uses: &[],
+        functions: &[],
+        instance_ending: None,
+    };
+
+    pub static NEEDY: mitsuami_sys::Extension = mitsuami_sys::Extension {
+        name: c"MIMI_XOLDER_needy",
+        version: 1,
+        number: 12401,
+        requires: &[],
+        uses: &[],
+        functions: &[],
+        instance_ending: None,
+    };
+}
+
+/// A Rust plug-in built with newer declarations than its library's loads
+/// there when it calls nothing the library lacks: a function of a later
+/// minor than the library's is `None`, one of its own minor is required,
+/// and the plug-in registers as needing the API's first version unless it
+/// says it needs more.
+#[mitsuami_test::test]
+async fn a_rust_plug_in_loads_in_an_older_library(_app: TestApp) {
+    use mitsuami_sys::plugin::Lookup;
+    use older::*;
+    use std::sync::atomic::Ordering;
+
+    // The library's version, as its mimiGetApiVersion says it.
+    let asked = unsafe { Lookup::asking(Some(older::lookup)) }.expect("a lookup");
+    assert_eq!(asked.version(), OLDER);
+    let lookup = unsafe { Lookup::new(Some(older::lookup), OLDER) }.expect("a lookup");
+    // A later minor's function it hasn't is None; one it has is there.
+    assert_eq!(lookup.optional(HIDDEN, NEWER), Ok(None));
+    assert!(lookup.optional(c"mimiCreateNode", NEWER).is_ok_and(|f| f.is_some()));
+    // One of its own minor is required: it's broken without it.
+    assert_eq!(lookup.optional(HIDDEN, mitsuami_sys::MIMI_API_VERSION_1_0), Err(HIDDEN));
+    assert_eq!(lookup.required(HIDDEN), Err(HIDDEN));
+    // Every function is 1.0's, so a 1.0 library without one isn't loaded.
+    assert_eq!(mitsuami_sys::Api::from_lookup(&lookup).err(), Some(HIDDEN));
+    assert_eq!(unsafe { Lookup::new(None, OLDER) }.err(), Some(c"pfnGetProcAddr"));
+
+    // With all of 1.0's, the plug-in loads, registering as needing 1.0.
+    HIDES.store(false, Ordering::Relaxed);
+    let api = mitsuami_sys::Api::from_lookup(&lookup).expect("all of 1.0's functions");
+    let info = mitsuami_sys::MimiExtensionLoadInfo {
+        apiVersion: OLDER,
+        pfnGetProcAddr: Some(older::lookup),
+        ..Default::default()
+    };
+    assert_eq!(unsafe { mitsuami_sys::load(&info, &[&PLAIN]) }, mitsuami_sys::MIMI_SUCCESS);
+    // Registered: its name is taken.
+    assert_eq!(PLAIN.register(&api), mitsuami_sys::MIMI_ERROR_LIMIT_REACHED);
+
+    // One that says it needs a newer minor than the library's isn't loaded,
+    // and the library refuses to register it.
+    assert_eq!(
+        unsafe { mitsuami_sys::load_requiring(&info, &[&NEEDY], NEWER) },
+        mitsuami_sys::MIMI_ERROR_API_VERSION_UNSUPPORTED
+    );
+    assert_eq!(NEEDY.register_requiring(&api, NEWER), mitsuami_sys::MIMI_ERROR_API_VERSION_UNSUPPORTED);
+    // The patch is no matter.
+    let needs = mitsuami_sys::MIMI_API_VERSION_1_0 | 9;
+    assert_eq!(unsafe { mitsuami_sys::load_requiring(&info, &[&NEEDY], needs) }, mitsuami_sys::MIMI_SUCCESS);
+}
+
 mitsuami_test::main!();

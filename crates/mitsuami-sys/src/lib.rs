@@ -1,6 +1,11 @@
 //! mitsuami's C API, declared for Rust: for plug-ins, which call it through the table
 //! [`Api`] that their `mimiExtensionMain` fills from what it's handed, and link none of
 //! it. Generated from the crate's Rust source by mitsuami-ffi-gen: don't edit.
+//!
+//! A function the API added in a later minor than its major's first is an `Option` in
+//! [`Api`]: `None` in a library of an older minor, so a plug-in built with newer
+//! declarations still loads there. One states the minor it needs as it loads
+//! ([`load_requiring`]); [`load`] needs the major's first.
 
 #![allow(non_camel_case_types, non_snake_case, non_upper_case_globals)]
 #![allow(clippy::identity_op, clippy::erasing_op, clippy::derivable_impls)]
@@ -10,13 +15,15 @@ use core::ffi::{CStr, c_char, c_void};
 // What a plug-in is written with, by hand. Its `Error` and `Result` stay in it:
 // the names are everyone's.
 pub mod plugin;
-pub use plugin::{Extension, Function, api, c_string, listener_data, load, ok, say, text};
+pub use plugin::{Extension, Function, api, c_string, listener_data, load, load_requiring, ok, say, text};
 
 // The extensions a library may have in it, each declared in a module of its own.
 pub mod extensions;
 
-/// The API these declarations are of: what a plug-in registers with.
+/// The API these declarations are of.
 pub const MIMI_CURRENT_API_VERSION: MimiVersion = (1 << 48) | (0 << 32) | 0;
+/// API 1.0: what a plug-in that calls nothing newer needs.
+pub const MIMI_API_VERSION_1_0: MimiVersion = (1 << 48) | (0 << 32);
 
 /// A row's key: the app's, unique among a list's, table's or tree's rows.
 pub type MimiRowKey = u64;
@@ -3117,8 +3124,11 @@ pub struct MimiExtensionRegistrationInfo {
     pub next: *const c_void,
     /// Reserved: 0.
     pub flags: MimiExtensionRegistrationFlags,
-    /// The API version the plug-in was written against
-    /// (`MIMI_CURRENT_API_VERSION`): the newest it calls.
+    /// The API version the plug-in needs: the minor of the newest
+    /// function it calls without first asking whether the library has it
+    /// (`MIMI_API_VERSION_1_0`). Not `MIMI_CURRENT_API_VERSION`, the
+    /// header's: built with a newer header, the plug-in would be refused
+    /// by an older library that has all it calls.
     pub apiVersion: MimiVersion,
     /// `MIMI_<TAG>_<name>`, as the registry reserves it, or with a tag
     /// that starts with `X` for a number nobody reserved.
@@ -4202,7 +4212,8 @@ impl Default for MimiWindowCreateInfo {
 }
 
 /// Every function of the core, as a plug-in has them: looked up by name once, as it's
-/// loaded.
+/// loaded. One that came after the major's first is an `Option`: `None` where the
+/// library is of an older minor.
 #[derive(Clone, Copy)]
 pub struct Api {
     /// Acquires a GPU surface's native surface, once it's ready
@@ -5023,8 +5034,8 @@ pub struct Api {
     /// enables it by name, and `mimiGetInstanceProcAddr` gives that instance
     /// its functions. The strings and arrays are copied.
     ///
-    /// It's refused if it was written against another major of the API or a
-    /// newer minor than this library's (`MIMI_ERROR_API_VERSION_UNSUPPORTED`),
+    /// It's refused if it needs another major of the API or a newer minor
+    /// than this library's (`MIMI_ERROR_API_VERSION_UNSUPPORTED`),
     /// and if its name or its number is another extension's here
     /// (`MIMI_ERROR_LIMIT_REACHED`): two that picked one unreserved number,
     /// or one plug-in loaded twice. A tag that starts with `X` goes with a
@@ -5527,24 +5538,25 @@ pub struct Api {
 
 impl Api {
     /// The core's functions, through the lookup `mimiExtensionMain` was handed
-    /// (`MimiExtensionLoadInfo.pfnGetProcAddr`). The name of one the library doesn't
-    /// have, if any: it's older than these declarations.
+    /// (`MimiExtensionLoadInfo.pfnGetProcAddr`), in the library its `mimiGetApiVersion`
+    /// says it is: [`from_lookup`](Api::from_lookup).
     ///
     /// # Safety
-    /// `get` is a library's lookup, and the library has this API's major.
+    /// `get` is a library's lookup.
     pub unsafe fn load(get: PFN_mimiGetProcAddr) -> core::result::Result<Api, &'static CStr> {
-        let get = get.ok_or(c"pfnGetProcAddr")?;
-        let find = |name: &'static CStr| {
-            let mut function: PFN_mimiVoidFunction = None;
-            unsafe { get(MimiInstance::NULL, name.as_ptr(), &mut function) };
-            function.ok_or(name)
-        };
+        Api::from_lookup(&unsafe { plugin::Lookup::asking(get) }?)
+    }
+
+    /// The core's functions, through `lookup`. Those of the library's version are
+    /// required: the name of one it doesn't have, if any. Those of a newer minor are
+    /// `None` where it hasn't them.
+    pub fn from_lookup(lookup: &plugin::Lookup) -> core::result::Result<Api, &'static CStr> {
         Ok(Api {
             mimiAcquireSurface: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(node: MimiNode, surface: *mut MimiSurface) -> MimiResult,
-                >(find(c"mimiAcquireSurface")?)
+                >(lookup.required(c"mimiAcquireSurface")?)
             },
             mimiAddInstanceListener: unsafe {
                 core::mem::transmute::<
@@ -5554,7 +5566,7 @@ impl Api {
                         pfnListener: PFN_mimiNodeListener,
                         userData: *mut c_void,
                     ) -> MimiResult,
-                >(find(c"mimiAddInstanceListener")?)
+                >(lookup.required(c"mimiAddInstanceListener")?)
             },
             mimiAddNodeListener: unsafe {
                 core::mem::transmute::<
@@ -5564,23 +5576,23 @@ impl Api {
                         pfnListener: PFN_mimiNodeListener,
                         userData: *mut c_void,
                     ) -> MimiResult,
-                >(find(c"mimiAddNodeListener")?)
+                >(lookup.required(c"mimiAddNodeListener")?)
             },
             mimiAnswerRequest: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(request: MimiRequest, answer: *const MimiEventDataBaseHeader) -> MimiResult,
-                >(find(c"mimiAnswerRequest")?)
+                >(lookup.required(c"mimiAnswerRequest")?)
             },
             mimiAppendChildren: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(parent: MimiNode, childCount: u32, children: *const MimiNode) -> MimiResult,
-                >(find(c"mimiAppendChildren")?)
+                >(lookup.required(c"mimiAppendChildren")?)
             },
             mimiCancelRequest: unsafe {
                 core::mem::transmute::<unsafe extern "C" fn(), unsafe extern "C" fn(request: MimiRequest) -> MimiResult>(
-                    find(c"mimiCancelRequest")?,
+                    lookup.required(c"mimiCancelRequest")?,
                 )
             },
             mimiCanvasDrawEllipse: unsafe {
@@ -5592,7 +5604,7 @@ impl Api {
                         color: MimiColor,
                         strokeWidth: f32,
                     ) -> MimiResult,
-                >(find(c"mimiCanvasDrawEllipse")?)
+                >(lookup.required(c"mimiCanvasDrawEllipse")?)
             },
             mimiCanvasDrawPath: unsafe {
                 core::mem::transmute::<
@@ -5604,7 +5616,7 @@ impl Api {
                         color: MimiColor,
                         strokeWidth: f32,
                     ) -> MimiResult,
-                >(find(c"mimiCanvasDrawPath")?)
+                >(lookup.required(c"mimiCanvasDrawPath")?)
             },
             mimiCanvasDrawRect: unsafe {
                 core::mem::transmute::<
@@ -5616,7 +5628,7 @@ impl Api {
                         color: MimiColor,
                         strokeWidth: f32,
                     ) -> MimiResult,
-                >(find(c"mimiCanvasDrawRect")?)
+                >(lookup.required(c"mimiCanvasDrawRect")?)
             },
             mimiCaptureWindow: unsafe {
                 core::mem::transmute::<
@@ -5627,18 +5639,18 @@ impl Api {
                         userData: *mut c_void,
                         request: *mut MimiRequest,
                     ) -> MimiResult,
-                >(find(c"mimiCaptureWindow")?)
+                >(lookup.required(c"mimiCaptureWindow")?)
             },
             mimiCenterWindow: unsafe {
                 core::mem::transmute::<unsafe extern "C" fn(), unsafe extern "C" fn(window: MimiNode) -> MimiResult>(
-                    find(c"mimiCenterWindow")?,
+                    lookup.required(c"mimiCenterWindow")?,
                 )
             },
             mimiCountGraphemes: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(text: *const c_char, byteCount: u32, count: *mut u32) -> MimiResult,
-                >(find(c"mimiCountGraphemes")?)
+                >(lookup.required(c"mimiCountGraphemes")?)
             },
             mimiCreateDrawn: unsafe {
                 core::mem::transmute::<
@@ -5648,7 +5660,7 @@ impl Api {
                         createInfo: *const MimiDrawnCreateInfo,
                         drawn: *mut MimiNode,
                     ) -> MimiResult,
-                >(find(c"mimiCreateDrawn")?)
+                >(lookup.required(c"mimiCreateDrawn")?)
             },
             mimiCreateInstance: unsafe {
                 core::mem::transmute::<
@@ -5657,7 +5669,7 @@ impl Api {
                         createInfo: *const MimiInstanceCreateInfo,
                         instance: *mut MimiInstance,
                     ) -> MimiResult,
-                >(find(c"mimiCreateInstance")?)
+                >(lookup.required(c"mimiCreateInstance")?)
             },
             mimiCreateList: unsafe {
                 core::mem::transmute::<
@@ -5667,7 +5679,7 @@ impl Api {
                         createInfo: *const MimiListCreateInfo,
                         list: *mut MimiNode,
                     ) -> MimiResult,
-                >(find(c"mimiCreateList")?)
+                >(lookup.required(c"mimiCreateList")?)
             },
             mimiCreateNode: unsafe {
                 core::mem::transmute::<
@@ -5677,7 +5689,7 @@ impl Api {
                         createInfo: *const MimiNodeCreateInfo,
                         node: *mut MimiNode,
                     ) -> MimiResult,
-                >(find(c"mimiCreateNode")?)
+                >(lookup.required(c"mimiCreateNode")?)
             },
             mimiCreateRequest: unsafe {
                 core::mem::transmute::<
@@ -5687,7 +5699,7 @@ impl Api {
                         createInfo: *const MimiRequestCreateInfo,
                         request: *mut MimiRequest,
                     ) -> MimiResult,
-                >(find(c"mimiCreateRequest")?)
+                >(lookup.required(c"mimiCreateRequest")?)
             },
             mimiCreateScrollView: unsafe {
                 core::mem::transmute::<
@@ -5698,7 +5710,7 @@ impl Api {
                         scrollView: *mut MimiNode,
                         content: *mut MimiNode,
                     ) -> MimiResult,
-                >(find(c"mimiCreateScrollView")?)
+                >(lookup.required(c"mimiCreateScrollView")?)
             },
             mimiCreateTable: unsafe {
                 core::mem::transmute::<
@@ -5708,7 +5720,7 @@ impl Api {
                         createInfo: *const MimiTableCreateInfo,
                         table: *mut MimiNode,
                     ) -> MimiResult,
-                >(find(c"mimiCreateTable")?)
+                >(lookup.required(c"mimiCreateTable")?)
             },
             mimiCreateTimer: unsafe {
                 core::mem::transmute::<
@@ -5718,7 +5730,7 @@ impl Api {
                         createInfo: *const MimiTimerCreateInfo,
                         timer: *mut MimiTimer,
                     ) -> MimiResult,
-                >(find(c"mimiCreateTimer")?)
+                >(lookup.required(c"mimiCreateTimer")?)
             },
             mimiCreateTree: unsafe {
                 core::mem::transmute::<
@@ -5728,7 +5740,7 @@ impl Api {
                         createInfo: *const MimiTreeCreateInfo,
                         tree: *mut MimiNode,
                     ) -> MimiResult,
-                >(find(c"mimiCreateTree")?)
+                >(lookup.required(c"mimiCreateTree")?)
             },
             mimiCreateWindow: unsafe {
                 core::mem::transmute::<
@@ -5738,33 +5750,33 @@ impl Api {
                         createInfo: *const MimiWindowCreateInfo,
                         window: *mut MimiNode,
                     ) -> MimiResult,
-                >(find(c"mimiCreateWindow")?)
+                >(lookup.required(c"mimiCreateWindow")?)
             },
             mimiDestroyInstance: unsafe {
                 core::mem::transmute::<unsafe extern "C" fn(), unsafe extern "C" fn(instance: MimiInstance) -> MimiResult>(
-                    find(c"mimiDestroyInstance")?,
+                    lookup.required(c"mimiDestroyInstance")?,
                 )
             },
             mimiDestroyNode: unsafe {
                 core::mem::transmute::<unsafe extern "C" fn(), unsafe extern "C" fn(node: MimiNode) -> MimiResult>(
-                    find(c"mimiDestroyNode")?,
+                    lookup.required(c"mimiDestroyNode")?,
                 )
             },
             mimiDestroyTimer: unsafe {
                 core::mem::transmute::<unsafe extern "C" fn(), unsafe extern "C" fn(timer: MimiTimer) -> MimiResult>(
-                    find(c"mimiDestroyTimer")?,
+                    lookup.required(c"mimiDestroyTimer")?,
                 )
             },
             mimiDetachNode: unsafe {
                 core::mem::transmute::<unsafe extern "C" fn(), unsafe extern "C" fn(node: MimiNode) -> MimiResult>(
-                    find(c"mimiDetachNode")?,
+                    lookup.required(c"mimiDetachNode")?,
                 )
             },
             mimiEmitEvent: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(instance: MimiInstance, event: *const MimiEventDataBaseHeader) -> MimiResult,
-                >(find(c"mimiEmitEvent")?)
+                >(lookup.required(c"mimiEmitEvent")?)
             },
             mimiEnumerateChildren: unsafe {
                 core::mem::transmute::<
@@ -5775,7 +5787,7 @@ impl Api {
                         childCountOutput: *mut u32,
                         children: *mut MimiNode,
                     ) -> MimiResult,
-                >(find(c"mimiEnumerateChildren")?)
+                >(lookup.required(c"mimiEnumerateChildren")?)
             },
             mimiEnumerateInstanceExtensionProperties: unsafe {
                 core::mem::transmute::<
@@ -5785,11 +5797,11 @@ impl Api {
                         propertyCountOutput: *mut u32,
                         properties: *mut MimiExtensionProperties,
                     ) -> MimiResult,
-                >(find(c"mimiEnumerateInstanceExtensionProperties")?)
+                >(lookup.required(c"mimiEnumerateInstanceExtensionProperties")?)
             },
             mimiFocusNode: unsafe {
                 core::mem::transmute::<unsafe extern "C" fn(), unsafe extern "C" fn(node: MimiNode) -> MimiResult>(
-                    find(c"mimiFocusNode")?,
+                    lookup.required(c"mimiFocusNode")?,
                 )
             },
             mimiFormatDateTime: unsafe {
@@ -5803,7 +5815,7 @@ impl Api {
                         textCountOutput: *mut u32,
                         text: *mut c_char,
                     ) -> MimiResult,
-                >(find(c"mimiFormatDateTime")?)
+                >(lookup.required(c"mimiFormatDateTime")?)
             },
             mimiFormatNumber: unsafe {
                 core::mem::transmute::<
@@ -5816,24 +5828,24 @@ impl Api {
                         textCountOutput: *mut u32,
                         text: *mut c_char,
                     ) -> MimiResult,
-                >(find(c"mimiFormatNumber")?)
+                >(lookup.required(c"mimiFormatNumber")?)
             },
             mimiGetA11yLabelledBy: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(node: MimiNode, label: *mut MimiNode) -> MimiResult,
-                >(find(c"mimiGetA11yLabelledBy")?)
+                >(lookup.required(c"mimiGetA11yLabelledBy")?)
             },
             mimiGetA11yRole: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(node: MimiNode, role: *mut MimiA11yRole) -> MimiResult,
-                >(find(c"mimiGetA11yRole")?)
+                >(lookup.required(c"mimiGetA11yRole")?)
             },
             mimiGetApiVersion: unsafe {
-                core::mem::transmute::<unsafe extern "C" fn(), unsafe extern "C" fn() -> MimiVersion>(find(
-                    c"mimiGetApiVersion",
-                )?)
+                core::mem::transmute::<unsafe extern "C" fn(), unsafe extern "C" fn() -> MimiVersion>(
+                    lookup.required(c"mimiGetApiVersion")?,
+                )
             },
             mimiGetBoolProperty: unsafe {
                 core::mem::transmute::<
@@ -5844,7 +5856,7 @@ impl Api {
                         set: *mut MimiBool32,
                         value: *mut MimiBool32,
                     ) -> MimiResult,
-                >(find(c"mimiGetBoolProperty")?)
+                >(lookup.required(c"mimiGetBoolProperty")?)
             },
             mimiGetColorProperty: unsafe {
                 core::mem::transmute::<
@@ -5855,7 +5867,7 @@ impl Api {
                         set: *mut MimiBool32,
                         value: *mut MimiColor,
                     ) -> MimiResult,
-                >(find(c"mimiGetColorProperty")?)
+                >(lookup.required(c"mimiGetColorProperty")?)
             },
             mimiGetEnumProperty: unsafe {
                 core::mem::transmute::<
@@ -5866,7 +5878,7 @@ impl Api {
                         set: *mut MimiBool32,
                         value: *mut i32,
                     ) -> MimiResult,
-                >(find(c"mimiGetEnumProperty")?)
+                >(lookup.required(c"mimiGetEnumProperty")?)
             },
             mimiGetEventNode: unsafe {
                 core::mem::transmute::<
@@ -5875,7 +5887,7 @@ impl Api {
                         event: *const MimiEventDataBaseHeader,
                         header: *mut MimiEventDataNodeHeader,
                     ) -> MimiResult,
-                >(find(c"mimiGetEventNode")?)
+                >(lookup.required(c"mimiGetEventNode")?)
             },
             mimiGetEventRequest: unsafe {
                 core::mem::transmute::<
@@ -5884,13 +5896,13 @@ impl Api {
                         event: *const MimiEventDataBaseHeader,
                         header: *mut MimiEventDataRequestHeader,
                     ) -> MimiResult,
-                >(find(c"mimiGetEventRequest")?)
+                >(lookup.required(c"mimiGetEventRequest")?)
             },
             mimiGetFocusedNode: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(window: MimiNode, focused: *mut MimiNode) -> MimiResult,
-                >(find(c"mimiGetFocusedNode")?)
+                >(lookup.required(c"mimiGetFocusedNode")?)
             },
             mimiGetGridTracks: unsafe {
                 core::mem::transmute::<
@@ -5902,7 +5914,7 @@ impl Api {
                         trackCountOutput: *mut u32,
                         tracks: *mut MimiTrack,
                     ) -> MimiResult,
-                >(find(c"mimiGetGridTracks")?)
+                >(lookup.required(c"mimiGetGridTracks")?)
             },
             mimiGetIndexProperty: unsafe {
                 core::mem::transmute::<
@@ -5913,7 +5925,7 @@ impl Api {
                         set: *mut MimiBool32,
                         index: *mut i32,
                     ) -> MimiResult,
-                >(find(c"mimiGetIndexProperty")?)
+                >(lookup.required(c"mimiGetIndexProperty")?)
             },
             mimiGetInstanceProcAddr: unsafe {
                 core::mem::transmute::<
@@ -5923,13 +5935,13 @@ impl Api {
                         name: *const c_char,
                         function: *mut PFN_mimiVoidFunction,
                     ) -> MimiResult,
-                >(find(c"mimiGetInstanceProcAddr")?)
+                >(lookup.required(c"mimiGetInstanceProcAddr")?)
             },
             mimiGetInstanceTime: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(instance: MimiInstance, microseconds: *mut u64) -> MimiResult,
-                >(find(c"mimiGetInstanceTime")?)
+                >(lookup.required(c"mimiGetInstanceTime")?)
             },
             mimiGetKeys: unsafe {
                 core::mem::transmute::<
@@ -5940,7 +5952,7 @@ impl Api {
                         keyCountOutput: *mut u32,
                         keys: *mut MimiShortcut,
                     ) -> MimiResult,
-                >(find(c"mimiGetKeys")?)
+                >(lookup.required(c"mimiGetKeys")?)
             },
             mimiGetLanguage: unsafe {
                 core::mem::transmute::<
@@ -5951,31 +5963,31 @@ impl Api {
                         languageCountOutput: *mut u32,
                         language: *mut c_char,
                     ) -> MimiResult,
-                >(find(c"mimiGetLanguage")?)
+                >(lookup.required(c"mimiGetLanguage")?)
             },
             mimiGetLayout: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(node: MimiNode, layoutInfo: *mut MimiLayoutInfo) -> MimiResult,
-                >(find(c"mimiGetLayout")?)
+                >(lookup.required(c"mimiGetLayout")?)
             },
             mimiGetNodeFrame: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(node: MimiNode, frame: *mut MimiRect2Df) -> MimiResult,
-                >(find(c"mimiGetNodeFrame")?)
+                >(lookup.required(c"mimiGetNodeFrame")?)
             },
             mimiGetNodeInstance: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(node: MimiNode, instance: *mut MimiInstance) -> MimiResult,
-                >(find(c"mimiGetNodeInstance")?)
+                >(lookup.required(c"mimiGetNodeInstance")?)
             },
             mimiGetNodeKind: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(node: MimiNode, kind: *mut MimiNodeKind) -> MimiResult,
-                >(find(c"mimiGetNodeKind")?)
+                >(lookup.required(c"mimiGetNodeKind")?)
             },
             mimiGetNodeListenerData: unsafe {
                 core::mem::transmute::<
@@ -5986,7 +5998,7 @@ impl Api {
                         found: *mut MimiBool32,
                         userData: *mut *mut c_void,
                     ) -> MimiResult,
-                >(find(c"mimiGetNodeListenerData")?)
+                >(lookup.required(c"mimiGetNodeListenerData")?)
             },
             mimiGetNumberProperty: unsafe {
                 core::mem::transmute::<
@@ -5997,7 +6009,7 @@ impl Api {
                         set: *mut MimiBool32,
                         value: *mut f64,
                     ) -> MimiResult,
-                >(find(c"mimiGetNumberProperty")?)
+                >(lookup.required(c"mimiGetNumberProperty")?)
             },
             mimiGetNumberRange: unsafe {
                 core::mem::transmute::<
@@ -6009,19 +6021,19 @@ impl Api {
                         max: *mut f64,
                         step: *mut f64,
                     ) -> MimiResult,
-                >(find(c"mimiGetNumberRange")?)
+                >(lookup.required(c"mimiGetNumberRange")?)
             },
             mimiGetParent: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(node: MimiNode, parent: *mut MimiNode) -> MimiResult,
-                >(find(c"mimiGetParent")?)
+                >(lookup.required(c"mimiGetParent")?)
             },
             mimiGetPlatformMetrics: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(instance: MimiInstance, metrics: *mut MimiPlatformMetrics) -> MimiResult,
-                >(find(c"mimiGetPlatformMetrics")?)
+                >(lookup.required(c"mimiGetPlatformMetrics")?)
             },
             mimiGetRowSelection: unsafe {
                 core::mem::transmute::<
@@ -6032,13 +6044,13 @@ impl Api {
                         rowCountOutput: *mut u32,
                         rows: *mut MimiRowKey,
                     ) -> MimiResult,
-                >(find(c"mimiGetRowSelection")?)
+                >(lookup.required(c"mimiGetRowSelection")?)
             },
             mimiGetScrollOffset: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(node: MimiNode, offset: *mut MimiOffset2Df) -> MimiResult,
-                >(find(c"mimiGetScrollOffset")?)
+                >(lookup.required(c"mimiGetScrollOffset")?)
             },
             mimiGetStringsProperty: unsafe {
                 core::mem::transmute::<
@@ -6052,13 +6064,13 @@ impl Api {
                         countOutput: *mut u32,
                         buffer: *mut c_char,
                     ) -> MimiResult,
-                >(find(c"mimiGetStringsProperty")?)
+                >(lookup.required(c"mimiGetStringsProperty")?)
             },
             mimiGetSuggestionCount: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(node: MimiNode, suggestionCount: *mut u32) -> MimiResult,
-                >(find(c"mimiGetSuggestionCount")?)
+                >(lookup.required(c"mimiGetSuggestionCount")?)
             },
             mimiGetSuggestionDetail: unsafe {
                 core::mem::transmute::<
@@ -6070,7 +6082,7 @@ impl Api {
                         detailCountOutput: *mut u32,
                         detail: *mut c_char,
                     ) -> MimiResult,
-                >(find(c"mimiGetSuggestionDetail")?)
+                >(lookup.required(c"mimiGetSuggestionDetail")?)
             },
             mimiGetSuggestionTitle: unsafe {
                 core::mem::transmute::<
@@ -6082,19 +6094,19 @@ impl Api {
                         titleCountOutput: *mut u32,
                         title: *mut c_char,
                     ) -> MimiResult,
-                >(find(c"mimiGetSuggestionTitle")?)
+                >(lookup.required(c"mimiGetSuggestionTitle")?)
             },
             mimiGetSurfacePlatform: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(surface: MimiSurface, platform: *mut MimiSurfacePlatform) -> MimiResult,
-                >(find(c"mimiGetSurfacePlatform")?)
+                >(lookup.required(c"mimiGetSurfacePlatform")?)
             },
             mimiGetSurfaceSize: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(surface: MimiSurface, size: *mut MimiSurfaceSize) -> MimiResult,
-                >(find(c"mimiGetSurfaceSize")?)
+                >(lookup.required(c"mimiGetSurfaceSize")?)
             },
             mimiGetTableSort: unsafe {
                 core::mem::transmute::<
@@ -6105,13 +6117,13 @@ impl Api {
                         column: *mut u32,
                         order: *mut MimiSortOrder,
                     ) -> MimiResult,
-                >(find(c"mimiGetTableSort")?)
+                >(lookup.required(c"mimiGetTableSort")?)
             },
             mimiGetTextAreaInsets: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(instance: MimiInstance, insets: *mut MimiInsets) -> MimiResult,
-                >(find(c"mimiGetTextAreaInsets")?)
+                >(lookup.required(c"mimiGetTextAreaInsets")?)
             },
             mimiGetTextProperty: unsafe {
                 core::mem::transmute::<
@@ -6123,24 +6135,24 @@ impl Api {
                         countOutput: *mut u32,
                         buffer: *mut c_char,
                     ) -> MimiResult,
-                >(find(c"mimiGetTextProperty")?)
+                >(lookup.required(c"mimiGetTextProperty")?)
             },
             mimiGetTimerUserData: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(timer: MimiTimer, userData: *mut *mut c_void) -> MimiResult,
-                >(find(c"mimiGetTimerUserData")?)
+                >(lookup.required(c"mimiGetTimerUserData")?)
             },
             mimiGetToolkit: unsafe {
-                core::mem::transmute::<unsafe extern "C" fn(), unsafe extern "C" fn() -> MimiToolkit>(find(
-                    c"mimiGetToolkit",
-                )?)
+                core::mem::transmute::<unsafe extern "C" fn(), unsafe extern "C" fn() -> MimiToolkit>(
+                    lookup.required(c"mimiGetToolkit")?,
+                )
             },
             mimiGetTrayShown: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(instance: MimiInstance, shown: *mut MimiBool32) -> MimiResult,
-                >(find(c"mimiGetTrayShown")?)
+                >(lookup.required(c"mimiGetTrayShown")?)
             },
             mimiGetTreeExpanded: unsafe {
                 core::mem::transmute::<
@@ -6151,13 +6163,13 @@ impl Api {
                         rowCountOutput: *mut u32,
                         rows: *mut MimiRowKey,
                     ) -> MimiResult,
-                >(find(c"mimiGetTreeExpanded")?)
+                >(lookup.required(c"mimiGetTreeExpanded")?)
             },
             mimiGetVisibleRect: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(node: MimiNode, rect: *mut MimiRect2Df) -> MimiResult,
-                >(find(c"mimiGetVisibleRect")?)
+                >(lookup.required(c"mimiGetVisibleRect")?)
             },
             mimiGetWindowFrame: unsafe {
                 core::mem::transmute::<
@@ -6167,13 +6179,13 @@ impl Api {
                         frame: *mut MimiRect2Df,
                         hasPosition: *mut MimiBool32,
                     ) -> MimiResult,
-                >(find(c"mimiGetWindowFrame")?)
+                >(lookup.required(c"mimiGetWindowFrame")?)
             },
             mimiGetWindowSize: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(window: MimiNode, size: *mut MimiExtent2Df) -> MimiResult,
-                >(find(c"mimiGetWindowSize")?)
+                >(lookup.required(c"mimiGetWindowSize")?)
             },
             mimiGetWorkArea: unsafe {
                 core::mem::transmute::<
@@ -6183,13 +6195,13 @@ impl Api {
                         window: MimiNode,
                         workArea: *mut MimiExtent2Df,
                     ) -> MimiResult,
-                >(find(c"mimiGetWorkArea")?)
+                >(lookup.required(c"mimiGetWorkArea")?)
             },
             mimiInsertChild: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(parent: MimiNode, child: MimiNode, index: u32) -> MimiResult,
-                >(find(c"mimiInsertChild")?)
+                >(lookup.required(c"mimiInsertChild")?)
             },
             mimiInsertRows: unsafe {
                 core::mem::transmute::<
@@ -6200,7 +6212,7 @@ impl Api {
                         rowCount: u32,
                         rows: *const MimiRowKey,
                     ) -> MimiResult,
-                >(find(c"mimiInsertRows")?)
+                >(lookup.required(c"mimiInsertRows")?)
             },
             mimiIsExtensionEnabled: unsafe {
                 core::mem::transmute::<
@@ -6210,18 +6222,18 @@ impl Api {
                         extensionName: *const c_char,
                         enabled: *mut MimiBool32,
                     ) -> MimiResult,
-                >(find(c"mimiIsExtensionEnabled")?)
+                >(lookup.required(c"mimiIsExtensionEnabled")?)
             },
             mimiIsNodeValid: unsafe {
                 core::mem::transmute::<unsafe extern "C" fn(), unsafe extern "C" fn(node: MimiNode) -> MimiBool32>(
-                    find(c"mimiIsNodeValid")?,
+                    lookup.required(c"mimiIsNodeValid")?,
                 )
             },
             mimiKeyCodeToString: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(code: MimiKeyCode, buffer: *mut c_char) -> MimiResult,
-                >(find(c"mimiKeyCodeToString")?)
+                >(lookup.required(c"mimiKeyCodeToString")?)
             },
             mimiLaunch: unsafe {
                 core::mem::transmute::<
@@ -6231,11 +6243,11 @@ impl Api {
                         launchInfo: *const MimiLaunchInfo,
                         request: *mut MimiRequest,
                     ) -> MimiResult,
-                >(find(c"mimiLaunch")?)
+                >(lookup.required(c"mimiLaunch")?)
             },
             mimiLoadExtensionLibrary: unsafe {
                 core::mem::transmute::<unsafe extern "C" fn(), unsafe extern "C" fn(path: *const c_char) -> MimiResult>(
-                    find(c"mimiLoadExtensionLibrary")?,
+                    lookup.required(c"mimiLoadExtensionLibrary")?,
                 )
             },
             mimiMoveToTrash: unsafe {
@@ -6246,7 +6258,7 @@ impl Api {
                         trashInfo: *const MimiTrashInfo,
                         request: *mut MimiRequest,
                     ) -> MimiResult,
-                >(find(c"mimiMoveToTrash")?)
+                >(lookup.required(c"mimiMoveToTrash")?)
             },
             mimiPostCallback: unsafe {
                 core::mem::transmute::<
@@ -6256,39 +6268,39 @@ impl Api {
                         pfnCallback: PFN_mimiPostedCallback,
                         userData: *mut c_void,
                     ) -> MimiResult,
-                >(find(c"mimiPostCallback")?)
+                >(lookup.required(c"mimiPostCallback")?)
             },
             mimiPostEvent: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(instance: MimiInstance, userData: *mut c_void) -> MimiResult,
-                >(find(c"mimiPostEvent")?)
+                >(lookup.required(c"mimiPostEvent")?)
             },
             mimiPresentWindow: unsafe {
                 core::mem::transmute::<unsafe extern "C" fn(), unsafe extern "C" fn(window: MimiNode) -> MimiResult>(
-                    find(c"mimiPresentWindow")?,
+                    lookup.required(c"mimiPresentWindow")?,
                 )
             },
             mimiPumpEvents: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(instance: MimiInstance, timeoutNs: i64) -> MimiResult,
-                >(find(c"mimiPumpEvents")?)
+                >(lookup.required(c"mimiPumpEvents")?)
             },
             mimiRedraw: unsafe {
                 core::mem::transmute::<unsafe extern "C" fn(), unsafe extern "C" fn(node: MimiNode) -> MimiResult>(
-                    find(c"mimiRedraw")?,
+                    lookup.required(c"mimiRedraw")?,
                 )
             },
             mimiRegisterExtension: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(registrationInfo: *const MimiExtensionRegistrationInfo) -> MimiResult,
-                >(find(c"mimiRegisterExtension")?)
+                >(lookup.required(c"mimiRegisterExtension")?)
             },
             mimiReleaseSurface: unsafe {
                 core::mem::transmute::<unsafe extern "C" fn(), unsafe extern "C" fn(surface: MimiSurface) -> MimiResult>(
-                    find(c"mimiReleaseSurface")?,
+                    lookup.required(c"mimiReleaseSurface")?,
                 )
             },
             mimiRemoveInstanceListener: unsafe {
@@ -6299,17 +6311,17 @@ impl Api {
                         pfnListener: PFN_mimiNodeListener,
                         userData: *mut c_void,
                     ) -> MimiResult,
-                >(find(c"mimiRemoveInstanceListener")?)
+                >(lookup.required(c"mimiRemoveInstanceListener")?)
             },
             mimiRemoveRows: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(node: MimiNode, rowCount: u32, rows: *const MimiRowKey) -> MimiResult,
-                >(find(c"mimiRemoveRows")?)
+                >(lookup.required(c"mimiRemoveRows")?)
             },
             mimiRemoveTray: unsafe {
                 core::mem::transmute::<unsafe extern "C" fn(), unsafe extern "C" fn(instance: MimiInstance) -> MimiResult>(
-                    find(c"mimiRemoveTray")?,
+                    lookup.required(c"mimiRemoveTray")?,
                 )
             },
             mimiRequestClipboardText: unsafe {
@@ -6320,64 +6332,64 @@ impl Api {
                         userData: *mut c_void,
                         request: *mut MimiRequest,
                     ) -> MimiResult,
-                >(find(c"mimiRequestClipboardText")?)
+                >(lookup.required(c"mimiRequestClipboardText")?)
             },
             mimiRequestExit: unsafe {
                 core::mem::transmute::<unsafe extern "C" fn(), unsafe extern "C" fn(instance: MimiInstance) -> MimiResult>(
-                    find(c"mimiRequestExit")?,
+                    lookup.required(c"mimiRequestExit")?,
                 )
             },
             mimiResultToString: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(value: MimiResult, buffer: *mut c_char) -> MimiResult,
-                >(find(c"mimiResultToString")?)
+                >(lookup.required(c"mimiResultToString")?)
             },
             mimiRunInstance: unsafe {
                 core::mem::transmute::<unsafe extern "C" fn(), unsafe extern "C" fn(instance: MimiInstance) -> MimiResult>(
-                    find(c"mimiRunInstance")?,
+                    lookup.required(c"mimiRunInstance")?,
                 )
             },
             mimiScrollIntoView: unsafe {
                 core::mem::transmute::<unsafe extern "C" fn(), unsafe extern "C" fn(node: MimiNode) -> MimiResult>(
-                    find(c"mimiScrollIntoView")?,
+                    lookup.required(c"mimiScrollIntoView")?,
                 )
             },
             mimiScrollTo: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(scrollView: MimiNode, offset: MimiOffset2Df) -> MimiResult,
-                >(find(c"mimiScrollTo")?)
+                >(lookup.required(c"mimiScrollTo")?)
             },
             mimiScrollToRow: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(node: MimiNode, row: MimiRowKey) -> MimiResult,
-                >(find(c"mimiScrollToRow")?)
+                >(lookup.required(c"mimiScrollToRow")?)
             },
             mimiSelectText: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(node: MimiNode, start: u32, end: u32) -> MimiResult,
-                >(find(c"mimiSelectText")?)
+                >(lookup.required(c"mimiSelectText")?)
             },
             mimiSetA11yLabelledBy: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(node: MimiNode, label: MimiNode) -> MimiResult,
-                >(find(c"mimiSetA11yLabelledBy")?)
+                >(lookup.required(c"mimiSetA11yLabelledBy")?)
             },
             mimiSetA11yRole: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(node: MimiNode, role: MimiA11yRole) -> MimiResult,
-                >(find(c"mimiSetA11yRole")?)
+                >(lookup.required(c"mimiSetA11yRole")?)
             },
             mimiSetBoolProperty: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(node: MimiNode, property: MimiBoolProperty, value: MimiBool32) -> MimiResult,
-                >(find(c"mimiSetBoolProperty")?)
+                >(lookup.required(c"mimiSetBoolProperty")?)
             },
             mimiSetClipboardText: unsafe {
                 core::mem::transmute::<
@@ -6388,13 +6400,13 @@ impl Api {
                         userData: *mut c_void,
                         request: *mut MimiRequest,
                     ) -> MimiResult,
-                >(find(c"mimiSetClipboardText")?)
+                >(lookup.required(c"mimiSetClipboardText")?)
             },
             mimiSetColorProperty: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(node: MimiNode, property: MimiColorProperty, value: MimiColor) -> MimiResult,
-                >(find(c"mimiSetColorProperty")?)
+                >(lookup.required(c"mimiSetColorProperty")?)
             },
             mimiSetCursorImage: unsafe {
                 core::mem::transmute::<
@@ -6404,19 +6416,19 @@ impl Api {
                         pixels: *const MimiImagePixels,
                         hotspot: MimiOffset2Df,
                     ) -> MimiResult,
-                >(find(c"mimiSetCursorImage")?)
+                >(lookup.required(c"mimiSetCursorImage")?)
             },
             mimiSetDrawnSize: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(node: MimiNode, size: MimiExtent2Df) -> MimiResult,
-                >(find(c"mimiSetDrawnSize")?)
+                >(lookup.required(c"mimiSetDrawnSize")?)
             },
             mimiSetEnumProperty: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(node: MimiNode, property: MimiEnumProperty, value: i32) -> MimiResult,
-                >(find(c"mimiSetEnumProperty")?)
+                >(lookup.required(c"mimiSetEnumProperty")?)
             },
             mimiSetExtensionLocales: unsafe {
                 core::mem::transmute::<
@@ -6428,43 +6440,43 @@ impl Api {
                         locales: *const MimiLocale,
                         fallbackLanguage: *const c_char,
                     ) -> MimiResult,
-                >(find(c"mimiSetExtensionLocales")?)
+                >(lookup.required(c"mimiSetExtensionLocales")?)
             },
             mimiSetFileDrop: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(node: MimiNode, dropInfo: *const MimiFileDropInfo) -> MimiResult,
-                >(find(c"mimiSetFileDrop")?)
+                >(lookup.required(c"mimiSetFileDrop")?)
             },
             mimiSetImagePixels: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(image: MimiNode, pixels: *const MimiImagePixels) -> MimiResult,
-                >(find(c"mimiSetImagePixels")?)
+                >(lookup.required(c"mimiSetImagePixels")?)
             },
             mimiSetIndexProperty: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(node: MimiNode, property: MimiIndexProperty, index: i32) -> MimiResult,
-                >(find(c"mimiSetIndexProperty")?)
+                >(lookup.required(c"mimiSetIndexProperty")?)
             },
             mimiSetKeys: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(node: MimiNode, keyCount: u32, keys: *const MimiShortcut) -> MimiResult,
-                >(find(c"mimiSetKeys")?)
+                >(lookup.required(c"mimiSetKeys")?)
             },
             mimiSetLanguage: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(instance: MimiInstance, language: *const c_char) -> MimiResult,
-                >(find(c"mimiSetLanguage")?)
+                >(lookup.required(c"mimiSetLanguage")?)
             },
             mimiSetLayout: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(node: MimiNode, layoutInfo: *const MimiLayoutInfo) -> MimiResult,
-                >(find(c"mimiSetLayout")?)
+                >(lookup.required(c"mimiSetLayout")?)
             },
             mimiSetLocales: unsafe {
                 core::mem::transmute::<
@@ -6475,7 +6487,7 @@ impl Api {
                         locales: *const MimiLocale,
                         fallbackLanguage: *const c_char,
                     ) -> MimiResult,
-                >(find(c"mimiSetLocales")?)
+                >(lookup.required(c"mimiSetLocales")?)
             },
             mimiSetMenu: unsafe {
                 core::mem::transmute::<
@@ -6486,7 +6498,7 @@ impl Api {
                         itemCount: u32,
                         items: *const MimiMenuItem,
                     ) -> MimiResult,
-                >(find(c"mimiSetMenu")?)
+                >(lookup.required(c"mimiSetMenu")?)
             },
             mimiSetMenuBar: unsafe {
                 core::mem::transmute::<
@@ -6497,7 +6509,7 @@ impl Api {
                         itemCount: u32,
                         items: *const MimiMenuItem,
                     ) -> MimiResult,
-                >(find(c"mimiSetMenuBar")?)
+                >(lookup.required(c"mimiSetMenuBar")?)
             },
             mimiSetMenuListener: unsafe {
                 core::mem::transmute::<
@@ -6508,31 +6520,31 @@ impl Api {
                         pfnListener: PFN_mimiNodeListener,
                         userData: *mut c_void,
                     ) -> MimiResult,
-                >(find(c"mimiSetMenuListener")?)
+                >(lookup.required(c"mimiSetMenuListener")?)
             },
             mimiSetNodeDebugName: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(node: MimiNode, name: *const c_char) -> MimiResult,
-                >(find(c"mimiSetNodeDebugName")?)
+                >(lookup.required(c"mimiSetNodeDebugName")?)
             },
             mimiSetNodeUserData: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(node: MimiNode, userData: *mut c_void) -> MimiResult,
-                >(find(c"mimiSetNodeUserData")?)
+                >(lookup.required(c"mimiSetNodeUserData")?)
             },
             mimiSetNumberProperty: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(node: MimiNode, property: MimiNumberProperty, value: f64) -> MimiResult,
-                >(find(c"mimiSetNumberProperty")?)
+                >(lookup.required(c"mimiSetNumberProperty")?)
             },
             mimiSetNumberRange: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(node: MimiNode, min: f64, max: f64, step: f64) -> MimiResult,
-                >(find(c"mimiSetNumberRange")?)
+                >(lookup.required(c"mimiSetNumberRange")?)
             },
             mimiSetRequestListener: unsafe {
                 core::mem::transmute::<
@@ -6542,7 +6554,7 @@ impl Api {
                         pfnListener: PFN_mimiNodeListener,
                         userData: *mut c_void,
                     ) -> MimiResult,
-                >(find(c"mimiSetRequestListener")?)
+                >(lookup.required(c"mimiSetRequestListener")?)
             },
             mimiSetRowFiles: unsafe {
                 core::mem::transmute::<
@@ -6553,19 +6565,19 @@ impl Api {
                         rows: *const MimiRowKey,
                         paths: *const *const c_char,
                     ) -> MimiResult,
-                >(find(c"mimiSetRowFiles")?)
+                >(lookup.required(c"mimiSetRowFiles")?)
             },
             mimiSetRowSelection: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(node: MimiNode, rowCount: u32, rows: *const MimiRowKey) -> MimiResult,
-                >(find(c"mimiSetRowSelection")?)
+                >(lookup.required(c"mimiSetRowSelection")?)
             },
             mimiSetRows: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(node: MimiNode, rowCount: u32, rows: *const MimiRowKey) -> MimiResult,
-                >(find(c"mimiSetRows")?)
+                >(lookup.required(c"mimiSetRows")?)
             },
             mimiSetSidebarSections: unsafe {
                 core::mem::transmute::<
@@ -6575,7 +6587,7 @@ impl Api {
                         sectionCount: u32,
                         sections: *const MimiSidebarSection,
                     ) -> MimiResult,
-                >(find(c"mimiSetSidebarSections")?)
+                >(lookup.required(c"mimiSetSidebarSections")?)
             },
             mimiSetStringsProperty: unsafe {
                 core::mem::transmute::<
@@ -6586,7 +6598,7 @@ impl Api {
                         valueCount: u32,
                         values: *const *const c_char,
                     ) -> MimiResult,
-                >(find(c"mimiSetStringsProperty")?)
+                >(lookup.required(c"mimiSetStringsProperty")?)
             },
             mimiSetSuggestions: unsafe {
                 core::mem::transmute::<
@@ -6597,31 +6609,31 @@ impl Api {
                         titles: *const *const c_char,
                         details: *const *const c_char,
                     ) -> MimiResult,
-                >(find(c"mimiSetSuggestions")?)
+                >(lookup.required(c"mimiSetSuggestions")?)
             },
             mimiSetTabIndex: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(node: MimiNode, tabIndex: i32) -> MimiResult,
-                >(find(c"mimiSetTabIndex")?)
+                >(lookup.required(c"mimiSetTabIndex")?)
             },
             mimiSetTableColumnTitle: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(table: MimiNode, column: u32, title: *const c_char) -> MimiResult,
-                >(find(c"mimiSetTableColumnTitle")?)
+                >(lookup.required(c"mimiSetTableColumnTitle")?)
             },
             mimiSetTableSort: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(table: MimiNode, column: u32, order: MimiSortOrder) -> MimiResult,
-                >(find(c"mimiSetTableSort")?)
+                >(lookup.required(c"mimiSetTableSort")?)
             },
             mimiSetTextCursor: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(node: MimiNode, rect: *const MimiRect2Df) -> MimiResult,
-                >(find(c"mimiSetTextCursor")?)
+                >(lookup.required(c"mimiSetTextCursor")?)
             },
             mimiSetTextProperty: unsafe {
                 core::mem::transmute::<
@@ -6631,7 +6643,7 @@ impl Api {
                         property: MimiTextProperty,
                         value: *const c_char,
                     ) -> MimiResult,
-                >(find(c"mimiSetTextProperty")?)
+                >(lookup.required(c"mimiSetTextProperty")?)
             },
             mimiSetTimerListener: unsafe {
                 core::mem::transmute::<
@@ -6641,13 +6653,13 @@ impl Api {
                         pfnListener: PFN_mimiNodeListener,
                         userData: *mut c_void,
                     ) -> MimiResult,
-                >(find(c"mimiSetTimerListener")?)
+                >(lookup.required(c"mimiSetTimerListener")?)
             },
             mimiSetTray: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(instance: MimiInstance, trayInfo: *const MimiTrayInfo) -> MimiResult,
-                >(find(c"mimiSetTray")?)
+                >(lookup.required(c"mimiSetTray")?)
             },
             mimiSetTreeChildren: unsafe {
                 core::mem::transmute::<
@@ -6658,25 +6670,25 @@ impl Api {
                         itemCount: u32,
                         items: *const MimiTreeItem,
                     ) -> MimiResult,
-                >(find(c"mimiSetTreeChildren")?)
+                >(lookup.required(c"mimiSetTreeChildren")?)
             },
             mimiSetTreeExpanded: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(tree: MimiNode, rowCount: u32, rows: *const MimiRowKey) -> MimiResult,
-                >(find(c"mimiSetTreeExpanded")?)
+                >(lookup.required(c"mimiSetTreeExpanded")?)
             },
             mimiSetTreeRoots: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(tree: MimiNode, itemCount: u32, items: *const MimiTreeItem) -> MimiResult,
-                >(find(c"mimiSetTreeRoots")?)
+                >(lookup.required(c"mimiSetTreeRoots")?)
             },
             mimiSetTreeRowLoading: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(tree: MimiNode, row: MimiRowKey, loading: MimiBool32) -> MimiResult,
-                >(find(c"mimiSetTreeRowLoading")?)
+                >(lookup.required(c"mimiSetTreeRowLoading")?)
             },
             mimiSetVectorIcon: unsafe {
                 core::mem::transmute::<
@@ -6686,31 +6698,31 @@ impl Api {
                         pathData: *const c_char,
                         viewBox: *const MimiRect2Df,
                     ) -> MimiResult,
-                >(find(c"mimiSetVectorIcon")?)
+                >(lookup.required(c"mimiSetVectorIcon")?)
             },
             mimiSetWindowFrame: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(window: MimiNode, frame: MimiRect2Df, hasPosition: MimiBool32) -> MimiResult,
-                >(find(c"mimiSetWindowFrame")?)
+                >(lookup.required(c"mimiSetWindowFrame")?)
             },
             mimiSetWindowMinSize: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(window: MimiNode, minSize: MimiExtent2Df) -> MimiResult,
-                >(find(c"mimiSetWindowMinSize")?)
+                >(lookup.required(c"mimiSetWindowMinSize")?)
             },
             mimiSetWindowModal: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(window: MimiNode, owner: MimiNode, modality: MimiModality) -> MimiResult,
-                >(find(c"mimiSetWindowModal")?)
+                >(lookup.required(c"mimiSetWindowModal")?)
             },
             mimiSetWindowSize: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(window: MimiNode, size: MimiExtent2Df) -> MimiResult,
-                >(find(c"mimiSetWindowSize")?)
+                >(lookup.required(c"mimiSetWindowSize")?)
             },
             mimiShowAlert: unsafe {
                 core::mem::transmute::<
@@ -6720,13 +6732,13 @@ impl Api {
                         alertInfo: *const MimiAlertInfo,
                         request: *mut MimiRequest,
                     ) -> MimiResult,
-                >(find(c"mimiShowAlert")?)
+                >(lookup.required(c"mimiShowAlert")?)
             },
             mimiShowFatalError: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(title: *const c_char, message: *const c_char) -> MimiResult,
-                >(find(c"mimiShowFatalError")?)
+                >(lookup.required(c"mimiShowFatalError")?)
             },
             mimiShowNotification: unsafe {
                 core::mem::transmute::<
@@ -6736,7 +6748,7 @@ impl Api {
                         notificationInfo: *const MimiNotificationInfo,
                         request: *mut MimiRequest,
                     ) -> MimiResult,
-                >(find(c"mimiShowNotification")?)
+                >(lookup.required(c"mimiShowNotification")?)
             },
             mimiShowOpenFileDialog: unsafe {
                 core::mem::transmute::<
@@ -6746,7 +6758,7 @@ impl Api {
                         dialogInfo: *const MimiOpenFileDialogInfo,
                         request: *mut MimiRequest,
                     ) -> MimiResult,
-                >(find(c"mimiShowOpenFileDialog")?)
+                >(lookup.required(c"mimiShowOpenFileDialog")?)
             },
             mimiShowSaveFileDialog: unsafe {
                 core::mem::transmute::<
@@ -6756,7 +6768,7 @@ impl Api {
                         dialogInfo: *const MimiSaveFileDialogInfo,
                         request: *mut MimiRequest,
                     ) -> MimiResult,
-                >(find(c"mimiShowSaveFileDialog")?)
+                >(lookup.required(c"mimiShowSaveFileDialog")?)
             },
             mimiSubmitDebugMessage: unsafe {
                 core::mem::transmute::<
@@ -6766,7 +6778,7 @@ impl Api {
                         messageSeverity: MimiDebugMessageSeverityFlags,
                         callbackData: *const MimiDebugMessengerCallbackData,
                     ) -> MimiResult,
-                >(find(c"mimiSubmitDebugMessage")?)
+                >(lookup.required(c"mimiSubmitDebugMessage")?)
             },
             mimiTranslate: unsafe {
                 core::mem::transmute::<
@@ -6780,7 +6792,7 @@ impl Api {
                         textCountOutput: *mut u32,
                         text: *mut c_char,
                     ) -> MimiResult,
-                >(find(c"mimiTranslate")?)
+                >(lookup.required(c"mimiTranslate")?)
             },
             mimiTranslateExtension: unsafe {
                 core::mem::transmute::<
@@ -6795,13 +6807,13 @@ impl Api {
                         textCountOutput: *mut u32,
                         text: *mut c_char,
                     ) -> MimiResult,
-                >(find(c"mimiTranslateExtension")?)
+                >(lookup.required(c"mimiTranslateExtension")?)
             },
             mimiWithdrawNotification: unsafe {
                 core::mem::transmute::<
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(instance: MimiInstance, id: *const c_char) -> MimiResult,
-                >(find(c"mimiWithdrawNotification")?)
+                >(lookup.required(c"mimiWithdrawNotification")?)
             },
         })
     }
