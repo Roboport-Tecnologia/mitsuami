@@ -303,6 +303,31 @@ mod checks {
         f.ui.core().tick();
     }
 
+    /// A path with a NUL in it is refused: Windows would read it cut at the
+    /// NUL, and recycle (or launch) the folder it names, not the file.
+    pub fn a_path_with_a_nul_is_refused(f: &Fixture) {
+        let folder = std::env::temp_dir().join(format!("mitsuami-nul-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("kept.txt"), "kept").unwrap();
+        let mut cut = folder.clone().into_os_string();
+        cut.push("\0junk.txt");
+        let answers = Rc::new(RefCell::new((None, None)));
+        let (a, b) = (answers.clone(), answers.clone());
+        let trash = f.ui.trash(None, vec![cut.clone().into()]);
+        let launch = f.ui.launch(None, mitsuami_core::services::Launch::Path(cut.into()));
+        f.ui.spawn_local(async move { a.borrow_mut().0 = Some(trash.await) });
+        f.ui.spawn_local(async move { b.borrow_mut().1 = Some(launch.await) });
+        pump_until(&f.ui, "the answers", || {
+            let answers = answers.borrow();
+            answers.0.is_some() && answers.1.is_some()
+        });
+        let (trashed, launched) = answers.borrow().clone();
+        assert!(matches!(trashed, Some(Err(_))), "{trashed:?}");
+        assert!(matches!(launched, Some(Err(_))), "{launched:?}");
+        assert!(folder.join("kept.txt").exists(), "the folder went");
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
     /// The file dialog's top-level window, owned by our process.
     fn file_dialog() -> Option<w::HWND> {
         unsafe extern "system" fn visit(hwnd: w::HWND, found: w::LPARAM) -> windows_core::BOOL {
@@ -402,13 +427,14 @@ fn main() {
     use std::panic::{AssertUnwindSafe, catch_unwind};
 
     type Check = (&'static str, fn(&checks::Fixture));
-    let checks: [Check; 10] = [
+    let checks: [Check; 11] = [
         ("clipboard_round_trips", checks::clipboard_round_trips),
         ("menus_are_installed_and_activate", checks::menus_are_installed_and_activate),
         ("window_menus_nest_and_check", checks::window_menus_nest_and_check),
         ("dialogs_show_only_their_own_menus", checks::dialogs_show_only_their_own_menus),
         ("alerts_are_answered_through_their_dialog", checks::alerts_are_answered_through_their_dialog),
         ("an_alert_that_cant_show_lets_the_next_one", checks::an_alert_that_cant_show_lets_the_next_one),
+        ("a_path_with_a_nul_is_refused", checks::a_path_with_a_nul_is_refused),
         ("open_pickers_report_cancellation", checks::open_pickers_report_cancellation),
         ("dialogs_close_with_their_window", checks::dialogs_close_with_their_window),
         ("dialogs_no_one_awaits_close", checks::dialogs_no_one_awaits_close),

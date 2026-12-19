@@ -93,7 +93,7 @@ fn read(path: &Path, pixels: i32, thumbnail: bool) -> Option<ShellImage> {
     // The shell parses only backslashes, which Rust's paths needn't have
     // (`dir.join("tests/assets")`): made absolute, they do.
     let path = std::path::absolute(path).ok()?;
-    let name = HSTRING::from(path.as_os_str());
+    let name = crate::win32_path(&path)?;
     let mut raw = std::ptr::null_mut();
     unsafe {
         w::SHCreateItemFromParsingName(
@@ -121,7 +121,7 @@ fn read(path: &Path, pixels: i32, thumbnail: bool) -> Option<ShellImage> {
 /// (32) icon, whichever is the closer one at least as large; XAML scales
 /// it to the square.
 fn read_by_name(path: &Path, folder: bool, pixels: i32) -> Option<ShellImage> {
-    let name = HSTRING::from(path.file_name().unwrap_or(path.as_os_str()));
+    let name = crate::win32_path(Path::new(path.file_name().unwrap_or(path.as_os_str())))?;
     let attributes = if folder { w::FILE_ATTRIBUTE_DIRECTORY } else { w::FILE_ATTRIBUTE_NORMAL };
     let size = if pixels <= 16 { w::SHGFI_SMALLICON } else { w::SHGFI_LARGEICON };
     let mut info = w::SHFILEINFOW::default();

@@ -375,7 +375,10 @@ impl Services for WinUiServices {
             // scheme (`ms-settings:x`, `search-ms:…`) as a URL, where AppKit
             // and GTK open the file under the working directory.
             Launch::Path(path) => match std::path::absolute(path) {
-                Ok(path) => path.as_os_str().into(),
+                Ok(path) => match crate::win32_path(&path) {
+                    Some(path) => path,
+                    None => return reply(Err(ServiceError::Failed("the path has a NUL in it".into()))),
+                },
                 Err(error) => return reply(Err(ServiceError::Failed(error.to_string()))),
             },
             Launch::Url(url) if refused(url) => return reply(Err(ServiceError::Unavailable)),
@@ -497,7 +500,7 @@ fn recycle(owner: Option<w::HWND>, paths: &[PathBuf]) -> Result<(), ServiceError
             let mut raw = std::ptr::null_mut();
             // The shell parses only absolute paths with backslashes.
             let path = std::path::absolute(path).map_err(|e| ServiceError::Failed(e.to_string()))?;
-            let name = HSTRING::from(path.as_os_str());
+            let name = crate::win32_path(&path).ok_or_else(|| ServiceError::Failed("a path has a NUL in it".into()))?;
             w::SHCreateItemFromParsingName(
                 windows_core::PCWSTR(name.as_ptr()),
                 std::ptr::null_mut(),

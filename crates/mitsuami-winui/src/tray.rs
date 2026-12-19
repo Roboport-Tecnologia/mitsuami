@@ -304,7 +304,9 @@ fn load_icon(icon: Option<&AppIcon>, dark: bool) -> (w::HICON, bool) {
     let dpi = unsafe { w::GetDpiForSystem() };
     let size = unsafe { w::GetSystemMetricsForDpi(w::SM_CXSMICON, dpi) };
     let loaded = match icon.and_then(|icon| icon.image_for(dark)) {
-        Some(AppIcon::File(path)) if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("ico")) => {
+        Some(AppIcon::File(path))
+            if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("ico")) && crate::win32_path(path).is_some() =>
+        {
             let path = HSTRING::from(path.as_os_str());
             unsafe {
                 w::LoadImageW(

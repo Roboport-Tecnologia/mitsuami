@@ -108,6 +108,15 @@ pub use tweak::{
     ItemAnimations, Tweakable, remove_item_animations, tweak, tweak_any, tweak_with, without_item_animations,
 };
 
+/// A path as Win32 takes it, NUL-terminated: `None` for one with a NUL in
+/// it, which Windows would read cut there, as another path (a folder's,
+/// for a file in it the app meant to recycle; `app.exe` for `app.exe\0.txt`).
+#[cfg(all(windows, target_env = "msvc"))]
+pub(crate) fn win32_path(path: &std::path::Path) -> Option<windows_core::HSTRING> {
+    use std::os::windows::ffi::OsStrExt;
+    (!path.as_os_str().encode_wide().any(|c| c == 0)).then(|| path.as_os_str().into())
+}
+
 // What native renders and native views are written with, at the versions
 // the backend uses: `cast`, `Result`, event revokers, and collections to
 // fill an `ItemsSource` with.
