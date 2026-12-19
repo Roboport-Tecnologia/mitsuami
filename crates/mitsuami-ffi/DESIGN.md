@@ -675,9 +675,14 @@ its own:
   and writable by its owner alone. On Windows that's left to the
   folder's access list, as it is for the DLLs beside it: making
   `mitsuami\extensions` takes write access to the DLL's own folder,
-  where the DLLs could be replaced anyway. A folder of
-  `MIMI_EXTENSION_PATH` is trusted as given there, as Windows trusts
-  `PATH`'s folders.
+  where the DLLs could be replaced anyway. So an installer must put the
+  library where only administrators write, as `Program Files` is: a
+  folder made under a drive's root inherits write access for every
+  signed-in user (Meson's default prefix there is `C:\`, which puts
+  plug-ins in `C:\bin\mitsuami\extensions`), and then any of them can
+  plant a DLL that every mitsuami app, an elevated one too, loads.
+  libmitsuami's packaging says so. A folder of `MIMI_EXTENSION_PATH` is
+  trusted as given there, as Windows trusts `PATH`'s folders.
 - On Windows, a plug-in's own DLLs load from its folder, the app's and
   System32, never the current folder or `PATH`
   (`LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS`):
