@@ -889,7 +889,12 @@ impl ListIvars {
     fn expanded(&self, notification: &NSNotification, open: bool) {
         let Some(outline) = notification.object().and_then(|o| o.downcast::<NSOutlineView>().ok()) else { return };
         let item = notification.userInfo().and_then(|info| info.objectForKey(&NSString::from_str("NSObject")));
-        self.sync_rows(&outline);
+        // The backend's own opening (`set_tree_rows`) syncs once it's done:
+        // each row it opens comes here, and syncing each would read every
+        // row again.
+        if !self.data.borrow().expanding {
+            self.sync_rows(&outline);
+        }
         let stale = {
             let mut data = self.data.borrow_mut();
             data.laying_out = data.laying_out.saturating_sub(1);
@@ -1558,8 +1563,14 @@ impl List {
     pub(crate) fn set_tree_loading(&self, rows: &[RowKey]) {
         let Some(outline) = &self.outline else { return };
         let loading: HashSet<RowKey> = rows.iter().copied().collect();
-        self.data.borrow_mut().loading = Some(loading.clone());
-        for row in 0..outline.numberOfRows() {
+        // The row views there are: rows without one get their spinner when
+        // they're shown (`didAddRowView:`).
+        let shown: Vec<NSInteger> = {
+            let mut data = self.data.borrow_mut();
+            data.loading = Some(loading.clone());
+            data.row_views.values().filter_map(|key| data.index.get(key)).map(|&row| row as NSInteger).collect()
+        };
+        for row in shown {
             let (Some(key), Some(row_view)) = (
                 outline.itemAtRow(row).and_then(|item| item_key(&item)),
                 outline.rowViewAtRow_makeIfNecessary(row, false),
@@ -1677,7 +1688,9 @@ impl List {
             rows.splice(at..end, insert.iter().copied());
             return self.set_rows(rows);
         }
-        let selected = self.selected();
+        // Only rows taken out can leave the selection: one that removes
+        // nothing doesn't read it back.
+        let selected = if end > at { self.selected() } else { Vec::new() };
         {
             let mut data = self.data.borrow_mut();
             let data = &mut *data;
@@ -1688,8 +1701,11 @@ impl List {
                 data.bare_heights.remove(key);
                 data.answered.remove(key);
             }
-            if !gone.is_empty() {
-                data.cell_heights.retain(|(key, _), _| !gone.contains(key));
+            // Each gone row's cells, not a walk over every cell measured.
+            for key in &gone {
+                for column in 0..data.columns.len() {
+                    data.cell_heights.remove(&(*key, column));
+                }
             }
             let moved_to = if insert.len() == end - at { at + insert.len() } else { data.rows.len() };
             for (i, key) in data.rows[at..moved_to].iter().enumerate() {
@@ -1937,6 +1953,8 @@ impl List {
     pub(crate) fn set_columns(&self, mtm: MainThreadMarker, columns: &[ColumnData]) {
         let sort = sort_of(&self.table);
         self.data.borrow_mut().muted = true;
+        // Cells' heights are by column: those past the new ones go.
+        self.data.borrow_mut().cell_heights.retain(|(_, column), _| *column < columns.len());
         // A copy: the table's array is the one removing changes.
         let old: Vec<_> = self.table.tableColumns().iter().collect();
         for column in old {
