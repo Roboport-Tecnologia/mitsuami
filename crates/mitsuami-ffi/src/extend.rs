@@ -204,6 +204,19 @@ pub(crate) fn all() -> Vec<&'static Extension> {
     all
 }
 
+/// The function `name` of the first of the library's extensions in
+/// `enabled` that has it, as [`all`] orders them, read where they're kept:
+/// every extension call a wrapper makes looks one up.
+pub(crate) fn function(enabled: &[&'static str], name: &str) -> Option<VoidFunction> {
+    let find = |e: &Extension| {
+        enabled.contains(&e.name).then(|| e.functions.iter().find(|f| f.name == name).map(|f| f.pointer)).flatten()
+    };
+    if let Some(found) = listed().find_map(find) {
+        return Some(found);
+    }
+    REGISTERED.lock().unwrap_or_else(|e| e.into_inner()).iter().find_map(|e| find(e))
+}
+
 /// An error if two of the library's extensions share a name or a number:
 /// the first would shadow the other's functions and kinds. The library's
 /// list is wrong, so no instance is made.

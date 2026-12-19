@@ -250,6 +250,17 @@ pub unsafe extern "C" fn mimiEnumerateInstanceExtensionProperties(
 /// it to the function's own `PFN_`.
 pub type PFN_mimiVoidFunction = Option<unsafe extern "C" fn()>;
 
+/// The core function `name`, and whether it needs no instance, found in a
+/// map made once.
+fn core_function(name: &str) -> Option<(bool, extend::VoidFunction)> {
+    static BY_NAME: std::sync::OnceLock<std::collections::HashMap<&'static str, (bool, extend::VoidFunction)>> =
+        std::sync::OnceLock::new();
+    BY_NAME
+        .get_or_init(|| commands::COMMANDS.iter().map(|(global, f)| (f.name, (*global, f.pointer))).collect())
+        .get(name)
+        .copied()
+}
+
 /// A function by name (`"mimiCreateNode"`, `"mimiCreateChartACME"`), for
 /// bindings that load the library at run time, and for extensions'
 /// functions, which a library may not have: cast it to the function's own
@@ -277,13 +288,21 @@ pub unsafe extern "C" fn mimiGetInstanceProcAddr(
     api("mimiGetInstanceProcAddr", &[("instance", instance.0)], || {
         let out = unsafe { out_ref(function, "function")? };
         *out = None;
-        let name = unsafe { text(name, "name")? };
-        let enabled: Vec<&'static str> = if instance.0 == 0 {
-            Vec::new()
-        } else {
+        // Read in place: wrappers look a function up on every call.
+        let name =
+            std::str::from_utf8(unsafe { bytes(name) }).map_err(|_| Error::of("name", "utf8", "name isn't UTF-8"))?;
+        let core = core_function(name).filter(|(global, _)| *global || instance.0 != 0).map(|(_, f)| f);
+        // The instance is checked even for a core function; its extensions
+        // are searched only for a name the core hasn't.
+        let mut theirs = None;
+        if instance.0 != 0 {
             let shared = SHARED.lock().map_err(|_| Error::new(MIMI_ERROR_RUNTIME_FAILURE, "internal", "poisoned"))?;
             match &*shared {
-                Some(s) if s.instance == instance.0 => s.enabled.clone(),
+                Some(s) if s.instance == instance.0 => {
+                    if core.is_none() {
+                        theirs = extend::function(&s.enabled, name);
+                    }
+                }
                 _ => {
                     return Err(Error::new(
                         MIMI_ERROR_HANDLE_INVALID,
@@ -292,20 +311,8 @@ pub unsafe extern "C" fn mimiGetInstanceProcAddr(
                     ));
                 }
             }
-        };
-        let core = commands::COMMANDS
-            .iter()
-            .find(|(global, f)| f.name == name && (*global || instance.0 != 0))
-            .map(|(_, f)| f.pointer);
-        let extension = || {
-            extend::all()
-                .iter()
-                .filter(|e| enabled.contains(&e.name))
-                .flat_map(|e| e.functions)
-                .find(|f| f.name == name)
-                .map(|f| f.pointer)
-        };
-        let found = core.or_else(extension).ok_or_else(|| {
+        }
+        let found = core.or(theirs).ok_or_else(|| {
             Error::new(
                 MIMI_ERROR_FUNCTION_UNSUPPORTED,
                 "unsupported",
