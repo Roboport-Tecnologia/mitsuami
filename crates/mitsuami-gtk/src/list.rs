@@ -446,7 +446,7 @@ fn drag_source(data: &Rc<RefCell<Data>>, id: NodeId, cell: &gtk::Widget) {
         let key = data.cells.iter().find(|(_, c)| **c == cell).map(|((key, _), _)| *key)?;
         let model = view_model(&cell);
         let files = dragged(&data, key, model.as_ref());
-        let files: Vec<gio::File> = files.iter().map(gio::File::for_path).collect();
+        let files: Vec<gio::File> = files.iter().filter_map(|f| crate::services::gio_file(f)).collect();
         let mut providers = Vec::new();
         if !files.is_empty() {
             providers.push(gdk::ContentProvider::for_value(&gdk::FileList::from_array(&files).to_value()));

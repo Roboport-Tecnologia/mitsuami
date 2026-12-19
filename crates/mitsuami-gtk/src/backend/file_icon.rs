@@ -54,12 +54,13 @@ pub(super) fn show(
 ) -> Option<gio::Cancellable> {
     // Not the last file's icon while this one's is read.
     image.clear();
-    let path = path?;
+    // A path no file has shows no icon of a file.
+    let file = crate::services::gio_file(path?)?;
     let cancellable = gio::Cancellable::new();
     let pending = Pending::new(loads);
     let (weak, current) = (image.downgrade(), cancellable.clone());
     let attributes = "standard::icon,thumbnail::path,thumbnail::is-valid";
-    gio::File::for_path(path).query_info_async(
+    file.query_info_async(
         attributes,
         gio::FileQueryInfoFlags::NONE,
         glib::Priority::DEFAULT,
@@ -99,6 +100,9 @@ pub(super) fn show_by_name(image: &gtk::Image, path: Option<&Path>, lookup: File
     let content_type = match (lookup, path) {
         (FileLookup::Folder, _) => glib::GString::from("inode/directory"),
         (_, None) => return image.clear(),
+        // A name with a NUL names no type, and glib's conversion panics
+        // on it: a plain file's icon.
+        (_, Some(path)) if path.as_os_str().as_bytes().contains(&0) => glib::GString::from("application/octet-stream"),
         (_, Some(path)) => {
             let name = path.file_name().unwrap_or(path.as_os_str());
             gio::content_type_guess(Some(name), None::<&[u8]>).0

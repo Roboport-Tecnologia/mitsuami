@@ -950,11 +950,21 @@ fn path(file: &gio::File) -> Option<PathBuf> {
     file.path()
 }
 
+/// GIO's file at `path`, or none for a path with a NUL, which no file has
+/// and which glib's conversion panics on: the Rust API takes any path.
+pub(crate) fn gio_file(path: &std::path::Path) -> Option<gio::File> {
+    use std::os::unix::ffi::OsStrExt;
+    (!path.as_os_str().as_bytes().contains(&0)).then(|| gio::File::for_path(path))
+}
+
 /// Trashes the items one after another with GIO, as Nautilus does, so its
 /// Restore finds them. `paths` is in reverse, the next one last.
 fn trash_each(mut paths: Vec<PathBuf>, reply: Reply<Result<(), ServiceError>>) {
     let Some(path) = paths.pop() else { return reply(Ok(())) };
-    gio::File::for_path(path).trash_async(glib::Priority::DEFAULT, None::<&gio::Cancellable>, move |result| {
+    let Some(file) = gio_file(&path) else {
+        return reply(Err(ServiceError::Failed(format!("{} names no file", path.display()))));
+    };
+    file.trash_async(glib::Priority::DEFAULT, None::<&gio::Cancellable>, move |result| {
         match result {
             Ok(()) => trash_each(paths, reply),
             // A disk without a trash (some network and removable ones).
@@ -1076,7 +1086,10 @@ impl Services for GtkServices {
     fn launch(&mut self, parent: Option<NodeId>, target: &Launch, reply: Reply<Result<(), ServiceError>>) {
         let window = dialog_parent(&self.backend, parent).map(|(_, window)| window);
         let uri = match target {
-            Launch::Path(path) => gio::File::for_path(path).uri().to_string(),
+            Launch::Path(path) => match gio_file(path) {
+                Some(file) => file.uri().to_string(),
+                None => return reply(Err(ServiceError::Failed(format!("{} names no file", path.display())))),
+            },
             Launch::Url(url) => url.clone(),
         };
         // For startup notification, as GTK's launchers do.
@@ -1165,7 +1178,7 @@ fn ask(window: Option<gtk::Window>, target: &Launch, reply: Reply<Result<(), Ser
     let cancellable = None::<&gio::Cancellable>;
     match target {
         Launch::Path(path) => {
-            gtk::FileLauncher::new(Some(&gio::File::for_path(path))).launch(window.as_ref(), cancellable, done)
+            gtk::FileLauncher::new(gio_file(path).as_ref()).launch(window.as_ref(), cancellable, done)
         }
         Launch::Url(url) => gtk::UriLauncher::new(url).launch(window.as_ref(), cancellable, done),
     }

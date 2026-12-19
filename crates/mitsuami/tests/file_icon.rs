@@ -200,8 +200,18 @@ async fn an_empty_path_shows_an_icon(app: TestApp) {
 /// string carry).
 #[mitsuami_test::test(core)]
 async fn a_path_with_a_nul_shows_an_icon(app: TestApp) {
-    app.mount(move || FileIcon::new(std::path::PathBuf::from("a\0b.png")).label("Nul").icon_size(32.0).thumbnail(true));
+    app.mount(move || {
+        Row::new()
+            .child(FileIcon::new(std::path::PathBuf::from("a\0b.png")).label("Nul").icon_size(32.0).thumbnail(true))
+            .child(
+                FileIcon::new(std::path::PathBuf::from("a\0b.png"))
+                    .label("Nul by name")
+                    .icon_size(32.0)
+                    .lookup(FileLookup::FileName),
+            )
+    });
     app.expect(icon("Nul")).to_be_visible().await;
+    app.expect(icon("Nul by name")).to_be_visible().await;
 }
 
 /// With a thumbnail, a picture shows what's in it (blue and red), where
