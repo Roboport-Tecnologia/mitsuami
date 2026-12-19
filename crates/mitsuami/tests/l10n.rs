@@ -158,6 +158,15 @@ async fn mitsuamis_own_numbers_are_intls(_app: TestApp) {
         number(1.4, NumberFormat { style: currency("USD"), maximum_fraction_digits: Some(0), ..Default::default() }),
         "$1"
     );
+    // What isn't a number keeps its percent and currency, and a percent
+    // past what a number holds is one of them.
+    let percent = NumberFormat { style: NumberStyle::Percent, ..Default::default() };
+    assert_eq!(number(f64::INFINITY, percent.clone()), "∞%");
+    assert_eq!(number(1e307, percent.clone()), "∞%");
+    assert_eq!(number(-1e307, percent.clone()), "-∞%");
+    assert_eq!(number(f64::NAN, percent), "NaN%");
+    assert_eq!(number(f64::NEG_INFINITY, NumberFormat { style: currency("USD"), ..Default::default() }), "-$∞");
+    assert_eq!(number(f64::INFINITY, NumberFormat::default()), "∞");
 }
 
 /// Arguments that are signals are tracked: the text follows them.

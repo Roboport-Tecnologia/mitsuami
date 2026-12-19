@@ -279,28 +279,29 @@ pub fn basic_number(value: f64, format: &NumberFormat) -> String {
 /// `value` written with a region's symbols, the digits as
 /// `Intl.NumberFormat` rounds them.
 pub fn format_number_with(value: f64, format: &NumberFormat, symbols: &NumberSymbols) -> String {
-    if !value.is_finite() {
-        return if value.is_nan() {
-            "NaN".into()
-        } else if value > 0.0 {
-            "∞".into()
-        } else {
-            "-∞".into()
-        };
-    }
+    // Scaled first: a percent of a huge number is past what an f64 holds.
     let scaled = if format.style == NumberStyle::Percent { value * 100.0 } else { value };
-    let digits = digits(scaled.abs(), format);
-    let (int, frac) = match digits.split_once('.') {
-        Some((i, f)) => (i.to_string(), Some(f.to_string())),
-        None => (digits, None),
+    // What isn't a number keeps the format's sign, percent and currency,
+    // as `Intl.NumberFormat` writes "∞%" and "$∞".
+    let (out, negative) = if scaled.is_nan() {
+        ("NaN".to_string(), false)
+    } else if scaled.is_infinite() {
+        ("∞".to_string(), scaled < 0.0)
+    } else {
+        let digits = digits(scaled.abs(), format);
+        let (int, frac) = match digits.split_once('.') {
+            Some((i, f)) => (i.to_string(), Some(f.to_string())),
+            None => (digits, None),
+        };
+        let int = format!("{int:0>width$}", width = format.minimum_integer_digits.unwrap_or(1));
+        let mut out = if format.grouping { group(&int, symbols) } else { int };
+        if let Some(frac) = frac {
+            out.push_str(&symbols.decimal);
+            out.push_str(&frac);
+        }
+        let negative = scaled < 0.0 && out.chars().any(|c| c.is_ascii_digit() && c != '0');
+        (out, negative)
     };
-    let int = format!("{int:0>width$}", width = format.minimum_integer_digits.unwrap_or(1));
-    let mut out = if format.grouping { group(&int, symbols) } else { int };
-    if let Some(frac) = frac {
-        out.push_str(&symbols.decimal);
-        out.push_str(&frac);
-    }
-    let negative = scaled < 0.0 && out.chars().any(|c| c.is_ascii_digit() && c != '0');
     let sign = if negative { "-" } else { "" };
     match &format.style {
         NumberStyle::Decimal => format!("{sign}{out}"),
