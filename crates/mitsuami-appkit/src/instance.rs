@@ -113,8 +113,11 @@ fn user_dir() -> Option<PathBuf> {
 /// The socket a single-instance app listens on. A socket's path holds 104
 /// bytes, so a long id is hashed.
 fn socket_path(dir: &std::path::Path, id: &str) -> PathBuf {
+    // An id that isn't a plain file name (a `/` in it, a leading `.`) would
+    // put the socket outside the private folder: it's hashed, as a long one is.
+    let plain = !id.is_empty() && !id.contains('/') && !id.starts_with('.');
     let path = dir.join(format!("{id}.instance"));
-    if path.as_os_str().len() < 100 { path } else { dir.join(format!("mitsuami-{:016x}.instance", fnv(id))) }
+    if plain && path.as_os_str().len() < 100 { path } else { dir.join(format!("mitsuami-{:016x}.instance", fnv(id))) }
 }
 
 /// FNV-1a, the same in every build.
