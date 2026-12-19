@@ -188,8 +188,9 @@ async fn by_name_shows_the_icon_of_a_file_that_isnt_there(app: TestApp) {
 }
 
 /// An empty path shows an icon and no thumbnail: AppKit's file URL is nil
-/// for it, which objc2 took for a crash.
-#[mitsuami_test::test]
+/// for it, which objc2 took for a crash. The core's only: the C API
+/// refuses a path that names nothing (`MIMI_TEXT_PROPERTY_FILE`).
+#[mitsuami_test::test(core)]
 async fn an_empty_path_shows_an_icon(app: TestApp) {
     app.mount(move || FileIcon::new(std::path::PathBuf::new()).label("Empty").icon_size(32.0).thumbnail(true));
     app.expect(icon("Empty")).to_be_visible().await;
