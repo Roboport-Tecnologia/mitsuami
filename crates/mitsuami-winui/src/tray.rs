@@ -209,7 +209,7 @@ impl State {
         }
         // The tooltip, else the title: it's what Narrator reads too.
         let tip = if self.data.tooltip.is_empty() { &self.data.title } else { &self.data.tooltip };
-        for (slot, unit) in data.szTip.iter_mut().zip(tip.encode_utf16().take(127)) {
+        for (slot, unit) in data.szTip.iter_mut().zip(tip_units(tip)) {
             *slot = unit;
         }
         data
@@ -294,6 +294,20 @@ pub(crate) fn shutdown() {
     if let Some(state) = STATE.with(|s| s.borrow_mut().take()) {
         state.remove();
     }
+}
+
+/// A tooltip's UTF-16, as much as fits in `szTip` (127 units and its NUL)
+/// in whole characters: cut inside a surrogate pair, the tooltip ended in a
+/// broken one.
+fn tip_units(tip: &str) -> Vec<u16> {
+    let mut units = Vec::with_capacity(127);
+    for c in tip.chars() {
+        if units.len() + c.len_utf16() > 127 {
+            break;
+        }
+        units.extend(c.encode_utf16(&mut [0; 2]).iter());
+    }
+    units
 }
 
 /// The small icon's size for the system's DPI, for the taskbar's theme: an
