@@ -197,8 +197,11 @@ impl App {
     /// turned by the host's code through [`Embedded::pump`]. It returns
     /// once the windows are made; `ended` is called when the app is done
     /// (its last window closed, or [`Ui::quit`]), and dropping the
-    /// `Embedded` closes what's left. `None` where the platform's loop
-    /// can't be the host's (WinUI's is its own).
+    /// `Embedded` closes what's left. `ended` may come on a later turn of
+    /// the loop, after the host dropped the `Embedded` (AppKit calls it
+    /// from a turn of its own), so it mustn't count on what the host
+    /// let go of. `None` where the platform's loop can't be the host's
+    /// (WinUI's is its own).
     ///
     /// # Panics
     /// With [`App::single_instance`]: the host's application is the
