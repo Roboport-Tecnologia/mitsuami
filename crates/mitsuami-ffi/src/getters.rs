@@ -285,10 +285,7 @@ pub unsafe extern "C" fn mimiGetEnumProperty(
         kinds::node("mimiGetEnumProperty", "node", node)?;
         let out = unsafe { out_ref(value, "value")? };
         let (ui, id) = crate::node(node)?;
-        // The setter's own table, read the other way: each value the
-        // property takes, and what it sets. Enums' values are small.
-        let takes: Vec<(i32, EnumTarget)> =
-            (0..64).filter_map(|v| enum_target(property, v).ok().map(|target| (v, target))).collect();
+        let takes = enum_values(property);
         let Some((_, first)) = takes.first() else {
             return Err(unknown("property", property, "MimiEnumProperty"));
         };
@@ -313,6 +310,30 @@ pub unsafe extern "C" fn mimiGetEnumProperty(
         unsafe { say_set(set, has.is_some()) };
         Ok(())
     })
+}
+
+/// Each value an enum property takes, and what it sets.
+type EnumValues = std::rc::Rc<Vec<(i32, EnumTarget)>>;
+
+/// The setter's own table, read the other way: each value `property`
+/// takes, and what it sets. Made once per property and thread, as a set
+/// reads first: trying every value each time cost a getter 25 times the
+/// others'. Enums' values are small.
+fn enum_values(property: MimiEnumProperty) -> EnumValues {
+    thread_local! {
+        static VALUES: RefCell<HashMap<MimiEnumProperty, EnumValues>> = RefCell::default();
+    }
+    if let Some(known) = VALUES.with(|v| v.borrow().get(&property).cloned()) {
+        return known;
+    }
+    let takes: Vec<(i32, EnumTarget)> =
+        (0..64).filter_map(|v| enum_target(property, v).ok().map(|target| (v, target))).collect();
+    let takes = std::rc::Rc::new(takes);
+    // Only a property there is: an app's unknown ones aren't kept.
+    if !takes.is_empty() {
+        VALUES.with(|v| v.borrow_mut().insert(property, takes.clone()));
+    }
+    takes
 }
 
 fn align_value(takes: &[(i32, EnumTarget)], align: Option<TextAlign>) -> Option<i32> {
