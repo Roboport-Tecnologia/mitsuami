@@ -534,6 +534,36 @@ async fn keeps_its_lock_while_its_tab_s_page_isn_t_shown(app: TestApp) {
     app.settle().await;
 }
 
+/// Two surfaces in the active window can each be locked, and one letting
+/// go leaves the other's lock. On AppKit both share the mice's raw motion
+/// handlers (`GCMouse`), which the last lock to go clears; tests can't read
+/// those back, nor move a mouse GameController sees.
+#[mitsuami_test::test]
+async fn one_lock_letting_go_leaves_another(app: TestApp) {
+    let (a, b) = (signal(true), signal(true));
+    let (_log_a, on_a) = input_log();
+    let (_log_b, on_b) = input_log();
+    app.mount(move || {
+        Column::new().children((
+            GpuSurface::new().label("A").size(100.px(), 60.px()).on_input(on_a).pointer_lock(a),
+            GpuSurface::new().label("B").size(100.px(), 60.px()).on_input(on_b).pointer_lock(b),
+        ))
+    });
+    app.settle().await;
+    let shows = |app: &TestApp, label: &str, lock: Signal<bool>| {
+        app.get(by_role(Role::Image, label)).native_state().props.contains(&Prop::PointerLock(lock.get_untracked()))
+    };
+    assert!(shows(&app, "A", a) && shows(&app, "B", b));
+    let b_held = b.get_untracked();
+
+    a.set(false);
+    app.settle().await;
+    assert!(shows(&app, "A", a) && shows(&app, "B", b));
+    assert_eq!(b.get_untracked(), b_held, "B keeps what it had");
+    b.set(false);
+    app.settle().await;
+}
+
 #[mitsuami_test::test]
 async fn reads_as_an_image_named_by_its_label(app: TestApp) {
     app.mount(|| Column::new().child(GpuSurface::new().label("Screen").size(64.px(), 64.px())));

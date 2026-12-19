@@ -62,6 +62,36 @@ use objc2_game_controller::{GCMouse, GCMouseDidConnectNotification, GCMouseInput
 
 use crate::classes::zero_rect;
 
+/// The mice's raw motion, the app's: GameController gives each mouse one
+/// handler. The surfaces locked, oldest first, and the observer that
+/// watches mice connecting while any is.
+#[derive(Default)]
+struct Mice {
+    locked: Vec<Weak<SurfaceView>>,
+    observer: Option<Observer>,
+}
+
+thread_local! {
+    static MICE: RefCell<Mice> = RefCell::default();
+}
+
+/// Sends a mouse's raw motion to the last surface locked that still is.
+fn watch_mouse(mouse: &GCMouse) {
+    let Some(input) = (unsafe { mouse.mouseInput() }) else { return };
+    let handler = RcBlock::new(move |_: NonNull<GCMouseInput>, dx: f32, dy: f32| {
+        if MainThreadMarker::new().is_none() {
+            return;
+        }
+        let view = MICE.with(|mice| {
+            mice.borrow().locked.iter().rev().filter_map(Weak::load).find(|view| view.ivars().locked.get())
+        });
+        if let Some(view) = view {
+            view.emit(SurfaceInput::RawMotion { dx, dy: -dy });
+        }
+    });
+    unsafe { input.setMouseMovedHandler(RcBlock::as_ptr(&handler)) };
+}
+
 #[repr(C)]
 struct CGPoint {
     x: f64,
@@ -167,8 +197,6 @@ pub(crate) struct SurfaceIvars {
     grab: Cell<Option<Grab>>,
     /// Ends the lock and the grab when the window stops being the key one.
     resign_observer: RefCell<Option<Observer>>,
-    /// While locked: mice that connect get the raw motion handler too.
-    mouse_observer: RefCell<Option<Observer>>,
     /// Lets go of the keys down when the window stops being the key one,
     /// while it's the first responder.
     key_observer: RefCell<Option<Observer>>,
@@ -674,7 +702,6 @@ impl SurfaceView {
             grab_wanted: Cell::new(false),
             grab: Cell::new(None),
             resign_observer: RefCell::new(None),
-            mouse_observer: RefCell::new(None),
             key_observer: RefCell::new(None),
             cursor: RefCell::new(None),
             cursor_prop: RefCell::new(Cursor::Default),
@@ -1214,59 +1241,55 @@ impl SurfaceView {
     /// affected by the pointer's speed setting (a small program showed the
     /// ratio to `NSEvent`'s changing with speed). Up is positive there.
     /// Its handlers run on the main queue, GameController's default. A
-    /// mouse has one handler, so the last surface to lock has it.
+    /// mouse has one handler, the app's: it's set while any surface is
+    /// locked, and the last surface to lock gets the motion (`MICE`).
     fn watch_mice(&self) {
-        let mouse_handler = |view: &SurfaceView| {
-            let weak = Weak::from_retained(&view.retain());
-            RcBlock::new(move |_: NonNull<GCMouseInput>, dx: f32, dy: f32| {
-                if MainThreadMarker::new().is_none() {
-                    return;
-                }
-                if let Some(view) = weak.load()
-                    && view.ivars().locked.get()
-                {
-                    view.emit(SurfaceInput::RawMotion { dx, dy: -dy });
-                }
-            })
-        };
-        let watch = move |mouse: &GCMouse, view: &SurfaceView| {
-            if let Some(input) = unsafe { mouse.mouseInput() } {
-                let handler = mouse_handler(view);
-                unsafe { input.setMouseMovedHandler(RcBlock::as_ptr(&handler)) };
+        MICE.with(|mice| {
+            let mut mice = mice.borrow_mut();
+            mice.locked.retain(|weak| weak.load().is_some_and(|view| !std::ptr::eq(&*view, self)));
+            mice.locked.push(Weak::from_retained(&self.retain()));
+            if mice.observer.is_some() {
+                return;
             }
-        };
-        for mouse in unsafe { GCMouse::mice() } {
-            watch(&mouse, self);
-        }
-        let weak = Weak::from_retained(&self.retain());
-        let block = RcBlock::new(move |notification: NonNull<NSNotification>| {
-            let Some(view) = weak.load() else { return };
-            // SAFETY: the notification center hands the block a live one.
-            let object = unsafe { notification.as_ref() }.object();
-            if let Some(mouse) = object.and_then(|o| o.downcast::<GCMouse>().ok()) {
-                watch(&mouse, &view);
+            for mouse in unsafe { GCMouse::mice() } {
+                watch_mouse(&mouse);
             }
+            let block = RcBlock::new(move |notification: NonNull<NSNotification>| {
+                // SAFETY: the notification center hands the block a live one.
+                let object = unsafe { notification.as_ref() }.object();
+                if let Some(mouse) = object.and_then(|o| o.downcast::<GCMouse>().ok()) {
+                    watch_mouse(&mouse);
+                }
+            });
+            mice.observer = Some(unsafe {
+                NSNotificationCenter::defaultCenter().addObserverForName_object_queue_usingBlock(
+                    Some(GCMouseDidConnectNotification),
+                    None,
+                    Some(&NSOperationQueue::mainQueue()),
+                    &block,
+                )
+            });
         });
-        let observer = unsafe {
-            NSNotificationCenter::defaultCenter().addObserverForName_object_queue_usingBlock(
-                Some(GCMouseDidConnectNotification),
-                None,
-                Some(&NSOperationQueue::mainQueue()),
-                &block,
-            )
-        };
-        *self.ivars().mouse_observer.borrow_mut() = Some(observer);
     }
 
+    /// This surface's lock is gone: the mice stop being watched with the
+    /// last one, and another locked surface keeps its motion.
     fn stop_watching_mice(&self) {
-        if let Some(observer) = self.ivars().mouse_observer.borrow_mut().take() {
-            unsafe { NSNotificationCenter::defaultCenter().removeObserver(observer.as_ref()) };
-        }
-        for mouse in unsafe { GCMouse::mice() } {
-            if let Some(input) = unsafe { mouse.mouseInput() } {
-                unsafe { input.setMouseMovedHandler(std::ptr::null_mut()) };
+        MICE.with(|mice| {
+            let mut mice = mice.borrow_mut();
+            mice.locked.retain(|weak| weak.load().is_some_and(|view| !std::ptr::eq(&*view, self)));
+            if !mice.locked.is_empty() {
+                return;
             }
-        }
+            if let Some(observer) = mice.observer.take() {
+                unsafe { NSNotificationCenter::defaultCenter().removeObserver(observer.as_ref()) };
+            }
+            for mouse in unsafe { GCMouse::mice() } {
+                if let Some(input) = unsafe { mouse.mouseInput() } {
+                    unsafe { input.setMouseMovedHandler(std::ptr::null_mut()) };
+                }
+            }
+        });
     }
 
     fn end_lock(&self) {
