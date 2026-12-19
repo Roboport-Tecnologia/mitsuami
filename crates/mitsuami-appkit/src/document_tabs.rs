@@ -549,8 +549,10 @@ define_class!(
         fn hit_test(&self, point: NSPoint) -> *mut NSView {
             let hit: Option<Retained<NSView>> = unsafe { msg_send![super(self), hitTest: point] };
             match hit {
+                // `hitTest:` returns +0: the button is the strip's subview,
+                // which keeps it alive.
                 Some(view) if view.downcast_ref::<NSButton>().is_some_and(|b| b.alphaValue() > 0.0) => {
-                    Retained::into_raw(view)
+                    Retained::as_ptr(&view).cast_mut()
                 }
                 Some(_) => self as *const TabStrip as *mut NSView,
                 None => std::ptr::null_mut(),

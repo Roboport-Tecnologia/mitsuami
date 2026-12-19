@@ -138,10 +138,8 @@ impl Tabs {
     }
 
     pub(crate) fn set_titles(&self, titles: Vec<String>) {
-        for (page, title) in self.pages.borrow().iter().zip(&titles) {
-            page.item.setLabel(&NSString::from_str(title));
-        }
         *self.titles.borrow_mut() = titles;
+        self.relabel();
     }
 
     pub(crate) fn set_shown(&self, index: Option<usize>) {
