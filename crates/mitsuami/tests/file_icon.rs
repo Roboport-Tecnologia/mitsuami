@@ -187,6 +187,22 @@ async fn by_name_shows_the_icon_of_a_file_that_isnt_there(app: TestApp) {
     }
 }
 
+/// An empty path shows an icon and no thumbnail: AppKit's file URL is nil
+/// for it, which objc2 took for a crash.
+#[mitsuami_test::test]
+async fn an_empty_path_shows_an_icon(app: TestApp) {
+    app.mount(move || FileIcon::new(std::path::PathBuf::new()).label("Empty").icon_size(32.0).thumbnail(true));
+    app.expect(icon("Empty")).to_be_visible().await;
+}
+
+/// So does a path with a NUL in it, which no file can have (nor a C
+/// string carry).
+#[mitsuami_test::test(core)]
+async fn a_path_with_a_nul_shows_an_icon(app: TestApp) {
+    app.mount(move || FileIcon::new(std::path::PathBuf::from("a\0b.png")).label("Nul").icon_size(32.0).thumbnail(true));
+    app.expect(icon("Nul")).to_be_visible().await;
+}
+
 /// With a thumbnail, a picture shows what's in it (blue and red), where
 /// the platform makes thumbnails: AppKit's QuickLook and the Windows shell,
 /// soon after its icon. GTK shows only those the desktop has made, and

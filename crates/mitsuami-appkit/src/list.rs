@@ -146,8 +146,7 @@ impl ListData {
     /// the list, its key. The table asks for each row it drags: the
     /// selected rows when a selected row is dragged.
     fn pasteboard_writer(&self, key: RowKey) -> Option<Retained<ProtocolObject<dyn NSPasteboardWriting>>> {
-        let url =
-            self.file_of.get(&key).map(|path| NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy())));
+        let url = self.file_of.get(&key).and_then(|path| crate::services::file_url(path));
         if self.moves.is_none() {
             return url.map(ProtocolObject::from_retained);
         }

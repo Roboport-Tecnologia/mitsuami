@@ -169,7 +169,30 @@ fn ns(s: &str) -> Retained<NSString> {
 /// The panel's start folder: its `directoryURL`, if the folder is there.
 fn start_in(panel: &NSSavePanel, folder: &Option<PathBuf>) {
     if let Some(folder) = existing_folder(folder) {
-        panel.setDirectoryURL(Some(&NSURL::fileURLWithPath_isDirectory(&ns(&folder.to_string_lossy()), true)));
+        panel.setDirectoryURL(file_url(folder).as_deref());
+    }
+}
+
+/// A file's URL, from its path's bytes as the file system has them (a
+/// name that isn't UTF-8 stays itself). `None` for a path no URL can name,
+/// empty or with a NUL in it, which `fileURLWithPath:` answers with nil.
+pub(crate) fn file_url(path: &Path) -> Option<Retained<NSURL>> {
+    use std::os::unix::ffi::OsStrExt;
+    if path.as_os_str().is_empty() {
+        return None;
+    }
+    // Relative to the working folder, as `fileURLWithPath:` takes it.
+    let path = std::path::absolute(path).ok()?;
+    let bytes = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+    let directory = path.is_dir();
+    // SAFETY: a NUL-terminated path, and no base URL.
+    unsafe {
+        objc2::msg_send![
+            NSURL::class(),
+            fileURLWithFileSystemRepresentation: bytes.as_ptr(),
+            isDirectory: objc2::runtime::Bool::new(directory),
+            relativeToURL: std::ptr::null::<NSURL>()
+        ]
     }
 }
 
@@ -195,7 +218,9 @@ fn content_types(filters: &[FileFilter]) -> Option<Retained<NSArray<UTType>>> {
 
 /// Moves an item to its disk's trash, where Finder's Put Back finds it.
 fn trash_item(path: &Path) -> Result<(), ServiceError> {
-    let url = NSURL::fileURLWithPath(&ns(&path.to_string_lossy()));
+    let Some(url) = file_url(path) else {
+        return Err(ServiceError::Failed(format!("\u{201C}{}\u{201D} isn't a file's path", path.display())));
+    };
     NSFileManager::defaultManager().trashItemAtURL_resultingItemURL_error(&url, None).map_err(|error| {
         if error.code() == NSFeatureUnsupportedError && error.domain().isEqualToString(unsafe { NSCocoaErrorDomain }) {
             ServiceError::Unavailable
@@ -580,7 +605,15 @@ impl Services for AppKitServices {
     /// saying there's none) itself when no app is set.
     fn launch(&mut self, _parent: Option<NodeId>, target: &Launch, reply: Reply<Result<(), ServiceError>>) {
         let url = match target {
-            Launch::Path(path) => NSURL::fileURLWithPath(&ns(&path.to_string_lossy())),
+            Launch::Path(path) => match file_url(path) {
+                Some(url) => url,
+                None => {
+                    return reply(Err(ServiceError::Failed(format!(
+                        "\u{201C}{}\u{201D} isn't a file's path",
+                        path.display()
+                    ))));
+                }
+            },
             Launch::Url(url) => match NSURL::URLWithString(&ns(url)) {
                 Some(url) => url,
                 None => return reply(Err(ServiceError::Failed(format!("\u{201C}{url}\u{201D} isn't a URL")))),

@@ -15,7 +15,7 @@ use objc2_app_kit::{
     NSFontWeightRegular, NSImage, NSImageSymbolConfiguration, NSImageView, NSScreen, NSWindingRule, NSWorkspace,
 };
 use objc2_core_foundation::CGSize;
-use objc2_foundation::{NSArray, NSError, NSPoint, NSRect, NSSize, NSURL};
+use objc2_foundation::{NSArray, NSError, NSPoint, NSRect, NSSize};
 use objc2_quick_look_thumbnailing::{
     QLThumbnailGenerationRequest, QLThumbnailGenerationRequestRepresentationTypes, QLThumbnailGenerator,
     QLThumbnailRepresentation,
@@ -244,7 +244,8 @@ pub(super) fn show_file_icon(
         .map(|w| w.backingScaleFactor())
         .or_else(|| NSScreen::mainScreen(mtm).map(|s| s.backingScaleFactor()))
         .unwrap_or(2.0);
-    let url = NSURL::fileURLWithPath(&super::ns(&path.to_string_lossy()));
+    // A path no URL can name has the icon alone.
+    let Some(url) = crate::services::file_url(path) else { return };
     let request = unsafe {
         QLThumbnailGenerationRequest::initWithFileAtURL_size_scale_representationTypes(
             QLThumbnailGenerationRequest::alloc(),
