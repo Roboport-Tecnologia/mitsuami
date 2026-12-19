@@ -338,6 +338,8 @@ Windows.Win32.ActivateActCtx
 Windows.Win32.DeactivateActCtx
 Windows.Win32.ReleaseActCtx
 Windows.Win32.ACTCTXW
+Windows.Win32.ACTCTX_FLAG_RESOURCE_NAME_VALID
+Windows.Win32.GetSystemDirectoryW
 Windows.Win32.INVALID_HANDLE_VALUE
 Windows.Win32.GetDpiForSystem
 Windows.Win32.GetKeyState

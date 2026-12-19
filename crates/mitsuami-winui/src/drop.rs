@@ -109,6 +109,10 @@ impl DropTarget {
                 return;
             }
             _ = args.SetHandled(true);
+            // A count of its own: the read `DragEnter` started, if it ends
+            // after this one, would report the drag hovering after the drop,
+            // and no `DragLeave` follows a drop.
+            state.drag.set(state.drag.get() + 1);
             let known = state.paths.borrow().clone();
             match known {
                 Some(paths) => state.dropped(&paths),

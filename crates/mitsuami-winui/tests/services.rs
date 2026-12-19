@@ -259,6 +259,50 @@ mod checks {
         f.ui.core().tick();
     }
 
+    /// An alert that can't show (its window went before its turn) answers
+    /// what Escape would, and the alerts after it still show: nothing else
+    /// would show the next one.
+    pub fn an_alert_that_cant_show_lets_the_next_one(f: &Fixture) {
+        let gone = window(f, "gone");
+        f.ui.destroy(gone);
+        f.ui.core().tick();
+        let host = window(f, "alert host");
+        let answers = Rc::new(RefCell::new([None; 3]));
+        let ask = |i: usize, window, title: &str| {
+            let reply = f.ui.alert(Some(window), Alert::new(title).button("Yes").button("No"));
+            let answers = answers.clone();
+            f.ui.spawn_local(async move { answers.borrow_mut()[i] = Some(reply.await) });
+        };
+        // The first shows; the lost one and the last wait behind it.
+        ask(0, host, "First?");
+        ask(1, gone, "Lost?");
+        ask(2, host, "Last?");
+
+        let xaml_root = root(f, host).cast::<w::IUIElement>().unwrap().XamlRoot().unwrap();
+        let no = |what: &str| {
+            let found = Rc::new(RefCell::new(None));
+            pump_until(&f.ui, what, || {
+                let popups = w::VisualTreeHelper::GetOpenPopupsForXamlRoot(&xaml_root).unwrap();
+                let button = (0..popups.Size().unwrap_or(0)).find_map(|i| {
+                    let child = popups.GetAt(i).ok()?.cast::<w::IPopup>().ok()?.Child().ok()?;
+                    find_button(&child.cast().ok()?, "No")
+                });
+                *found.borrow_mut() = button;
+                found.borrow().is_some()
+            });
+            found.borrow_mut().take().unwrap()
+        };
+        invoke(&no("the first alert"));
+        pump_until(&f.ui, "the first answer", || answers.borrow()[0].is_some());
+        // Its turn came with the first's answer: the lost one can't show,
+        // and the last still does.
+        invoke(&no("the last alert"));
+        pump_until(&f.ui, "the last answer", || answers.borrow()[2].is_some());
+        assert_eq!(*answers.borrow(), [Some(1), Some(1), Some(1)], "the lost one answered as Escape would");
+        f.ui.destroy(host);
+        f.ui.core().tick();
+    }
+
     /// The file dialog's top-level window, owned by our process.
     fn file_dialog() -> Option<w::HWND> {
         unsafe extern "system" fn visit(hwnd: w::HWND, found: w::LPARAM) -> windows_core::BOOL {
@@ -358,12 +402,13 @@ fn main() {
     use std::panic::{AssertUnwindSafe, catch_unwind};
 
     type Check = (&'static str, fn(&checks::Fixture));
-    let checks: [Check; 9] = [
+    let checks: [Check; 10] = [
         ("clipboard_round_trips", checks::clipboard_round_trips),
         ("menus_are_installed_and_activate", checks::menus_are_installed_and_activate),
         ("window_menus_nest_and_check", checks::window_menus_nest_and_check),
         ("dialogs_show_only_their_own_menus", checks::dialogs_show_only_their_own_menus),
         ("alerts_are_answered_through_their_dialog", checks::alerts_are_answered_through_their_dialog),
+        ("an_alert_that_cant_show_lets_the_next_one", checks::an_alert_that_cant_show_lets_the_next_one),
         ("open_pickers_report_cancellation", checks::open_pickers_report_cancellation),
         ("dialogs_close_with_their_window", checks::dialogs_close_with_their_window),
         ("dialogs_no_one_awaits_close", checks::dialogs_no_one_awaits_close),

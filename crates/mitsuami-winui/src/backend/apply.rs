@@ -257,10 +257,14 @@ impl State {
                 self.nodes.get_mut(child).unwrap().parent = None;
             }
             Command::Destroy { id } => {
-                if let Some(parts) = self.window_of(*id)
-                    && parts.focus.get() == Some(*id)
-                {
-                    parts.focus.set(None);
+                // Through every window: a subtree's nodes are destroyed
+                // after its root left the window, and `window_of` finds none.
+                for window in &self.windows {
+                    if let Some(Widget::Window(parts)) = self.nodes.get(window).map(|n| &n.widget)
+                        && parts.focus.get() == Some(*id)
+                    {
+                        parts.focus.set(None);
+                    }
                 }
                 let Some(node) = self.nodes.remove(id) else { violation(command, "node does not exist") };
                 self.by_element.borrow_mut().remove(*id, &node.element);
@@ -284,7 +288,14 @@ impl State {
                     }
                 }
                 if let Widget::Window(parts) = node.widget {
-                    let WindowParts { window, app_window, menu_revokers, modal, disabled, .. } = *parts;
+                    let WindowParts { window, app_window, menu_revokers, modal, disabled, hwnd, .. } = *parts;
+                    // A modal open over it won't enable it again: its handle
+                    // may be another window's by then.
+                    for other in &self.windows {
+                        if let Some(Widget::Window(other)) = self.nodes.get_mut(other).map(|n| &mut n.widget) {
+                            other.disabled.retain(|h| *h != hwnd);
+                        }
+                    }
                     drop(menu_revokers);
                     // What it disabled comes back before it closes, so its
                     // owner is the window that becomes active: `IsModal`

@@ -22,6 +22,9 @@ thread_local! {
     static NESTED: Cell<u32> = const { Cell::new(0) };
     /// A tick came while nested, and waits for the pump to end.
     static TICK_AFTER: Cell<bool> = const { Cell::new(false) };
+    /// Work for the UI thread that came while nested, and waits for the
+    /// pump to end, as ticks do.
+    static AFTER_NESTED: std::cell::RefCell<Vec<Box<dyn FnOnce()>>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// Makes the Windows App Runtime and XAML available on this thread. Idempotent.
@@ -181,6 +184,31 @@ pub(crate) fn pump_nested() {
     NESTED.set(NESTED.get() - 1);
     if NESTED.get() == 0 && TICK_AFTER.replace(false) {
         crate::app::schedule_tick();
+    }
+    if NESTED.get() == 0 {
+        let waiting = AFTER_NESTED.with(|a| std::mem::take(&mut *a.borrow_mut()));
+        if !waiting.is_empty()
+            && let Ok(queue) = crate::bindings::DispatcherQueue::GetForCurrentThread()
+        {
+            // Back on the queue: they run once the call that pumped ends.
+            let ticket = crate::later::park(waiting);
+            crate::later::on_ui(&queue, move || {
+                for f in crate::later::take::<Vec<Box<dyn FnOnce()>>>(ticket).unwrap_or_default() {
+                    f();
+                }
+            });
+        }
+    }
+}
+
+/// Runs `f` now, or, if a nested pump is running (inside a `Ui` call,
+/// with the backend's state borrowed), once it has ended: completions and
+/// a later launch's activation reach the backend, which they'd find busy.
+pub(crate) fn outside_nested(f: impl FnOnce() + 'static) {
+    if nested() {
+        AFTER_NESTED.with(|a| a.borrow_mut().push(Box::new(f)));
+    } else {
+        f();
     }
 }
 

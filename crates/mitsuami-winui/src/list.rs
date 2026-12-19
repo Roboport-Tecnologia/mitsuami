@@ -745,11 +745,16 @@ fn container_changed(
     // XAML may reuse a container without recycling it first: whatever row
     // it showed goes, either way.
     let container_key = identity(&container);
-    if let Some(old) = d.container_rows.remove(&container_key)
+    let before = d.container_rows.remove(&container_key);
+    if let Some(old) = before
         && (recycled || old != key)
     {
         release(&mut d, old, &cell);
     }
+    // Shown again in the container that showed it (after a reset puts a
+    // row back where it was): still bound once, or it would never be
+    // reported hidden.
+    let already = before == Some(key) && !recycled;
     if !recycled {
         let hosts: Vec<w::UIElement> = row_hosts(&d, key).cloned().collect();
         for host in hosts {
@@ -761,7 +766,9 @@ fn container_changed(
         d.cells.insert(key, cell);
         place_row(&d, key);
         d.container_rows.insert(container_key, key);
-        *d.bound.entry(key).or_default() += 1;
+        if !already {
+            *d.bound.entry(key).or_default() += 1;
+        }
     }
     queue_report(data, &mut d, events, id);
 }

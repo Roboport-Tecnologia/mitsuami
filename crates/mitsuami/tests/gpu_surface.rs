@@ -564,6 +564,33 @@ async fn one_lock_letting_go_leaves_another(app: TestApp) {
     app.settle().await;
 }
 
+/// One surface's pointer lock ends another's: a process has one pointer to
+/// hold, and the first hears it went. Only where the platform gave the
+/// first its lock (its window is the active one).
+#[mitsuami_test::test]
+async fn a_second_lock_ends_the_first(app: TestApp) {
+    let (first, second) = (signal(true), signal(false));
+    let (_log, on_first) = input_log();
+    let (_log, on_second) = input_log();
+    app.mount(move || {
+        Column::new().children((
+            GpuSurface::new().label("First").size(200.px(), 100.px()).on_input(on_first).pointer_lock(first),
+            GpuSurface::new().label("Second").size(200.px(), 100.px()).on_input(on_second).pointer_lock(second),
+        ))
+    });
+    app.settle().await;
+    if !first.get_untracked() {
+        return;
+    }
+    second.set(true);
+    app.settle().await;
+    if second.get_untracked() {
+        assert!(!first.get_untracked(), "the first kept its lock");
+    }
+    second.set(false);
+    app.settle().await;
+}
+
 #[mitsuami_test::test]
 async fn reads_as_an_image_named_by_its_label(app: TestApp) {
     app.mount(|| Column::new().child(GpuSurface::new().label("Screen").size(64.px(), 64.px())));

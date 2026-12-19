@@ -110,7 +110,7 @@ fn enqueue(queue: &w::DispatcherQueue, f: impl FnOnce() + Send + 'static) -> boo
     let f = std::sync::Mutex::new(Some(f));
     let handler = w::DispatcherQueueHandler::new(move || {
         if let Some(f) = f.lock().ok().and_then(|mut f| f.take()) {
-            f();
+            crate::runtime::outside_nested(f);
         }
     });
     queue.cast::<w::IDispatcherQueue>().and_then(|q| q.TryEnqueue(&handler)).unwrap_or(false)

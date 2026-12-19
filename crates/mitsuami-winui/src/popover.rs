@@ -194,7 +194,11 @@ fn sync(flyout: &w::Flyout, host: &w::Canvas, state: &State) -> R<()> {
 fn hide(flyout: &w::Flyout, state: &State) -> R<()> {
     if is_open(flyout) {
         state.hiding.set(true);
-        flyout.cast::<w::IFlyoutBase>()?.Hide()?;
+        // Left set, the user's next dismissal would go unreported as ours.
+        if let Err(e) = flyout.cast::<w::IFlyoutBase>().and_then(|f| f.Hide()) {
+            state.hiding.set(false);
+            return Err(e);
+        }
     }
     Ok(())
 }

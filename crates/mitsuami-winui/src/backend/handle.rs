@@ -241,10 +241,11 @@ impl WinUiHandle {
         // window keeps its focused control while inactive, so focus alone
         // picked a modal window's owner, which it blocks.
         let parts = parts.or_else(|| {
+            // The windows the state keeps, not a walk of every node.
             let windows: Vec<&WindowParts> = state
-                .nodes
-                .values()
-                .filter_map(|n| match &n.widget {
+                .windows
+                .iter()
+                .filter_map(|id| match &state.nodes.get(id)?.widget {
                     Widget::Window(parts) => Some(&**parts),
                     _ => None,
                 })
@@ -271,17 +272,17 @@ impl WinUiHandle {
     /// before the window does: it gets them when it's created.
     pub(crate) fn set_menu(&self, window: Option<NodeId>, menu: &MenuBarData, activate: Rc<dyn Fn(u32)>) {
         let mut state = self.state.borrow_mut();
-        let State { nodes, menus, .. } = &mut *state;
+        let State { nodes, menus, windows, .. } = &mut *state;
         menus.activate = Some(activate);
         match window {
             None => menus.app = menu.clone(),
             Some(window) if menu.menus.is_empty() => _ = menus.windows.remove(&window),
             Some(window) => _ = menus.windows.insert(window, menu.clone()),
         }
-        for (id, node) in nodes.iter_mut() {
-            if let Widget::Window(parts) = &mut node.widget
-                && window.is_none_or(|w| w == *id)
-            {
+        // It runs on every change of an item's state: through the windows,
+        // not every node.
+        for id in windows.iter().filter(|id| window.is_none_or(|w| w == **id)) {
+            if let Some(Widget::Window(parts)) = nodes.get_mut(id).map(|n| &mut n.widget) {
                 refresh_menu(parts, menus);
             }
         }

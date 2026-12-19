@@ -1109,6 +1109,17 @@ impl HostState {
         let foreground = unsafe { w::GetForegroundWindow() } == self.window;
         if std::mem::take(&mut self.pending_lock) {
             if foreground {
+                // A process has one cursor clip and one mouse Raw Input
+                // registration: the lock is taken from another surface,
+                // as the grab is, which hears it ended. Left, its release
+                // took this one's raw input and clip away.
+                let others: Vec<_> = HOSTS.with(|h| h.borrow().iter().filter_map(Weak::upgrade).collect());
+                for other in others {
+                    // This one is borrowed: it's passed over.
+                    if let Ok(mut other) = other.try_borrow_mut() {
+                        other.end_lock();
+                    }
+                }
                 self.locked = true;
                 unsafe { w::ShowCursor(false.into()) };
                 self.clip();

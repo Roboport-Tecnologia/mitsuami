@@ -3,7 +3,6 @@
 
 use mitsuami_core::UiCore;
 use std::cell::{Cell, RefCell};
-use std::os::windows::ffi::OsStrExt;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -257,31 +256,29 @@ pub fn fatal_error(title: &str, message: &str) {
 /// the current button styles: without one, Windows draws it with the
 /// unthemed controls of Windows 2000. Apps get them from a manifest in
 /// their executable; a library can't put one there (a dependency's
-/// resources don't reach the final link), so we make the context from a
-/// manifest file, as `Application.EnableVisualStyles` does from its DLL's.
-/// Windows reads the file when the context is created; `None` if it can't
-/// be written, and the box shows unthemed.
+/// resources don't reach the final link), so the context comes from the
+/// one System32's shell32.dll carries for it (resource 124), as apps
+/// without a manifest do. Not from a file we write: one in the user's
+/// temporary folder could be swapped by another of their processes before
+/// Windows read it, and an elevated app would load what it named. `None`
+/// if it can't be made, and the box shows unthemed.
 fn visual_styles() -> Option<w::HANDLE> {
-    const MANIFEST: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <dependency>
-    <dependentAssembly>
-      <assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls" version="6.0.0.0"
-        processorArchitecture="*" publicKeyToken="6595b64144ccf1df" language="*"/>
-    </dependentAssembly>
-  </dependency>
-</assembly>
-"#;
-    let path = std::env::temp_dir().join(format!("mitsuami-{}.manifest", std::process::id()));
-    std::fs::write(&path, MANIFEST).ok()?;
-    let source = path.as_os_str().encode_wide().chain([0]).collect::<Vec<u16>>();
+    const COMMON_CONTROLS_MANIFEST: usize = 124;
+    let mut system = vec![0u16; 260];
+    let len = unsafe { w::GetSystemDirectoryW(windows_core::PWSTR(system.as_mut_ptr()), system.len() as u32) };
+    if len == 0 || len as usize >= system.len() {
+        return None;
+    }
+    system.truncate(len as usize);
+    let source: Vec<u16> = system.into_iter().chain("\\shell32.dll".encode_utf16()).chain([0]).collect();
     let info = w::ACTCTXW {
         cbSize: size_of::<w::ACTCTXW>() as u32,
+        dwFlags: w::ACTCTX_FLAG_RESOURCE_NAME_VALID as u32,
         lpSource: windows_core::PCWSTR(source.as_ptr()),
+        lpResourceName: windows_core::PCWSTR(COMMON_CONTROLS_MANIFEST as *const u16),
         ..Default::default()
     };
     let context = unsafe { w::CreateActCtxW(&info) };
-    _ = std::fs::remove_file(&path);
     (context != w::INVALID_HANDLE_VALUE).then_some(context)
 }
 

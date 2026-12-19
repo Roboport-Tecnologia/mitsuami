@@ -572,31 +572,41 @@ fn show_next_alert(backend: WinUiHandle, queue: Rc<RefCell<AlertQueue>>) {
             let shown = ShownAlert { dialog, window, hwnd, operation: operation.clone(), cancelled: false };
             queue.borrow_mut().shown = Some(shown);
             let ticket = later::park((reply, backend, queue));
+            // XAML completes it on the UI thread, maybe while the backend
+            // pumps inside a call (a window loading): showing the next one
+            // reaches the backend, so it waits for the call to end.
             let watched = operation.when(move |result| {
-                type Parked = (Reply<usize>, WinUiHandle, Rc<RefCell<AlertQueue>>);
-                if let Some((reply, backend, queue)) = later::take::<Parked>(ticket) {
-                    // Its window went: what Escape would have answered.
-                    let shown = queue.borrow_mut().shown.take();
-                    reply(if shown.is_some_and(|s| s.cancelled) { count - 1 } else { answer(result.ok()) });
-                    queue.borrow_mut().showing = false;
-                    show_next_alert(backend, queue);
-                }
+                let result = result.ok();
+                crate::runtime::outside_nested(move || {
+                    type Parked = (Reply<usize>, WinUiHandle, Rc<RefCell<AlertQueue>>);
+                    if let Some((reply, backend, queue)) = later::take::<Parked>(ticket) {
+                        // Its window went: what Escape would have answered.
+                        let shown = queue.borrow_mut().shown.take();
+                        reply(if shown.is_some_and(|s| s.cancelled) { count - 1 } else { answer(result) });
+                        queue.borrow_mut().showing = false;
+                        show_next_alert(backend, queue);
+                    }
+                });
             });
             if watched.is_err() {
                 type Parked = (Reply<usize>, WinUiHandle, Rc<RefCell<AlertQueue>>);
-                if let Some((reply, _, queue)) = later::take::<Parked>(ticket) {
-                    let mut queue = queue.borrow_mut();
-                    queue.showing = false;
-                    queue.shown = None;
-                    drop(queue);
+                if let Some((reply, backend, queue)) = later::take::<Parked>(ticket) {
+                    let mut shown = queue.borrow_mut();
+                    shown.showing = false;
+                    shown.shown = None;
+                    drop(shown);
                     reply(answer(None));
+                    show_next_alert(backend, queue);
                 }
             }
         }
         Err(_) => {
-            // No window to show it in: the default answer.
+            // No window to show it in: what Escape would answer, as when
+            // its window goes while it shows. The alerts after it still
+            // show: nothing else would show the next one.
             queue.borrow_mut().showing = false;
-            reply(0);
+            reply(count - 1);
+            show_next_alert(backend, queue);
         }
     }
 }
