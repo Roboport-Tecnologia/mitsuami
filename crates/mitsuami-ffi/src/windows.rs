@@ -109,6 +109,7 @@ pub unsafe extern "C" fn mimiCreateWindow(
     window: *mut MimiNode,
 ) -> MimiResult {
     api("mimiCreateWindow", &[("instance", instance.0)], || {
+        crate::not_ending()?;
         let out = unsafe { out_ref(window, "window")? };
         let (info, _) = unsafe { input(createInfo, "createInfo", &[])? };
         let ui = nodes::instance_ui(instance)?;

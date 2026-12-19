@@ -59,6 +59,32 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
                 let mut drawn = MimiNode::NULL;
                 assert_eq!(unsafe { mimiCreateDrawn(instance, &info, &mut drawn) }, MIMI_SUCCESS);
             }
+            // In no window, so the platform doesn't take it down with them.
+            let loose = MimiNodeCreateInfo {
+                r#type: MIMI_TYPE_NODE_CREATE_INFO,
+                next: std::ptr::null(),
+                flags: 0,
+                kind: MIMI_NODE_KIND_TEXT,
+                parent: MimiNode::NULL,
+                userData: std::ptr::null_mut(),
+                text: c"loose".as_ptr(),
+            };
+            let mut kept = MimiNode::NULL;
+            assert_eq!(unsafe { mimiCreateNode(instance, &loose, &mut kept) }, MIMI_SUCCESS);
+            // Made last, so it hears its end first, as the run ends: its
+            // handler then reaches the others, which haven't heard theirs.
+            let text = MimiNodeCreateInfo {
+                r#type: MIMI_TYPE_NODE_CREATE_INFO,
+                next: std::ptr::null(),
+                flags: 0,
+                kind: MIMI_NODE_KIND_TEXT,
+                parent: window,
+                userData: std::ptr::null_mut(),
+                text: c"ends first".as_ptr(),
+            };
+            let mut node = MimiNode::NULL;
+            assert_eq!(unsafe { mimiCreateNode(instance, &text, &mut node) }, MIMI_SUCCESS);
+            NODES.with(|n| n.set((window, kept, node)));
             // A run ends by itself, a little later, its window still open.
             let timer = MimiTimerCreateInfo {
                 r#type: MIMI_TYPE_TIMER_CREATE_INFO,
@@ -74,6 +100,15 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
         MIMI_TYPE_EVENT_DATA_TIMER_FIRED => {
             assert_eq!(mimiRequestExit(INSTANCE.with(Cell::get)), MIMI_SUCCESS);
         }
+        MIMI_TYPE_EVENT_DATA_NODE_DESTROYED => {
+            let gone = unsafe { (*(event as *const MimiEventDataNodeDestroyed)).node };
+            let (window, kept, first) = NODES.with(Cell::get);
+            if gone == first {
+                let set = unsafe { mimiSetTextProperty(kept, MIMI_TEXT_PROPERTY_TEXT, c"undone".as_ptr()) };
+                let closed = unsafe { mimiSetTextProperty(window, MIMI_TEXT_PROPERTY_TITLE, c"Ending".as_ptr()) };
+                SET_AT_END.with(|s| s.set(Some((set, closed))));
+            }
+        }
         MIMI_TYPE_EVENT_DATA_INSTANCE_ENDED => ENDED.with(|e| e.set(true)),
         _ => {}
     }
@@ -82,6 +117,22 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
 thread_local! {
     static INSTANCE: Cell<MimiInstance> = const { Cell::new(MimiInstance(0)) };
     static ENDED: Cell<bool> = const { Cell::new(false) };
+    /// The run's window, a node in none, and the node that hears its end
+    /// first.
+    static NODES: Cell<(MimiNode, MimiNode, MimiNode)> =
+        const { Cell::new((MimiNode::NULL, MimiNode::NULL, MimiNode::NULL)) };
+    /// What setting the node in none and the window returned as that node
+    /// heard its end.
+    static SET_AT_END: Cell<Option<(MimiResult, MimiResult)>> = const { Cell::new(None) };
+}
+
+/// As the run ended, a node's NODE_DESTROYED reached a node that hadn't
+/// heard its own, as a Rust app's cleanups reach the `Ui`. A run's window
+/// is gone, taken down by the platform as its loop ended, as a node
+/// destroyed is before its NODE_DESTROYED; an embedded one's closes only
+/// once the host destroys the instance, so it's still there.
+fn set_as_it_ended(what: &str, window: MimiResult) {
+    assert_eq!(SET_AT_END.with(|s| s.take()), Some((MIMI_SUCCESS, window)), "{what}: the loose node set, the window");
 }
 
 /// A new instance, or none where the platform refuses `flags`.
@@ -130,6 +181,7 @@ fn main() {
         RUN.with(|r| r.set(run));
         let instance = create(0).expect("a run instance");
         assert_eq!(mimiRunInstance(instance), MIMI_SUCCESS);
+        set_as_it_ended("run", MIMI_ERROR_HANDLE_INVALID);
         assert_eq!(mimiDestroyInstance(instance), MIMI_SUCCESS);
     }
     drawn_only_in_their_runs("run");
@@ -147,6 +199,7 @@ fn main() {
             let result = mimiPumpEvents(instance, 10_000_000);
             assert!(matches!(result, MIMI_SUCCESS | MIMI_TIMEOUT_EXPIRED), "{result}");
         }
+        set_as_it_ended("embedded", MIMI_SUCCESS);
         assert_eq!(mimiDestroyInstance(instance), MIMI_SUCCESS);
     }
     drawn_only_in_their_runs("embedded");

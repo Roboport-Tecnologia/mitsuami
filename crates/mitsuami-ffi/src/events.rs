@@ -1049,6 +1049,7 @@ fn about_a_destroyed_node(event: *const MimiEventDataBaseHeader) -> bool {
         let s = s.borrow();
         let Some(s) = s.as_ref() else { return true };
         s.destroyed_set.contains(&node)
+            || s.gone.contains(&node)
             || s.ui.as_ref().and_then(|ui| ui.upgrade()).is_none_or(|ui| !ui.exists(NodeId::from_raw(node)))
     })
 }
@@ -1158,6 +1159,10 @@ pub(crate) fn deliver_destroyed() {
             let s = s.as_mut()?;
             let id = s.destroyed.pop_front()?;
             s.destroyed_set.remove(&id);
+            // As the run ends the core keeps it: gone to the app from here.
+            if s.ended {
+                s.gone.insert(id);
+            }
             s.tab_titles.remove(&id);
             s.tab_wanted.remove(&id);
             if let Some(owner) = s.sizes.remove(&id) {
@@ -1195,11 +1200,15 @@ pub(crate) fn deliver_destroyed() {
     }
 }
 
-/// The run is over: the instance lets go of its `Ui` (which the platform
-/// may keep), so later calls fail, and every node still alive is gone to
-/// the app: each sends `NODE_DESTROYED`, newest first, so a node's
-/// children come before it.
+/// The run is over: every node still alive is gone to the app, and each
+/// sends `NODE_DESTROYED`, newest first, so a node's children come before
+/// it; then the instance lets go of its `Ui` (which the platform may
+/// keep), so later calls fail. Once: a second call does nothing.
 pub(crate) fn end() {
+    let again = STATE.with(|s| s.borrow_mut().as_mut().is_some_and(|s| std::mem::replace(&mut s.ended, true)));
+    if again {
+        return;
+    }
     // Its plug-ins first, while everything they made is whole; then what's
     // pending gets its answer, then what was posted; the nodes'
     // NODE_DESTROYED come last, the last events naming them.
@@ -1215,9 +1224,14 @@ pub(crate) fn end() {
     // An extension's request made by what was posted can't be refused.
     requests::cancel_all();
     warn_left_out();
-    STATE.with(|s| {
-        if let Some(s) = s.borrow_mut().as_mut() {
-            s.ui = None;
+    // The `Ui` stays while the nodes hear their end, as a Rust app's
+    // cleanups have theirs: a node's handler may still destroy, set and
+    // read nodes. Nothing new is made (`not_ending`); what an extension
+    // made meanwhile is swept up after.
+    loop {
+        let queued = STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            let Some(s) = s.as_mut() else { return false };
             // Every node left, those the core dropped as the run ended
             // among them (queued oldest first): newest first, so a node's
             // children come before it.
@@ -1225,10 +1239,20 @@ pub(crate) fn end() {
             let queued = &mut s.destroyed_set;
             all.extend(s.nodes.keys().copied().filter(|id| queued.insert(*id)));
             all.sort_unstable_by(|a, b| b.cmp(a));
+            let any = !all.is_empty();
             s.destroyed.extend(all);
+            any
+        });
+        if !queued {
+            break;
+        }
+        deliver_destroyed();
+    }
+    STATE.with(|s| {
+        if let Some(s) = s.borrow_mut().as_mut() {
+            s.ui = None;
         }
     });
-    deliver_destroyed();
     // What a node's listener asked for as it heard its end: answered
     // before INSTANCE_ENDED, not after it, or never.
     requests::cancel_all();

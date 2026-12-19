@@ -239,8 +239,14 @@ required: events arrive one way, through it, as they happen. The first is
   - `INSTANCE_READY` comes on the loop's first turn, not inside
     `mimiCreateInstance`, and the windows made then show on that turn.
   - When the app is done (its last window closed, or `mimiRequestExit`)
-    every node sends `NODE_DESTROYED`, then
-    `MIMI_TYPE_EVENT_DATA_INSTANCE_ENDED` comes, the last event, and the
+    every node sends `NODE_DESTROYED`, newest first, while the core is
+    still there, as a Rust app's cleanups run before its `Ui` goes: a
+    node's handler may still set, read and destroy the nodes that haven't
+    heard theirs. Those the platform took down with their windows (a
+    run's, as its loop ended) are gone, as any destroyed node is before
+    its `NODE_DESTROYED`. Nothing that would outlive the run starts: a
+    node, a window, a request or a timer is `MIMI_ERROR_CALL_ORDER_INVALID`.
+    Then `MIMI_TYPE_EVENT_DATA_INSTANCE_ENDED` comes, the last event, and the
     host destroys the instance, in that callback if it likes. It may
     destroy it before, whenever it's done with it, though from the
     callback only then: elsewhere in it the platform is mid-turn. What's

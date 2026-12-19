@@ -432,9 +432,11 @@ pub unsafe extern "C" fn mimiCreateInstance(
                 menu_listeners: HashMap::new(),
                 ending_told: false,
                 ending: false,
+                ended: false,
                 instance_listeners: Vec::new(),
                 destroyed: VecDeque::new(),
                 destroyed_set: std::collections::HashSet::new(),
+                gone: std::collections::HashSet::new(),
                 waker: None,
                 tab_titles: HashMap::new(),
                 tab_wanted: HashMap::new(),
@@ -720,6 +722,10 @@ pub extern "C" fn mimiRunInstance(instance: MimiInstance) -> MimiResult {
             if attach(instance, ui) != MIMI_SUCCESS {
                 ui.quit();
             }
+            // The run ends as the app's scope goes, before the `Ui` does,
+            // as a Rust app's cleanups run: what the app does as it hears
+            // its nodes end still reaches them.
+            mitsuami::reactive::on_cleanup(events::end);
         })
         .run();
         Ok(())

@@ -4336,6 +4336,81 @@ async fn an_instance_destroyed_from_node_destroyed_tells_each_listener_once(app:
     messages();
 }
 
+thread_local! {
+    /// The node a run's end lets a NODE_DESTROYED handler set and read,
+    /// the one it destroys, and what its calls returned.
+    static AT_END: std::cell::Cell<(MimiNode, MimiNode)> = const { std::cell::Cell::new((MimiNode::NULL, MimiNode::NULL)) };
+    static AT_END_RESULTS: RefCell<Vec<(&'static str, MimiResult)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// What an app does as it hears its node end: it undoes what it set
+/// elsewhere, as a Rust view's cleanup does.
+unsafe extern "C" fn undo_at_end(event: *const MimiEventDataBaseHeader, _user: *mut c_void) {
+    if unsafe { (*event).r#type } != MIMI_TYPE_EVENT_DATA_NODE_DESTROYED {
+        return;
+    }
+    let instance = unsafe { (*(event as *const MimiEventDataNodeDestroyed)).instance };
+    let (other, extra) = AT_END.get();
+    let mut results = Vec::new();
+    results.push(("set", unsafe { mimiSetTextProperty(other, MIMI_TEXT_PROPERTY_TEXT, c"undone".as_ptr()) }));
+    let mut count = 0;
+    let read = unsafe { mimiGetTextProperty(other, MIMI_TEXT_PROPERTY_TEXT, 0, &mut count, std::ptr::null_mut()) };
+    results.push(("read", if count == 7 { read } else { MIMI_ERROR_RUNTIME_FAILURE }));
+    results.push(("destroy", mimiDestroyNode(extra)));
+    // What would outlive the run isn't made.
+    let info = MimiNodeCreateInfo {
+        r#type: MIMI_TYPE_NODE_CREATE_INFO,
+        next: std::ptr::null(),
+        flags: 0,
+        kind: MIMI_NODE_KIND_TEXT,
+        parent: MimiNode::NULL,
+        userData: std::ptr::null_mut(),
+        text: std::ptr::null(),
+    };
+    let mut node = MimiNode::NULL;
+    results.push(("create", unsafe { mimiCreateNode(instance, &info, &mut node) }));
+    AT_END_RESULTS.with(|r| r.borrow_mut().extend(results));
+}
+
+/// As a run ends, a node's NODE_DESTROYED handler still reaches the nodes
+/// that haven't heard theirs, as a Rust app's cleanups reach the `Ui`: it
+/// sets, reads and destroys them. It makes none, and after the last
+/// NODE_DESTROYED nothing reaches them.
+#[mitsuami_test::test]
+async fn a_run_s_end_lets_node_destroyed_reach_the_nodes_left(app: TestApp) {
+    let instance = Instance::attach(app.ui());
+    // Newest first: the listening node hears its end before the others.
+    let other = make(&instance, MIMI_NODE_KIND_TEXT, c"set", c"other");
+    let extra = make(&instance, MIMI_NODE_KIND_TEXT, c"x", c"extra");
+    let listening = make(&instance, MIMI_NODE_KIND_TEXT, c"l", c"listening");
+    assert_eq!(mimiAddNodeListener(listening, Some(undo_at_end), std::ptr::null_mut()), MIMI_SUCCESS);
+    AT_END.set((other, extra));
+    AT_END_RESULTS.with(|r| r.borrow_mut().clear());
+    app.settle().await;
+    assert_eq!(host::detach(instance.0), MIMI_SUCCESS);
+    assert_eq!(
+        AT_END_RESULTS.with(|r| r.take()),
+        [
+            ("set", MIMI_SUCCESS),
+            ("read", MIMI_SUCCESS),
+            ("destroy", MIMI_SUCCESS),
+            ("create", MIMI_ERROR_CALL_ORDER_INVALID)
+        ]
+    );
+    assert!(messages().iter().any(|m| m.contains("[MIMI-CreateNode-ending]")), "the create was refused as ending");
+    // Every node heard its end once, the one destroyed meanwhile too.
+    let gone = heard();
+    for tag in ["listening", "extra", "other"] {
+        assert_eq!(gone.iter().filter(|h| **h == format!("destroyed {tag}")).count(), 1, "{tag}: {gone:?}");
+    }
+    let mut count = 0;
+    assert_eq!(
+        unsafe { mimiGetTextProperty(other, MIMI_TEXT_PROPERTY_TEXT, 0, &mut count, std::ptr::null_mut()) },
+        MIMI_ERROR_CALL_ORDER_INVALID
+    );
+    messages();
+}
+
 /// A window's size is a size: a screen's fraction has both sides, and no
 /// length is past what a layout holds.
 #[mitsuami_test::test]

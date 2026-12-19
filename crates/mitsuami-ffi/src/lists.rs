@@ -67,6 +67,7 @@ pub unsafe extern "C" fn mimiCreateList(
     list: *mut MimiNode,
 ) -> MimiResult {
     api("mimiCreateList", &[("instance", instance.0)], || {
+        crate::not_ending()?;
         let out = unsafe { out_ref(list, "list")? };
         let (info, chain) = unsafe { input(createInfo, "createInfo", &[MIMI_TYPE_LAYOUT_INFO])? };
         let ui = nodes::instance_ui(instance)?;

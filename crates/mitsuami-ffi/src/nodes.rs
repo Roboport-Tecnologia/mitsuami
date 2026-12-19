@@ -232,6 +232,7 @@ pub unsafe extern "C" fn mimiCreateNode(
     node: *mut MimiNode,
 ) -> MimiResult {
     api("mimiCreateNode", &[("instance", instance.0)], || {
+        crate::not_ending()?;
         let out = unsafe { out_ref(node, "node")? };
         let (info, chain) = unsafe { input(createInfo, "createInfo", &[MIMI_TYPE_LAYOUT_INFO])? };
         crate::reserved_flags(info.flags, "createInfo.flags")?;
@@ -326,6 +327,7 @@ pub unsafe extern "C" fn mimiCreateScrollView(
     content: *mut MimiNode,
 ) -> MimiResult {
     api("mimiCreateScrollView", &[("instance", instance.0)], || {
+        crate::not_ending()?;
         let scroll_out = unsafe { out_ref(scrollView, "scrollView")? };
         let content_out = unsafe { out_ref(content, "content")? };
         let (info, _) = unsafe { input(createInfo, "createInfo", &[])? };

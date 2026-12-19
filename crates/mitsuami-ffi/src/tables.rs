@@ -122,6 +122,7 @@ pub unsafe extern "C" fn mimiCreateTable(
     table: *mut MimiNode,
 ) -> MimiResult {
     api("mimiCreateTable", &[("instance", instance.0)], || {
+        crate::not_ending()?;
         let out = unsafe { out_ref(table, "table")? };
         let (info, chain) = unsafe { input(createInfo, "createInfo", &[MIMI_TYPE_LAYOUT_INFO])? };
         let ui = nodes::instance_ui(instance)?;

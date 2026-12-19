@@ -302,6 +302,7 @@ pub unsafe extern "C" fn mimiCreateDrawn(
     drawn: *mut MimiNode,
 ) -> MimiResult {
     api("mimiCreateDrawn", &[("instance", instance.0)], || {
+        crate::not_ending()?;
         let out = unsafe { out_ref(drawn, "drawn")? };
         let (info, chain) = unsafe { input(createInfo, "createInfo", &[MIMI_TYPE_LAYOUT_INFO])? };
         crate::reserved_flags(info.flags, "createInfo.flags")?;

@@ -177,6 +177,7 @@ pub unsafe extern "C" fn mimiCreateTree(
     tree: *mut MimiNode,
 ) -> MimiResult {
     api("mimiCreateTree", &[("instance", instance.0)], || {
+        crate::not_ending()?;
         let out = unsafe { out_ref(tree, "tree")? };
         let (info, chain) = unsafe { input(createInfo, "createInfo", &[MIMI_TYPE_LAYOUT_INFO])? };
         let ui = nodes::instance_ui(instance)?;

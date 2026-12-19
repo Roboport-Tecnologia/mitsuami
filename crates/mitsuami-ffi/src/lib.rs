@@ -212,6 +212,9 @@ pub(crate) struct State {
     /// Whether it's ending (`events::end`, or destroyed): no request or
     /// timer starts, as none would get its answer before it's gone.
     pub ending: bool,
+    /// Whether its run's end ran (`events::end`): once, from the app
+    /// scope's cleanup or after the platform's loop.
+    pub ended: bool,
     /// What hears the instance's events about no node with the app
     /// (`mimiAddInstanceListener`), in the order added.
     pub instance_listeners: Vec<(events::Listener, usize)>,
@@ -220,6 +223,10 @@ pub(crate) struct State {
     pub destroyed: VecDeque<u64>,
     /// The nodes in `destroyed`, to ask of each event.
     pub destroyed_set: std::collections::HashSet<u64>,
+    /// The nodes that heard their end as the run ended: the core keeps
+    /// them until the `Ui` goes, but to the app they're gone, as a node
+    /// destroyed is once its `NODE_DESTROYED` comes.
+    pub gone: std::collections::HashSet<u64>,
     pub waker: Option<Waker>,
     /// Tab views' titles as the app gave them: the core's follow the pages.
     pub tab_titles: HashMap<u64, Vec<String>>,
@@ -327,13 +334,13 @@ pub(crate) fn mid_turn<R>(f: impl FnOnce() -> R) -> R {
 
 /// An error once the instance is ending ([`State::ending`]): a request
 /// or timer started then would get its answer after `INSTANCE_ENDED`, or
-/// never.
+/// never, and a node made then would never send `NODE_DESTROYED`.
 pub(crate) fn not_ending() -> Result<()> {
     if STATE.with(|s| s.borrow().as_ref().is_some_and(|s| s.ending)) {
         return Err(Error::new(
             MIMI_ERROR_CALL_ORDER_INVALID,
             "ending",
-            "the instance is ending: no request or timer starts, as it would get no answer",
+            "the instance is ending: nothing starts that would outlive it (a node, a window, a request, a timer)",
         ));
     }
     Ok(())
@@ -596,7 +603,7 @@ pub(crate) fn node(handle: MimiNode) -> Result<(Ui, NodeId)> {
         return Err(Error::new(MIMI_ERROR_HANDLE_INVALID, "node-null", "a node is MIMI_NULL_HANDLE"));
     }
     let id = NodeId::from_raw(handle.0);
-    if !ui.exists(id) {
+    if !ui.exists(id) || STATE.with(|s| s.borrow().as_ref().is_some_and(|s| s.gone.contains(&handle.0))) {
         return Err(Error::new(
             MIMI_ERROR_HANDLE_INVALID,
             "node-destroyed",
