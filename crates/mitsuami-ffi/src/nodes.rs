@@ -730,7 +730,9 @@ pub extern "C" fn mimiDetachNode(node: MimiNode) -> MimiResult {
     })
 }
 
-/// A node's parent: `MIMI_NULL_HANDLE` for a window, or a node in no tree.
+/// A node's parent: `MIMI_NULL_HANDLE` for a window, a node in no tree,
+/// or a row's or cell's container while it's built (its list, table or
+/// tree places it once the build callback returns).
 ///
 /// # Safety
 /// `parent` is valid for a write.

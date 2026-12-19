@@ -1478,9 +1478,11 @@ pub type PFN_mimiVoidFunction = Option<unsafe extern "C" fn()>;
 /// properties. Calls that change rows, destroy nodes, turn the loop or
 /// end the instance fail with `MIMI_ERROR_CALL_ORDER_INVALID`, and so does
 /// putting the list, or what holds it, in the row. `row` stays the list's:
-/// it can't be destroyed or moved. When the platform lets the row go, it
-/// and everything in it are destroyed, each node sending `NODE_DESTROYED`.
-/// `userData` is the list's.
+/// it can't be destroyed or moved. It has no parent yet: the list places
+/// it once the callback returns, so `mimiGetParent` gives
+/// `MIMI_NULL_HANDLE` for it here; `list` is its list. When the platform
+/// lets the row go, it and everything in it are destroyed, each node
+/// sending `NODE_DESTROYED`. `userData` is the list's.
 pub type PFN_mimiBuildRowCallback =
     Option<unsafe extern "C" fn(list: MimiNode, row: MimiNode, key: MimiRowKey, userData: *mut c_void)>;
 
@@ -4753,7 +4755,9 @@ pub struct Api {
         max: *mut f64,
         step: *mut f64,
     ) -> MimiResult,
-    /// A node's parent: `MIMI_NULL_HANDLE` for a window, or a node in no tree.
+    /// A node's parent: `MIMI_NULL_HANDLE` for a window, a node in no tree,
+    /// or a row's or cell's container while it's built (its list, table or
+    /// tree places it once the build callback returns).
     ///
     /// `parent` is valid for a write.
     pub mimiGetParent: unsafe extern "C" fn(node: MimiNode, parent: *mut MimiNode) -> MimiResult,
