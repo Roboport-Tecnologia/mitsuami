@@ -639,9 +639,19 @@ impl Elements {
         self.of.insert(id, element.clone());
     }
 
+    /// Another element of the node's that focus may be in, outside its
+    /// element: document tabs' tab view, which goes into the title bar.
+    fn also(&mut self, id: NodeId, element: &w::UIElement) {
+        self.ids.insert(key(element), id);
+    }
+
     fn remove(&mut self, id: NodeId, element: &w::UIElement) {
         self.ids.remove(&key(element));
         self.of.remove(&id);
+    }
+
+    fn forget_also(&mut self, element: &w::UIElement) {
+        self.ids.remove(&key(element));
     }
 
     /// The node of the element with COM identity `key`.

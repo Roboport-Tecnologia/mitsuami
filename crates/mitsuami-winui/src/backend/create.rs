@@ -595,6 +595,11 @@ impl State {
         if !matches!(widget, Widget::Window(_)) {
             self.by_element.borrow_mut().insert(id, &element);
         }
+        // In the title bar, the tab view is out of its grid: a tab focused
+        // there is the strip's focus still.
+        if let (Widget::DocumentTabs(_), Some(view)) = (&widget, &inner) {
+            self.by_element.borrow_mut().also(id, view);
+        }
         self.nodes.insert(
             id,
             Node {

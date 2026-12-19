@@ -268,6 +268,9 @@ impl State {
                 }
                 let Some(node) = self.nodes.remove(id) else { violation(command, "node does not exist") };
                 self.by_element.borrow_mut().remove(*id, &node.element);
+                if let (Widget::DocumentTabs(_), Some(view)) = (&node.widget, &node.inner) {
+                    self.by_element.borrow_mut().forget_also(view);
+                }
                 self.pending_show.retain(|w| w != id);
                 self.forget(*id);
                 self.menus.windows.remove(id);
