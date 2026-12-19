@@ -36,6 +36,28 @@ async fn max_lines_cuts_off_wrapped_text(app: TestApp) {
     assert_eq!(app.get_by_test_id("one").text().as_deref(), Some(LONG));
 }
 
+/// Monospace text goes back to the body font when its style does: narrow
+/// letters are as wide as any in the platform's monospace font, and
+/// narrower in its body one. On WinUI the monospace font is a value of its
+/// own, which outlived the style.
+#[mitsuami_test::test]
+async fn monospace_text_goes_back_to_the_body_font(app: TestApp) {
+    let style = signal(TextStyle::Body);
+    app.mount(move || Column::new().align(Align::Start).child(Text::new("iiiiiiii").text_style(style).test_id("text")));
+    if app.is_headless() {
+        return;
+    }
+    let width = |id: &str| app.get_by_test_id(id).frame().width();
+    let body = width("text");
+    style.set(TextStyle::Monospace);
+    app.settle().await;
+    let mono = width("text");
+    assert!(mono > body, "monospace isn't wider: {mono} and {body}");
+    style.set(TextStyle::Body);
+    app.settle().await;
+    assert_eq!(width("text"), body, "the body font didn't come back");
+}
+
 /// Text within the limit is as high as without one.
 #[mitsuami_test::test]
 async fn text_within_the_limit_keeps_its_height(app: TestApp) {

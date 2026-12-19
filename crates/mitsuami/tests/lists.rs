@@ -262,6 +262,29 @@ async fn a_store_s_row_that_goes_leaves_the_selection(app: TestApp) {
     assert_eq!(selected.get(), [70]);
 }
 
+/// Many rows spliced in at once keep the rows selected, shown and heard:
+/// WinUI replaces all its items past a few dozen, which clears the view's
+/// selection, so the backend shows it again. The mirror check after each
+/// settle compares it with what the platform shows.
+#[mitsuami_test::test]
+async fn many_rows_spliced_in_keep_the_selection(app: TestApp) {
+    let store = RowStore::from(items(10));
+    let selected = signal(vec![2u32, 7]);
+    let s = store.clone();
+    app.mount(move || {
+        List::from_store(s, |i: &Item| i.id, |i| row(i.name, 20.0))
+            .selected(selected)
+            .selection_mode(SelectionMode::Multiple)
+            .height(100)
+    });
+    app.settle().await;
+    store.splice(5..5, (100..300).map(|id| Item { id, name: format!("Item {id}") }));
+    app.settle().await;
+    assert_eq!(store.len(), 210);
+    assert_eq!(selected.get(), [2, 7]);
+    assert!(app.get_by_role(Role::ListItem, "Item 2").node().selected == Some(true));
+}
+
 #[mitsuami_test::test]
 async fn unmounting_releases_every_row(app: TestApp) {
     let data = signal(items(1000));

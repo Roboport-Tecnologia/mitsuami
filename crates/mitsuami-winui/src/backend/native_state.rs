@@ -6,7 +6,7 @@ use mitsuami_core::{NodeId, Orientation, Point, Prop, Rect, WidgetKind};
 use windows_core::{IInspectable, Interface};
 
 use super::controls::{button_content, option_texts, radio_options};
-use super::fields::{box_text, search_text};
+use super::fields::{box_text, search_text, shows};
 use super::focus::is_control;
 use super::menus::read_menu;
 use super::scroll::{scroll_axes, scroll_bars};
@@ -96,7 +96,11 @@ impl WinUiBackend {
             }
             Widget::Field(f) | Widget::TextArea { field: f, .. } => {
                 let field: w::ITextBox = f.cast().ok()?;
-                props.push(Prop::Value(box_text(&field).ok()?));
+                // The core's own text while the box shows it: it gives the
+                // lines back ending in `\n`, whatever they were set with.
+                let boxed = box_text(&field).ok()?;
+                let shown = node.shown_text.borrow();
+                props.push(Prop::Value(if shows(&boxed, &shown) { shown.clone() } else { boxed }));
                 if let Widget::TextArea { lines, follows_end, .. } = &node.widget {
                     props.push(Prop::Lines(*lines));
                     props.push(Prop::FollowsEnd(follows_end.get()));

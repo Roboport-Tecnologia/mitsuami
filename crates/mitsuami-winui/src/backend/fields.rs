@@ -99,9 +99,13 @@ fn to_end(scroll: &w::IScrollViewer) -> R<()> {
 /// `\r`, whatever they were set with. In one pass, and none without a
 /// line break: it runs on every keystroke, over the whole text.
 pub(super) fn box_text(field: &w::ITextBox) -> windows_core::Result<String> {
-    let text = field.Text()?;
+    Ok(line_ends(field.Text()?))
+}
+
+/// `text` with its lines ending in `\n`, as a text box gives it back.
+fn line_ends(text: String) -> String {
     if !text.contains('\r') {
-        return Ok(text);
+        return text;
     }
     let mut lines = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
@@ -113,7 +117,15 @@ pub(super) fn box_text(field: &w::ITextBox) -> windows_core::Result<String> {
             lines.push(c);
         }
     }
-    Ok(lines)
+    lines
+}
+
+/// Whether a text box showing `boxed` (its `box_text`) shows `text`, the
+/// text the core gave it: the same but for how its lines end, which the
+/// box makes `\r` whatever they were. Text set with `\r\n` (a file read on
+/// Windows) isn't a user's edit when the box gives it back with `\n`.
+pub(super) fn shows(boxed: &str, text: &str) -> bool {
+    boxed == text || (text.contains('\r') && line_ends(text.to_owned()) == boxed)
 }
 
 /// Reports a text box's user edits. TextChanged also fires (later) for
@@ -129,7 +141,7 @@ pub(super) fn report_text_changes(
         let Some(text) = sender.as_ref().and_then(|s| box_text(&s.cast::<w::ITextBox>().ok()?).ok()) else {
             return;
         };
-        if *shown.borrow() != text {
+        if !shows(&text, &shown.borrow()) {
             *shown.borrow_mut() = text.clone();
             emitter.emit(id, UiEvent::Changed(EventValue::Text(text)));
         }

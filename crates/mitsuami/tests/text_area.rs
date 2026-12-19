@@ -43,6 +43,24 @@ async fn binds_both_ways(app: TestApp) {
     assert!(has(&app, "Note", Prop::Value("fourth".into())));
 }
 
+/// Text whose lines end in `\r\n` (a file read on Windows) is the app's,
+/// not an edit: the area doesn't report it back as typed, whatever line
+/// ends it shows it with. WinUI's text box gives lines back ending in `\r`.
+#[mitsuami_test::test]
+async fn text_with_crlf_lines_is_not_reported_as_typed(app: TestApp) {
+    let text = signal("first\r\nsecond".to_string());
+    let edits = Rc::new(RefCell::new(Vec::new()));
+    let heard = edits.clone();
+    app.mount(move || {
+        TextArea::new().a11y_label("Note").value(text).on_input(move |t: String| heard.borrow_mut().push(t))
+    });
+    app.settle().await;
+    text.set("third\r\nfourth\r\n".into());
+    app.settle().await;
+    assert_eq!(*edits.borrow(), Vec::<String>::new());
+    assert_eq!(text.get_untracked(), "third\r\nfourth\r\n");
+}
+
 /// Return starts a new line, on every platform.
 #[mitsuami_test::test]
 async fn typing_updates_on_every_keystroke(app: TestApp) {

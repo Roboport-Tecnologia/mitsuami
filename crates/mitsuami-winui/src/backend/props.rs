@@ -9,7 +9,7 @@ use mitsuami_core::{HorizontalAlign, InputPurpose};
 use windows_core::{IInspectable, Interface};
 
 use super::controls::{set_button_content, set_button_style, set_menu_button_style, set_path_icon, set_toggle_style};
-use super::fields::box_text;
+use super::fields::{box_text, shows};
 use super::focus::is_control;
 use super::menus::refresh_menu;
 use super::new_window::escape_closes;
@@ -465,7 +465,7 @@ impl State {
             (Prop::Enabled(e), Widget::Tabs(tabs)) => tabs.bar.cast::<w::IControl>()?.SetIsEnabled(*e)?,
             (Prop::Value(t), Widget::TextArea { field, follows_end, .. }) => {
                 // Don't disturb the caret when the area already shows it.
-                if box_text(&field.cast()?)? != *t {
+                if !shows(&box_text(&field.cast()?)?, t) {
                     *node.shown_text.borrow_mut() = t.clone();
                     super::fields::set_text_area_text(field, t, follows_end.get())?;
                 }
@@ -473,7 +473,7 @@ impl State {
             (Prop::Value(t), Widget::Field(f)) => {
                 let field: w::ITextBox = f.cast()?;
                 // Don't disturb the caret when the field already shows it.
-                if box_text(&field)? != *t {
+                if !shows(&box_text(&field)?, t) {
                     *node.shown_text.borrow_mut() = t.clone();
                     field.SetText(t)?;
                 }
@@ -586,8 +586,12 @@ impl State {
             (Prop::TextStyle(text_style), Widget::Label(l)) => {
                 node.text_style = Some(*text_style);
                 set_label_style(l, node.text_style, node.text_color)?;
+                // A local value beats the style's font: cleared, the next
+                // style's is shown again.
                 if *text_style == TextStyle::Monospace {
                     l.cast::<w::ITextBlock>()?.SetFontFamily(&w::FontFamily::CreateInstanceWithName(MONOSPACE)?)?;
+                } else {
+                    l.cast::<w::IDependencyObject>()?.ClearValue(&w::TextBlock::FontFamilyProperty()?)?;
                 }
             }
             (Prop::TextColor(color), Widget::Label(l)) => {
@@ -614,6 +618,8 @@ impl State {
                 control.SetFontWeight(w::FontWeight { weight: font_weight(*text_style) })?;
                 if *text_style == TextStyle::Monospace {
                     control.SetFontFamily(&w::FontFamily::CreateInstanceWithName(MONOSPACE)?)?;
+                } else {
+                    control.cast::<w::IDependencyObject>()?.ClearValue(&w::Control::FontFamilyProperty()?)?;
                 }
                 node.text_style = Some(*text_style);
             }

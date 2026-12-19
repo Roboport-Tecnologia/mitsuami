@@ -6,7 +6,7 @@ use mitsuami_core::a11y::A11yProps;
 use mitsuami_core::{Command, DocumentTabsStyle, EventValue, NodeId, UiEvent, WidgetKind};
 use windows_core::{IInspectable, Interface};
 
-use super::fields::{box_text, search_text};
+use super::fields::{box_text, search_text, shows};
 use super::scroll::{scroll_now, shift_wheel};
 use super::styles::commanding_layer_style;
 use super::windows::{
@@ -756,7 +756,7 @@ impl State {
             Widget::Field(f) | Widget::TextArea { field: f, .. } => {
                 f.cast::<w::ITextBox>().and_then(|f| box_text(&f)).ok().and_then(|text| {
                     let mut shown = node.shown_text.borrow_mut();
-                    (*shown != text).then(|| {
+                    (!shows(&text, &shown)).then(|| {
                         *shown = text.clone();
                         EventValue::Text(text)
                     })

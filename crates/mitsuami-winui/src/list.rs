@@ -1072,15 +1072,20 @@ impl List {
                 relayout(&data, &events, id);
             }
         })?;
-        let released = element.PointerReleased({
-            let data = self.data.clone();
-            move |_, _| {
+        // The drag ends with the button, or when the pointer's capture is
+        // lost (Alt+Tab mid-drag, a cancelled touch): left running, hovering
+        // the gripper went on resizing the column.
+        let end = |data: Rc<RefCell<Data>>| {
+            move |_: windows_core::Ref<IInspectable>, _: windows_core::Ref<w::PointerRoutedEventArgs>| {
                 if let Some(header) = data.borrow_mut().header.as_mut() {
                     header.drag = None;
                 }
             }
-        })?;
-        Ok(vec![pressed, moved, released])
+        };
+        let released = element.PointerReleased(end(self.data.clone()))?;
+        let lost = element.PointerCaptureLost(end(self.data.clone()))?;
+        let cancelled = element.PointerCanceled(end(self.data.clone()))?;
+        Ok(vec![pressed, moved, released, lost, cancelled])
     }
 
     pub(crate) fn columns(&self) -> Vec<ColumnData> {
@@ -1273,8 +1278,12 @@ impl List {
             let d = self.data.borrow();
             selected.iter().copied().filter(|k| d.index.contains_key(k)).collect()
         };
-        if kept != selected {
+        // Replacing every item (a Reset) clears the view's selection, so
+        // it's shown again then, as `set_rows` does each time.
+        if kept != selected || all.is_some() {
             self.set_selected(&kept)?;
+        }
+        if kept != selected {
             self.events.emit(self.id, UiEvent::Changed(EventValue::Rows(kept)));
         }
         Ok(())
@@ -1696,9 +1705,12 @@ impl List {
 /// A table's header holds its buttons' and grippers' handlers, which hold
 /// the data the header is in (and a gripper's, the gripper): a cycle that
 /// kept every destroyed table's rows, cells and header alive. It goes
-/// with the list, outside the borrow, as revoking drops the handlers.
+/// with the list, outside the borrow, as revoking drops the handlers. A
+/// drag of its rows ends with it too: its tracker's `follow` holds the
+/// data, and with the handlers gone nothing else would stop its timer.
 impl Drop for List {
     fn drop(&mut self) {
+        end_drag(&self.data);
         let header = self.data.borrow_mut().header.take();
         drop(header);
     }

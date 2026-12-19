@@ -301,10 +301,16 @@ fn drags(
             emitter.emit(id, UiEvent::Changed(EventValue::Number(position)));
         }
     })?;
-    // XAML lets the capture go as the button goes up.
-    let released = element.PointerReleased({
-        let state = state.clone();
-        move |_, _| state.borrow_mut().drag = None
-    })?;
-    Ok(vec![pressed, moved, released])
+    // XAML lets the capture go as the button goes up. The drag ends then,
+    // or when the capture is lost (Alt+Tab mid-drag, a cancelled touch):
+    // left running, hovering the grip went on moving the divider.
+    let end = |state: Rc<RefCell<State>>| {
+        move |_: windows_core::Ref<windows_core::IInspectable>, _: windows_core::Ref<w::PointerRoutedEventArgs>| {
+            state.borrow_mut().drag = None
+        }
+    };
+    let released = element.PointerReleased(end(state.clone()))?;
+    let lost = element.PointerCaptureLost(end(state.clone()))?;
+    let cancelled = element.PointerCanceled(end(state.clone()))?;
+    Ok(vec![pressed, moved, released, lost, cancelled])
 }
