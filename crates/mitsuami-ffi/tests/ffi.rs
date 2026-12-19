@@ -2025,6 +2025,11 @@ async fn images_take_pixels_files_and_vector_icons(app: TestApp) {
     assert_eq!(set_text(image, MIMI_TEXT_PROPERTY_IMAGE_FILE, c"/tmp/photo.png"), MIMI_SUCCESS);
     assert_eq!(image_of(image), Some(ImageSource::File("/tmp/photo.png".into())));
     assert_eq!(set_text(image, MIMI_TEXT_PROPERTY_IMAGE_FILE, c""), MIMI_ERROR_VALIDATION_FAILURE);
+    // A file icon's file is a path too: none is refused.
+    let file_icon = make(&instance, MIMI_NODE_KIND_FILE_ICON, c"", c"file icon");
+    assert_eq!(set_text(file_icon, MIMI_TEXT_PROPERTY_FILE, c"/tmp"), MIMI_SUCCESS);
+    assert_eq!(set_text(file_icon, MIMI_TEXT_PROPERTY_FILE, c""), MIMI_ERROR_VALIDATION_FAILURE);
+    assert!(last_message().contains("[MIMI-SetTextProperty-value-empty]"));
     // Only an image shows one.
     let icon = make(&instance, MIMI_NODE_KIND_ICON, c"", c"icon");
     assert_eq!(set_text(icon, MIMI_TEXT_PROPERTY_IMAGE_FILE, c"/tmp/photo.png"), MIMI_ERROR_VALIDATION_FAILURE);

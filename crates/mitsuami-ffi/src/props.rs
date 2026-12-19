@@ -44,7 +44,8 @@ pub const MIMI_TEXT_PROPERTY_ICON: MimiTextProperty = 7;
 /// @default ""
 pub const MIMI_TEXT_PROPERTY_ERROR: MimiTextProperty = 8;
 /// The file or folder a file icon shows the icon of: a path in the
-/// platform's own encoding (on Unix its bytes, on Windows WTF-8).
+/// platform's own encoding (on Unix its bytes, on Windows WTF-8). An empty
+/// one names nothing, and is refused.
 ///
 /// @path
 ///
@@ -687,6 +688,10 @@ pub(crate) fn unknown(what: &str, value: i32, enum_name: &str) -> Error {
 /// any node takes. A path's are the platform's, the others' UTF-8.
 pub(crate) fn text_prop(property: MimiTextProperty, bytes: &[u8], what: &str) -> Result<Option<Prop>> {
     match property {
+        // A path none can name, as trash, launch and a row's file refuse.
+        MIMI_TEXT_PROPERTY_FILE if bytes.is_empty() => {
+            return Err(Error::of(what, "empty", "a file icon's file is empty: give a path"));
+        }
         MIMI_TEXT_PROPERTY_FILE => return Ok(Some(Prop::File(paths::from_bytes(bytes, what)?))),
         MIMI_TEXT_PROPERTY_IMAGE_FILE if bytes.is_empty() => {
             return Err(Error::of(what, "empty", "an image's file is empty: give a path"));

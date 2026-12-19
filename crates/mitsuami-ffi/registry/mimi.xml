@@ -1391,7 +1391,7 @@
         <enum value="6" name="MIMI_TEXT_PROPERTY_TOOLTIP" default="" kinds="all" comment="What the platform shows by the pointer when it rests on a control."/>
         <enum value="7" name="MIMI_TEXT_PROPERTY_ICON" default="" kinds="MIMI_NODE_KIND_BUTTON,MIMI_NODE_KIND_TOGGLE_BUTTON,MIMI_NODE_KIND_MENU_BUTTON,MIMI_NODE_KIND_SPLIT_BUTTON,MIMI_NODE_KIND_ICON" comment="An icon's name in the platform's own set: an SF Symbol, a themed icon, a Segoe Fluent Icons glyph."/>
         <enum value="8" name="MIMI_TEXT_PROPERTY_ERROR" default="" kinds="MIMI_NODE_KIND_TEXT_INPUT,MIMI_NODE_KIND_PASSWORD_INPUT,MIMI_NODE_KIND_TEXT_AREA" comment="What's wrong with a text field's text; empty: nothing."/>
-        <enum value="9" name="MIMI_TEXT_PROPERTY_FILE" path="true" default="" kinds="MIMI_NODE_KIND_FILE_ICON" comment="The file or folder a file icon shows the icon of: a path in the platform's own encoding (on Unix its bytes, on Windows WTF-8)."/>
+        <enum value="9" name="MIMI_TEXT_PROPERTY_FILE" path="true" default="" kinds="MIMI_NODE_KIND_FILE_ICON" comment="The file or folder a file icon shows the icon of: a path in the platform's own encoding (on Unix its bytes, on Windows WTF-8). An empty one names nothing, and is refused."/>
         <enum value="10" name="MIMI_TEXT_PROPERTY_TEST_ID" default="" kinds="all" comment="What tests find the node by."/>
         <enum value="11" name="MIMI_TEXT_PROPERTY_A11Y_LABEL" default="" kinds="all" comment="The name assistive technology reads."/>
         <enum value="12" name="MIMI_TEXT_PROPERTY_A11Y_DESCRIPTION" default="" kinds="all" comment="More about the node, read after its name: what a field is for."/>

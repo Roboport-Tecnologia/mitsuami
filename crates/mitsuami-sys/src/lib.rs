@@ -421,7 +421,8 @@ pub const MIMI_TEXT_PROPERTY_ICON: MimiTextProperty = 7;
 /// What's wrong with a text field's text; empty: nothing.
 pub const MIMI_TEXT_PROPERTY_ERROR: MimiTextProperty = 8;
 /// The file or folder a file icon shows the icon of: a path in the
-/// platform's own encoding (on Unix its bytes, on Windows WTF-8).
+/// platform's own encoding (on Unix its bytes, on Windows WTF-8). An empty
+/// one names nothing, and is refused.
 pub const MIMI_TEXT_PROPERTY_FILE: MimiTextProperty = 9;
 /// What tests find the node by.
 pub const MIMI_TEXT_PROPERTY_TEST_ID: MimiTextProperty = 10;
