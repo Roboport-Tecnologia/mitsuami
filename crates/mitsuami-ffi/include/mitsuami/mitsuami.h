@@ -4945,6 +4945,8 @@ typedef MimiResult (*PFN_mimiRegisterExtension)(
 typedef MimiResult (*PFN_mimiIsExtensionEnabled)(MimiInstance instance,
                                                  const char* extensionName,
                                                  MimiBool32* enabled);
+typedef MimiResult (*PFN_mimiIsInstanceThread)(MimiInstance instance,
+                                               MimiBool32* isInstanceThread);
 typedef MimiResult (*PFN_mimiSubmitDebugMessage)(
     MimiInstance instance, MimiDebugMessageSeverityFlags messageSeverity,
     const MimiDebugMessengerCallbackData* callbackData);
@@ -5985,6 +5987,17 @@ mimiRegisterExtension(const MimiExtensionRegistrationInfo* registrationInfo);
 MIMI_API MimiResult mimiIsExtensionEnabled(MimiInstance instance,
                                            const char* extensionName,
                                            MimiBool32* enabled);
+
+/**
+ * Whether this thread is `instance`'s, the one its calls are made on:
+ * what an extension's functions check before they reach what they keep
+ * per thread, as the library's own refuse another thread
+ * (`MIMI_ERROR_WRONG_THREAD`). Any thread may call it.
+ *
+ * `isInstanceThread` is valid for a write.
+ */
+MIMI_API MimiResult mimiIsInstanceThread(MimiInstance instance,
+                                         MimiBool32* isInstanceThread);
 
 /**
  * Tells the instance's debug messenger a message, as the library tells

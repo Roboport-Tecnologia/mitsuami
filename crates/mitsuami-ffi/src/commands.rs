@@ -84,6 +84,7 @@ pub(crate) static COMMANDS: &[(bool, Function)] = &[
     (false, crate::function!(mimiInsertChild)),
     (false, crate::function!(mimiInsertRows)),
     (false, crate::function!(mimiIsExtensionEnabled)),
+    (false, crate::function!(mimiIsInstanceThread)),
     (false, crate::function!(mimiIsNodeValid)),
     (true, crate::function!(mimiKeyCodeToString)),
     (false, crate::function!(mimiLaunch)),

@@ -4937,6 +4937,14 @@ pub struct Api {
         extensionName: *const c_char,
         enabled: *mut MimiBool32,
     ) -> MimiResult,
+    /// Whether this thread is `instance`'s, the one its calls are made on:
+    /// what an extension's functions check before they reach what they keep
+    /// per thread, as the library's own refuse another thread
+    /// (`MIMI_ERROR_WRONG_THREAD`). Any thread may call it.
+    ///
+    /// `isInstanceThread` is valid for a write.
+    pub mimiIsInstanceThread:
+        unsafe extern "C" fn(instance: MimiInstance, isInstanceThread: *mut MimiBool32) -> MimiResult,
     /// Whether `node` exists: made and not destroyed, by the app or with its
     /// window, its row or its parent. It asks quietly: the answer is the
     /// result, and nothing goes to the messenger either way, so an app can
@@ -6211,6 +6219,12 @@ impl Api {
                         enabled: *mut MimiBool32,
                     ) -> MimiResult,
                 >(find(c"mimiIsExtensionEnabled")?)
+            },
+            mimiIsInstanceThread: unsafe {
+                core::mem::transmute::<
+                    unsafe extern "C" fn(),
+                    unsafe extern "C" fn(instance: MimiInstance, isInstanceThread: *mut MimiBool32) -> MimiResult,
+                >(find(c"mimiIsInstanceThread")?)
             },
             mimiIsNodeValid: unsafe {
                 core::mem::transmute::<unsafe extern "C" fn(), unsafe extern "C" fn(node: MimiNode) -> MimiBool32>(

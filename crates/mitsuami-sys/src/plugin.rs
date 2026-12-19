@@ -209,9 +209,38 @@ impl Extension {
     /// `MIMI_ERROR_FUNCTION_UNSUPPORTED`; an error is its result, and a
     /// message to the debug messenger (`MIMI-<name without mimi>-<check>`);
     /// a panic is `MIMI_ERROR_RUNTIME_FAILURE`, never the app's to unwind.
-    /// The thread is checked by the core's calls it makes. Before
+    /// On another thread than the instance's, `MIMI_ERROR_WRONG_THREAD`,
+    /// as the library's own functions are: what a plug-in keeps per
+    /// instance (a `Calls`, its signals) is the building thread's. Before
     /// `mimiExtensionMain` loaded the API, `MIMI_ERROR_INITIALIZATION_FAILED`.
     pub fn call(&self, name: &'static CStr, instance: MimiInstance, f: impl FnOnce(&Api) -> Result<()>) -> MimiResult {
+        self.call_any_thread(name, instance, |api| {
+            let mut ours = MIMI_FALSE;
+            // An instance that's gone: the core's call said so.
+            let result = unsafe { (api.mimiIsInstanceThread)(instance, &mut ours) };
+            if result != MIMI_SUCCESS {
+                return Err(Error::quiet(result));
+            }
+            if ours == MIMI_FALSE {
+                return Err(Error::new(
+                    MIMI_ERROR_WRONG_THREAD,
+                    "thread",
+                    "called on another thread than the instance's",
+                ));
+            }
+            f(api)
+        })
+    }
+
+    /// [`call`](Extension::call) for a function any thread may call
+    /// (`@thread any`): it checks the instance enabled the extension, not
+    /// the thread.
+    pub fn call_any_thread(
+        &self,
+        name: &'static CStr,
+        instance: MimiInstance,
+        f: impl FnOnce(&Api) -> Result<()>,
+    ) -> MimiResult {
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             // No messenger to tell without the API.
             let api = loaded().ok_or(Error::quiet(MIMI_ERROR_INITIALIZATION_FAILED))?;

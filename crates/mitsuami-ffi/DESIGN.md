@@ -696,6 +696,7 @@ Beyond what an app does, it has to keep out of the app's way: a node's
 | To tell the app something | `mimiEmitEvent(instance, event)` |
 | To give the app a request it answers later | `mimiCreateRequest`, `mimiAnswerRequest` |
 | To know it's enabled | `mimiIsExtensionEnabled(instance, name, &enabled)` |
+| To know it's called on the instance's thread, where what it keeps per instance lives | `mimiIsInstanceThread(instance, &isInstanceThread)` |
 | To say what's wrong with a call to it | `mimiSubmitDebugMessage(instance, severity, data)` |
 | Its own translations, in the app's language | `mimiSetExtensionLocales(instance, name, count, locales, fallback)`, `mimiTranslateExtension(instance, name, id, …)` |
 | The app's language, and its changes | `mimiGetLanguage`, and `MIMI_TYPE_EVENT_DATA_LANGUAGE_CHANGED` heard with `mimiAddInstanceListener` |
@@ -875,8 +876,10 @@ the header, from the same source (§12a), but for `plugin.rs`:
   the generator reads its name and number from), `load` (the whole of a
   `mimiExtensionMain`), and `Extension::call`, which does around a
   function's own work what the library's functions do: the instance
-  enabled the extension, an error is a result and a message, a panic
-  isn't the app's to unwind.
+  enabled the extension, the call is on its thread
+  (`MIMI_ERROR_WRONG_THREAD` otherwise; `call_any_thread` for a
+  function any thread may call), an error is a result and a message, a
+  panic isn't the app's to unwind.
 
 ```rust
 pub static EXTENSION: Extension = Extension {
@@ -1012,8 +1015,8 @@ distribution may put that one file in a package of its own.
 
 Every call is on the instance's thread, except:
 `mimiPostEvent`, `mimiPostCallback`, `mimiIsExtensionEnabled`,
-`mimiSubmitDebugMessage`, `mimiAcquireSurface`, `mimiReleaseSurface` and
-the surface queries (any thread), and `mimiResultToString`,
+`mimiIsInstanceThread`, `mimiSubmitDebugMessage`, `mimiAcquireSurface`,
+`mimiReleaseSurface` and the surface queries (any thread), and `mimiResultToString`,
 `mimiGetApiVersion`, `mimiGetToolkit`,
 `mimiEnumerateInstanceExtensionProperties`, `mimiRegisterExtension`,
 `mimiLoadExtensionLibrary` (any thread, no instance needed).

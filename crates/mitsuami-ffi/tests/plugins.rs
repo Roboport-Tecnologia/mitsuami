@@ -1333,18 +1333,22 @@ async fn an_extension_translates_with_its_own_catalogs(app: TestApp) {
 fn sys_api() -> &'static mitsuami_sys::Api {
     thread_local! {
         static API: &'static mitsuami_sys::Api = {
-            type Lookup = unsafe extern "C" fn(MimiInstance, *const c_char, *mut PFN_mimiVoidFunction) -> MimiResult;
-            type SysLookup = unsafe extern "C" fn(
-                mitsuami_sys::MimiInstance,
-                *const c_char,
-                *mut mitsuami_sys::PFN_mimiVoidFunction,
-            ) -> mitsuami_sys::MimiResult;
-            // The same function: the two crates declare one ABI.
-            let lookup = unsafe { std::mem::transmute::<Lookup, SysLookup>(host::proc_addr) };
-            Box::leak(Box::new(unsafe { mitsuami_sys::Api::load(Some(lookup)) }.expect("every function")))
+            Box::leak(Box::new(unsafe { mitsuami_sys::Api::load(sys_api_lookup()) }.expect("every function")))
         };
     }
     API.with(|api| *api)
+}
+
+/// The library's lookup, as mitsuami-sys declares it.
+fn sys_api_lookup() -> mitsuami_sys::PFN_mimiGetProcAddr {
+    type Lookup = unsafe extern "C" fn(MimiInstance, *const c_char, *mut PFN_mimiVoidFunction) -> MimiResult;
+    type SysLookup = unsafe extern "C" fn(
+        mitsuami_sys::MimiInstance,
+        *const c_char,
+        *mut mitsuami_sys::PFN_mimiVoidFunction,
+    ) -> mitsuami_sys::MimiResult;
+    // The same function: the two crates declare one ABI.
+    Some(unsafe { std::mem::transmute::<Lookup, SysLookup>(host::proc_addr) })
 }
 
 /// What a Rust plug-in's library translates with, its copy of the model
@@ -1428,6 +1432,78 @@ async fn a_rust_plug_in_translates_through_its_host(app: TestApp) {
     over.set_domain_locales("MIMI_XTEST_absent", &ours);
     assert!(last_message().contains("[MIMI-SetExtensionLocales-extensionName-enabled]"));
     assert_eq!(over.translate(Some("MIMI_XTEST_absent"), "save", &[]), "save");
+    messages();
+}
+
+/// The counted plug-in as mitsuami-sys declares one: `plugin::register`
+/// registers it, as a process registers an extension once.
+static THREADS: mitsuami_sys::Extension = mitsuami_sys::Extension {
+    name: plugin::NAME,
+    version: 2,
+    number: plugin::NUMBER,
+    requires: &[],
+    uses: &[],
+    functions: &[],
+    instance_ending: None,
+};
+
+/// Whether `instance`'s thread is this one, as the library says.
+fn is_instance_thread(instance: MimiInstance) -> (MimiResult, bool) {
+    let mut ours = MIMI_TRUE;
+    let result = unsafe { mimiIsInstanceThread(instance, &mut ours) };
+    (result, ours == MIMI_TRUE)
+}
+
+/// A plug-in's functions are refused on another thread than the
+/// instance's, as the library's own are, unless any thread may call them.
+#[mitsuami_test::test]
+async fn a_plug_in_is_called_on_the_instance_thread(app: TestApp) {
+    static LOADED: std::sync::Once = std::sync::Once::new();
+    LOADED.call_once(|| {
+        sys_api();
+        let info = mitsuami_sys::MimiExtensionLoadInfo {
+            apiVersion: mitsuami_sys::MIMI_CURRENT_API_VERSION,
+            pfnGetProcAddr: sys_api_lookup(),
+            ..Default::default()
+        };
+        // Its API, as mimiExtensionMain loads it, and nothing registered.
+        assert_eq!(unsafe { mitsuami_sys::plugin::load(&info, &[]) }, mitsuami_sys::MIMI_SUCCESS);
+    });
+    plugin::register();
+    let instance = Instance::attach(app.ui(), &[THREADS.name]);
+    assert_eq!(is_instance_thread(instance.0), (MIMI_SUCCESS, true));
+    let theirs = mitsuami_sys::MimiInstance(instance.0.0);
+    let called = |any: bool| {
+        let f = |_: &mitsuami_sys::Api| -> mitsuami_sys::plugin::Result<()> { Ok(()) };
+        if any {
+            THREADS.call_any_thread(c"mimiCountedThreadsXTEST", theirs, f)
+        } else {
+            THREADS.call(c"mimiCountedThreadsXTEST", theirs, f)
+        }
+    };
+    assert_eq!(called(false), mitsuami_sys::MIMI_SUCCESS);
+    let raw = instance.0.0;
+    let elsewhere = std::thread::spawn(move || {
+        let instance = MimiInstance(raw);
+        let theirs = mitsuami_sys::MimiInstance(raw);
+        let f = |_: &mitsuami_sys::Api| -> mitsuami_sys::plugin::Result<()> { Ok(()) };
+        (
+            is_instance_thread(instance),
+            THREADS.call(c"mimiCountedThreadsXTEST", theirs, f),
+            THREADS.call_any_thread(c"mimiCountedThreadsXTEST", theirs, f),
+        )
+    })
+    .join()
+    .unwrap();
+    assert_eq!(elsewhere.0, (MIMI_SUCCESS, false));
+    assert_eq!(elsewhere.1, mitsuami_sys::MIMI_ERROR_WRONG_THREAD);
+    assert!(last_message().contains("[MIMI-CountedThreadsXTEST-thread]"));
+    assert_eq!(elsewhere.2, mitsuami_sys::MIMI_SUCCESS);
+    assert_eq!(called(true), mitsuami_sys::MIMI_SUCCESS);
+
+    // No instance, or nowhere to write.
+    assert_eq!(is_instance_thread(MimiInstance(0)), (MIMI_ERROR_HANDLE_INVALID, false));
+    assert_eq!(unsafe { mimiIsInstanceThread(instance.0, std::ptr::null_mut()) }, MIMI_ERROR_VALIDATION_FAILURE);
     messages();
 }
 

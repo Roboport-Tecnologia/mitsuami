@@ -304,6 +304,34 @@ pub unsafe extern "C" fn mimiIsExtensionEnabled(
     })
 }
 
+/// Whether this thread is `instance`'s, the one its calls are made on:
+/// what an extension's functions check before they reach what they keep
+/// per thread, as the library's own refuse another thread
+/// (`MIMI_ERROR_WRONG_THREAD`). Any thread may call it.
+///
+/// # Safety
+/// `isInstanceThread` is valid for a write.
+///
+/// @thread any
+/// @errors VALIDATION_FAILURE HANDLE_INVALID RUNTIME_FAILURE
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiIsInstanceThread(instance: MimiInstance, isInstanceThread: *mut MimiBool32) -> MimiResult {
+    api("mimiIsInstanceThread", &[("instance", instance.0)], || {
+        let out = unsafe { out_ref(isInstanceThread, "isInstanceThread")? };
+        *out = MIMI_FALSE;
+        let shared = SHARED.lock().map_err(|_| Error::new(MIMI_ERROR_RUNTIME_FAILURE, "internal", "poisoned"))?;
+        match &*shared {
+            Some(s) if s.instance == instance.0 && instance.0 != 0 => {
+                *out = events::flag(s.thread == std::thread::current().id());
+                Ok(())
+            }
+            _ => {
+                Err(Error::new(MIMI_ERROR_HANDLE_INVALID, "instance", format!("instance {} doesn't exist", instance.0)))
+            }
+        }
+    })
+}
+
 /// What `read` says of the extensions `instance` enabled, from any
 /// thread, read where they're kept: every plug-in call asks, so they
 /// aren't copied for it.

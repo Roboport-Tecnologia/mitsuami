@@ -70,7 +70,8 @@ header has a `PFN_` type for every function, for
   main thread: macOS requires it), except those the registry marks
   `thread="any"` (`DESIGN.md` §11): posting (`mimiPostEvent`,
   `mimiPostCallback`), a GPU surface's acquiring, releasing and queries,
-  `mimiIsExtensionEnabled`, `mimiSubmitDebugMessage`, and those that need
+  `mimiIsExtensionEnabled`, `mimiIsInstanceThread`,
+  `mimiSubmitDebugMessage`, and those that need
   no instance (`mimiGetApiVersion`, `mimiGetToolkit`,
   `mimiResultToString`, `mimiEnumerateInstanceExtensionProperties`,
   `mimiRegisterExtension`, `mimiLoadExtensionLibrary`). Others fail with
@@ -412,7 +413,8 @@ extensions it has; an app loads one from elsewhere with
 `mimiLoadExtensionLibrary`, before it makes its instance. What a plug-in needs beyond an
 app's calls is here too: its own events (`mimiEmitEvent`), requests
 (`mimiCreateRequest`, `mimiAnswerRequest`), the listeners above,
-`mimiIsExtensionEnabled`, `mimiSubmitDebugMessage`, and
+`mimiIsExtensionEnabled`, `mimiIsInstanceThread` (whether it's called on
+the instance's thread), `mimiSubmitDebugMessage`, and
 `pfnInstanceEnding` in its registration, called as an instance that
 enabled it ends. One in Rust is written on mitsuami-sys, and
 mitsuami-ffi-gen makes its header and registry fragment.

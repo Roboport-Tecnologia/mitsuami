@@ -2738,6 +2738,14 @@ It's refused if it was written against another major of the API or a newer minor
 `extensionName` is a NUL-terminated string; `enabled` is valid for a write.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_RUNTIME_FAILURE" thread="any">
+            <proto><type>MimiResult</type> <name>mimiIsInstanceThread</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param><type>MimiBool32</type>* <name>isInstanceThread</name></param>
+            <comment>Whether this thread is `instance`'s, the one its calls are made on: what an extension's functions check before they reach what they keep per thread, as the library's own refuse another thread (`MIMI_ERROR_WRONG_THREAD`). Any thread may call it.
+
+`isInstanceThread` is valid for a write.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_RUNTIME_FAILURE" thread="any">
             <proto><type>MimiResult</type> <name>mimiSubmitDebugMessage</name></proto>
             <param><type>MimiInstance</type> <name>instance</name></param>
             <param><type>MimiDebugMessageSeverityFlags</type> <name>messageSeverity</name></param>
@@ -3790,6 +3798,7 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <command name="mimiGetNodeKind"/>
             <command name="mimiRegisterExtension"/>
             <command name="mimiIsExtensionEnabled"/>
+            <command name="mimiIsInstanceThread"/>
             <command name="mimiSubmitDebugMessage"/>
             <command name="mimiEmitEvent"/>
             <command name="mimiLoadExtensionLibrary"/>
