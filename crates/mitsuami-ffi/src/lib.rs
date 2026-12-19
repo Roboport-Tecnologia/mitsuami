@@ -810,6 +810,36 @@ pub(crate) unsafe fn write_array<T: Copy>(items: &[T], capacity: u32, count: *mu
     Ok(())
 }
 
+/// [`write_array`] for text: `bytes` and the NUL after them, written
+/// where the app asked without a copy made first.
+///
+/// # Safety
+/// As [`write_array`]'s.
+pub(crate) unsafe fn write_text(bytes: &[u8], capacity: u32, count: *mut u32, buffer: *mut c_char) -> Result<()> {
+    let len = u32::try_from(bytes.len() + 1)
+        .map_err(|_| Error::new(MIMI_ERROR_RUNTIME_FAILURE, "internal", "too many to count"))?;
+    let count = unsafe { count.as_mut() }.ok_or_else(|| Error::invalid("countOutput-null", "countOutput is NULL"))?;
+    *count = len;
+    if capacity == 0 {
+        return Ok(());
+    }
+    if capacity < len {
+        return Err(Error::new(
+            MIMI_ERROR_SIZE_INSUFFICIENT,
+            "capacity",
+            format!("capacityInput is {capacity}, and {len} are needed"),
+        ));
+    }
+    if buffer.is_null() {
+        return Err(Error::invalid("buffer-null", format!("the buffer is NULL with a capacityInput of {capacity}")));
+    }
+    unsafe {
+        std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer.cast::<u8>(), bytes.len());
+        *buffer.add(bytes.len()) = 0;
+    }
+    Ok(())
+}
+
 /// The app's data for a node, null for nodes it didn't make.
 pub(crate) fn user_data(id: NodeId) -> *mut c_void {
     // Asked from what the platform calls back too (a drawing): never a

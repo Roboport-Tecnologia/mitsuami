@@ -75,44 +75,59 @@ pub unsafe extern "C" fn mimiGetTextProperty(
     api("mimiGetTextProperty", &[("node", node.0)], || {
         kinds::node("mimiGetTextProperty", "node", node)?;
         let (ui, id) = crate::node(node)?;
-        let text = |value: Option<String>| value.unwrap_or_default().into_bytes();
-        let bytes: Vec<u8> = match text_prop(property, b"x", "value")? {
+        // Read where the props keep it, not copied: a size query
+        // (capacity 0) only counts it.
+        let write = |bytes: &[u8]| unsafe { write_text(bytes, capacityInput, countOutput, buffer) };
+        match text_prop(property, b"x", "value")? {
             Some(like) => {
                 check_prop(&ui, id, &like)?;
-                with_props(&ui, id, |props| match property {
-                    MIMI_TEXT_PROPERTY_FILE => {
-                        find_prop!(props, File).map(|p| paths::c_path(&p).into_bytes()).unwrap_or_default()
+                with_props(&ui, id, |props| {
+                    let path = |path: &std::path::Path| write(paths::c_path(path).as_bytes());
+                    match property {
+                        MIMI_TEXT_PROPERTY_FILE => match props.iter().find_map(|p| match p {
+                            Prop::File(p) => Some(p),
+                            _ => None,
+                        }) {
+                            Some(p) => path(p),
+                            None => write(b""),
+                        },
+                        MIMI_TEXT_PROPERTY_IMAGE_FILE => match props.iter().find_map(|p| match p {
+                            Prop::Image(ImageSource::File(p)) => Some(p),
+                            _ => None,
+                        }) {
+                            Some(p) => path(p),
+                            None => write(b""),
+                        },
+                        _ => {
+                            let text = props.iter().find_map(|p| match (property, p) {
+                                (MIMI_TEXT_PROPERTY_TEXT, Prop::Text(v))
+                                | (MIMI_TEXT_PROPERTY_LABEL, Prop::Label(v))
+                                | (MIMI_TEXT_PROPERTY_TITLE, Prop::Title(v))
+                                | (MIMI_TEXT_PROPERTY_VALUE, Prop::Value(v))
+                                | (MIMI_TEXT_PROPERTY_PLACEHOLDER, Prop::Placeholder(v))
+                                | (MIMI_TEXT_PROPERTY_TOOLTIP, Prop::Tooltip(v))
+                                | (MIMI_TEXT_PROPERTY_ICON, Prop::Icon(v)) => Some(v.as_str()),
+                                (MIMI_TEXT_PROPERTY_ERROR, Prop::Error(v)) => Some(v.as_deref().unwrap_or("")),
+                                _ => None,
+                            });
+                            write(text.unwrap_or("").as_bytes())
+                        }
                     }
-                    MIMI_TEXT_PROPERTY_IMAGE_FILE => match find_prop!(props, Image) {
-                        Some(ImageSource::File(p)) => paths::c_path(&p).into_bytes(),
-                        _ => Vec::new(),
-                    },
-                    MIMI_TEXT_PROPERTY_TEXT => text(find_prop!(props, Text)),
-                    MIMI_TEXT_PROPERTY_LABEL => text(find_prop!(props, Label)),
-                    MIMI_TEXT_PROPERTY_TITLE => text(find_prop!(props, Title)),
-                    MIMI_TEXT_PROPERTY_VALUE => text(find_prop!(props, Value)),
-                    MIMI_TEXT_PROPERTY_PLACEHOLDER => text(find_prop!(props, Placeholder)),
-                    MIMI_TEXT_PROPERTY_TOOLTIP => text(find_prop!(props, Tooltip)),
-                    MIMI_TEXT_PROPERTY_ICON => text(find_prop!(props, Icon)),
-                    MIMI_TEXT_PROPERTY_ERROR => text(find_prop!(props, Error).flatten()),
-                    _ => unreachable!("text_prop knows its properties"),
                 })
             }
             // Not props: any node has them.
             None => {
                 let a11y = ui.a11y(id).unwrap_or_default();
-                text(match property {
+                let value = match property {
                     MIMI_TEXT_PROPERTY_TEST_ID => ui.test_id(id),
                     MIMI_TEXT_PROPERTY_A11Y_LABEL => a11y.label,
                     MIMI_TEXT_PROPERTY_A11Y_DESCRIPTION => a11y.description,
                     MIMI_TEXT_PROPERTY_A11Y_VALUE => a11y.value,
                     _ => unreachable!("text_prop knows its properties"),
-                })
+                };
+                write(value.unwrap_or_default().as_bytes())
             }
-        };
-        let mut with_nul = bytes;
-        with_nul.push(0);
-        unsafe { write_array(&with_nul, capacityInput, countOutput, buffer.cast()) }
+        }
     })
 }
 
