@@ -506,6 +506,34 @@ async fn reports_the_lock_and_grab_it_has(app: TestApp) {
     app.settle().await;
 }
 
+/// A lock held while its tab's page isn't shown is still the app's when
+/// the page comes back. AppKit lets the cursor go while the view is out of
+/// its window, and locks again when it's back; the others keep it or end
+/// it, which sets the app's signal back.
+#[mitsuami_test::test]
+async fn keeps_its_lock_while_its_tab_s_page_isn_t_shown(app: TestApp) {
+    let (locked, page) = (signal(true), signal(Page::Screen));
+    let (_log, on_input) = input_log();
+    app.mount(move || {
+        Tabs::new(page).children((
+            Tab::new("Screen", Page::Screen).child(taking_input(on_input).pointer_lock(locked)),
+            Tab::new("Other", Page::Other).child(Text::new("Other page")),
+        ))
+    });
+    app.settle().await;
+    let lock =
+        |app: &TestApp| app.get(screen()).native_state().props.contains(&Prop::PointerLock(locked.get_untracked()));
+    assert!(lock(&app));
+
+    page.set(Page::Other);
+    app.expect(by_text("Other page")).to_be_visible().await;
+    page.set(Page::Screen);
+    app.expect(screen()).to_be_visible().await;
+    assert!(lock(&app));
+    locked.set(false);
+    app.settle().await;
+}
+
 #[mitsuami_test::test]
 async fn reads_as_an_image_named_by_its_label(app: TestApp) {
     app.mount(|| Column::new().child(GpuSurface::new().label("Screen").size(64.px(), 64.px())));

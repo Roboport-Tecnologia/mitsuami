@@ -293,13 +293,18 @@ define_class!(
             self.report();
         }
 
-        /// A lock or grab asked for before it had a window.
+        /// A lock or grab asked for before it had a window, or held when it
+        /// left one: out of its window (a tab's page not shown, the node
+        /// moved) the lock lets the cursor go, still wanted, and comes back
+        /// with the window, as Kirigami's does when shown again.
         #[unsafe(method(viewDidMoveToWindow))]
         fn did_move_to_window(&self) {
             let _: () = unsafe { msg_send![super(self), viewDidMoveToWindow] };
             if self.window().is_some() {
                 self.apply_lock();
                 self.apply_grab();
+            } else {
+                self.unlock();
             }
         }
 
@@ -714,8 +719,11 @@ impl SurfaceView {
         self.ivars().takes_input.get()
     }
 
+    /// Locked, or held for when it's back in a window, which it left
+    /// locked (see `viewDidMoveToWindow`).
     pub(crate) fn pointer_locked(&self) -> bool {
-        self.ivars().locked.get()
+        let ivars = self.ivars();
+        ivars.locked.get() || (ivars.lock_wanted.get() && self.window().is_none())
     }
 
     pub(crate) fn keyboard_grabbed(&self) -> bool {
