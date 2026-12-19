@@ -129,11 +129,20 @@ pub fn guard<T>(instance: MimiInstance, callback: &CStr, f: impl FnOnce() -> T) 
 /// What a plug-in's `mimiExtensionMain` does: gets the core's functions
 /// through what it's handed, and registers `extensions`.
 /// `MIMI_ERROR_API_VERSION_UNSUPPORTED`: the library is another major, or
-/// lacks a function these declarations have.
+/// lacks a function these declarations have. A panic is
+/// `MIMI_ERROR_INITIALIZATION_FAILED`, as unwinding out of
+/// `mimiExtensionMain` would abort the host app.
 ///
 /// # Safety
 /// `info` is what the library gave `mimiExtensionMain`.
 pub unsafe fn load(info: *const MimiExtensionLoadInfo, extensions: &[&Extension]) -> MimiResult {
+    // Nothing in it panics today; the guard keeps a later change from
+    // aborting the host.
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe { load_unguarded(info, extensions) }))
+        .unwrap_or(MIMI_ERROR_INITIALIZATION_FAILED)
+}
+
+unsafe fn load_unguarded(info: *const MimiExtensionLoadInfo, extensions: &[&Extension]) -> MimiResult {
     let Some(info) = (unsafe { info.as_ref() }) else { return MIMI_ERROR_VALIDATION_FAILURE };
     if info.apiVersion >> 48 != MIMI_CURRENT_API_VERSION >> 48 {
         return MIMI_ERROR_API_VERSION_UNSUPPORTED;
