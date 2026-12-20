@@ -50,6 +50,9 @@ mod checks {
         found
     }
 
+    /// A request started, its answer left out: what's dropped.
+    type Request = Pin<Box<dyn Future<Output = ()>>>;
+
     /// What a check saw: whether the request answered (it mustn't), its
     /// dialog showed when the request was dropped, and went once it was.
     #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -62,7 +65,7 @@ mod checks {
     /// A request started with `start`, dropped while its dialog shows (a
     /// task racing it against a timer drops it, as an app's would): its
     /// dialog goes, and nothing answers.
-    fn dropped_while_it_shows(what: &str, start: fn(&Ui, NodeId) -> Pin<Box<dyn Future<Output = ()>>>) {
+    fn dropped_while_it_shows(what: &str, start: fn(&Ui, NodeId) -> Request) {
         let seen = Rc::new(Cell::new(Seen::default()));
         let result = seen.clone();
         let info = AppInfo {
