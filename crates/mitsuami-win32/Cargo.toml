@@ -21,6 +21,10 @@ windows-core.workspace = true
 windows-link.workspace = true
 raw-window-handle.workspace = true
 
+[[test]]
+name = "services"
+harness = false
+
 [lints]
 workspace = true
 
