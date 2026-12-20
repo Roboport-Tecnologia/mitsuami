@@ -27,9 +27,14 @@ use crate::backend::GtkHandle;
 pub(crate) const NOTIFICATION_ACTION: &str = "mitsuami-notification";
 
 /// The platform data keys a later launch sends its arguments (`as`) and
-/// working folder (`s`) in. Kirigami's backend reads and sends the same.
+/// working folder (`s`) in, as text, for a running instance of a version
+/// before the bytes. Kirigami's backend reads and sends the same.
 const ARGS: &str = "mitsuami-args";
 const CWD: &str = "mitsuami-cwd";
+/// The same as they are (`aay`, `ay`): D-Bus strings are UTF-8, and a
+/// file's name in an argument needn't be. Read first where they came.
+const ARGV: &str = "mitsuami-argv";
+const CWD_BYTES: &str = "mitsuami-cwd-bytes";
 
 thread_local! {
     /// The app's id and its application, once registered; `None` if it
@@ -193,11 +198,14 @@ fn hand_over(bus: &gio::DBusConnection, id: &str) -> Result<(), glib::Error> {
     if let Some(id) = std::env::var("DESKTOP_STARTUP_ID").ok().filter(|t| !t.is_empty()) {
         data.insert("desktop-startup-id", id);
     }
-    // Lossy, as D-Bus strings are UTF-8: `args()` would panic on a name
-    // in another encoding.
-    let args: Vec<String> = std::env::args_os().skip(1).map(|arg| arg.to_string_lossy().into_owned()).collect();
-    data.insert(ARGS, args);
+    use std::os::unix::ffi::OsStrExt;
+    let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    data.insert(ARGV, args.iter().map(|arg| arg.as_bytes().to_vec()).collect::<Vec<Vec<u8>>>());
+    // Lossy, as D-Bus strings are UTF-8, for an instance that reads only
+    // these.
+    data.insert(ARGS, args.iter().map(|arg| arg.to_string_lossy().into_owned()).collect::<Vec<String>>());
     if let Ok(cwd) = std::env::current_dir() {
+        data.insert(CWD_BYTES, cwd.as_os_str().as_bytes().to_vec());
         data.insert(CWD, cwd.to_string_lossy().into_owned());
     }
     bus.call_sync(
@@ -248,7 +256,7 @@ mod imp {
     #[derive(Default)]
     struct Platform {
         token: Option<String>,
-        args: Vec<String>,
+        args: Vec<std::ffi::OsString>,
         cwd: Option<PathBuf>,
     }
 
@@ -319,12 +327,27 @@ mod imp {
         fn before_emit(&self, platform_data: &glib::Variant) {
             self.parent_before_emit(platform_data);
             let data = glib::VariantDict::new(Some(platform_data));
+            use std::os::unix::ffi::OsStringExt;
             let lookup = |key: &str| data.lookup::<String>(key).ok().flatten();
-            *self.platform.borrow_mut() = Platform {
-                token: lookup("activation-token").or_else(|| lookup("desktop-startup-id")),
-                args: data.lookup::<Vec<String>>(super::ARGS).ok().flatten().unwrap_or_default(),
-                cwd: lookup(super::CWD).map(PathBuf::from),
+            let os = |bytes: Vec<u8>| std::ffi::OsString::from_vec(bytes);
+            // The bytes where they came, else the text an older launch sent.
+            let args = match data.lookup::<Vec<Vec<u8>>>(super::ARGV).ok().flatten() {
+                Some(argv) => argv.into_iter().map(os).collect(),
+                None => data
+                    .lookup::<Vec<String>>(super::ARGS)
+                    .ok()
+                    .flatten()
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(Into::into)
+                    .collect(),
             };
+            let cwd = match data.lookup::<Vec<u8>>(super::CWD_BYTES).ok().flatten() {
+                Some(bytes) => Some(PathBuf::from(os(bytes))),
+                None => lookup(super::CWD).map(PathBuf::from),
+            };
+            *self.platform.borrow_mut() =
+                Platform { token: lookup("activation-token").or_else(|| lookup("desktop-startup-id")), args, cwd };
         }
 
         fn after_emit(&self, platform_data: &glib::Variant) {

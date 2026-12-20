@@ -638,7 +638,12 @@ unsafe extern "C" fn app_event(event: *const sys::MimiEventDataBaseHeader, user:
             }
             sys::MIMI_TYPE_EVENT_DATA_REOPENED => {
                 let e = unsafe { &*(event as *const _ as *const sys::MimiEventDataReopened) };
-                let args = list(e.argumentCount, e.arguments).into_iter().map(text).collect();
+                // In the platform's encoding, as paths: not necessarily UTF-8.
+                let args = list(e.argumentCount, e.arguments)
+                    .into_iter()
+                    .filter_map(path)
+                    .map(std::path::PathBuf::into_os_string)
+                    .collect();
                 let files = list(e.fileCount, e.files).into_iter().filter_map(path).collect();
                 let reopen = Reopen::new(args, path(e.workingDirectory), files);
                 let handlers: Vec<_> = calls.reopened.borrow().iter().map(|(_, h)| h.clone()).collect();

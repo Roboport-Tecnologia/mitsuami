@@ -5,6 +5,7 @@
 //! `run` does once the runtime is there.
 
 use std::cell::RefCell;
+use std::ffi::OsString;
 use std::os::windows::io::AsRawHandle;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -109,7 +110,7 @@ pub(crate) fn disconnect() {
 
 /// A launch's arguments (its command line, without the program), or a
 /// file activation's files. The SDK passes no working folder.
-fn read(args: &w::AppActivationArguments) -> (Vec<String>, Vec<PathBuf>) {
+fn read(args: &w::AppActivationArguments) -> (Vec<OsString>, Vec<PathBuf>) {
     let Ok(args) = args.cast::<w::IAppActivationArguments>() else { return Default::default() };
     let (Ok(kind), Ok(data)) = (args.Kind(), args.Data()) else { return Default::default() };
     match kind {
@@ -137,20 +138,23 @@ fn read(args: &w::AppActivationArguments) -> (Vec<String>, Vec<PathBuf>) {
 /// first: the first token is parsed by the program's rules (no escapes,
 /// ended by the first space outside quotes), and an empty line gives the
 /// executable's path.
-fn split(line: &str, program: bool) -> Vec<String> {
-    let line = if program { line.to_owned() } else { format!("x {line}") };
-    let wide = HSTRING::from(line);
+fn split(line: &HSTRING, program: bool) -> Vec<OsString> {
+    use std::os::windows::ffi::OsStringExt;
+    // As UTF-16, never as text: an argument may hold a lone surrogate.
+    let mut wide: Vec<u16> = if program { Vec::new() } else { "x ".encode_utf16().collect() };
+    wide.extend_from_slice(line);
+    wide.push(0);
     let mut count = 0;
     let argv = unsafe { w::CommandLineToArgvW(PCWSTR(wide.as_ptr()), &mut count) };
     if argv.is_null() {
         return Vec::new();
     }
-    let args = (1..count.max(0) as usize).map(|i| unsafe { (*argv.add(i)).to_string() }.unwrap_or_default()).collect();
+    let args = (1..count.max(0) as usize).map(|i| OsString::from_wide(unsafe { (*argv.add(i)).as_wide() })).collect();
     unsafe { _ = w::LocalFree(argv as w::HLOCAL) };
     args
 }
 
-fn reopened_on_ui((args, files): (Vec<String>, Vec<PathBuf>)) {
+fn reopened_on_ui((args, files): (Vec<OsString>, Vec<PathBuf>)) {
     let Some((backend, reopened)) = REOPENED.with(|r| r.borrow().clone()) else { return };
     bring_forward(&backend);
     reopened(Reopen::new(args, None, files));
@@ -197,13 +201,12 @@ mod launch {
     );
 
     impl ILaunchActivatedEventArgs {
-        pub(super) fn Arguments(&self) -> windows_core::Result<String> {
+        /// As the platform gave it: a lone surrogate in a file's name stays.
+        pub(super) fn Arguments(&self) -> windows_core::Result<HSTRING> {
             unsafe {
                 let mut result__ = core::mem::zeroed();
-                (Interface::vtable(self).Arguments)(Interface::as_raw(self), &mut result__).map(|| {
-                    let hstring: HSTRING = core::mem::transmute(result__);
-                    hstring.to_string_lossy()
-                })
+                (Interface::vtable(self).Arguments)(Interface::as_raw(self), &mut result__)
+                    .map(|| core::mem::transmute::<*mut core::ffi::c_void, HSTRING>(result__))
             }
         }
     }

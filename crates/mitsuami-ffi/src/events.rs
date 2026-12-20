@@ -722,7 +722,12 @@ pub struct MimiEventDataReopened {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub argumentCount: u32,
+    /// In the platform's own encoding, as paths are, not necessarily
+    /// UTF-8: a file's name in an argument needn't be (on Unix their
+    /// bytes, on Windows WTF-8).
+    ///
     /// @len argumentCount
+    /// @path
     pub arguments: *const *const c_char,
     pub fileCount: u32,
     /// Paths in the platform's own encoding, not necessarily UTF-8: on
@@ -1386,7 +1391,7 @@ pub(crate) fn listen(ui: &Ui) {
             });
         });
         ui.on_reopen(|reopen| {
-            let args: Vec<std::ffi::CString> = reopen.args().iter().map(|a| c_string(a)).collect();
+            let args: Vec<std::ffi::CString> = reopen.args().iter().map(|a| paths::c_os(a)).collect();
             let files: Vec<std::ffi::CString> = reopen.files().iter().map(|f| paths::c_path(f)).collect();
             let cwd = reopen.cwd().map(paths::c_path);
             let args: Vec<*const c_char> = args.iter().map(|a| a.as_ptr()).collect();

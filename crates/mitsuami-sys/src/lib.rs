@@ -2567,6 +2567,9 @@ pub struct MimiEventDataReopened {
     pub r#type: MimiStructureType,
     pub next: *const c_void,
     pub argumentCount: u32,
+    /// In the platform's own encoding, as paths are, not necessarily
+    /// UTF-8: a file's name in an argument needn't be (on Unix their
+    /// bytes, on Windows WTF-8).
     pub arguments: *const *const c_char,
     pub fileCount: u32,
     /// Paths in the platform's own encoding, not necessarily UTF-8: on

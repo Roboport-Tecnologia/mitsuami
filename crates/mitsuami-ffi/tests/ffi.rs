@@ -176,6 +176,8 @@ thread_local! {
     static DESTROYED_IN: std::cell::Cell<MimiInstance> = const { std::cell::Cell::new(MimiInstance(0)) };
     /// The paths events gave, as their bytes: the platform's, not text.
     static PATH_BYTES: RefCell<Vec<Vec<u8>>> = const { RefCell::new(Vec::new()) };
+    /// A relaunch's arguments as their bytes, not read as text.
+    static ARG_BYTES: RefCell<Vec<Vec<u8>>> = const { RefCell::new(Vec::new()) };
     /// What a test does as a row is activated, inside the event.
     static ON_ACTIVATED: Hook = const { RefCell::new(None) };
     /// What a test does as the user changes the rows selected, inside the
@@ -332,6 +334,9 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
             MIMI_TYPE_EVENT_DATA_REOPENED => {
                 let e = cast!(MimiEventDataReopened);
                 let args: Vec<String> = (0..e.argumentCount as usize).map(|i| c_text(*e.arguments.add(i))).collect();
+                let bytes =
+                    (0..e.argumentCount as usize).map(|i| CStr::from_ptr(*e.arguments.add(i)).to_bytes().to_vec());
+                ARG_BYTES.with(|a| *a.borrow_mut() = bytes.collect());
                 let files: Vec<String> = (0..e.fileCount as usize).map(|i| c_text(*e.files.add(i))).collect();
                 format!("reopened {args:?} {files:?}")
             }
@@ -3902,6 +3907,18 @@ async fn nodes_take_files_and_report_their_size(app: TestApp) {
     let reopen = mitsuami::core::services::Reopen::new(vec!["--new".into()], None, vec!["/tmp/b.png".into()]);
     app.reopen(reopen).await;
     assert!(self::heard().contains(&"reopened [\"--new\"] [\"/tmp/b.png\"]".to_string()));
+    // An argument that isn't UTF-8, as a file's name in one needn't be,
+    // reaches the app as it is: on Unix its bytes.
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStringExt;
+        let name = b"caf\xe9.txt".to_vec();
+        let reopen =
+            mitsuami::core::services::Reopen::new(vec![std::ffi::OsString::from_vec(name.clone())], None, Vec::new());
+        app.reopen(reopen).await;
+        let _ = self::heard();
+        assert_eq!(ARG_BYTES.with(|a| a.take()), [name]);
+    }
 }
 
 /// A small deterministic generator for the random calls below.

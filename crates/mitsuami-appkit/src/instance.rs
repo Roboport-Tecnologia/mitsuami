@@ -18,7 +18,7 @@ use std::ffi::{CStr, OsStr};
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
 use std::os::fd::AsRawFd;
-use std::os::unix::ffi::OsStrExt;
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
@@ -218,8 +218,9 @@ fn receive(mut stream: UnixStream) {
             Err(_) => return,
         }
     }
-    let mut fields: Vec<String> =
-        message.split(|byte| *byte == 0).map(|field| String::from_utf8_lossy(field).into_owned()).collect();
+    // As the bytes were sent: an argument needn't be UTF-8.
+    let mut fields: Vec<std::ffi::OsString> =
+        message.split(|byte| *byte == 0).map(|field| std::ffi::OsString::from_vec(field.to_vec())).collect();
     // The last NUL leaves an empty field after it.
     fields.pop();
     if fields.is_empty() {

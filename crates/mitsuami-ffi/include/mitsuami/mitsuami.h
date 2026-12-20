@@ -3329,6 +3329,11 @@ struct MimiEventDataReopened {
   MimiStructureType type;
   const void* next;
   uint32_t argumentCount;
+  /**
+   * In the platform's own encoding, as paths are, not necessarily
+   * UTF-8: a file's name in an argument needn't be (on Unix their
+   * bytes, on Windows WTF-8).
+   */
   const char* const* arguments;
   uint32_t fileCount;
   /**

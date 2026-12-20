@@ -40,15 +40,22 @@ pub(crate) fn from_bytes(bytes: &[u8], what: &str) -> Result<PathBuf> {
 /// `path` as the app gets it: its bytes in the platform's encoding,
 /// NUL-terminated. No platform's paths hold a NUL.
 pub(crate) fn c_path(path: &Path) -> CString {
+    c_os(path.as_os_str())
+}
+
+/// The platform's own string as the app gets it, as a path (a launch's
+/// argument): its bytes in the platform's encoding, cut at a NUL, which
+/// none holds.
+pub(crate) fn c_os(text: &std::ffi::OsStr) -> CString {
     #[cfg(unix)]
     let bytes = {
         use std::os::unix::ffi::OsStrExt;
-        path.as_os_str().as_bytes().to_vec()
+        text.as_bytes().to_vec()
     };
     #[cfg(windows)]
     let bytes = {
         use std::os::windows::ffi::OsStrExt;
-        wide_to_wtf8(&path.as_os_str().encode_wide().collect::<Vec<u16>>())
+        wide_to_wtf8(&text.encode_wide().collect::<Vec<u16>>())
     };
     let end = bytes.iter().position(|b| *b == 0).unwrap_or(bytes.len());
     CString::new(&bytes[..end]).expect("no NUL left")

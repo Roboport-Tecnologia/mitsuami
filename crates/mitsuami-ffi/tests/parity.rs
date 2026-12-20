@@ -552,7 +552,12 @@ async fn the_last_gaps_on_the_calls(app: TestApp) {
     assert!(app.services().click_notification("n1"));
     app.settle().await;
     assert_eq!(clicked.get_untracked(), "n1");
-    let again = Reopen::new(vec!["--open".into()], Some("/tmp".into()), vec!["/tmp/a.txt".into()]);
+    // An argument that isn't UTF-8 crosses as it is, as a path does.
+    #[cfg(unix)]
+    let odd: std::ffi::OsString = std::os::unix::ffi::OsStringExt::from_vec(b"caf\xe9.txt".to_vec());
+    #[cfg(windows)]
+    let odd: std::ffi::OsString = std::os::windows::ffi::OsStringExt::from_wide(&[0x61, 0xD800, 0x62]);
+    let again = Reopen::new(vec!["--open".into(), odd], Some("/tmp".into()), vec!["/tmp/a.txt".into()]);
     app.ui().core().reopen(again.clone());
     app.settle().await;
     assert_eq!(reopened.get_untracked(), Some(again));

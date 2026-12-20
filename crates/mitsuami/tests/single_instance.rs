@@ -15,7 +15,7 @@ use mitsuami::prelude::*;
 use mitsuami_test::prelude::*;
 
 fn launch(args: &[&str]) -> Reopen {
-    Reopen::new(args.iter().map(|arg| arg.to_string()).collect(), Some(PathBuf::from("/home/me")), Vec::new())
+    Reopen::new(args.iter().map(|arg| (*arg).into()).collect(), Some(PathBuf::from("/home/me")), Vec::new())
 }
 
 #[mitsuami_test::test]

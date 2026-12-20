@@ -646,14 +646,14 @@ pub(crate) fn claim_instance(
     id: &str,
     token: Option<&str>,
     startup_id: Option<&str>,
-    args: &[String],
-    cwd: Option<&str>,
+    args: &[std::ffi::OsString],
+    cwd: Option<&std::ffi::OsStr>,
 ) -> Instance {
     let id = c(id);
     let token = token.map(c);
     let startup_id = startup_id.map(c);
-    let cwd = cwd.map(c);
-    let args: Vec<CString> = args.iter().map(|arg| c(arg)).collect();
+    let cwd = cwd.map(c_bytes);
+    let args: Vec<CString> = args.iter().map(|arg| c_bytes(arg)).collect();
     let pointers: Vec<*const c_char> = args.iter().map(|arg| arg.as_ptr()).collect();
     let mut error = std::ptr::null_mut();
     let found = unsafe {
@@ -696,14 +696,14 @@ extern "C" fn dispatch_reopen(
     files: *const *const c_char,
     nfiles: i32,
 ) {
-    // SAFETY: the shim's UTF-8 arrays, alive for the call.
-    let list = |items: *const *const c_char, count: i32| -> Vec<String> {
-        (0..count.max(0) as usize)
-            .map(|i| unsafe { CStr::from_ptr(*items.add(i)) }.to_string_lossy().into_owned())
-            .collect()
+    use std::os::unix::ffi::OsStringExt;
+    // SAFETY: the shim's arrays, alive for the call: bytes as the launch
+    // had them, not necessarily UTF-8.
+    let os = |item: *const c_char| std::ffi::OsString::from_vec(unsafe { CStr::from_ptr(item) }.to_bytes().to_vec());
+    let list = |items: *const *const c_char, count: i32| -> Vec<std::ffi::OsString> {
+        (0..count.max(0) as usize).map(|i| os(unsafe { *items.add(i) })).collect()
     };
-    let cwd =
-        (!cwd.is_null()).then(|| std::path::PathBuf::from(unsafe { CStr::from_ptr(cwd) }.to_string_lossy().as_ref()));
+    let cwd = (!cwd.is_null()).then(|| std::path::PathBuf::from(os(cwd)));
     let files = list(files, nfiles).into_iter().map(std::path::PathBuf::from).collect();
     let reopen = mitsuami_core::services::Reopen::new(list(args, nargs), cwd, files);
     let _ = REOPENED.try_with(|slot| {
@@ -760,6 +760,14 @@ pub(crate) fn set_app_locale(language: &str, rtl: bool) {
 }
 
 // ---------------------------------------------------------------- objects
+
+/// The platform's own string as the shim takes it: its bytes, cut at a
+/// NUL, which none holds.
+fn c_bytes(s: &std::ffi::OsStr) -> CString {
+    use std::os::unix::ffi::OsStrExt;
+    let bytes = s.as_bytes();
+    CString::new(bytes.split(|b| *b == 0).next().unwrap_or_default()).unwrap_or_default()
+}
 
 fn c(s: &str) -> CString {
     // Qt strings may hold NULs; C strings can't. Cut there.

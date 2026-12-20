@@ -16,9 +16,10 @@ use mitsuami::prelude::*;
 
 /// How a launch reads in the list.
 pub fn describe(reopen: &Reopen) -> String {
+    // An argument needn't be UTF-8: shown as near as text can.
     let mut text = match reopen.args() {
         [] => "No arguments".to_owned(),
-        args => args.join(" "),
+        args => args.iter().map(|arg| arg.to_string_lossy()).collect::<Vec<_>>().join(" "),
     };
     if let Some(cwd) = reopen.cwd() {
         text += &format!(", in {}", cwd.display());
@@ -53,8 +54,9 @@ pub fn window(hidden: bool) -> Window {
     let open = signal(!hidden);
     let launches = signal(Vec::<String>::new());
     on_reopen(move |reopen| {
-        println!("Launched again: {}", describe(reopen));
-        if reopen.args().first().map(String::as_str) == Some("stop") {
+        // The arguments as they came too, bytes that aren't UTF-8 escaped.
+        println!("Launched again: {} {:?}", describe(reopen), reopen.args());
+        if reopen.args().first().is_some_and(|arg| arg == "stop") {
             quit();
             return;
         }

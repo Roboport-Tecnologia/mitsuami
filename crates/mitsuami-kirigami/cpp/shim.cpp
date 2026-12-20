@@ -13,6 +13,7 @@
 #include <QDBusConnectionInterface>
 #include <QDBusError>
 #include <QDBusMessage>
+#include <QDBusMetaType>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QDesktopServices>
@@ -2209,34 +2210,51 @@ static QString application_path(QString id) {
 }
 
 // The platform data keys GTK's backend sends a launch's arguments (as) and
-// folder (s) in, next to the activation token.
+// folder (s) in, next to the activation token, as text for a running
+// instance of a version before the bytes.
 static const QString kArgs = QStringLiteral("mitsuami-args");
 static const QString kCwd = QStringLiteral("mitsuami-cwd");
+// The same as they are (aay, ay): D-Bus strings are UTF-8, and a file's
+// name in an argument needn't be. Read first where they came.
+static const QString kArgv = QStringLiteral("mitsuami-argv");
+static const QString kCwdBytes = QStringLiteral("mitsuami-cwd-bytes");
+
+// QtDBus sends and reads a list of byte arrays (aay) once it knows it.
+static void register_byte_lists() {
+  static const bool registered = [] {
+    qDBusRegisterMetaType<QList<QByteArray>>();
+    return true;
+  }();
+  (void)registered;
+}
 
 // A later launch: the last window comes forward with its token (or the
 // next one to show takes it), then the app hears.
-static void reopened(const QStringList& files, const QVariantMap& data) {
+static void reopened(const QList<QByteArray>& files, const QVariantMap& data) {
   QString token = data.value(QStringLiteral("activation-token")).toString();
   if (token.isEmpty())
     token = data.value(QStringLiteral("desktop-startup-id")).toString();
   const QByteArray token_bytes = token.toUtf8();
   mq_raise_app(token.isEmpty() ? nullptr : token_bytes.constData());
   if (!g_reopen || g_exiting) return;
-  const QStringList args = qdbus_cast<QStringList>(data.value(kArgs));
-  const QString cwd = data.value(kCwd).toString();
-  auto utf8 = [](const QStringList& list) {
-    QList<QByteArray> bytes;
-    for (const QString& item : list) bytes.append(item.toUtf8());
-    return bytes;
-  };
-  const QList<QByteArray> arg_bytes = utf8(args), file_bytes = utf8(files);
+  // The bytes where they came, else the text an older launch sent.
+  register_byte_lists();
+  QList<QByteArray> arg_bytes;
+  if (data.contains(kArgv)) {
+    arg_bytes = qdbus_cast<QList<QByteArray>>(data.value(kArgv));
+  } else {
+    for (const QString& arg : qdbus_cast<QStringList>(data.value(kArgs)))
+      arg_bytes.append(arg.toUtf8());
+  }
+  const QByteArray cwd_bytes =
+      data.contains(kCwdBytes) ? qdbus_cast<QByteArray>(data.value(kCwdBytes))
+                               : data.value(kCwd).toString().toUtf8();
   std::vector<const char*> arg_ptrs, file_ptrs;
   for (const QByteArray& b : arg_bytes) arg_ptrs.push_back(b.constData());
-  for (const QByteArray& b : file_bytes) file_ptrs.push_back(b.constData());
-  const QByteArray cwd_bytes = cwd.toUtf8();
+  for (const QByteArray& b : files) file_ptrs.push_back(b.constData());
   g_reopen(arg_ptrs.data(), int32_t(arg_ptrs.size()),
-           cwd.isEmpty() ? nullptr : cwd_bytes.constData(), file_ptrs.data(),
-           int32_t(file_ptrs.size()));
+           cwd_bytes.isEmpty() ? nullptr : cwd_bytes.constData(),
+           file_ptrs.data(), int32_t(file_ptrs.size()));
 }
 
 void ApplicationAdaptor::Activate(const QVariantMap& platform_data) {
@@ -2245,10 +2263,14 @@ void ApplicationAdaptor::Activate(const QVariantMap& platform_data) {
 
 void ApplicationAdaptor::Open(const QStringList& uris,
                               const QVariantMap& platform_data) {
-  QStringList files;
+  // A file's bytes from its URL's escapes, not decoded as text: its name
+  // needn't be UTF-8.
+  QList<QByteArray> files;
   for (const QString& uri : uris) {
     const QUrl url(uri);
-    if (url.isLocalFile()) files.append(url.toLocalFile());
+    if (url.isLocalFile())
+      files.append(QByteArray::fromPercentEncoding(
+          url.path(QUrl::FullyEncoded).toLatin1()));
   }
   reopened(files, platform_data);
 }
@@ -2276,10 +2298,20 @@ int32_t mq_claim_instance(const char* id_utf8, const char* token,
   if (startup_id)
     data.insert(QStringLiteral("desktop-startup-id"),
                 QString::fromUtf8(startup_id));
+  // As they are, and as text (lossy) for an instance that reads only that.
+  register_byte_lists();
+  QList<QByteArray> argv;
   QStringList list;
-  for (int32_t i = 0; i < nargs; ++i) list.append(QString::fromUtf8(args[i]));
+  for (int32_t i = 0; i < nargs; ++i) {
+    argv.append(QByteArray(args[i]));
+    list.append(QString::fromUtf8(args[i]));
+  }
+  data.insert(kArgv, QVariant::fromValue(argv));
   data.insert(kArgs, list);
-  if (cwd) data.insert(kCwd, QString::fromUtf8(cwd));
+  if (cwd) {
+    data.insert(kCwdBytes, QByteArray(cwd));
+    data.insert(kCwd, QString::fromUtf8(cwd));
+  }
   // Twice: a running one that's ending (its loop quit, its process not
   // yet gone) doesn't answer, and the id is free once it has ended.
   for (int attempt = 0; attempt < 2; ++attempt) {
