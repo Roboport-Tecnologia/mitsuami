@@ -358,6 +358,44 @@ async fn the_selection_binds_both_ways(app: TestApp) {
     assert_eq!(selected.get(), Vec::<u32>::new());
 }
 
+/// Adding a row keeps the rows selected, as a Ctrl or Cmd click does; a
+/// list that selects one row at a time doesn't take it. The selection's
+/// order is the platform's (row order on most, the row added first on
+/// Kirigami), so it's compared as a set.
+#[mitsuami_test::test]
+async fn a_row_added_to_the_selection_keeps_the_others(app: TestApp) {
+    let data = signal(items(10));
+    let selected = signal(Vec::<u32>::new());
+    let mode = signal(SelectionMode::Multiple);
+    app.mount(move || simple_list(data).selected(selected).selection_mode(mode));
+    let sorted = || {
+        let mut ids = selected.get();
+        ids.sort();
+        ids
+    };
+
+    app.get_by_role(Role::ListItem, "Item 1").select().await;
+    app.get_by_role(Role::ListItem, "Item 4").add_to_selection().await;
+    assert_eq!(sorted(), [1, 4]);
+    app.get_by_role(Role::ListItem, "Item 2").add_to_selection().await;
+    assert_eq!(sorted(), [1, 2, 4]);
+    for id in [1, 2, 4] {
+        assert!(app.get_by_role(Role::ListItem, format!("Item {id}")).node().selected == Some(true));
+    }
+    // A row already selected stays so, and the others too.
+    app.get_by_role(Role::ListItem, "Item 4").add_to_selection().await;
+    assert_eq!(sorted(), [1, 2, 4]);
+    // Selecting replaces them all again.
+    app.get_by_role(Role::ListItem, "Item 3").select().await;
+    assert_eq!(selected.get(), [3]);
+
+    mode.set(SelectionMode::Single);
+    app.settle().await;
+    let row = app.get_by_role(Role::ListItem, "Item 0").id();
+    let refused = Err(mitsuami::core::ActionError::Unsupported);
+    assert_eq!(app.ui().core().perform(row, &A11yAction::AddToSelection), refused);
+}
+
 #[mitsuami_test::test]
 async fn lists_without_a_selection_cant_select(app: TestApp) {
     let data = signal(items(10));

@@ -237,6 +237,14 @@ impl<'a> Locator<'a> {
         }
     }
 
+    /// Adds a list row to the selection, keeping the rows selected, as
+    /// assistive technology does and a Ctrl or Cmd click does (a table's
+    /// through it or any of its cells). Only in a multiple-selection list;
+    /// [`select`](Self::select) replaces the selection.
+    pub async fn add_to_selection(&self) {
+        self.act(A11yAction::AddToSelection).await;
+    }
+
     /// Opens a tree's item, as assistive technology does: its children's
     /// rows show once the app has them.
     pub async fn expand(&self) {

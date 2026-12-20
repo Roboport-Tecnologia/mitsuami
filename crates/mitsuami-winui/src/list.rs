@@ -1434,6 +1434,18 @@ impl List {
         self.scroll_to_row(key)
     }
 
+    /// Adds a row to the selection, as UI Automation's `AddToSelection`
+    /// does, reporting it.
+    pub(crate) fn add_to_selection(&self, key: RowKey) -> R<()> {
+        let mut keys = self.selected();
+        if !keys.contains(&key) {
+            keys.push(key);
+        }
+        self.set_selected(&keys)?;
+        self.events.emit(self.id, UiEvent::Changed(EventValue::Rows(self.selected())));
+        self.scroll_to_row(key)
+    }
+
     pub(crate) fn activate(&self, key: RowKey) {
         self.events.emit(self.id, UiEvent::RowActivated(key));
     }

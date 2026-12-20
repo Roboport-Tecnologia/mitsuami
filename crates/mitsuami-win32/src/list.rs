@@ -1150,15 +1150,20 @@ pub(crate) fn press_header(shared: &Shared, id: NodeId, column: usize) -> bool {
 }
 
 /// Selects one row as a screen reader does, and reports it.
-pub(crate) fn select_row(shared: &Shared, id: NodeId, row: RowKey) -> bool {
+pub(crate) fn select_row(shared: &Shared, id: NodeId, row: RowKey, add: bool) -> bool {
     let changed = {
         let mut lists = shared.lists.borrow_mut();
         let Some(list) = lists.get_mut(&id) else { return false };
-        if list.mode == SelectionMode::None {
+        if list.mode == SelectionMode::None || (add && list.mode != SelectionMode::Multiple) {
             return false;
         }
         let Some(index) = list.index.get(&row).copied() else { return false };
-        let selected = vec![row];
+        // Added, as a Ctrl click adds it: the rows selected stay.
+        let selected = match add {
+            true if list.selected.contains(&row) => list.selected.clone(),
+            true => list.selected.iter().copied().chain([row]).collect(),
+            false => vec![row],
+        };
         show_selection(list, &selected);
         let focus = w::LVITEMW { stateMask: LVIS_FOCUSED, state: LVIS_FOCUSED, ..Default::default() };
         unsafe { w::SendMessageW(list.hwnd as w::HWND, LVM_SETITEMSTATE, index, &focus as *const w::LVITEMW as isize) };

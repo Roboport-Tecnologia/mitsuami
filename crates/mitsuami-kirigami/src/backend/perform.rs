@@ -39,6 +39,7 @@ impl KirigamiBackend {
                 }
                 match action {
                     A11yAction::Select if list.mode() != SelectionMode::None => list.select(row),
+                    A11yAction::AddToSelection if list.mode() == SelectionMode::Multiple => list.add_to_selection(row),
                     A11yAction::Activate => list.activate(row),
                     // A tree's row, as its indicator opens and closes it:
                     // the view reports it.

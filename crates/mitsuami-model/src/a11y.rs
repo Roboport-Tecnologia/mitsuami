@@ -162,6 +162,11 @@ pub enum A11yAction {
     /// in a single-selection list, instead of the selected one; in a
     /// multiple-selection list, as the only one).
     Select,
+    /// Add a `List`, `Table` or `Tree` row to a multiple-selection list's
+    /// selection, keeping the rows selected, as assistive technology does
+    /// (UI Automation's `AddToSelection`, AT-SPI's `SelectChild`) and as a
+    /// Ctrl or Cmd click does. Only in multiple-selection lists.
+    AddToSelection,
     /// Press the header of a `Table`'s column, by its index, as assistive
     /// technology presses one: the table sorts by that column, or the
     /// other way round, as the platform does. Only sortable columns.

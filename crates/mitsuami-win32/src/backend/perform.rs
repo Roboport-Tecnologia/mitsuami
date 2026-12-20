@@ -34,8 +34,9 @@ pub(crate) fn perform(state: &RefCell<State>, id: NodeId, action: &A11yAction) -
     if let Some((row, list)) = host_of {
         let shared = state.borrow().shared.clone();
         return match action {
-            A11yAction::Select if crate::list::select_row(&shared, list, row) => Ok(()),
-            A11yAction::Select => Err(ActionError::Unsupported),
+            A11yAction::Select if crate::list::select_row(&shared, list, row, false) => Ok(()),
+            A11yAction::AddToSelection if crate::list::select_row(&shared, list, row, true) => Ok(()),
+            A11yAction::Select | A11yAction::AddToSelection => Err(ActionError::Unsupported),
             A11yAction::Activate => {
                 shared.emit(list, UiEvent::RowActivated(row));
                 Ok(())

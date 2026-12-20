@@ -1162,4 +1162,62 @@ async fn a_test_finds_reads_and_gives_input_as_the_user_would(app: TestApp) {
     );
 }
 
+/// A row added to a multiple-selection list's selection keeps the others,
+/// as the Rust test kit's `add_to_selection` does; a list that selects one
+/// row at a time refuses it.
+#[mitsuami_test::test]
+async fn a_test_adds_a_row_to_the_selection(app: TestApp) {
+    use mitsuami_ffi_platform::testing::*;
+    let instance = Instance::attach(app.ui(), true);
+    let info = MimiListCreateInfo {
+        r#type: MIMI_TYPE_LIST_CREATE_INFO,
+        next: std::ptr::null(),
+        parent: MimiNode::NULL,
+        userData: std::ptr::null_mut(),
+        moveFlags: 0,
+        flags: 0,
+        estimatedRowHeight: 0.0,
+        pfnBuildRow: Some(build_row),
+    };
+    let mut list = MimiNode::NULL;
+    assert_eq!(unsafe { mimiCreateList(instance.0, &info, &mut list) }, MIMI_SUCCESS);
+    let keys = [1u64, 2, 3];
+    assert_eq!(unsafe { mimiSetRows(list, 3, keys.as_ptr()) }, MIMI_SUCCESS);
+    assert_eq!(
+        mimiSetEnumProperty(list, MIMI_ENUM_PROPERTY_SELECTION_MODE, MIMI_SELECTION_MODE_MULTIPLE),
+        MIMI_SUCCESS
+    );
+    app.mount(move || Adopt(list));
+    app.settle().await;
+    let window = MimiNode(app.window().raw());
+    let row = |name: &CStr| {
+        let mut found = MimiNode::NULL;
+        // The list item, which its text names.
+        assert_eq!(unsafe { mimiFindNodeByA11yLabelROP(window, name.as_ptr(), &mut found) }, MIMI_SUCCESS);
+        found
+    };
+    let selected = |n: MimiNode| {
+        let mut state = MimiA11yStateROP {
+            r#type: MIMI_TYPE_A11Y_STATE_ROP,
+            next: std::ptr::null_mut(),
+            flags: 0,
+            role: 0,
+            level: 0,
+            frame: MimiRect2Df::default(),
+        };
+        assert_eq!(unsafe { mimiGetA11yStateROP(n, &mut state) }, MIMI_SUCCESS);
+        state.flags & MIMI_A11Y_STATE_SELECTED_BIT_ROP != 0
+    };
+    let perform = |n, action| unsafe { mimiPerformA11yActionROP(n, action, 0, std::ptr::null()) };
+    let (one, two, three) = (row(c"Item 1"), row(c"Item 2"), row(c"Item 3"));
+    assert_eq!(perform(one, MIMI_A11Y_ACTION_SELECT_ROP), MIMI_SUCCESS);
+    assert_eq!(perform(three, MIMI_A11Y_ACTION_ADD_TO_SELECTION_ROP), MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!([selected(one), selected(two), selected(three)], [true, false, true]);
+
+    assert_eq!(mimiSetEnumProperty(list, MIMI_ENUM_PROPERTY_SELECTION_MODE, MIMI_SELECTION_MODE_SINGLE), MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(perform(two, MIMI_A11Y_ACTION_ADD_TO_SELECTION_ROP), MIMI_ERROR_FEATURE_UNSUPPORTED);
+}
+
 mitsuami_test::main!();

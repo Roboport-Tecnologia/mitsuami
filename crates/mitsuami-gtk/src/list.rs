@@ -1520,6 +1520,16 @@ impl List {
         }
     }
 
+    /// Adds a row to the selection, keeping the rows selected, as a Ctrl
+    /// click does.
+    pub(crate) fn add_to_selection(&self, key: RowKey) {
+        let index = self.data.borrow().index.get(&key).copied();
+        if let (Some(index), Some(model)) = (index, self.model()) {
+            model.select_item(index as u32, false);
+            self.scroll_to_row(key);
+        }
+    }
+
     pub(crate) fn rows(&self) -> Vec<RowKey> {
         (0..self.store.n_items()).filter_map(|i| self.store.item(i).as_ref().and_then(key_of)).collect()
     }

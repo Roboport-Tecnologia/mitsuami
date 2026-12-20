@@ -60,6 +60,7 @@ impl GtkBackend {
                 state.lists_dirty.set(true);
                 match action {
                     A11yAction::Select if list.mode() != SelectionMode::None => list.select(row),
+                    A11yAction::AddToSelection if list.mode() == SelectionMode::Multiple => list.add_to_selection(row),
                     A11yAction::Activate => list.activate(row),
                     // What the expander's `listitem.expand` and
                     // `listitem.collapse` do.

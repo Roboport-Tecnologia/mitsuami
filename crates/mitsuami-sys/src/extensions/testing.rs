@@ -57,6 +57,11 @@ pub const MIMI_A11Y_ACTION_CHOOSE_SUGGESTION_ROP: MimiA11yActionROP = 1000011414
 /// (`MIMI_MENU_TARGET_SIDEBAR_ITEM`; ids are unique across its items), on
 /// the sidebar, without the menu opening. Version 3.
 pub const MIMI_A11Y_ACTION_SIDEBAR_ITEM_MENU_ITEM_ROP: MimiA11yActionROP = 1000011415;
+/// Add a list's, table's or tree's row to the selection, keeping the rows
+/// selected, as assistive technology does and a Ctrl or Cmd click does
+/// (`SELECT_ROP` replaces it). Only in a multiple-selection list:
+/// `FEATURE_UNSUPPORTED` in the others. Version 4.
+pub const MIMI_A11Y_ACTION_ADD_TO_SELECTION_ROP: MimiA11yActionROP = 1000011416;
 
 /// How `MimiNodeQueryROP` finds nodes, as the Rust test kit's queries do:
 /// by what users and assistive technology perceive.

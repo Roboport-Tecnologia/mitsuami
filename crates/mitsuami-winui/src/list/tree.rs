@@ -686,6 +686,10 @@ impl Tree {
         self.list.select(key)
     }
 
+    pub(crate) fn add_to_selection(&self, key: RowKey) -> R<()> {
+        self.list.add_to_selection(key)
+    }
+
     pub(crate) fn activate(&self, key: RowKey) {
         self.list.activate(key);
     }

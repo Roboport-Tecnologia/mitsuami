@@ -19,7 +19,7 @@ use mitsuami_ffi::{
 
 pub static EXTENSION: Extension = Extension {
     name: "MIMI_ROP_testing",
-    version: 3,
+    version: 4,
     number: 12,
     requires: &[],
     functions: &[
@@ -85,6 +85,11 @@ pub const MIMI_A11Y_ACTION_CHOOSE_SUGGESTION_ROP: MimiA11yActionROP = 1000011414
 /// (`MIMI_MENU_TARGET_SIDEBAR_ITEM`; ids are unique across its items), on
 /// the sidebar, without the menu opening. Version 3.
 pub const MIMI_A11Y_ACTION_SIDEBAR_ITEM_MENU_ITEM_ROP: MimiA11yActionROP = 1000011415;
+/// Add a list's, table's or tree's row to the selection, keeping the rows
+/// selected, as assistive technology does and a Ctrl or Cmd click does
+/// (`SELECT_ROP` replaces it). Only in a multiple-selection list:
+/// `FEATURE_UNSUPPORTED` in the others. Version 4.
+pub const MIMI_A11Y_ACTION_ADD_TO_SELECTION_ROP: MimiA11yActionROP = 1000011416;
 
 /// A window: an error for a node that isn't one.
 fn window(node: MimiNode) -> extend::Result<(mitsuami::core::Ui, NodeId)> {
@@ -171,6 +176,7 @@ pub unsafe extern "C" fn mimiPerformA11yActionROP(
             MIMI_A11Y_ACTION_MENU_ITEM_ROP => A11yAction::MenuItem(index as u32),
             MIMI_A11Y_ACTION_CHOOSE_SUGGESTION_ROP => A11yAction::ChooseSuggestion(index),
             MIMI_A11Y_ACTION_SIDEBAR_ITEM_MENU_ITEM_ROP => A11yAction::SidebarItemMenuItem(index as u32),
+            MIMI_A11Y_ACTION_ADD_TO_SELECTION_ROP => A11yAction::AddToSelection,
             other => {
                 return Err(Error::of("action", "enum", format!("action is {other}, which isn't a MimiA11yActionROP")));
             }

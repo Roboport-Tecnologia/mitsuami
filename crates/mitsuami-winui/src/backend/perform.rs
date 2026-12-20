@@ -110,6 +110,9 @@ impl WinUiBackend {
                     A11yAction::Select if list.mode() != SelectionMode::None => {
                         list.select(row).map_err(|_| ActionError::Unsupported)?
                     }
+                    A11yAction::AddToSelection if list.mode() == SelectionMode::Multiple => {
+                        list.add_to_selection(row).map_err(|_| ActionError::Unsupported)?
+                    }
                     A11yAction::Activate => list.activate(row),
                     A11yAction::ScrollIntoView => {}
                     _ => return Err(ActionError::Unsupported),
@@ -124,6 +127,9 @@ impl WinUiBackend {
                 match action {
                     A11yAction::Select if tree.mode() != SelectionMode::None => {
                         tree.select(row).map_err(|_| ActionError::Unsupported)?
+                    }
+                    A11yAction::AddToSelection if tree.mode() == SelectionMode::Multiple => {
+                        tree.add_to_selection(row).map_err(|_| ActionError::Unsupported)?
                     }
                     A11yAction::Activate => tree.activate(row),
                     A11yAction::Expand | A11yAction::Collapse => {

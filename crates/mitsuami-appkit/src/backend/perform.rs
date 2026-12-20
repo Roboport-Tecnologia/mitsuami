@@ -61,6 +61,15 @@ impl AppKitBackend {
                         list.set_selected(&[row]);
                         list.report_selection();
                     }
+                    // As a Cmd click extends the selection.
+                    A11yAction::AddToSelection if list.mode() == SelectionMode::Multiple => {
+                        let mut selected = list.selected();
+                        if !selected.contains(&row) {
+                            selected.push(row);
+                        }
+                        list.set_selected(&selected);
+                        list.report_selection();
+                    }
                     A11yAction::Activate => list.activate(row),
                     // A tree's row, as the outline view's `AXDisclosing`.
                     A11yAction::Expand | A11yAction::Collapse => {

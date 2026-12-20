@@ -801,6 +801,17 @@ impl List {
         self.events.emit(self.id, UiEvent::Changed(EventValue::Rows(vec![key])));
     }
 
+    /// Adds a row to the selection as a Ctrl click does, reporting it: the
+    /// rows selected stay, and the row becomes the current one.
+    pub(crate) fn add_to_selection(&self, key: RowKey) {
+        let mut keys = self.selected();
+        keys.retain(|k| *k != key);
+        keys.insert(0, key);
+        self.set_selected(&keys);
+        let selected = self.selected();
+        self.events.emit(self.id, UiEvent::Changed(EventValue::Rows(selected)));
+    }
+
     pub(crate) fn activate(&self, key: RowKey) {
         self.events.emit(self.id, UiEvent::RowActivated(key));
     }

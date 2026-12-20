@@ -290,13 +290,23 @@ impl HeadlessBackend {
                 state.set_prop(id, Prop::Sort(Some(sort)));
                 state.emit(id, UiEvent::Changed(EventValue::Sort(sort)));
             }
-            (A11yAction::Select | A11yAction::Activate, WidgetKind::Container) => {
+            (A11yAction::Select | A11yAction::Activate | A11yAction::AddToSelection, WidgetKind::Container) => {
                 let props = &state.nodes[&id].props;
                 let row = find_prop!(props, Row).or_else(|| find_prop!(props, Cell).map(|c| c.row));
                 let list = state.nodes[&id].parent.filter(|p| state.nodes[p].kind.has_rows());
                 let (Some(row), Some(list)) = (row, list) else { return Err(ActionError::Unsupported) };
+                let mode = find_prop!(state.nodes[&list].props, SelectionMode).unwrap_or_default();
                 if *action == A11yAction::Activate {
                     state.emit(list, UiEvent::RowActivated(row));
+                } else if *action == A11yAction::AddToSelection {
+                    if mode != SelectionMode::Multiple {
+                        return Err(ActionError::Unsupported);
+                    }
+                    let mut selected = find_prop!(state.nodes[&list].props, Selected).unwrap_or_default();
+                    if !selected.contains(&row) {
+                        selected.push(row);
+                    }
+                    state.select(list, selected);
                 } else if find_prop!(state.nodes[&list].props, SelectionMode).unwrap_or_default() == SelectionMode::None
                 {
                     return Err(ActionError::Unsupported);
