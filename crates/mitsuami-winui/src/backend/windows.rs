@@ -477,7 +477,6 @@ pub(super) fn insert_toolbar_item(parts: &mut WindowParts, id: NodeId, host: &w:
         }
         parts.toolbar = Some(bar);
     }
-    let bar: w::IUIElement = parts.toolbar.as_ref().expect("made above").cast()?;
     let container = w::AppBarElementContainer::new()?;
     container.cast::<w::IContentControl>()?.SetContent(host)?;
     // The bar puts its own buttons edge to edge, and items that aren't
@@ -497,16 +496,42 @@ pub(super) fn insert_toolbar_item(parts: &mut WindowParts, id: NodeId, host: &w:
     let commands = parts.toolbar.as_ref().expect("made above").PrimaryCommands()?;
     commands.InsertAt(index as u32, &container.cast::<w::ICommandBarElement>()?)?;
     parts.toolbar_items.insert(index, (id, container.clone()));
-    // XAML measures only what's in a live tree, and a collapsed bar keeps
-    // its items out of it: lay them out once, shown, so the core can
-    // measure what's in them (a button measures nothing out of the tree).
+    // Empty until its first frame; laid out once, shown, after the batch
+    // (`lay_out_new_items`).
+    container.cast::<w::IUIElement>()?.SetVisibility(w::Visibility::Collapsed)?;
+    parts.new_items.push(container);
+    Ok(())
+}
+
+/// XAML measures only what's in a live tree, and a collapsed bar or item
+/// keeps it out: the items added in a batch are laid out once, shown, so
+/// the core can measure what's in them (a button measures nothing out of
+/// the tree). Once a batch: each layout is the whole window's, and a bar
+/// of 20 items took 20.
+pub(super) fn lay_out_new_items(parts: &mut WindowParts) -> R<()> {
+    let new = std::mem::take(&mut parts.new_items);
+    let Some(bar) = &parts.toolbar else { return Ok(()) };
+    if new.is_empty() {
+        return Ok(());
+    }
+    let bar: w::IUIElement = bar.cast()?;
     let shown = bar.Visibility()?;
     bar.SetVisibility(w::Visibility::Visible)?;
+    // As they are now: a frame may have come for one in the batch.
+    let items: Vec<(w::IUIElement, w::Visibility)> = new
+        .iter()
+        .map(|c| {
+            let item: w::IUIElement = c.cast()?;
+            let visibility = item.Visibility()?;
+            item.SetVisibility(w::Visibility::Visible)?;
+            Ok((item, visibility))
+        })
+        .collect::<R<_>>()?;
     parts.root.cast::<w::IUIElement>()?.UpdateLayout()?;
-    bar.SetVisibility(shown)?;
-    // Empty until its first frame.
-    container.cast::<w::IUIElement>()?.SetVisibility(w::Visibility::Collapsed)?;
-    Ok(())
+    for (item, visibility) in items {
+        item.SetVisibility(visibility)?;
+    }
+    bar.SetVisibility(shown)
 }
 
 /// Takes the window's sidebar away: the host goes back in the view's

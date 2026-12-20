@@ -262,6 +262,8 @@ pub(crate) struct WindowParts {
     /// bars, whose primary commands hold the items' hosts, in order.
     toolbar: Option<w::CommandBar>,
     toolbar_items: Vec<(NodeId, w::AppBarElementContainer)>,
+    /// Items added in this batch, laid out after it (`lay_out_new_items`).
+    new_items: Vec<w::AppBarElementContainer>,
     /// Where the toolbar goes when it's made (`BackendOptions::toolbar`).
     toolbar_place: ToolbarPlace,
     /// Where the menu bar goes (`BackendOptions::menu_bar`).

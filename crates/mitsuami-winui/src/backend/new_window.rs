@@ -434,6 +434,7 @@ impl State {
             escape: None,
             toolbar: None,
             toolbar_items: Vec::new(),
+            new_items: Vec::new(),
             toolbar_place: self.options.toolbar,
             menu_bar_place: self.options.menu_bar,
             placement: self.options.placement,

@@ -10,9 +10,9 @@ use super::fields::{box_text, search_text, shows};
 use super::scroll::{scroll_now, shift_wheel};
 use super::styles::commanding_layer_style;
 use super::windows::{
-    CONTENT_ROW, apply_min_size, client_insets, in_full_screen, insert_toolbar_item, put_tabs_in_title_bar,
-    remove_sidebar, remove_toolbar_item, resize_client, resize_client_with, scale_of, take_tabs_from_title_bar,
-    takes_title_tabs, update_toolbar,
+    CONTENT_ROW, apply_min_size, client_insets, in_full_screen, insert_toolbar_item, lay_out_new_items,
+    put_tabs_in_title_bar, remove_sidebar, remove_toolbar_item, resize_client, resize_client_with, scale_of,
+    take_tabs_from_title_bar, takes_title_tabs, update_toolbar,
 };
 use super::{R, State, Widget, WindowParts, set_accessibility_view, set_help_text, set_hit_testable, violation};
 use crate::bindings as w;
@@ -139,6 +139,7 @@ impl State {
                     };
                     insert_toolbar_item(parts, *child, &child_element, index)?;
                     self.nodes.get_mut(child).unwrap().parent = Some(*parent);
+                    self.toolbar_changed(*parent);
                     return Ok(());
                 }
                 match &self.nodes.get(parent).map(|n| &n.widget) {
@@ -576,7 +577,7 @@ impl State {
     pub(super) fn update_toolbars(&mut self) {
         for window in std::mem::take(&mut self.pending_toolbars) {
             if let Some(Widget::Window(parts)) = self.nodes.get_mut(&window).map(|n| &mut n.widget)
-                && let Err(error) = update_toolbar(parts)
+                && let Err(error) = lay_out_new_items(parts).and_then(|()| update_toolbar(parts))
             {
                 panic!("winui backend: updating window {window}'s toolbar failed: {error}");
             }
