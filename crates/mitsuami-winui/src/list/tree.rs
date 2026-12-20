@@ -191,6 +191,11 @@ struct Nodes {
     chevrons: HashMap<usize, EventRevoker>,
     /// The rows whose children are being read, as sent (`TreeLoading`).
     loading: Option<HashSet<RowKey>>,
+    /// The container each row was last shown in, and the row each
+    /// container shows, by container (`decorate`): finding a row's item
+    /// went through every item, each time a row opened or closed.
+    shown_in: HashMap<RowKey, w::DependencyObject>,
+    showing: HashMap<usize, RowKey>,
 }
 
 /// Where a list's own rows dragged over it land, when the list is a
@@ -316,10 +321,13 @@ fn set_open(view: &w::ListView, nodes: &Rc<RefCell<Nodes>>, events: &Events, id:
     }) else {
         return;
     };
-    let container = (|| {
-        let item = item_of(view, row)?;
-        view.cast::<w::IItemContainerMapping>().ok()?.ContainerFromItem(&item).ok()?.cast::<w::DependencyObject>().ok()
-    })();
+    // The container it was last shown in, if that still shows it: one
+    // that doesn't, or none, and the row has no container.
+    let container = nodes.borrow().shown_in.get(&row).cloned().filter(|container| {
+        view.cast::<w::IItemContainerMapping>()
+            .and_then(|m| m.ItemFromContainer(container))
+            .is_ok_and(|item| key_of(&item) == Some(row))
+    });
     if let Some(container) = container {
         decorate(view, nodes, events, id, &container);
         announce(&container, open);
@@ -343,12 +351,6 @@ fn announce(container: &w::DependencyObject, open: bool) {
     let old: windows_core::IInspectable = windows_reference::IReference::from(state(!open)).into();
     let new: windows_core::IInspectable = windows_reference::IReference::from(state(open)).into();
     _ = peer.RaisePropertyChangedEvent(&property, &old, &new);
-}
-
-/// The list's item for a row, if it shows.
-fn item_of(view: &w::ListView, row: RowKey) -> Option<windows_core::IInspectable> {
-    let items = view.cast::<w::IItemsControl>().ok()?.Items().ok()?;
-    (0..items.Size().ok()?).filter_map(|i| items.GetAt(i).ok()).find(|item| key_of(item) == Some(row))
 }
 
 /// A part of a container's template, by name.
@@ -378,7 +380,15 @@ fn decorate(
         return;
     };
     let (row, set, loading) = {
-        let n = nodes.borrow();
+        let mut n = nodes.borrow_mut();
+        // A container shows one row at a time: the one it showed before
+        // isn't in it any more.
+        if let Some(before) = n.showing.insert(identity(container), key)
+            && before != key
+        {
+            n.shown_in.remove(&before);
+        }
+        n.shown_in.insert(key, container.clone());
         let Some(row) = n.rows.get(&key).copied() else { return };
         let loading = n.loading.as_ref().is_some_and(|l| l.contains(&key));
         (row, n.sets.get(&key).copied().unwrap_or((1, 1)), loading)
