@@ -10,6 +10,7 @@ pub mod gtk_native;
 pub mod qt_native;
 pub mod testing;
 pub mod wayland_surface;
+pub mod win32_native;
 pub mod win32_surface;
 pub mod winui_native;
 pub mod xcb_surface;

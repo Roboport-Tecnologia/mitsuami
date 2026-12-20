@@ -135,10 +135,7 @@ fn node(instance: &Instance, kind: MimiNodeKind, text: &CStr) -> MimiNode {
 #[mitsuami_test::test]
 async fn the_platform_s_extensions_are_listed_and_enabled(app: TestApp) {
     let names: Vec<&str> = mitsuami_ffi_platform::EXTENSIONS.iter().map(|e| e.name).collect();
-    // Win32 has no native extension of its own yet.
-    if mitsuami::toolkit() != mitsuami::Toolkit::Win32 {
-        assert!(names.iter().any(|n| n.ends_with("_native")), "{names:?}");
-    }
+    assert!(names.iter().any(|n| n.ends_with("_native")), "{names:?}");
     let instance = Instance::attach(app.ui(), false);
     let text = node(&instance, MIMI_NODE_KIND_TEXT, c"x");
     #[cfg(all(target_os = "linux", not(feature = "kde")))]
@@ -520,6 +517,68 @@ mod winui {
         assert_eq!(merged.Size().unwrap(), 1);
         assert_eq!(merge(c"<ResourceDictionary"), MIMI_ERROR_VALIDATION_FAILURE);
         assert_eq!(merged.Size().unwrap(), 1);
+    }
+}
+
+#[cfg(all(windows, any(feature = "win32", feature = "win32-fallback")))]
+mod win32 {
+    use super::*;
+    use mitsuami::win32::bindings as w;
+    use mitsuami_ffi_platform::win32_native::*;
+
+    unsafe extern "C" fn tweaked(_node: MimiNode, hwnd: *mut c_void, _user: *mut c_void) {
+        // The node's own window: a button's caption is its window text.
+        let hwnd = hwnd as w::HWND;
+        let mut text = [0u16; 64];
+        let len = unsafe {
+            w::GetWindowTextW(hwnd, mitsuami::win32::windows_core::PWSTR(text.as_mut_ptr()), text.len() as i32)
+        };
+        let caption = String::from_utf16_lossy(&text[..len.max(0) as usize]);
+        HEARD.with(|h| h.borrow_mut().push(format!("tweaked {caption}")));
+    }
+
+    /// A tweak gets the node's own window, after its props and again when
+    /// they change.
+    #[mitsuami_test::test]
+    async fn a_tweak_runs_on_the_node_s_window_after_its_props(app: TestApp) {
+        // Built with both toolkits, the app may run on the other.
+        if mitsuami::toolkit() != mitsuami::Toolkit::Win32 {
+            return;
+        }
+        let instance = Instance::attach(app.ui(), true);
+        let button = node(&instance, MIMI_NODE_KIND_BUTTON, c"Share");
+        app.mount(move || Adopt(button));
+        assert_eq!(mimiSetWin32TweakROP(button, Some(tweaked), std::ptr::null_mut()), MIMI_SUCCESS);
+        app.settle().await;
+        if app.is_headless() {
+            // Headless has no windows to tweak.
+            assert!(heard().is_empty());
+            return;
+        }
+        assert_eq!(heard(), ["tweaked Share"]);
+        let label = c"Share again";
+        assert_eq!(unsafe { mimiSetTextProperty(button, MIMI_TEXT_PROPERTY_LABEL, label.as_ptr()) }, MIMI_SUCCESS);
+        app.settle().await;
+        assert_eq!(heard(), ["tweaked Share again"]);
+        // Taken away, it runs no more.
+        assert_eq!(mimiSetWin32TweakROP(button, None, std::ptr::null_mut()), MIMI_SUCCESS);
+        assert_eq!(unsafe { mimiSetTextProperty(button, MIMI_TEXT_PROPERTY_LABEL, c"Again".as_ptr()) }, MIMI_SUCCESS);
+        app.settle().await;
+        assert!(heard().is_empty());
+    }
+
+    /// Refused where the app runs on WinUI, in a build with both: WinUI's
+    /// nodes have no window of their own.
+    #[mitsuami_test::test]
+    async fn a_tweak_is_refused_where_it_has_no_window_of_its_own(app: TestApp) {
+        let instance = Instance::attach(app.ui(), true);
+        let button = node(&instance, MIMI_NODE_KIND_BUTTON, c"Share");
+        let result = mimiSetWin32TweakROP(button, Some(tweaked), std::ptr::null_mut());
+        if mitsuami::toolkit() == mitsuami::Toolkit::Win32 {
+            assert_eq!(result, MIMI_SUCCESS);
+        } else {
+            assert_eq!(result, MIMI_ERROR_FEATURE_UNSUPPORTED);
+        }
     }
 }
 

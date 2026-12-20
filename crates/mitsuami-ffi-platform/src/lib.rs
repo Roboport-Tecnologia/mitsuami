@@ -48,6 +48,8 @@ pub mod gtk_native;
 pub mod qt_native;
 pub mod testing;
 pub mod wayland_surface;
+#[cfg(all(windows, any(feature = "win32", feature = "win32-fallback")))]
+pub mod win32_native;
 pub mod win32_surface;
 #[cfg(all(windows, not(feature = "win32")))]
 pub mod winui_native;
@@ -85,21 +87,21 @@ pub static EXTENSIONS: &[&Extension] = &[
 ];
 #[cfg(target_os = "macos")]
 pub static EXTENSIONS: &[&Extension] = &[&appkit_native::EXTENSION, &appkit_surface::EXTENSION, &testing::EXTENSION];
-/// WinUI's native extension where it's built (with `win32-fallback`, it
-/// refuses its calls when the app runs on Win32). Win32 has no native
-/// extension of its own yet.
-#[cfg(all(windows, not(feature = "win32")))]
+#[cfg(all(windows, not(feature = "win32"), not(feature = "win32-fallback")))]
 pub static EXTENSIONS: &[&Extension] = &[&winui_native::EXTENSION, &win32_surface::EXTENSION, &testing::EXTENSION];
 #[cfg(all(windows, feature = "win32"))]
-pub static EXTENSIONS: &[&Extension] = &[&win32_surface::EXTENSION, &testing::EXTENSION];
+pub static EXTENSIONS: &[&Extension] = &[&win32_native::EXTENSION, &win32_surface::EXTENSION, &testing::EXTENSION];
+/// Both Windows toolkits, the one running chosen as the app starts: each's
+/// native extension is listed, and refuses its calls on the other.
+#[cfg(all(windows, feature = "win32-fallback", not(feature = "win32")))]
+pub static EXTENSIONS: &[&Extension] =
+    &[&winui_native::EXTENSION, &win32_native::EXTENSION, &win32_surface::EXTENSION, &testing::EXTENSION];
 #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 pub static EXTENSIONS: &[&Extension] = &[&testing::EXTENSION];
 
 /// Sets a node's tweak, the platform's own: what runs on its native view
 /// after its other props, and again when they change (one that does
 /// nothing takes it away).
-// Win32 has no native extension yet to use it.
-#[cfg_attr(all(windows, feature = "win32"), allow(dead_code))]
 pub(crate) fn set_tweak(node: MimiNode, tweak: mitsuami::core::Opaque) -> Result<()> {
     let (ui, id) = extend::node(node)?;
     let kind = ui.kind(id).expect("checked to exist");
@@ -111,7 +113,7 @@ pub(crate) fn set_tweak(node: MimiNode, tweak: mitsuami::core::Opaque) -> Result
 
 /// Makes a native view node from a platform's `view`, built in a scope
 /// disposed with it, adopted with `user_data` and placed in `parent`.
-// Win32 has no native extension yet to use it.
+// Win32's native extension has tweaks only: no native views yet.
 #[cfg_attr(all(windows, feature = "win32"), allow(dead_code))]
 pub(crate) fn create_view(
     instance: MimiInstance,
@@ -165,7 +167,7 @@ mitsuami_ffi::extensions![; EXTENSIONS];
 
 /// What the app's `pfnCreate` makes, unless its instance is gone: null
 /// then, which makes an empty view, as a null from the app does.
-// Win32 has no native extension yet to use it.
+// Win32's native extension has tweaks only: no native views yet.
 #[cfg_attr(all(windows, feature = "win32"), allow(dead_code))]
 pub(crate) fn created(
     instance: mitsuami_ffi::MimiInstance,

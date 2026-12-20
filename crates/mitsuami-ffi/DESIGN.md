@@ -542,7 +542,9 @@ There are two places an extension can be.
 into the backends, so they're Rust on mitsuami and compiled with it:
 
 - `MIMI_ROP_gtk_native`, `MIMI_ROP_appkit_native`, `MIMI_ROP_winui_native`,
-  `MIMI_ROP_qt_native` (with QML): platform tweaks and native views. Each
+  `MIMI_ROP_qt_native` (with QML): platform tweaks and native views;
+  `MIMI_ROP_win32_native`, the classic controls' tweaks (a node's `HWND`),
+  as the Win32 backend has no native views yet. Each
   is its toolkit's, and a library has the one it was built for, which
   `mimiGetToolkit` names (`MIMI_TOOLKIT_GTK`, `…_APPKIT`, `…_WINUI`,
   `…_QT`, `…_WIN32`): a binding loading whatever library is installed asks
@@ -550,9 +552,7 @@ into the backends, so they're Rust on mitsuami and compiled with it:
   both of a platform's toolkits (mitsuami's `gtk-kde`, `win32-fallback`)
   has both's extensions, and runs on the one chosen as the app starts:
   `mimiGetToolkit` says which, as Rust's `toolkit()` does, and the other's
-  extension refuses its calls (`MIMI_ERROR_FEATURE_UNSUPPORTED`). Win32
-  has no native extension of its own yet: a Win32 library has only its
-  surface handles and `MIMI_ROP_testing`.
+  extension refuses its calls (`MIMI_ERROR_FEATURE_UNSUPPORTED`).
 - A GPU surface's handles per platform (`MIMI_ROP_wayland_surface`,
   `…_xlib_surface`, `…_xcb_surface`, `…_appkit_surface`,
   `…_win32_surface`), as Vulkan's `VK_KHR_*_surface` are.

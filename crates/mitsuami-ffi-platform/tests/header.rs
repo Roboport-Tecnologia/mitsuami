@@ -14,6 +14,7 @@ fn main() {
         "qt_native.rs",
         "appkit_native.rs",
         "winui_native.rs",
+        "win32_native.rs",
         "wayland_surface.rs",
         "xlib_surface.rs",
         "xcb_surface.rs",

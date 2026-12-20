@@ -74,7 +74,7 @@ pub use app::{fatal_error, init_for_tests, pump, run, run_with};
 #[cfg(all(windows, target_env = "msvc"))]
 pub use backend::{BackendOptions, Win32Backend, Win32Handle};
 #[cfg(all(windows, target_env = "msvc"))]
-pub use tweak::{Control, Tweakable, tweak, tweak_with};
+pub use tweak::{Control, Tweakable, tweak, tweak_any, tweak_with};
 
 /// The `windows-core` the bindings are written with, for tweaks.
 #[cfg(all(windows, target_env = "msvc"))]

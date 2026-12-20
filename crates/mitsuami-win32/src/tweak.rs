@@ -84,6 +84,14 @@ pub fn tweak<W: Tweakable>(apply: impl Fn(&Control) + 'static) -> Tweak<W> {
     tweak_with(Value::Static(()), move |native, ()| apply(native))
 }
 
+/// A tweak for any node with a window, as a node's `Prop::Tweak`: for
+/// bindings, where the widget's type isn't known (the C API's
+/// `mimiSetWin32TweakROP`).
+pub fn tweak_any(apply: impl Fn(&Control) + 'static) -> Opaque {
+    let run: TweakFn = Rc::new(move |hwnd| apply(&Control(hwnd)));
+    Opaque::new("win32 tweak", run)
+}
+
 /// Raw settings made from a value, applied again whenever it changes.
 pub fn tweak_with<W: Tweakable, T: Clone + 'static>(
     value: impl IntoValue<T>,

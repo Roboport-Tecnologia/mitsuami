@@ -214,7 +214,7 @@ enum {
   /**
    * The classic Win32 controls, on Windows: a build with mitsuami's `win32`
    * feature, or `win32-fallback` where the Windows App Runtime can't join
-   * the process. Win32 has no native extension of its own yet.
+   * the process. Its native extension is `MIMI_ROP_win32_native`.
    */
   MIMI_TOOLKIT_WIN32 = 5
 };
@@ -5505,8 +5505,9 @@ MIMI_API MimiVersion mimiGetApiVersion(void);
  * The toolkit the app runs on: the one this library was built for, or of
  * the two it was built with, the one chosen as the app starts. Any
  * thread may ask, with or without an instance. Each platform's extension
- * (`MIMI_ROP_appkit_native`, `…_winui_native`, `…_gtk_native`,
- * `…_qt_native`) is its toolkit's, and refuses its calls on another.
+ * (`MIMI_ROP_appkit_native`, `…_winui_native`, `…_win32_native`,
+ * `…_gtk_native`, `…_qt_native`) is its toolkit's, and refuses its
+ * calls on another.
  */
 MIMI_API MimiToolkit mimiGetToolkit(void);
 

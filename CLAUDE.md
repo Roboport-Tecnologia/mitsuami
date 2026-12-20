@@ -79,7 +79,7 @@ app can. A feature isn't done until it's in both, in the same change:
 - Backends: `mitsuami-appkit`, `mitsuami-gtk` (Linux only),
   `mitsuami-winui` (Windows only), `mitsuami-kirigami` (Linux, `qt` feature),
   `mitsuami-win32` (Windows, `mitsuami`'s `win32` feature, which builds
-  WinUI empty; some widgets only, no C API yet; `win32-fallback` builds
+  WinUI empty; some widgets only; its C extension is `MIMI_ROP_win32_native`, tweaks only; `win32-fallback` builds
   both and picks Win32 where the Windows App Runtime is missing).
   `mitsuami`'s `gtk-kde` feature builds GTK and Kirigami and picks
   Kirigami in a KDE Plasma session.
