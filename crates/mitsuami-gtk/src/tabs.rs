@@ -30,8 +30,9 @@ pub(crate) struct Tabs {
     /// Icons by page, empty for none: a view stack page's icon name. A
     /// notebook's tabs are text, so there they're only kept.
     icons: RefCell<Vec<String>>,
-    /// The page the core shows, which may come before its page in a batch.
-    selected: Cell<Option<usize>>,
+    /// The page the core shows, which may come before its page in a batch,
+    /// or the user chose since.
+    selected: Rc<Cell<Option<usize>>>,
     /// Where the core put each page, until the view has placed it.
     origins: RefCell<HashMap<gtk::Widget, Point>>,
     /// Pages taken out during a view stack's transition, with their page
@@ -43,9 +44,19 @@ pub(crate) struct Tabs {
 impl Tabs {
     pub(crate) fn new(id: NodeId, events: Events, frames: Frames) -> Tabs {
         // It fires for the core's switches and for pages coming and going
-        // too: the backend mutes events while it applies commands.
-        let changed: Rc<dyn Fn(usize)> =
-            Rc::new(move |index| events.emit(id, UiEvent::Changed(EventValue::Index(index))));
+        // too: the backend mutes events while it applies commands. The
+        // user's switch is the page shown from then on, until the core
+        // says another: shown again as pages come and go.
+        let selected = Rc::new(Cell::new(None));
+        let changed: Rc<dyn Fn(usize)> = Rc::new({
+            let selected = selected.clone();
+            move |index| {
+                if !events.is_muted() {
+                    selected.set(Some(index));
+                }
+                events.emit(id, UiEvent::Changed(EventValue::Index(index)));
+            }
+        });
         let view = View::new(Kind::of(TabsStyle::Automatic), changed.clone());
         let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
         root.append(view.root());
@@ -59,7 +70,7 @@ impl Tabs {
             frames,
             titles: RefCell::default(),
             icons: RefCell::default(),
-            selected: Cell::new(None),
+            selected,
             origins: RefCell::default(),
             removed,
         }
@@ -185,6 +196,7 @@ impl Tabs {
         let Some(wrapper) = host.parent() else { return };
         host.unparent();
         let view = self.view.borrow();
+        view.end_transition();
         // Kept only while a transition may read them.
         if !view.transitioning() {
             self.removed.borrow_mut().clear();
@@ -367,6 +379,21 @@ impl View {
                 stack.find_property("transition-running").is_some() && stack.property::<bool>("transition-running")
             }
             View::Notebook(_) => false,
+        }
+    }
+
+    /// Ends a view stack's transition before a page goes, while its pages
+    /// are whole. libadwaita (1.10) ends one on the page it came from,
+    /// which taking that page out leaves NULL (a GTK critical), and ends
+    /// it as the stack is unmapped or shows another page: at a run's end,
+    /// as the windows take their pages out one by one, the user's last
+    /// switch was still running where no frame was drawn. Unmapping the
+    /// stack for a moment ends it, as the platform would, and starts none.
+    fn end_transition(&self) {
+        let View::Switcher { stack, .. } = self else { return };
+        if self.transitioning() && stack.is_mapped() {
+            stack.set_child_visible(false);
+            stack.set_child_visible(true);
         }
     }
 

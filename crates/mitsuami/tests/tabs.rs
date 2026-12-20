@@ -93,6 +93,39 @@ async fn setting_the_selection_shows_its_page(app: TestApp) {
 
 /// Hidden pages stay mounted, as every platform's tab view keeps them:
 /// what's typed in one is still there when it's picked again.
+/// A page replaced keeps the page the user chose: the view shows it again,
+/// not the one the app chose last. On GTK, showing that one ended the
+/// view stack's transition from the user's switch on the page taken out,
+/// NULL by then: a critical, then a crash. Closed with its window after
+/// that switch, its pages taken out one by one, it logged the critical
+/// (`G_DEBUG=fatal-criticals` makes that fail).
+#[mitsuami_test::test]
+async fn a_page_replaced_keeps_the_page_the_user_chose(app: TestApp) {
+    struct Grab(Rc<RefCell<Option<Ui>>>, Tabs<Page>);
+    impl View for Grab {
+        fn build(self, ui: &Ui) -> NodeId {
+            *self.0.borrow_mut() = Some(ui.clone());
+            self.1.build(ui)
+        }
+    }
+    let page = signal(Page::General);
+    let grabbed = Rc::new(RefCell::new(None));
+    let g = grabbed.clone();
+    app.mount(move || Grab(g.clone(), settings(page).tabs_style(TabsStyle::Navigation)));
+    app.get_by_role(Role::Tab, "Advanced").select().await;
+    assert_eq!(page.get(), Page::Advanced);
+
+    let ui = grabbed.borrow().clone().expect("built");
+    let mut now = pages(&app);
+    now[1] = ui.create(WidgetKind::Container, Vec::new());
+    ui.set_children(tabs(&app), now);
+    app.settle().await;
+    assert_eq!(strip(&app), ["General", "Network", "Advanced *"]);
+    app.expect(by_text("Advanced settings")).to_be_visible().await;
+
+    app.ui().core().close_windows();
+}
+
 #[mitsuami_test::test]
 async fn hidden_pages_stay_mounted(app: TestApp) {
     let page = signal(Page::General);
