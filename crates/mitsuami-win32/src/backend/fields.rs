@@ -267,7 +267,12 @@ impl State {
         let node = &self.nodes[&id];
         let (kind, inner) = (node.kind, node.inner);
         if is_text(kind) {
-            show(Prop::Value(field_text(inner, kind)));
+            // The core's own text while the control shows it: a text area
+            // gives its lines back ending in `\n`, whatever they were set
+            // with (`\r\n`, a file read on Windows).
+            let shown = field_text(inner, kind);
+            let given = find_prop!(node.props, Value).filter(|v| v.replace("\r\n", "\n") == shown);
+            show(Prop::Value(given.unwrap_or(shown)));
             if find_prop!(node.props, ReadOnly).is_some() {
                 show(Prop::ReadOnly(style(inner) & ES_READONLY != 0));
             }

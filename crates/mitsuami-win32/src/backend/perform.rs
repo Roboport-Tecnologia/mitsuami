@@ -68,11 +68,18 @@ pub(crate) fn perform(state: &RefCell<State>, id: NodeId, action: &A11yAction) -
             fields::caret_to_end(hwnd);
             shared.emit(id, UiEvent::Changed(EventValue::Text(text.clone())));
         }
-        (A11yAction::Focus, kind)
-            if fields::is_text(kind) || matches!(kind, WidgetKind::NumberInput | WidgetKind::GpuSurface) =>
-        unsafe {
+        (A11yAction::Focus, kind) if fields::is_text(kind) || kind == WidgetKind::NumberInput => unsafe {
             w::SetFocus(hwnd);
         },
+        // Only one that takes input takes focus: without, the pointer goes
+        // through it, and so does the keyboard, as on the other platforms.
+        (A11yAction::Focus, WidgetKind::GpuSurface) => {
+            let takes = shared.surfaces.borrow().get(&id).is_some_and(|s| s.takes_input);
+            if !takes {
+                return Err(ActionError::Unsupported);
+            }
+            unsafe { w::SetFocus(hwnd) };
+        }
         // What its arrows do, by its step.
         (A11yAction::Increment | A11yAction::Decrement, WidgetKind::NumberInput) => {
             let step = state.borrow().nodes.get(&id).and_then(|n| find_prop!(n.props, Step).flatten()).unwrap_or(1.0);

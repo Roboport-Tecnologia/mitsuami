@@ -64,6 +64,10 @@ pub fn run_with(info: AppInfo, _options: RunOptions, setup: impl FnOnce(&Ui)) {
         }
         runtime::wait(ui.core().time_to_next_timer());
     }
+    // The windows left go with the loop, as the other platforms' do: an
+    // app's cleanups (a C app's NODE_DESTROYED) find them gone, and nothing
+    // of it runs after the loop.
+    ui.core().close_windows();
     runtime::set_tick(None);
     runtime::set_deadline(None);
     drop(ui);
