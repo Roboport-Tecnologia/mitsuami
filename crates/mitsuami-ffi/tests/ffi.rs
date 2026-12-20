@@ -1715,6 +1715,81 @@ async fn a_node_taken_out_of_its_parent_lives_on(app: TestApp) {
     assert_eq!(mimiDetachNode(MimiNode(u64::MAX)), MIMI_ERROR_HANDLE_INVALID);
 }
 
+/// A node's children, as the library has them.
+fn children_of(node: MimiNode) -> Vec<MimiNode> {
+    let mut count = 0;
+    assert_eq!(unsafe { mimiEnumerateChildren(node, 0, &mut count, std::ptr::null_mut()) }, MIMI_SUCCESS);
+    let mut children = vec![MimiNode::NULL; count as usize];
+    assert_eq!(unsafe { mimiEnumerateChildren(node, count, &mut count, children.as_mut_ptr()) }, MIMI_SUCCESS);
+    children
+}
+
+fn set_children(parent: MimiNode, children: &[MimiNode]) -> MimiResult {
+    unsafe { mimiSetChildren(parent, children.len() as u32, children.as_ptr()) }
+}
+
+/// A parent's children given in one call, as Rust's `Ui::set_children`:
+/// reordered, moved from elsewhere, and those left out kept in no tree.
+#[mitsuami_test::test]
+async fn a_parents_children_are_set_in_one_call(app: TestApp) {
+    let instance = Instance::attach(app.ui());
+    let column = make(&instance, MIMI_NODE_KIND_CONTAINER, c"", c"column");
+    let other = make(&instance, MIMI_NODE_KIND_CONTAINER, c"", c"other");
+    let [a, b, c] = [c"A", c"B", c"C"].map(|t| make(&instance, MIMI_NODE_KIND_TEXT, t, c"text"));
+    let moved = make(&instance, MIMI_NODE_KIND_TEXT, c"Moved", c"moved");
+    assert_eq!(append(column, &[a, b, c]), MIMI_SUCCESS);
+    assert_eq!(append(other, &[moved]), MIMI_SUCCESS);
+    app.mount(move || Adopt(column));
+    app.settle().await;
+
+    // Reordered, one moved in from elsewhere, one left out.
+    assert_eq!(set_children(column, &[c, moved, a]), MIMI_SUCCESS);
+    assert_eq!(children_of(column), [c, moved, a]);
+    assert_eq!(children_of(other), []);
+    let mut parent = MimiNode(1);
+    assert_eq!(unsafe { mimiGetParent(b, &mut parent) }, MIMI_SUCCESS);
+    assert_eq!(parent, MimiNode::NULL);
+    assert_eq!(mimiIsNodeValid(b), MIMI_TRUE, "left out, not destroyed");
+    app.settle().await;
+    assert!(app.get_by_text("Moved").exists());
+    assert!(!app.get_by_text("B").exists());
+
+    // Refused, and nothing changes: one twice, a window, a node inside
+    // itself, a node gone.
+    let window = window(&instance, c"Set");
+    for (children, id) in [
+        (vec![a, a], "MIMI-SetChildren-children-twice"),
+        (vec![a, window], "MIMI-SetChildren-window"),
+        (vec![a, column], "MIMI-SetChildren-inside-itself"),
+    ] {
+        assert_eq!(set_children(column, &children), MIMI_ERROR_VALIDATION_FAILURE, "{id}");
+        let said = last_message();
+        assert!(said.contains(id), "{id}: {said}");
+        assert_eq!(children_of(column), [c, moved, a], "{id}");
+    }
+    assert_eq!(set_children(column, &[a, MimiNode(u64::MAX)]), MIMI_ERROR_HANDLE_INVALID);
+    assert_eq!(children_of(column), [c, moved, a]);
+
+    // Each among the nodes of its sort: a window's toolbar items after its
+    // content, whatever order they're given in.
+    let item = make(&instance, MIMI_NODE_KIND_TOOLBAR_ITEM, c"", c"item");
+    let content = make(&instance, MIMI_NODE_KIND_CONTAINER, c"", c"content");
+    assert_eq!(set_children(window, &[item, content]), MIMI_SUCCESS);
+    assert_eq!(children_of(window), [content, item]);
+
+    // Emptied with none, which a NULL array may say.
+    assert_eq!(unsafe { mimiSetChildren(column, 0, std::ptr::null()) }, MIMI_SUCCESS);
+    assert_eq!(children_of(column), []);
+    app.settle().await;
+    assert!(!app.get_by_text("A").exists());
+    for node in [a, b, c, moved] {
+        assert_eq!(mimiIsNodeValid(node), MIMI_TRUE);
+    }
+    // Only a parent that holds nodes.
+    assert_eq!(set_children(a, &[b]), MIMI_ERROR_VALIDATION_FAILURE);
+    messages();
+}
+
 #[mitsuami_test::test]
 async fn a_nodes_user_data_can_be_given_after_it_is_made(app: TestApp) {
     let instance = Instance::attach(app.ui());
@@ -2271,6 +2346,9 @@ async fn a_list_builds_the_rows_it_shows_and_reports_what_the_user_does(app: Tes
     assert_eq!(unsafe { mimiGetParent(row, &mut host) }, MIMI_SUCCESS);
     assert_ne!(host, MimiNode::NULL);
     assert_eq!(mimiDetachNode(host), MIMI_ERROR_VALIDATION_FAILURE);
+    // Nor is the row left out of its holder's children.
+    assert_eq!(unsafe { mimiSetChildren(host, 0, std::ptr::null()) }, MIMI_ERROR_VALIDATION_FAILURE);
+    assert!(last_message().contains("[MIMI-SetChildren-children-row]"), "{}", last_message());
     assert_eq!(mimiDestroyNode(host), MIMI_ERROR_CALL_ORDER_INVALID);
     assert_eq!(unsafe { mimiAppendChildren(elsewhere, 1, &host) }, MIMI_ERROR_VALIDATION_FAILURE);
     assert_eq!(mimiDestroyNode(elsewhere), MIMI_SUCCESS);

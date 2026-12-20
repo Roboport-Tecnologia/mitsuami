@@ -73,6 +73,7 @@ pub(crate) const COMMANDS: &[(&str, &str, Takes)] = &[
     ("mimiSetNodeUserData", "node", Takes::Any),
     ("mimiDestroyNode", "node", Takes::Any),
     ("mimiAppendChildren", "parent", PARENTS),
+    ("mimiSetChildren", "parent", PARENTS),
     ("mimiInsertChild", "parent", PARENTS),
     ("mimiInsertChild", "child", Takes::If(|kind| kind != WidgetKind::Window)),
     ("mimiDetachNode", "node", Takes::If(|kind| kind != WidgetKind::Window)),

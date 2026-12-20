@@ -245,7 +245,8 @@ by, a test's own in a test), `MIMI_TYPE_EVENT_DATA_REOPENED`.
 **Nodes and the tree.** `mimiCreateNode` by `MimiNodeKind`, its text, its
 `parent` and a chained `MimiLayoutInfo` in one call; `mimiCreateWindow`,
 `mimiCreateScrollView` (with its content); `mimiAppendChildren` (all or
-none), `mimiInsertChild`, `mimiDetachNode` (out of its tree, kept),
+none), `mimiInsertChild`, `mimiSetChildren` (a parent's whole list in
+one call), `mimiDetachNode` (out of its tree, kept),
 `mimiDestroyNode`, `mimiIsNodeValid`, `mimiGetParent`,
 `mimiEnumerateChildren`, `mimiGetNodeKind`, `mimiGetNodeInstance`,
 `mimiSetNodeUserData`, `mimiSetNodeDebugName`. The tree stays one the

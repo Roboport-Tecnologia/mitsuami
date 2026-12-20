@@ -493,7 +493,10 @@ inline `mimiLengthPoints`, `mimiLengthSpacing`, `mimiLengthPercent` and
 `MimiRect2Df`, as OpenXR names them.
 
 Children: `mimiAppendChildren(parent, count, children)` (one or many),
-`mimiInsertChild`, `mimiEnumerateChildren` (two-call), `mimiGetParent`.
+`mimiInsertChild`, `mimiSetChildren(parent, count, children)` (a parent's
+whole list, those left out kept in no tree: emptying or reordering one is
+one call, not one per child), `mimiEnumerateChildren` (two-call),
+`mimiGetParent`.
 
 ## 10. Versions and extensions
 
@@ -1432,7 +1435,7 @@ today, which is a small part of what a `Ui` has:
 | Sets what it shows | `set_prop` | the typed setters (§9), `mimiSetRows` and the rest by prop |
 | Lays it out | `set_style`, `update_style` | `mimiSetLayout`, and the two enum properties that are style |
 | Names it for assistive technology and tests | `set_a11y`, `update_a11y`, `set_test_id` | the `A11Y_*` and `TEST_ID` properties, `mimiSetA11yRole`, `mimiSetA11yLabelledBy` |
-| Builds its tree | `append_child`, `insert_child`, `set_children`, `destroy` | `mimiAppendChildren`, `mimiInsertChild`, `mimiDestroyNode` |
+| Builds its tree | `append_child`, `insert_child`, `set_children`, `destroy` | `mimiAppendChildren`, `mimiInsertChild`, `mimiSetChildren`, `mimiDestroyNode` |
 | Hears it | `on_event` | `mimiAddNodeListener`, the event decoded |
 | Asks about it | `exists`, `kind`, `props`, `style`, `a11y`, `parent`, `children`, `frame`, `visible_rect`, `window_of`, `metrics` | `mimiIsNodeValid`, `mimiGetNodeKind`, the getters (§9), `mimiGetParent`, `mimiEnumerateChildren`, `mimiGetNodeFrame`, `mimiGetVisibleRect`, `mimiGetPlatformMetrics` |
 | Moves focus and scrolls | `focus`, `focused`, `set_tab_index`, `select_text`, `present`, `scroll_to`, `scroll_into_view`, `scroll_to_row` | `mimiFocusNode`, `mimiGetFocusedNode`, `mimiSetTabIndex`, `mimiSelectText`, `mimiPresentWindow`, `mimiScrollTo`, `mimiScrollIntoView`, `mimiScrollToRow` |

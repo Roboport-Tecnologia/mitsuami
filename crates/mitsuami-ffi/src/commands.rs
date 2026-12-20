@@ -111,6 +111,7 @@ pub(crate) static COMMANDS: &[(bool, Function)] = &[
     (false, crate::function!(mimiSetA11yLabelledBy)),
     (false, crate::function!(mimiSetA11yRole)),
     (false, crate::function!(mimiSetBoolProperty)),
+    (false, crate::function!(mimiSetChildren)),
     (false, crate::function!(mimiSetClipboardText)),
     (false, crate::function!(mimiSetColorProperty)),
     (false, crate::function!(mimiSetCursorImage)),

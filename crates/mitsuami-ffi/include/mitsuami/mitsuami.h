@@ -4931,6 +4931,8 @@ typedef MimiResult (*PFN_mimiDestroyNode)(MimiNode node);
 typedef MimiResult (*PFN_mimiAppendChildren)(MimiNode parent,
                                              uint32_t childCount,
                                              const MimiNode* children);
+typedef MimiResult (*PFN_mimiSetChildren)(MimiNode parent, uint32_t childCount,
+                                          const MimiNode* children);
 typedef MimiResult (*PFN_mimiInsertChild)(MimiNode parent, MimiNode child,
                                           uint32_t index);
 typedef MimiResult (*PFN_mimiDetachNode)(MimiNode node);
@@ -5894,6 +5896,22 @@ MIMI_API MimiResult mimiDestroyNode(MimiNode node);
  */
 MIMI_API MimiResult mimiAppendChildren(MimiNode parent, uint32_t childCount,
                                        const MimiNode* children);
+
+/**
+ * Gives `parent` exactly `children`, in order, each among the nodes of
+ * its sort, as `mimiAppendChildren` places them. Those it had that aren't
+ * among them are taken out and kept, in no tree, as `mimiDetachNode`
+ * keeps them, until they're put somewhere again or destroyed; a child in
+ * another tree moves. If any can't go there, or one leaving is a row's
+ * or cell's own container, nothing changes. One call for what would take
+ * a move or a detach per child, as Rust's `Ui::set_children`: a parent is
+ * emptied with no children (`childCount` 0), and its children reordered
+ * in place.
+ *
+ * `children` points to `childCount` nodes.
+ */
+MIMI_API MimiResult mimiSetChildren(MimiNode parent, uint32_t childCount,
+                                    const MimiNode* children);
 
 /**
  * Puts `child` in `parent` at `index`, clamped to where nodes of its sort

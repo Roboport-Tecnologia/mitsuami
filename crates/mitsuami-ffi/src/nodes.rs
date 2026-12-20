@@ -684,6 +684,72 @@ pub unsafe extern "C" fn mimiAppendChildren(
     })
 }
 
+/// Gives `parent` exactly `children`, in order, each among the nodes of
+/// its sort, as `mimiAppendChildren` places them. Those it had that aren't
+/// among them are taken out and kept, in no tree, as `mimiDetachNode`
+/// keeps them, until they're put somewhere again or destroyed; a child in
+/// another tree moves. If any can't go there, or one leaving is a row's
+/// or cell's own container, nothing changes. One call for what would take
+/// a move or a detach per child, as Rust's `Ui::set_children`: a parent is
+/// emptied with no children (`childCount` 0), and its children reordered
+/// in place.
+///
+/// # Safety
+/// `children` points to `childCount` nodes.
+///
+/// @errors node
+/// @param children len=childCount
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiSetChildren(parent: MimiNode, childCount: u32, children: *const MimiNode) -> MimiResult {
+    api("mimiSetChildren", &[("parent", parent.0)], || {
+        kinds::node("mimiSetChildren", "parent", parent)?;
+        let (ui, parent) = crate::node(parent)?;
+        let handles = unsafe { array(children, childCount, "children")? };
+        let mut going: Vec<NodeId> = Vec::with_capacity(handles.len());
+        let mut seen: HashSet<NodeId> = HashSet::with_capacity(handles.len());
+        // Beside only each other: the children it had leave.
+        let mut with_going = Beside::default();
+        for &handle in handles {
+            let (_, child) = crate::node(handle)?;
+            if !seen.insert(child) {
+                return Err(Error::of("children", "twice", format!("node {} is in children twice", child.raw())));
+            }
+            check_place(&ui, parent, child, with_going)?;
+            with_going = with_going.and(ui.kind(child).expect("checked to exist"));
+            going.push(child);
+        }
+        let leaving: Vec<NodeId> = ui.children(parent).into_iter().filter(|c| !seen.contains(c)).collect();
+        // Detached, a row's container would be the app's to destroy, which
+        // it can't: it would stay for good.
+        if let Some(row) = leaving.iter().find(|c| rows::library_owned(&ui, **c)) {
+            return Err(Error::of(
+                "children",
+                "row",
+                format!(
+                    "node {} is a row's or cell's own container, which the library takes out as it lets it go",
+                    row.raw()
+                ),
+            ));
+        }
+        // In rank order, each sort's in the order given.
+        going.sort_by_key(|c| ui.kind(*c).map_or(0, rank));
+        let before: Vec<NodeId> = going.iter().filter_map(|c| ui.parent(*c)).filter(|p| *p != parent).collect();
+        ui.set_children(parent, going.clone());
+        for child in going {
+            in_window(&ui, child);
+        }
+        // Tab views keep a title per page.
+        props::sync_tabs(&ui, parent);
+        let mut synced = HashSet::new();
+        for before in before {
+            if synced.insert(before) {
+                props::sync_tabs(&ui, before);
+            }
+        }
+        Ok(())
+    })
+}
+
 /// Puts `child` in `parent` at `index`, clamped to where nodes of its sort
 /// go (see `mimiAppendChildren`), moving it from where it was.
 ///

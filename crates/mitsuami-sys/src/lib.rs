@@ -5117,6 +5117,19 @@ pub struct Api {
     /// Sets one of a node's flags.
     pub mimiSetBoolProperty:
         unsafe extern "C" fn(node: MimiNode, property: MimiBoolProperty, value: MimiBool32) -> MimiResult,
+    /// Gives `parent` exactly `children`, in order, each among the nodes of
+    /// its sort, as `mimiAppendChildren` places them. Those it had that aren't
+    /// among them are taken out and kept, in no tree, as `mimiDetachNode`
+    /// keeps them, until they're put somewhere again or destroyed; a child in
+    /// another tree moves. If any can't go there, or one leaving is a row's
+    /// or cell's own container, nothing changes. One call for what would take
+    /// a move or a detach per child, as Rust's `Ui::set_children`: a parent is
+    /// emptied with no children (`childCount` 0), and its children reordered
+    /// in place.
+    ///
+    /// `children` points to `childCount` nodes.
+    pub mimiSetChildren:
+        unsafe extern "C" fn(parent: MimiNode, childCount: u32, children: *const MimiNode) -> MimiResult,
     /// Puts text on the clipboard; `MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED`
     /// says whether it's there (`MIMI_REQUEST_TYPE_CLIPBOARD`), with why not
     /// in its message, for the app to tell the user as it tells of any copy
@@ -6397,6 +6410,12 @@ impl Api {
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(node: MimiNode, property: MimiBoolProperty, value: MimiBool32) -> MimiResult,
                 >(find(c"mimiSetBoolProperty")?)
+            },
+            mimiSetChildren: unsafe {
+                core::mem::transmute::<
+                    unsafe extern "C" fn(),
+                    unsafe extern "C" fn(parent: MimiNode, childCount: u32, children: *const MimiNode) -> MimiResult,
+                >(find(c"mimiSetChildren")?)
             },
             mimiSetClipboardText: unsafe {
                 core::mem::transmute::<

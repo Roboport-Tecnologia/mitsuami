@@ -2669,6 +2669,15 @@ The extension's language follows the app's: the language the app shows when the 
 `children` points to `childCount` nodes.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiSetChildren</name></proto>
+            <param kinds="MIMI_NODE_KIND_CONTAINER,MIMI_NODE_KIND_GROUP,MIMI_NODE_KIND_SPLIT,MIMI_NODE_KIND_TABS,MIMI_NODE_KIND_POPOVER,MIMI_NODE_KIND_TOOLBAR_ITEM,MIMI_NODE_KIND_WINDOW,MIMI_NODE_KIND_SCROLL_VIEW,MIMI_NODE_KIND_FRAGMENT"><type>MimiNode</type> <name>parent</name></param>
+            <param><type>uint32_t</type> <name>childCount</name></param>
+            <param len="childCount">const <type>MimiNode</type>* <name>children</name></param>
+            <comment>Gives `parent` exactly `children`, in order, each among the nodes of its sort, as `mimiAppendChildren` places them. Those it had that aren't among them are taken out and kept, in no tree, as `mimiDetachNode` keeps them, until they're put somewhere again or destroyed; a child in another tree moves. If any can't go there, or one leaving is a row's or cell's own container, nothing changes. One call for what would take a move or a detach per child, as Rust's `Ui::set_children`: a parent is emptied with no children (`childCount` 0), and its children reordered in place.
+
+`children` points to `childCount` nodes.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE">
             <proto><type>MimiResult</type> <name>mimiInsertChild</name></proto>
             <param kinds="MIMI_NODE_KIND_CONTAINER,MIMI_NODE_KIND_GROUP,MIMI_NODE_KIND_SPLIT,MIMI_NODE_KIND_TABS,MIMI_NODE_KIND_POPOVER,MIMI_NODE_KIND_TOOLBAR_ITEM,MIMI_NODE_KIND_WINDOW,MIMI_NODE_KIND_SCROLL_VIEW,MIMI_NODE_KIND_FRAGMENT"><type>MimiNode</type> <name>parent</name></param>
             <param kinds="MIMI_NODE_KIND_CONTAINER,MIMI_NODE_KIND_TEXT,MIMI_NODE_KIND_BUTTON,MIMI_NODE_KIND_TOGGLE_BUTTON,MIMI_NODE_KIND_MENU_BUTTON,MIMI_NODE_KIND_SPLIT_BUTTON,MIMI_NODE_KIND_TEXT_INPUT,MIMI_NODE_KIND_PASSWORD_INPUT,MIMI_NODE_KIND_SEARCH_INPUT,MIMI_NODE_KIND_TEXT_AREA,MIMI_NODE_KIND_CHECKBOX,MIMI_NODE_KIND_SWITCH,MIMI_NODE_KIND_SELECT,MIMI_NODE_KIND_RADIO_GROUP,MIMI_NODE_KIND_SLIDER,MIMI_NODE_KIND_NUMBER_INPUT,MIMI_NODE_KIND_COLOR_WELL,MIMI_NODE_KIND_PROGRESS,MIMI_NODE_KIND_SPINNER,MIMI_NODE_KIND_SEPARATOR,MIMI_NODE_KIND_IMAGE,MIMI_NODE_KIND_ICON,MIMI_NODE_KIND_FILE_ICON,MIMI_NODE_KIND_GROUP,MIMI_NODE_KIND_SPLIT,MIMI_NODE_KIND_TABS,MIMI_NODE_KIND_DOCUMENT_TABS,MIMI_NODE_KIND_POPOVER,MIMI_NODE_KIND_TOOLBAR_ITEM,MIMI_NODE_KIND_SIDEBAR,MIMI_NODE_KIND_GPU_SURFACE,MIMI_NODE_KIND_SCROLL_VIEW,MIMI_NODE_KIND_LIST,MIMI_NODE_KIND_TABLE,MIMI_NODE_KIND_TREE,MIMI_NODE_KIND_NATIVE_VIEW,MIMI_NODE_KIND_FRAGMENT,MIMI_NODE_KIND_DRAWN"><type>MimiNode</type> <name>child</name></param>
@@ -3789,6 +3798,7 @@ An alert or a dialog it shows is taken down; the clipboard and the others are no
             <command name="mimiSetNodeDebugName"/>
             <command name="mimiDestroyNode"/>
             <command name="mimiAppendChildren"/>
+            <command name="mimiSetChildren"/>
             <command name="mimiInsertChild"/>
             <command name="mimiDetachNode"/>
             <command name="mimiGetParent"/>

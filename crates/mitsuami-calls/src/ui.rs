@@ -2103,53 +2103,15 @@ impl Operations for Calls {
         if self.rows.borrow().contains_key(&parent) {
             return;
         }
-        // C has no call for a whole list: each child not already in its
-        // place moves there, then the rest are taken out and kept, as the
-        // core keeps them for the caller to destroy or put elsewhere (`For`
-        // destroys its own). Taken out last, so the count never dips below
-        // the new one: a tab view would clamp its chosen page to it.
-        // Appending or removing one moves only it: the places compared are
-        // among the children staying, wherever the leaving ones are.
-        let mut full = self.children(parent);
-        if full == children {
+        // One call, as the core's: those staying keep their place, those
+        // leaving are kept for the caller to destroy or put elsewhere
+        // (`For` destroys its own).
+        if self.children(parent) == children {
             return;
         }
-        let staying: std::collections::HashSet<NodeId> = children.iter().copied().collect();
-        // A scroll view holds one node and a window one sidebar: the one
-        // leaving such a place goes first, or the library refuses the new.
-        let parent_kind = self.kind(parent);
-        full.retain(|c| {
-            let one_slot = match parent_kind {
-                Some(WidgetKind::ScrollView) => true,
-                Some(WidgetKind::Window) => self.kind(*c) == Some(WidgetKind::Sidebar),
-                _ => false,
-            };
-            if staying.contains(c) || !one_slot {
-                return true;
-            }
-            self.ok(unsafe { (self.api.mimiDetachNode)(node(*c)) });
-            false
-        });
-        let mut now: Vec<NodeId> = full.iter().copied().filter(|c| staying.contains(c)).collect();
-        for (i, child) in children.iter().enumerate() {
-            if now.get(i) == Some(child) {
-                continue;
-            }
-            // Right after the one before it, in the library's list without
-            // it, which is how the library counts the index.
-            full.retain(|c| c != child);
-            let at = match i {
-                0 => 0,
-                _ => full.iter().position(|c| *c == children[i - 1]).map_or(full.len(), |p| p + 1),
-            };
-            self.insert_child(parent, *child, Some(at));
-            full.insert(at, *child);
-            now.retain(|c| c != child);
-            now.insert(i.min(now.len()), *child);
-        }
-        for gone in full.into_iter().filter(|c| !staying.contains(c)) {
-            self.ok(unsafe { (self.api.mimiDetachNode)(node(gone)) });
-        }
+        let handles: Vec<sys::MimiNode> = children.iter().map(|c| node(*c)).collect();
+        let count = u32::try_from(handles.len()).unwrap_or(u32::MAX);
+        self.ok(unsafe { (self.api.mimiSetChildren)(node(parent), count, handles.as_ptr()) });
     }
 
     fn destroy(&self, id: NodeId) {
