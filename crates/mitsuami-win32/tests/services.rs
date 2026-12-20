@@ -10,13 +10,13 @@
 mod checks {
     use std::cell::Cell;
     use std::future::Future;
-    use std::pin::pin;
+    use std::pin::{Pin, pin};
     use std::rc::Rc;
     use std::task::Poll;
     use std::time::Duration;
 
-    use mitsuami_core::services::Alert;
-    use mitsuami_core::{AppInfo, RunOptions, Size};
+    use mitsuami_core::services::{Alert, OpenFile, SaveFile};
+    use mitsuami_core::{AppInfo, NodeId, RunOptions, Size, Ui};
 
     /// Whether a dialog window (`#32770`, a task dialog's class) of this
     /// process shows.
@@ -50,8 +50,8 @@ mod checks {
         found
     }
 
-    /// What the check saw: whether the alert answered (it mustn't), showed
-    /// when it was dropped, and went once it was.
+    /// What a check saw: whether the request answered (it mustn't), its
+    /// dialog showed when the request was dropped, and went once it was.
     #[derive(Clone, Copy, Debug, Default, PartialEq)]
     struct Seen {
         answered: bool,
@@ -59,10 +59,10 @@ mod checks {
         gone_after: bool,
     }
 
-    /// An alert whose answer no one waits for any more (its future dropped
-    /// while it shows, as a task racing it against a timer drops it) goes:
-    /// its task dialog's last button is pressed, as closing it does.
-    pub fn an_alert_dropped_while_it_shows_closes() {
+    /// A request started with `start`, dropped while its dialog shows (a
+    /// task racing it against a timer drops it, as an app's would): its
+    /// dialog goes, and nothing answers.
+    fn dropped_while_it_shows(what: &str, start: fn(&Ui, NodeId) -> Pin<Box<dyn Future<Output = ()>>>) {
         let seen = Rc::new(Cell::new(Seen::default()));
         let result = seen.clone();
         let info = AppInfo {
@@ -71,15 +71,15 @@ mod checks {
             ..AppInfo::default()
         };
         mitsuami_win32::run_with(info, RunOptions::default(), move |ui| {
-            let host = ui.create_window("alert host", Size::new(400.0, 300.0));
-            let alert = ui.alert(Some(host), Alert::new("Proceed?").button("Yes").button("No"));
+            let host = ui.create_window("dialog host", Size::new(400.0, 300.0));
+            let request = start(ui, host);
             let (timer, wait, ui2) = (ui.sleep(Duration::from_millis(500)), ui.clone(), ui.clone());
             ui.spawn_local(async move {
                 let mut now = Seen::default();
                 {
-                    let (mut alert, mut timer) = (pin!(alert), pin!(timer));
+                    let (mut request, mut timer) = (request, pin!(timer));
                     std::future::poll_fn(|cx| {
-                        if alert.as_mut().poll(cx).is_ready() {
+                        if request.as_mut().poll(cx).is_ready() {
                             now.answered = true;
                             return Poll::Ready(());
                         }
@@ -106,12 +106,42 @@ mod checks {
             });
         });
         let seen = seen.get();
-        assert!(!seen.answered, "the alert answered before the timer: {seen:?}");
-        assert!(seen.shown_when_dropped, "no task dialog showed: {seen:?}");
-        assert!(seen.gone_after, "the task dialog stayed: {seen:?}");
+        assert!(!seen.answered, "the {what} answered before the timer: {seen:?}");
+        assert!(seen.shown_when_dropped, "no {what} showed: {seen:?}");
+        assert!(seen.gone_after, "the {what} stayed: {seen:?}");
+    }
+
+    /// An alert's task dialog has its last button pressed, as closing it
+    /// does (`TDM_CLICK_BUTTON`).
+    pub fn an_alert_dropped_while_it_shows_closes() {
+        dropped_while_it_shows("task dialog", |ui, host| {
+            let alert = ui.alert(Some(host), Alert::new("Proceed?").button("Yes").button("No"));
+            Box::pin(async move {
+                alert.await;
+            })
+        });
+    }
+
+    /// The shell's open dialog is cancelled as closing it does.
+    pub fn an_open_dialog_dropped_while_it_shows_closes() {
+        dropped_while_it_shows("open dialog", |ui, host| {
+            let open = ui.open_file(Some(host), OpenFile::new());
+            Box::pin(async move {
+                open.await;
+            })
+        });
+    }
+
+    /// And its save dialog.
+    pub fn a_save_dialog_dropped_while_it_shows_closes() {
+        dropped_while_it_shows("save dialog", |ui, host| {
+            let save = ui.save_file(Some(host), SaveFile::new());
+            Box::pin(async move {
+                save.await;
+            })
+        });
     }
 }
-
 #[cfg(all(windows, target_env = "msvc"))]
 fn main() {
     use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -124,8 +154,11 @@ fn main() {
         std::process::exit(101);
     });
     type Check = (&'static str, fn());
-    let checks: [Check; 1] =
-        [("an_alert_dropped_while_it_shows_closes", checks::an_alert_dropped_while_it_shows_closes)];
+    let checks: [Check; 3] = [
+        ("an_alert_dropped_while_it_shows_closes", checks::an_alert_dropped_while_it_shows_closes),
+        ("an_open_dialog_dropped_while_it_shows_closes", checks::an_open_dialog_dropped_while_it_shows_closes),
+        ("a_save_dialog_dropped_while_it_shows_closes", checks::a_save_dialog_dropped_while_it_shows_closes),
+    ];
     let filter: Vec<String> = std::env::args().skip(1).filter(|a| !a.starts_with('-')).collect();
     let mut failed = 0;
     println!("\nrunning {} tests", checks.len());
