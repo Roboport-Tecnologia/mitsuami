@@ -2569,7 +2569,8 @@ pub struct MimiEventDataReopened {
     pub argumentCount: u32,
     /// In the platform's own encoding, as paths are, not necessarily
     /// UTF-8: a file's name in an argument needn't be (on Unix their
-    /// bytes, on Windows WTF-8).
+    /// bytes, on Windows WTF-8). Text, not paths: a binding gives them as
+    /// its language gives a program's own arguments, as they are.
     pub arguments: *const *const c_char,
     pub fileCount: u32,
     /// Paths in the platform's own encoding, not necessarily UTF-8: on

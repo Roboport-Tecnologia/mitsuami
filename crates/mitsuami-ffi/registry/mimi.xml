@@ -556,7 +556,7 @@
             <member values="MIMI_TYPE_EVENT_DATA_REOPENED"><type>MimiStructureType</type> <name>type</name></member>
             <member optional="true">const <type>void</type>* <name>next</name></member>
             <member><type>uint32_t</type> <name>argumentCount</name></member>
-            <member len="argumentCount" path="true">const <type>char</type>* const* <name>arguments</name><comment>In the platform's own encoding, as paths are, not necessarily UTF-8: a file's name in an argument needn't be (on Unix their bytes, on Windows WTF-8).</comment></member>
+            <member len="argumentCount" encoding="platform">const <type>char</type>* const* <name>arguments</name><comment>In the platform's own encoding, as paths are, not necessarily UTF-8: a file's name in an argument needn't be (on Unix their bytes, on Windows WTF-8). Text, not paths: a binding gives them as its language gives a program's own arguments, as they are.</comment></member>
             <member><type>uint32_t</type> <name>fileCount</name></member>
             <member len="fileCount" path="true">const <type>char</type>* const* <name>files</name><comment>Paths in the platform's own encoding, not necessarily UTF-8: on Unix their bytes, on Windows WTF-8.</comment></member>
             <member optional="true" len="null-terminated" path="true">const <type>char</type>* <name>workingDirectory</name><comment>The folder the new launch was started in, which relative files and arguments are from; NULL where the platform doesn't say.</comment></member>

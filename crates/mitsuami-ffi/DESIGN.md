@@ -403,6 +403,11 @@ stays its list's: it can't be destroyed or moved.
   anyway: APFS and HFS+ keep names in it, and AppKit holds paths as
   strings (a list's dragged files, `NSURL`s made from them), so the tests
   pass a name that isn't UTF-8 through AppKit only on the other Unixes.
+- Text that comes from the platform in that same encoding but isn't a
+  path, a later launch's arguments (`--flag=a//b` names no file), is
+  marked `encoding="platform"` instead: the wrappers give it as their
+  language gives a program's own arguments (Python's `os.fsdecode`, not
+  a `Path`, which would normalise it).
 - Out: OpenXR's two-call idiom:
 
   ```c

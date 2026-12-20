@@ -33,7 +33,9 @@
 //! `@successes`, `@thread any`, a request's
 //! `@answer <structure type of the event that answers it>`, `@param <name>
 //! optional|path|len=<param>|array=<constant>|made=<command>.<output>`; a
-//! member's `@optional`, `@path`, `@len <member>` and `@mask <bit>`; an
+//! member's `@optional`, `@path`, `@encoding platform` (text in the
+//! platform's own encoding that isn't a path, a launch's argument),
+//! `@len <member>` and `@mask <bit>`; an
 //! enum value's `@path` (a text property whose value is a path); an enum
 //! property's `@enum <enum>`; an event about a node that only the nodes one
 //! create call makes send, `@made <command>.<output>` (as an extension's
@@ -778,6 +780,7 @@ fn from_registry(xml: &str) -> (Api, Reservations) {
                                     len: None,
                                     mask: None,
                                     path: false,
+                                    encoding: None,
                                     reparents: None,
                                     reports: None,
                                     target: None,
@@ -868,6 +871,9 @@ struct Member {
     mask: Option<String>,
     /// A path, or paths, in the platform's own encoding (`@path`).
     path: bool,
+    /// Text in an encoding other than UTF-8 (`@encoding platform`: the
+    /// platform's own, as a path's, for text that isn't a path).
+    encoding: Option<String>,
     /// A create info's node that the call moves into one of its outputs
     /// (`@reparents column`): that output.
     reparents: Option<String>,
@@ -1189,6 +1195,17 @@ impl Api {
                         let mask = doc.tag("mask").map(str::to_string);
                         let path = doc.tag("path").is_some();
                         assert!(!path || ty.base == "char", "{}.{name}: @path on what isn't a string", s.ident);
+                        let encoding = doc.tag("encoding").map(str::to_string);
+                        assert!(
+                            encoding.is_none() || (ty.base == "char" && encoding.as_deref() == Some("platform")),
+                            "{}.{name}: @encoding is `platform`, on a string",
+                            s.ident
+                        );
+                        assert!(
+                            !(path && encoding.is_some()),
+                            "{}.{name}: a path's encoding is said by @path",
+                            s.ident
+                        );
                         let reparents = doc.tag("reparents").map(str::to_string);
                         assert!(
                             reparents.is_none() || (ty.base == "MimiNode" && ty.consts.is_empty()),
@@ -1197,7 +1214,7 @@ impl Api {
                         );
                         let reports = doc.tag("reports").map(str::to_string);
                         let target = doc.tag("target").map(str::to_string);
-                        Member { name, ty, doc, optional, len, mask, path, reparents, reports, target }
+                        Member { name, ty, doc, optional, len, mask, path, encoding, reparents, reports, target }
                     })
                     .collect();
                 self.structs.push(Struct { name, doc, members, type_value: None });
@@ -2914,6 +2931,9 @@ fn api_types(api: &Api, x: &mut String) {
             }
             if m.path {
                 attrs.push_str(" path=\"true\"");
+            }
+            if let Some(encoding) = &m.encoding {
+                let _ = write!(attrs, " encoding=\"{encoding}\"");
             }
             let note =
                 if m.doc.lines.is_empty() { String::new() } else { format!("<comment>{}</comment>", comment(&m.doc)) };
