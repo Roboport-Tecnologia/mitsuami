@@ -134,10 +134,29 @@ impl Inner {
             // inside its scroll bars. Content frames are relative to the
             // viewport, so that room comes off the far edges, whichever
             // side the bars are on.
+            // It's padded by the room its scroll bars may take, shown or
+            // not, so they don't resize it as they come and go; the
+            // content is then laid out again in the room they leave
+            // (`layout_scroll_content`).
             if node.kind == WidgetKind::ScrollView {
-                let insets = node.viewport_insets;
-                add(&mut style.padding.right, insets.left + insets.right);
-                add(&mut style.padding.bottom, insets.top + insets.bottom);
+                let (insets, room) = (node.viewport_insets, node.bar_room);
+                add(&mut style.padding.right, (insets.left + insets.right).max(room.left + room.right));
+                add(&mut style.padding.bottom, (insets.top + insets.bottom).max(room.top + room.bottom));
+            }
+            // A scroll view's content fills it across the axis it doesn't
+            // scroll, as stretched, but as a percentage: that's its
+            // viewport's when it's laid out again on its own, and nothing
+            // while the scroll view is measured, whose natural size is
+            // still its content's.
+            if let Some(parent) = node.parent.map(|p| &self.nodes[&p])
+                && parent.kind == WidgetKind::ScrollView
+            {
+                let full = taffy::Dimension::percent(1.0);
+                match (parent.style.scroll_x, parent.style.scroll_y) {
+                    (false, true) if style.size.width == taffy::Dimension::auto() => style.size.width = full,
+                    (true, false) if style.size.height == taffy::Dimension::auto() => style.size.height = full,
+                    _ => {}
+                }
             }
             // Toggles have a fixed natural size, like CSS replaced elements:
             // stretched, some platforms draw them centered in the extra

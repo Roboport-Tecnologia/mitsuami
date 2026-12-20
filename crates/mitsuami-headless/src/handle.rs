@@ -151,6 +151,27 @@ impl HeadlessHandle {
         state.emit(scroll_view, UiEvent::ViewportInsets(insets));
     }
 
+    /// Simulates a platform whose classic scroll bars show only while the
+    /// content needs them, taking room from it, as Win32's do: a vertical
+    /// one this wide, a horizontal one this high. `None`: overlay bars
+    /// again.
+    pub fn set_classic_scroll_bars(&self, scroll_view: NodeId, bars: Option<Size>) {
+        let mut state = self.state.borrow_mut();
+        let Some(node) = state.nodes.get_mut(&scroll_view) else { return };
+        if node.kind != WidgetKind::ScrollView {
+            return;
+        }
+        node.classic_bars = bars;
+        if bars.is_some() {
+            state.show_classic_bars(scroll_view);
+        } else if node.viewport_insets != Insets::ZERO {
+            node.viewport_insets = Insets::ZERO;
+            state.emit(scroll_view, UiEvent::ViewportInsets(Insets::ZERO));
+        }
+        // The core asks for the room as it lays the scroll view out.
+        state.emit(scroll_view, UiEvent::Remeasure);
+    }
+
     /// Simulates a change of system settings (text size, dark mode, …).
     /// The toolkit it stands in for, as `Ui::toolkit` says: a test built
     /// for KDE runs headless as Qt's would, as the C library it links says

@@ -508,7 +508,12 @@ fn sync_scroll(flickable: QmlObject) {
 
 /// Where a scroll view's flickable is in it.
 fn viewport_insets(view: QmlObject) -> Insets {
-    let insets: Vec<f32> = view.str("mitsuamiInsets").split(',').filter_map(|v| v.parse().ok()).collect();
+    insets_of(view, "mitsuamiInsets")
+}
+
+/// Top, right, bottom and left, as a scroll view's property lists them.
+fn insets_of(view: QmlObject, property: &str) -> Insets {
+    let insets: Vec<f32> = view.str(property).split(',').filter_map(|v| v.parse().ok()).collect();
     match insets[..] {
         [top, right, bottom, left] => Insets::new(top, right, bottom, left),
         _ => Insets::ZERO,
@@ -575,6 +580,13 @@ impl Backend for KirigamiBackend {
 
     fn toolkit(&self) -> Option<mitsuami_core::backend::Toolkit> {
         Some(mitsuami_core::backend::Toolkit::Kirigami)
+    }
+
+    fn scroll_bar_room(&self, id: NodeId) -> mitsuami_core::Insets {
+        match self.state.borrow().nodes.get(&id).map(|n| &n.widget) {
+            Some(Widget::Scroll { view, .. }) => insets_of(*view, "mitsuamiBarRoom"),
+            _ => mitsuami_core::Insets::ZERO,
+        }
     }
 
     /// Below its strip, which is as high as the bar it shows: the

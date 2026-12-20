@@ -53,6 +53,7 @@ impl Core {
                     row_width: None,
                     tree_indent: crate::TreeIndent::default(),
                     viewport_insets: Insets::ZERO,
+                    bar_room: Insets::ZERO,
                     column_widths: None,
                     row_heights: BTreeMap::new(),
                     strip: Size::ZERO,

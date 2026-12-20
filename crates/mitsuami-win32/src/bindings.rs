@@ -1479,6 +1479,7 @@ pub const SM_CXEDGE: i32 = 45;
 pub const SM_CXMENUCHECK: i32 = 71;
 pub const SM_CXVSCROLL: i32 = 2;
 pub const SM_CYEDGE: i32 = 46;
+pub const SM_CYHSCROLL: i32 = 3;
 pub const SPI_GETNONCLIENTMETRICS: i32 = 41;
 pub const SPI_GETWHEELSCROLLLINES: i32 = 104;
 pub const SS_CENTER: i32 = 1;

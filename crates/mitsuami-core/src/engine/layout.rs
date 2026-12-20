@@ -70,6 +70,7 @@ impl Core {
 impl Inner {
     pub(super) fn layout(&mut self) {
         self.size_tab_strips();
+        self.scroll_bar_rooms();
         self.content_limits();
         for window in self.windows.clone() {
             let node = &self.nodes[&window];
@@ -163,6 +164,56 @@ impl Inner {
         // Their styles take the new minimums.
         if changed {
             self.resolve_styles();
+        }
+    }
+
+    /// Asks the platform how much room the scroll bars of the scroll views
+    /// whose layout is dirty may take, which their styles count.
+    fn scroll_bar_rooms(&mut self) {
+        let scrolls: Vec<NodeId> = self
+            .nodes
+            .iter()
+            .filter(|(_, n)| n.kind == WidgetKind::ScrollView)
+            .filter(|(_, n)| n.taffy.is_none_or(|t| self.taffy.dirty(t).unwrap_or(true)))
+            .map(|(id, _)| *id)
+            .collect();
+        let mut changed = false;
+        for id in scrolls {
+            let room = self.backend.scroll_bar_room(id);
+            let node = self.nodes.get_mut(&id).unwrap();
+            changed |= node.bar_room != room;
+            node.bar_room = room;
+        }
+        if changed {
+            self.resolve_styles();
+        }
+    }
+
+    /// Lays a scroll view's content out again in the viewport the scroll
+    /// bars that show leave, across the axis it doesn't scroll: the scroll
+    /// view is padded by the room they may take, which is more while they
+    /// don't show. Every time, cached when nothing changed: as the bars
+    /// show, the padding doesn't change, and the content would keep the
+    /// room it had without them. Content that scrolls both ways keeps its
+    /// natural size.
+    fn layout_scroll_content(&mut self, scroll: NodeId) {
+        let node = &self.nodes[&scroll];
+        let Some(t) = node.taffy else { return };
+        let insets = node.viewport_insets;
+        let across = match (node.style.scroll_x, node.style.scroll_y) {
+            (false, true) => 0,
+            (true, false) => 1,
+            _ => return,
+        };
+        let Ok(layout) = self.taffy.layout(t).map(|l| l.size) else { return };
+        let viewport = Size::new(layout.width - insets.left - insets.right, layout.height - insets.top - insets.bottom);
+        let definite = |v: f32| taffy::AvailableSpace::Definite(v.max(0.0));
+        let available = match across {
+            0 => taffy::Size { width: definite(viewport.width), height: taffy::AvailableSpace::MaxContent },
+            _ => taffy::Size { width: taffy::AvailableSpace::MaxContent, height: definite(viewport.height) },
+        };
+        for child in self.taffy.children(t).unwrap_or_default() {
+            self.compute_layout(child, available);
         }
     }
 
@@ -383,6 +434,7 @@ impl Inner {
         match self.nodes[&parent].kind {
             WidgetKind::List | WidgetKind::Tree => return self.layout_list(parent),
             WidgetKind::Table => return self.layout_table(parent),
+            WidgetKind::ScrollView => self.layout_scroll_content(parent),
             _ => {}
         }
         for child in self.nodes[&parent].native_children.clone() {

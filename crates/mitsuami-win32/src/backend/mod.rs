@@ -347,6 +347,10 @@ impl Backend for Win32Backend {
         }
     }
 
+    fn scroll_bar_room(&self, id: NodeId) -> Insets {
+        scroll::bar_room(&self.state.borrow().shared, id)
+    }
+
     fn apply(&mut self, batch: &[Command]) {
         let mut state = self.state.borrow_mut();
         let frozen =

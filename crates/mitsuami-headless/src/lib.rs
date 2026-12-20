@@ -48,6 +48,11 @@ struct HeadlessNode {
     /// (`HeadlessHandle::set_viewport_insets`). None otherwise: headless
     /// scroll bars overlay the content.
     viewport_insets: Insets,
+    /// Scroll views only: how wide a vertical and how high a horizontal
+    /// classic scroll bar is, where a test gave them some
+    /// (`HeadlessHandle::set_classic_scroll_bars`): shown as their content
+    /// needs, as Win32's are.
+    classic_bars: Option<Size>,
     /// Lists only: the rows realised, as reported.
     shown: BTreeSet<RowKey>,
     /// Lists only: where the rows are, and each row's index in it.
@@ -207,6 +212,10 @@ impl Backend for HeadlessBackend {
 
     fn toolkit(&self) -> Option<mitsuami_core::backend::Toolkit> {
         self.state.borrow().toolkit
+    }
+
+    fn scroll_bar_room(&self, id: NodeId) -> Insets {
+        self.state.borrow().scroll_bar_room(id)
     }
 
     fn apply(&mut self, batch: &[Command]) {

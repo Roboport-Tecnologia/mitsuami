@@ -4,7 +4,8 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use mitsuami_core::a11y::A11yProps;
 use mitsuami_core::{
-    Command, Insets, NodeId, Point, Prop, Rect, RowKey, SelectionMode, SurfaceHandle, UiEvent, WidgetKind, find_prop,
+    Command, Insets, NodeId, Point, Prop, Rect, RowKey, SelectionMode, Size, SurfaceHandle, UiEvent, WidgetKind,
+    find_prop,
 };
 
 use super::state::violation;
@@ -56,6 +57,7 @@ impl HeadlessBackend {
                             children: Vec::new(),
                             scroll_offset: Point::ZERO,
                             viewport_insets: Insets::ZERO,
+                            classic_bars: None,
                             shown: BTreeSet::new(),
                             placed: Vec::new(),
                             placed_index: Default::default(),
@@ -338,6 +340,11 @@ impl HeadlessBackend {
             state.check_lists(last, &touched);
             state.check_toolbars(last, &touched);
             state.check_tabs(last, &touched);
+            let scrolls: Vec<NodeId> =
+                touched.iter().copied().filter(|id| state.nodes[id].classic_bars.is_some()).collect();
+            for scroll in scrolls {
+                state.show_classic_bars(scroll);
+            }
             for list in lists {
                 let offset = state.nodes[&list].scroll_offset;
                 let y = state.clamp_list(list, offset.y);
@@ -454,6 +461,48 @@ impl State {
             if shown.is_none_or(|i| i >= pages) != (pages == 0) {
                 violation(command, &format!("tabs {id} shows {shown:?} of its {pages} pages"));
             }
+        }
+    }
+}
+
+impl State {
+    /// The room a scroll view's classic scroll bars take when they all
+    /// show: on the axes it scrolls, unless its bars are off.
+    pub(super) fn scroll_bar_room(&self, id: NodeId) -> Insets {
+        let Some(node) = self.nodes.get(&id) else { return Insets::ZERO };
+        let Some(bars) = node.classic_bars.filter(|_| find_prop!(node.props, ScrollBars).unwrap_or(true)) else {
+            return Insets::ZERO;
+        };
+        let axes = find_prop!(node.props, ScrollAxes).unwrap_or_default();
+        Insets::new(
+            0.0,
+            if axes.vertical() { bars.width } else { 0.0 },
+            if axes.horizontal() { bars.height } else { 0.0 },
+            0.0,
+        )
+    }
+
+    /// Shows a scroll view's classic scroll bars where its content is
+    /// bigger than the viewport they leave, as Win32's are, and reports
+    /// the viewport when that changes.
+    pub(super) fn show_classic_bars(&mut self, id: NodeId) {
+        let node = &self.nodes[&id];
+        let room = self.scroll_bar_room(id);
+        let content = node.children.first().map_or(Size::ZERO, |c| {
+            let f = self.nodes[c].frame;
+            Size::new(f.max_x(), f.max_y())
+        });
+        let frame = node.frame.size;
+        // A bar takes room from the other axis: twice settles it.
+        let mut insets = Insets::ZERO;
+        for _ in 0..2 {
+            let view = Size::new(frame.width - insets.right, frame.height - insets.bottom);
+            insets.right = if content.height > view.height { room.right } else { 0.0 };
+            insets.bottom = if content.width > view.width { room.bottom } else { 0.0 };
+        }
+        if insets != node.viewport_insets {
+            self.nodes.get_mut(&id).unwrap().viewport_insets = insets;
+            self.emit(id, UiEvent::ViewportInsets(insets));
         }
     }
 }

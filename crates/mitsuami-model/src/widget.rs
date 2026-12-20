@@ -1660,6 +1660,10 @@ impl Prop {
         if kind == WidgetKind::TextArea && matches!(self, Prop::Lines(_)) {
             return true;
         }
+        // A scroll view counts room for the classic scroll bars it may show.
+        if kind == WidgetKind::ScrollView && matches!(self, Prop::ScrollBars(_) | Prop::ScrollAxes(_)) {
+            return true;
+        }
         // A strip is as wide as its tabs and its new-tab button, and is the
         // window's or the content's.
         if kind == WidgetKind::DocumentTabs

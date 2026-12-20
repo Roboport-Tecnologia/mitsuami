@@ -86,6 +86,48 @@ pub(super) fn viewport_insets(scrolled: &gtk::ScrolledWindow, viewport: &gtk::Vi
     ))
 }
 
+/// Where the viewport would be with every scroll bar it may show shown:
+/// `insets`, its frame's and the bars' that show now, and the room of
+/// those that don't, which classic bars take (`gtk-overlay-scrolling`
+/// off) and overlay ones don't. GTK's own scrolled window measures with
+/// that room too.
+pub(super) fn bar_room(scrolled: &gtk::ScrolledWindow, insets: Insets) -> Insets {
+    let overlay = scrolled.is_overlay_scrolling() && scrolled.settings().is_gtk_overlay_scrolling();
+    if overlay {
+        return insets;
+    }
+    let (h, v) = scrolled.policy();
+    let may_show = |policy| matches!(policy, gtk::PolicyType::Automatic | gtk::PolicyType::Always);
+    let (bar_w, bar_h) = classic_bars();
+    let mut room = insets;
+    if may_show(v) && !scrolled.vscrollbar().is_visible() {
+        room.right += bar_w;
+    }
+    if may_show(h) && !scrolled.hscrollbar().is_visible() {
+        room.bottom += bar_h;
+    }
+    room
+}
+
+/// How wide a vertical and how high a horizontal classic scroll bar is, as
+/// the theme draws them: a scrolled window that always shows both, less
+/// its content. The content is longer than any bar, which the scrolled
+/// window is otherwise at least as long as.
+fn classic_bars() -> (f32, f32) {
+    const CONTENT: i32 = 1000;
+    let probe = gtk::ScrolledWindow::new();
+    probe.set_overlay_scrolling(false);
+    probe.set_policy(gtk::PolicyType::Always, gtk::PolicyType::Always);
+    probe.set_propagate_natural_width(true);
+    probe.set_propagate_natural_height(true);
+    let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    content.set_size_request(CONTENT, CONTENT);
+    probe.set_child(Some(&content));
+    let width = probe.measure(gtk::Orientation::Horizontal, -1).1 - CONTENT;
+    let height = probe.measure(gtk::Orientation::Vertical, -1).1 - CONTENT;
+    (width.max(0) as f32, height.max(0) as f32)
+}
+
 pub(super) fn scroll_offset(scrolled: &gtk::ScrolledWindow) -> Point {
     Point::new(scrolled.hadjustment().value() as f32, scrolled.vadjustment().value() as f32)
 }

@@ -384,6 +384,8 @@ Known gap on AppKit and WinUI: min-content falls back to max-content. If your pl
 
 Where one node's differ from the metrics', say so per node: `group_insets(id)` for a group whose box a tweak changed (its heading's place, its border), asked after measuring it; `tab_insets(id)` for a tab view whose strip isn't the metrics' (a `TabsStyle`). `None` keeps the metrics'.
 
+A `ScrollView` says per node how much room its scroll bars may take: `scroll_bar_room(id)` is where its viewport would be in its frame with every bar it may show shown (on the axes it scrolls, unless its `ScrollBars` are off): classic bars' room and a frame's, and only the frame's where bars overlay. Its natural size counts that room whether the bars show or not, as GTK's scrolled window measures, and its content is laid out in the viewport `ViewportInsets` reports, so bars coming and going don't resize it. Asked when it's laid out (its layout is dirty), and default none. Compute it as the reported insets are, so the two agree when the bars show.
+
 Emit `MetricsChanged` when any of these change, including when a strip or heading you estimated before one loaded (WinUI's `SelectorBar`, a group's heading) measures differently.
 
 ### 6.1 Languages, formats and direction
@@ -743,7 +745,7 @@ The contract is async wherever **any** platform might complete the work later. R
 
 | Sync | Why it can stay sync |
 |---|---|
-| `measure`, `group_insets`, `tab_insets` | layout needs the answer now; every platform measures synchronously |
+| `measure`, `group_insets`, `tab_insets`, `scroll_bar_room` | layout needs the answer now; every platform measures synchronously |
 | `native_state`, `metrics`, `locale`, `work_area` | plain property reads |
 | `init`, `apply`, `set_menu`, `window_destroyed`, `set_app_info`, `set_locale`, `services` | instructions with no answer |
 | `perform`, `synthesize` | the `Result` only says whether the action was accepted; its effects arrive later as events |

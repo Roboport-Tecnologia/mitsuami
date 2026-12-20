@@ -53,6 +53,29 @@ pub(crate) fn viewport_insets(scroll: &objc2_app_kit::NSScrollView) -> Insets {
     Insets::new(top, (outer.size.width - clip.size.width) as f32 - left, bottom, left)
 }
 
+/// Where a scroll view's clip view would be with every scroller it has
+/// shown, as AppKit sizes a scroll view for its content: legacy scrollers
+/// take room, overlay ones none. The border's goes on the far edges, which
+/// the core counts together.
+pub(crate) fn bar_room(scroll: &objc2_app_kit::NSScrollView) -> Insets {
+    use objc2::ClassType;
+    let mtm = objc2::MainThreadMarker::from(scroll);
+    let content = objc2_foundation::NSSize::new(100.0, 100.0);
+    let scroller = objc2_app_kit::NSScroller::class();
+    let frame = unsafe {
+        objc2_app_kit::NSScrollView::frameSizeForContentSize_horizontalScrollerClass_verticalScrollerClass_borderType_controlSize_scrollerStyle(
+            content,
+            scroll.hasHorizontalScroller().then_some(scroller),
+            scroll.hasVerticalScroller().then_some(scroller),
+            scroll.borderType(),
+            objc2_app_kit::NSControlSize::Regular,
+            scroll.scrollerStyle(),
+            mtm,
+        )
+    };
+    Insets::new(0.0, (frame.width - content.width) as f32, (frame.height - content.height) as f32, 0.0)
+}
+
 /// Where a scroll view's clip view goes for this offset from where its
 /// content starts.
 pub(crate) fn clip_origin(clip: &objc2_app_kit::NSClipView, offset: NSPoint) -> NSPoint {

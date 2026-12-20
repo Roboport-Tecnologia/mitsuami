@@ -32,6 +32,7 @@ Windows.Win32.GetSystemMetricsForDpi
 Windows.Win32.SystemParametersInfoForDpi
 Windows.Win32.AdjustWindowRectExForDpi
 Windows.Win32.SM_CXVSCROLL
+Windows.Win32.SM_CYHSCROLL
 Windows.Win32.SM_CXEDGE
 Windows.Win32.SM_CXMENUCHECK
 Windows.Win32.SPI_GETNONCLIENTMETRICS

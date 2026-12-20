@@ -492,6 +492,13 @@ impl Backend for AppKitBackend {
         Some(group_probe_like(&state.group_probes, frame).0)
     }
 
+    fn scroll_bar_room(&self, id: NodeId) -> mitsuami_core::Insets {
+        match self.state.borrow().nodes.get(&id).map(|n| &n.widget) {
+            Some(Widget::Scroll(scroll)) => crate::classes::bar_room(scroll),
+            _ => mitsuami_core::Insets::ZERO,
+        }
+    }
+
     fn metrics(&self) -> PlatformMetrics {
         let state = self.state.borrow();
         let metrics = metrics(state.mtm, state.options.appearance);

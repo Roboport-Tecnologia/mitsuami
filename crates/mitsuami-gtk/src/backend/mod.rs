@@ -589,6 +589,13 @@ impl Backend for GtkBackend {
         }
     }
 
+    fn scroll_bar_room(&self, id: NodeId) -> mitsuami_core::Insets {
+        match self.state.borrow().nodes.get(&id).map(|n| &n.widget) {
+            Some(Widget::Scroll { scrolled, insets, .. }) => scroll::bar_room(scrolled, insets.get()),
+            _ => mitsuami_core::Insets::ZERO,
+        }
+    }
+
     fn apply(&mut self, batch: &[Command]) {
         let mut state = self.state.borrow_mut();
         let events = state.events.clone();

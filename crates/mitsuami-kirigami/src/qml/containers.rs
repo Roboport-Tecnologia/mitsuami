@@ -689,7 +689,8 @@ Item {{
 /// `mitsuamiAxes` (1 horizontal, 2 vertical, 3 both). The flickable is
 /// inside the view's padding, where the style makes room for classic
 /// scroll bars (not overlay ones) and a frame: `mitsuamiInsets` (top,
-/// right, bottom, left).
+/// right, bottom, left), and `mitsuamiBarRoom` as they'd be with every
+/// bar it may show shown.
 pub(crate) fn scroll_view() -> String {
     format!(
         r#"
@@ -701,6 +702,19 @@ QQC2.ScrollView {{
     QQC2.ScrollBar.horizontal.policy: mitsuamiBars && (mitsuamiAxes & 1) ? QQC2.ScrollBar.AsNeeded : QQC2.ScrollBar.AlwaysOff
     QQC2.ScrollBar.vertical.policy: mitsuamiBars && (mitsuamiAxes & 2) ? QQC2.ScrollBar.AsNeeded : QQC2.ScrollBar.AlwaysOff
     readonly property string mitsuamiInsets: [topPadding, rightPadding, bottomPadding, leftPadding].join(",")
+    // The padding with every bar it may show shown: the desktop style's
+    // take room while they're interactive (not under touch).
+    readonly property var mitsuamiVertical: QQC2.ScrollBar.vertical
+    readonly property var mitsuamiHorizontal: QQC2.ScrollBar.horizontal
+    readonly property bool mitsuamiClassic: !!mitsuamiVertical && mitsuamiVertical.interactive
+    readonly property string mitsuamiBarRoom: [
+        topPadding,
+        rightPadding + (mitsuamiClassic && mitsuamiBars && (mitsuamiAxes & 2) && !mitsuamiVertical.visible
+            ? mitsuamiVertical.implicitWidth : 0),
+        bottomPadding + (mitsuamiClassic && mitsuamiBars && (mitsuamiAxes & 1) && !!mitsuamiHorizontal
+            && !mitsuamiHorizontal.visible ? mitsuamiHorizontal.implicitHeight : 0),
+        leftPadding,
+    ].join(",")
     Flickable {{
         objectName: "mitsuamiFlickable"
         boundsBehavior: Flickable.StopAtBounds

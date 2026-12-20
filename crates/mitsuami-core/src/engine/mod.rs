@@ -87,6 +87,9 @@ struct Node {
     tree_indent: crate::TreeIndent,
     /// ScrollViews only: where the platform's viewport is in the frame.
     viewport_insets: Insets,
+    /// ScrollViews only: where it would be with every scroll bar it may
+    /// show shown, which its natural size counts whether they show or not.
+    bar_room: Insets,
     /// Tables only: the widths the platform gives their columns' cells.
     column_widths: Option<Vec<f32>>,
     /// Tables only: their rows' heights without their cells that fill

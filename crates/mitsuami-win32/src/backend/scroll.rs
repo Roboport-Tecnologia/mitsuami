@@ -51,6 +51,21 @@ fn viewport(hwnd: w::HWND) -> (i32, i32) {
     (client.right, client.bottom)
 }
 
+/// Where the viewport would be with every bar it may show shown: the
+/// system's bars at its DPI, on the axes it scrolls. Rounded as the
+/// insets `update` reports are, so the two agree when they show.
+pub(crate) fn bar_room(shared: &Shared, id: NodeId) -> Insets {
+    let Some(scroll) = shared.scrolls.borrow().get(&id).copied().filter(|s| s.bars) else { return Insets::ZERO };
+    let hwnd = scroll.hwnd as w::HWND;
+    let dpi = unsafe { w::GetDpiForWindow(hwnd) }.max(96);
+    let s = scale(hwnd);
+    let bar = |metric, shown: bool| match shown {
+        true => (unsafe { w::GetSystemMetricsForDpi(metric, dpi) }) as f32 / s,
+        false => 0.0,
+    };
+    Insets::new(0.0, bar(w::SM_CXVSCROLL, scroll.axes.vertical()), bar(w::SM_CYHSCROLL, scroll.axes.horizontal()), 0.0)
+}
+
 /// Shows the bars the content needs, keeps the offset in range, places the
 /// content, and reports what changed: the viewport's insets, the offset.
 pub(crate) fn update(shared: &Shared, id: NodeId) {

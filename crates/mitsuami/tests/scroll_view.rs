@@ -119,6 +119,50 @@ async fn scroll_bars_that_take_room_narrow_the_content(app: TestApp) {
     assert_eq!(app.get_by_test_id("row0").frame().width(), 200.0);
 }
 
+fn wide_rows(count: usize) -> Vec<Container> {
+    (0..count).map(|i| Container::new().min_width(100).height(20).test_id(format!("row{i}"))).collect()
+}
+
+/// A scroll view's natural size counts room for the classic scroll bars it
+/// may show, whether they show or not, as GTK's scrolled window measures:
+/// they don't resize it as they come and go. Its content takes the whole
+/// viewport they leave (simulated headless, as Win32's bars, shown as the
+/// content needs them).
+#[mitsuami_test::test]
+async fn classic_scroll_bars_keep_their_room_while_hidden(app: TestApp) {
+    if !app.is_headless() {
+        return;
+    }
+    let height = signal(100.0);
+    app.mount(move || {
+        Row::new()
+            .width(300)
+            .height(move || Length::Px(height.get()))
+            .children((ScrollView::new().test_id("scroller").children(wide_rows(3)), Column::new().grow(1.0)))
+    });
+    let scroller = app.get_by_test_id("scroller").id();
+    assert_eq!(app.get_by_test_id("scroller").frame().width(), 100.0);
+    app.headless().set_classic_scroll_bars(scroller, Some(Size::new(15.0, 15.0)));
+    app.settle().await;
+    // Hidden, as the rows fit: the room's counted, and the rows have it.
+    assert_eq!(app.ui().core().viewport_insets(scroller), Some(Insets::ZERO));
+    assert_eq!(app.get_by_test_id("scroller").frame().width(), 115.0);
+    assert_eq!(app.get_by_test_id("row0").frame().width(), 115.0);
+
+    // Shown, as they don't: the scroll view keeps its size, the rows give
+    // the bar its room.
+    height.set(40.0);
+    app.settle().await;
+    assert_eq!(app.ui().core().viewport_insets(scroller), Some(Insets::new(0.0, 15.0, 0.0, 0.0)));
+    assert_eq!(app.get_by_test_id("scroller").frame().width(), 115.0);
+    assert_eq!(app.get_by_test_id("row0").frame().width(), 100.0);
+
+    // Off, they take none.
+    app.headless().set_classic_scroll_bars(scroller, None);
+    app.settle().await;
+    assert_eq!(app.get_by_test_id("scroller").frame().width(), 100.0);
+}
+
 /// Logs whether the native scroll view shows a vertical scroll bar, each
 /// time the tweak runs.
 fn log_bars(log: Rc<RefCell<Vec<bool>>>) -> Tweak<ScrollView> {

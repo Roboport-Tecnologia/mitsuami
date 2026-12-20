@@ -101,6 +101,17 @@ pub trait Backend {
         None
     }
 
+    /// Where this `ScrollView`'s viewport would be in its frame with every
+    /// scroll bar it may show shown (on the axes it scrolls, unless its
+    /// `ScrollBars` are off): the room classic bars take, none where they
+    /// overlay, and a frame's. Its natural size counts that room whether
+    /// the bars show or not, as GTK's scrolled window measures, so bars
+    /// coming and going (`ViewportInsets`) don't resize it. Asked when it's
+    /// laid out.
+    fn scroll_bar_room(&self, _id: NodeId) -> Insets {
+        Insets::ZERO
+    }
+
     /// Applies a batch of commands to the native tree.
     fn apply(&mut self, batch: &[Command]);
 

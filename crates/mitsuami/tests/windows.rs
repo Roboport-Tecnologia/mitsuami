@@ -146,6 +146,32 @@ async fn fits_its_height_to_its_content(app: TestApp) {
     // Up to a pixel of slack: platforms size windows in physical pixels.
     assert!((140.0..141.0).contains(&size.height), "{size:?}");
 }
+/// A scroll view squeezed by its row settles: scroll bars that take room
+/// (Win32's) change the view's size, and the size the bars. Laid out each
+/// turn, they flipped for good: libmitsuami's cxx17 test never ended on
+/// Win32, its row 23 high, then 37, then 23 again.
+#[mitsuami_test::test]
+async fn a_squeezed_scroll_view_settles(app: TestApp) {
+    app.mount(|| {
+        Window::new("Machine").size(WindowSize::FitHeight(320.0)).content(|| {
+            Row::new().grow(1.0).children((
+                Checkbox::new("On"),
+                Button::new("Cancel"),
+                ScrollView::new()
+                    .axes(ScrollAxes::Both)
+                    .test_id("scroll")
+                    .child(Select::new("Count").options(["One", "Two"])),
+                Column::new().width(50.pct()).grow(1.0),
+            ))
+        })
+    });
+    let started = std::time::Instant::now();
+    app.settle().await;
+    assert!(started.elapsed() < std::time::Duration::from_secs(3), "it took {:?} to settle", started.elapsed());
+    let frame = app.get_by_test_id("scroll").frame();
+    app.settle().await;
+    assert_eq!(app.get_by_test_id("scroll").frame(), frame, "still moving");
+}
 
 /// Its size is read as it opens: a change applies at the next opening.
 #[mitsuami_test::test]
