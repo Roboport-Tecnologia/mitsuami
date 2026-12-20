@@ -393,6 +393,27 @@ async fn its_style_can_change(app: TestApp) {
     assert!(page_frame.y() > view.y() && page_frame.max_y() <= view.max_y(), "{page_frame:?} in {view:?}");
 }
 
+/// A style chosen just after the user's switch keeps the page they chose.
+/// On GTK the old view's pages left it while that switch's transition
+/// still ran (where no frame is drawn), which libadwaita ended on a page
+/// gone: a critical (`G_DEBUG=fatal-criticals` makes it fail).
+#[mitsuami_test::test]
+async fn a_new_style_just_after_a_switch_keeps_its_page(app: TestApp) {
+    let page = signal(Page::General);
+    let style = signal(TabsStyle::Navigation);
+    app.mount(move || settings(page).tabs_style(style));
+    app.get_by_role(Role::Tab, "Network").select().await;
+    app.get_by_role(Role::Tab, "General").select().await;
+    page.set(Page::Network);
+    app.settle().await;
+    page.set(Page::Advanced);
+    app.settle().await;
+    style.set(TabsStyle::TabBar);
+    app.settle().await;
+    assert_eq!(strip(&app), ["General", "Network", "Advanced *"]);
+    app.expect(by_text("Advanced settings")).to_be_visible().await;
+}
+
 /// A field keeps the focus when the style changes, where the platform
 /// makes a new view for it (GTK) or shows the same pages under another
 /// strip (KDE), and the window is drawn: on GTK, a focused field moved to

@@ -97,6 +97,8 @@ impl Tabs {
         let new = View::new(kind, self.changed.clone());
         new.release_after_transitions(&self.removed);
         let old = self.view.replace(new);
+        // Before its pages leave it, as when a page goes (`remove`).
+        old.end_transition();
         let wrappers = old.wrappers();
         for wrapper in &wrappers {
             old.remove(wrapper);
