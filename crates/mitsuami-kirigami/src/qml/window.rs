@@ -30,73 +30,63 @@ Kirigami.ApplicationWindow {{
     property QtObject mitsuamiShownMenu: null
     // How many GPU surfaces are in the window (see `qml::gpu_surface`).
     property int mitsuamiSurfaces: 0
-    // The window's menus. Kirigami's desktop way is the global drawer as a
-    // menu, opened by the menu button in the page header and drawn in the
-    // window: under a GPU surface's subsurface. A window with a surface
-    // shows them in a classic menu bar instead, whose menus are windows of
-    // their own, above the surface, as a select's list is (see
-    // `qml::select`). As a window, the drawer's menu showed at the height
-    // of an empty menu about half the time: a popup window takes its size
-    // when it opens, and that menu makes its items only as it opens. The
-    // bar's menus have theirs from the start. They hold the drawer's own
-    // actions, so states and shortcuts stay the drawer's; the role items
-    // (Settings, About, Quit) end the first menu. The drawer stops being a
-    // menu, and closed and disabled, so Kirigami hides its menu button
-    // (shown for a menu, or for an enabled drawer with its handle). A window
-    // keeps the bar once it has had a surface: giving the drawer back its
-    // rules as the window closed (its surface counted out first) looped a
-    // binding in Kirigami's button, and a window's menus don't change style
-    // while it's open.
-    property bool mitsuamiBarWanted: false
-    onMitsuamiSurfacesChanged: if (mitsuamiSurfaces > 0) mitsuamiBarWanted = true
-    Binding {{
-        target: mitsuamiWindow.globalDrawer; property: "isMenu"; value: false
-        when: mitsuamiWindow.mitsuamiBarWanted; restoreMode: Binding.RestoreNone
+    // The window's menus: Kirigami's global drawer as a menu, opened by the
+    // menu button in the page header, as KDE apps have them. Drawn in the
+    // window, a menu is under a GPU surface's subsurface, so while the
+    // window has one the button opens a menu of ours, a window of its own
+    // above the surface, as a select's list is (see `qml::select`).
+    // Kirigami's menu as a window took the empty menu's size about half the
+    // time (it makes its items only as it opens) and never grew; ours has
+    // them before it opens. It holds the drawer's own actions, so states
+    // and shortcuts stay the drawer's, and goes as it closes, the button
+    // getting Kirigami's back: an action's shortcut follows the items that
+    // show it, and items in a closed menu's window would keep it from the
+    // window with the keyboard.
+    onMitsuamiSurfacesChanged: Qt.callLater(mitsuamiFindMenuButtons)
+    Connections {{
+        target: mitsuamiWindow.pageStack
+        function onDepthChanged() {{ Qt.callLater(mitsuamiWindow.mitsuamiFindMenuButtons) }}
+        function onWideModeChanged() {{ Qt.callLater(mitsuamiWindow.mitsuamiFindMenuButtons) }}
     }}
-    Binding {{
-        target: mitsuamiWindow.globalDrawer; property: "enabled"; value: false
-        when: mitsuamiWindow.mitsuamiBarWanted; restoreMode: Binding.RestoreNone
+    // Kirigami's menu buttons (its `HandleButton`, one in each page's
+    // header), each caught as its menu is about to open: the button pops
+    // up whichever menu it holds right after.
+    property var mitsuamiMenuButtons: []
+    function mitsuamiFindMenuButtons() {{
+        mitsuamiMenuButtons = mitsuamiMenuButtons.filter(button => !!button)
+        const visit = item => {{
+            if (!item) return
+            if (item.menuAboutToShow !== undefined && item.drawer !== undefined
+                && !mitsuamiMenuButtons.includes(item)) {{
+                const button = item
+                mitsuamiMenuButtons.push(button)
+                button.menuAboutToShow.connect(() => mitsuamiAboutToShow(button))
+            }}
+            for (let i = 0; i < item.children.length; i++) visit(item.children[i])
+        }}
+        visit(pageStack)
     }}
-    // Kirigami's own Quit (Ctrl+Q closes the window) would take the bar's
-    // Quit shortcut from the app's.
-    Binding {{
-        target: mitsuamiWindow.quitAction; property: "enabled"; value: false
-        when: mitsuamiWindow.mitsuamiBarWanted; restoreMode: Binding.RestoreNone
+    function mitsuamiAboutToShow(button) {{
+        if (mitsuamiSurfaces === 0 || !globalDrawer || button.drawer !== globalDrawer) return
+        const kirigami = button.menu
+        const menu = mitsuamiMakeMenu(button.menuActions)
+        menu.closed.connect(() => {{
+            button.checked = false
+            if (button.menu === menu) button.menu = kirigami
+            Qt.callLater(() => menu.destroy())
+        }})
+        button.menu = menu
     }}
-    Binding {{
-        target: mitsuamiWindow.globalDrawer; property: "handleVisible"; value: false
-        when: mitsuamiWindow.mitsuamiBarWanted; restoreMode: Binding.RestoreNone
-    }}
-    // Full screen is the picture alone, as a video player's is: the bar is
-    // taken down, and made again as the window leaves it. Taken down, not
-    // hidden: with the bar's items hidden, their shortcuts, the actions'
-    // own and the window's (below) were all on at once, and Qt runs none of
-    // an ambiguous sequence. With no bar the drawer's actions have their
-    // shortcuts to themselves, as with Kirigami's menu button, the way out
-    // of full screen among them.
-    readonly property bool mitsuamiBarShown: mitsuamiBarWanted && visibility !== Window.FullScreen
-    onMitsuamiBarShownChanged: mitsuamiApplyMenuBar()
-    onGlobalDrawerChanged: mitsuamiApplyMenuBar()
-    // The bar's shortcuts (see `mitsuamiMakeMenuBar`), made with it.
-    property var mitsuamiBarShortcuts: []
-    function mitsuamiApplyMenuBar() {{
-        const old = menuBar
-        for (const shortcut of mitsuamiBarShortcuts) shortcut.destroy()
-        mitsuamiBarShortcuts = []
-        menuBar = mitsuamiBarShown && globalDrawer ? mitsuamiMakeMenuBar(globalDrawer.actions) : null
-        if (old) old.destroy()
-    }}
-    function mitsuamiMakeMenuBar(actions) {{
+    function mitsuamiMakeMenu(actions) {{
         const make = (qml, parent) => Qt.createQmlObject("import QtQuick.Controls as QQC2\n" + qml, parent)
-        const bar = make("QQC2.MenuBar {{ }}", mitsuamiWindow)
         const menu = title => {{
-            const m = make("QQC2.Menu {{ }}", bar)
+            // `actions` takes what Kirigami's button gives its menu.
+            const m = make("QQC2.Menu {{ property var actions }}", mitsuamiWindow)
             m.title = title
-            // `popupType` is Qt 6.8's: before it, the menus are in the window
+            // `popupType` is Qt 6.8's: before it, the menu is in the window
             if (m.popupType !== undefined) m.popupType = QQC2.Popup.Window
             return m
         }}
-        const keyed = []
         const fill = (into, list) => {{
             for (let i = 0; i < list.length; i++) {{
                 const action = list[i]
@@ -105,39 +95,14 @@ Kirigami.ApplicationWindow {{
                     const sub = menu(action.text)
                     fill(sub, action.children)
                     into.addMenu(sub)
-                }} else {{
-                    into.addAction(action)
-                    if (action.shortcut) keyed.push(action)
-                }}
+                }} else into.addAction(action)
             }}
         }}
-        const roles = []
-        for (let i = 0; i < actions.length; i++) {{
-            const action = actions[i]
-            if (action.children && action.children.length > 0) {{
-                const top = menu(action.text)
-                fill(top, action.children)
-                bar.addMenu(top)
-            }} else roles.push(action)
-        }}
-        if (roles.length > 0 && bar.count > 0) {{
-            const first = bar.menuAt(0)
-            first.addItem(make("QQC2.MenuSeparator {{ }}", first))
-            fill(first, roles)
-        }}
-        // An action's shortcut follows the items that show it, here items
-        // of the menus' own windows, which aren't the window with focus
-        // while the menus are closed: Qt left Ctrl+Q to close the window
-        // instead of running Quit. So the window has a shortcut of its own
-        // for each, while the action's work in an open menu.
-        mitsuamiBarShortcuts = keyed.map(action => {{
-            const shortcut = Qt.createQmlObject("import QtQuick\nShortcut {{ }}", mitsuamiWindow)
-            shortcut.sequence = action.shortcut
-            shortcut.enabled = Qt.binding(() => action.enabled)
-            shortcut.activated.connect(() => action.trigger())
-            return shortcut
-        }})
-        return bar
+        const root = menu("")
+        fill(root, actions)
+        // As Kirigami's button sets its own menu's.
+        root.closePolicy = QQC2.Popup.CloseOnEscape | QQC2.Popup.CloseOnPressOutsideParent
+        return root
     }}
     Shortcut {{
         sequences: [StandardKey.Cancel]
@@ -181,11 +146,6 @@ Kirigami.ApplicationWindow {{
         mitsuamiSidebar = null
     }}
     {drawer}
-    // With the menu bar and no toolbar items, Kirigami's toolbar would show
-    // only the window's title again, under the bar: it goes, as a KDE app
-    // with a menu bar has no such row.
-    pageStack.globalToolBar.style: mitsuamiBarWanted && mitsuamiContentPage.actions.length === 0
-        ? Kirigami.ApplicationHeaderStyle.None : Kirigami.ApplicationHeaderStyle.Auto
     pageStack.initialPage: Kirigami.Page {{
         id: mitsuamiContentPage
         objectName: "mitsuamiPage"
