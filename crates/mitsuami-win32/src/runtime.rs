@@ -296,9 +296,14 @@ unsafe extern "system" fn message_proc(
     }
 }
 
-/// Dispatches every queued message. Keys go through our keyboard handling
-/// first (Tab, Return, Escape, the menus' shortcuts), as a dialog's go
-/// through its manager's.
+/// Dispatches the queued messages, up to a tick. Keys go through our
+/// keyboard handling first (Tab, Return, Escape, the menus' shortcuts), as
+/// a dialog's go through its manager's.
+///
+/// It returns once it has run a tick, so the run loop asks whether to end
+/// after every turn: a turn that queues more work (a layout whose windows'
+/// messages schedule the next) kept the queue from ever emptying, and
+/// `Ui::quit` went unheard while ticks ran on.
 pub(crate) fn pump() {
     let mut msg = w::MSG::default();
     unsafe {
@@ -309,6 +314,11 @@ pub(crate) fn pump() {
             }
             _ = w::TranslateMessage(&msg);
             w::DispatchMessageW(&msg);
+            let ticked = msg.hwnd == MESSAGES.get()
+                && (msg.message == WM_TICK || (msg.message == w::WM_TIMER as u32 && msg.wParam == DEADLINE));
+            if ticked {
+                return;
+            }
         }
     }
 }
