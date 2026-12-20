@@ -265,7 +265,7 @@ impl Inner {
     fn detach(&mut self, child: NodeId) {
         let Some(parent) = self.nodes.get(&child).and_then(|n| n.parent) else { return };
         if let Some(node) = self.nodes.get_mut(&parent) {
-            node.children.retain(|c| *c != child);
+            remove_one(&mut node.children, &child);
         }
         self.nodes.get_mut(&child).unwrap().parent = None;
         self.mark_resync(parent);
@@ -283,10 +283,31 @@ impl Inner {
         }
         for (parent, children) in gone {
             let Some(node) = self.nodes.get_mut(&parent) else { continue };
-            node.native_children.retain(|c| !children.contains(c));
+            // One child, as a node destroyed on its own: found from the
+            // end, where an app emptying a parent takes them from.
+            let one = (children.len() == 1).then(|| *children.iter().next().expect("one"));
+            match one {
+                Some(child) => remove_one(&mut node.native_children, &child),
+                None => node.native_children.retain(|c| !children.contains(c)),
+            }
             // A list's rows and a window's toolbar items and sidebar aren't
             // in its layout box (`layout_list`, `layout_toolbar`).
             let Some(p) = node.taffy.filter(|_| !node.kind.has_rows()) else { continue };
+            if let Some(child) = one {
+                // Taken out by its place: setting the rest again writes to
+                // every sibling, so emptying a parent one child at a time
+                // was quadratic.
+                if let Some(t) = self.nodes[&child].taffy {
+                    let count = taffy::TraversePartialTree::child_count(&self.taffy, p);
+                    let at = std::iter::once(0)
+                        .chain((0..count).rev())
+                        .find(|i| self.taffy.child_at_index(p, *i).ok() == Some(t));
+                    if let Some(at) = at {
+                        let _ = self.taffy.remove_child_at_index(p, at);
+                    }
+                }
+                continue;
+            }
             let boxes: HashSet<taffy::NodeId> = children.iter().filter_map(|c| self.nodes[c].taffy).collect();
             let Ok(mut kept) = self.taffy.children(p) else { continue };
             let before = kept.len();
@@ -423,4 +444,14 @@ fn in_order(children: &[NodeId], at: &HashMap<NodeId, usize>) -> HashSet<NodeId>
         next = previous[i];
     }
     kept
+}
+
+/// Takes `item` out of `items`: the first place is looked at first, then
+/// the rest from the end, the two places an app emptying a parent takes
+/// its children from.
+fn remove_one<T: PartialEq>(items: &mut Vec<T>, item: &T) {
+    let at = if items.first() == Some(item) { Some(0) } else { items.iter().rposition(|i| i == item) };
+    if let Some(at) = at {
+        items.remove(at);
+    }
 }
