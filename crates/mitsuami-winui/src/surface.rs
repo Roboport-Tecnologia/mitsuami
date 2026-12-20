@@ -1617,7 +1617,12 @@ fn make_cursor(pixels: &Pixels, hotspot: Point, scale: f64) -> Option<w::HCURSOR
     let colour = unsafe {
         w::CreateDIBSection(std::ptr::null_mut(), &info, w::DIB_RGB_COLORS as u32, &mut bits, std::ptr::null_mut(), 0)
     };
-    if colour.is_null() || bits.is_null() {
+    if colour.is_null() {
+        return None;
+    }
+    // A section with no bits to write is still a bitmap to give back.
+    if bits.is_null() {
+        unsafe { _ = w::DeleteObject(colour) };
         return None;
     }
     // SAFETY: the section holds `width × height` 32-bit pixels. Counted
