@@ -103,7 +103,8 @@ fn platform_option() -> impl View {
             }),
             "Kirigami: WheelHandler's verticalStepSize sets how far a wheel notch scrolls: one line here, instead of the system's three.",
         ),
-        windows => (
+        win32 => (Tweak::none(), "Win32: no option shown here yet."),
+        winui => (
             mitsuami::winui::tweak(|s: &mitsuami::winui::bindings::ScrollViewer| {
                 use mitsuami::winui::windows_core::Interface;
                 s.cast::<mitsuami::winui::bindings::IScrollViewer>()?.SetIsScrollInertiaEnabled(false)

@@ -214,13 +214,15 @@ pub extern "C" fn mitsuami_set_menu_bar_place(place: u32) -> bool {
         if place > 3 {
             return Err(format!("unknown menu bar place {place}"));
         }
-        #[cfg(windows)]
-        mitsuami::winui::set_menu_bar_place(match place {
-            0 => mitsuami::winui::MenuBarPlace::BelowTitleBar,
-            1 => mitsuami::winui::MenuBarPlace::InTitleBar,
-            2 => mitsuami::winui::MenuBarPlace::InTitleBarStart,
-            _ => mitsuami::winui::MenuBarPlace::ButtonInTitleBar,
-        });
+        mitsuami::platform! {
+            winui => mitsuami::winui::set_menu_bar_place(match place {
+                0 => mitsuami::winui::MenuBarPlace::BelowTitleBar,
+                1 => mitsuami::winui::MenuBarPlace::InTitleBar,
+                2 => mitsuami::winui::MenuBarPlace::InTitleBarStart,
+                _ => mitsuami::winui::MenuBarPlace::ButtonInTitleBar,
+            }),
+            _ => {}
+        }
         Ok(())
     })
     .is_some()
@@ -2084,7 +2086,7 @@ pub extern "C" fn mitsuami_create_list(callbacks: MitsuamiListCallbacks) -> u32 
             let list = match cb.still {
                 0 => list,
                 _ => list.native(mitsuami::platform! {
-                    windows => mitsuami::winui::without_item_animations(),
+                    winui => mitsuami::winui::without_item_animations(),
                     _ => mitsuami::core::Tweak::none(),
                 }),
             };
@@ -2296,7 +2298,7 @@ pub extern "C" fn mitsuami_create_tree(callbacks: MitsuamiTreeCallbacks) -> u32 
             let tree = match cb.still {
                 0 => tree,
                 _ => tree.native(mitsuami::platform! {
-                    windows => mitsuami::winui::without_item_animations(),
+                    winui => mitsuami::winui::without_item_animations(),
                     _ => mitsuami::core::Tweak::none(),
                 }),
             };
@@ -2542,7 +2544,7 @@ pub unsafe extern "C" fn mitsuami_create_table(
             }
             if cb.still != 0 {
                 table = table.native(mitsuami::platform! {
-                    windows => mitsuami::winui::without_item_animations(),
+                    winui => mitsuami::winui::without_item_animations(),
                     _ => mitsuami::core::Tweak::none(),
                 });
             }

@@ -410,8 +410,9 @@ async fn escape_goes_to_a_key_handler_round_a_field_first(app: TestApp) {
     assert!(dialog.get_untracked());
 }
 
-/// AppKit gives Escape to a Cancel button first (its key equivalent); the
-/// other platforms' Cancel buttons are ordinary, so the window takes it.
+/// AppKit gives Escape to a Cancel button first (its key equivalent), as a
+/// Win32 dialog does (Escape is its Cancel button's); the other platforms'
+/// Cancel buttons are ordinary, so the window takes it.
 #[mitsuami_test::test]
 async fn escape_presses_the_cancel_button_on_appkit(app: TestApp) {
     let by = Rc::new(Cell::new(""));
@@ -430,7 +431,7 @@ async fn escape_presses_the_cancel_button_on_appkit(app: TestApp) {
     });
 
     app.get_by_label("Name").press(Key::Escape).await;
-    assert_eq!(by.get(), if app.backend_name() == "appkit" { "button" } else { "request" });
+    assert_eq!(by.get(), if matches!(app.backend_name(), "appkit" | "win32") { "button" } else { "request" });
 }
 
 /// In `view!`, the title is an attribute, wherever it's written, and the
@@ -709,8 +710,8 @@ async fn its_minimum_goes_no_larger_than_the_screen(app: TestApp) {
 /// Maximized follows the app, and the window comes back to its size. A
 /// window shows it the platform's way: headless fills its work area,
 /// AppKit zooms it to its screen's. Windows maximizes a window by showing
-/// it, so WinUI keeps the state until the window shows (test windows
-/// never do), and the size meanwhile.
+/// it, so WinUI and Win32 keep the state until the window shows (test
+/// windows never do), and the size meanwhile.
 #[mitsuami_test::test]
 async fn maximized_follows_the_app(app: TestApp) {
     let zoomed = signal(false);
@@ -724,7 +725,7 @@ async fn maximized_follows_the_app(app: TestApp) {
     app.settle().await;
     assert!(native_props(&app, window).contains(&Prop::Maximized(true)));
     let size = app.ui().window_size(window).expect("sized");
-    if app.backend_name() == "winui" {
+    if matches!(app.backend_name(), "winui" | "win32") {
         assert_eq!(size, restored);
     } else {
         assert!(size.width > restored.width && size.height > restored.height, "{size:?} from {restored:?}");

@@ -8,11 +8,11 @@ use mitsuami::prelude::*;
 
 #[cfg(all(target_os = "linux", not(feature = "kde")))]
 mod gtk;
-#[cfg(all(target_os = "linux", feature = "kde"))]
+#[cfg(all(target_os = "linux", any(feature = "kde", feature = "gtk-kde")))]
 mod kde;
 #[cfg(target_os = "macos")]
 mod macos;
-#[cfg(windows)]
+#[cfg(all(windows, not(feature = "win32")))]
 mod windows;
 
 pub struct Rating;
@@ -109,7 +109,7 @@ impl Render for Rating {
             macos => mitsuami::appkit::native::<Self>().with_drawn(),
             gtk => mitsuami::gtk::ad_hoc::<Self>().with_drawn(),
             kde => mitsuami::kirigami::ad_hoc::<Self>().with_drawn(),
-            windows => mitsuami::winui::native::<Self>().with_drawn(),
+            winui => mitsuami::winui::native::<Self>().with_drawn(),
             _ => Renderer::drawn(),
         }
     }

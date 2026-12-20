@@ -36,7 +36,8 @@ pub fn settings() -> impl View {
             mitsuami::kirigami::tweak(|b: &mitsuami::kirigami::QmlObject| b.set_bool("flat", true)),
             "Qt Quick: flat draws the group box without its frame.",
         ),
-        windows => (
+        win32 => (Tweak::none(), "Win32: no option shown here yet."),
+        winui => (
             mitsuami::winui::tweak(|card: &mitsuami::winui::bindings::Border| {
                 use mitsuami::winui::bindings::IBorder;
                 use mitsuami::winui::windows_core::Interface;

@@ -69,7 +69,7 @@ fn Places() -> impl View {
             }),
             // 70% of NavigationView's default pane (320), closer to File
             // Explorer's.
-            windows => mitsuami::winui::tweak(|view: &mitsuami::winui::bindings::NavigationView| {
+            winui => mitsuami::winui::tweak(|view: &mitsuami::winui::bindings::NavigationView| {
                 view.SetOpenPaneLength(224.0)
             }),
             // Wider than AppKit's narrowest sidebar (140), as the
@@ -290,7 +290,7 @@ fn Files(preview: Signal<bool>) -> impl View {
         // A folder's items just show, as File Explorer's do: XAML's list
         // slid and faded every folder's in.
         .native(platform! {
-            windows => mitsuami::winui::tweak(|list: &mitsuami::winui::bindings::ListView| {
+            winui => mitsuami::winui::tweak(|list: &mitsuami::winui::bindings::ListView| {
                 mitsuami::winui::remove_item_animations(list)
             }),
             _ => Tweak::none(),

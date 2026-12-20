@@ -78,10 +78,14 @@ fn log_running(log: Rc<RefCell<Vec<bool>>>) -> Tweak<Spinner> {
         }),
         gtk => mitsuami::gtk::tweak(move |s: &mitsuami::gtk::gtk::Spinner| log.borrow_mut().push(s.is_spinning())),
         kde => mitsuami::kirigami::tweak(move |s: &mitsuami::kirigami::QmlObject| log.borrow_mut().push(s.bool("running"))),
-        windows => mitsuami::winui::tweak(move |s: &mitsuami::winui::bindings::ProgressRing| {
+        winui => mitsuami::winui::tweak(move |s: &mitsuami::winui::bindings::ProgressRing| {
             use mitsuami::winui::windows_core::Interface;
             log.borrow_mut().push(s.cast::<mitsuami::winui::bindings::IProgressRing>()?.IsActive()?);
             Ok(())
+        }),
+        // A marquee bar that shows (`WS_VISIBLE`) while it spins.
+        win32 => mitsuami::win32::tweak(move |s: &mitsuami::win32::Control| {
+            log.borrow_mut().push(s.style() & 0x1000_0000 != 0)
         }),
     }
 }

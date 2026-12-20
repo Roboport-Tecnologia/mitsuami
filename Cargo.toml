@@ -23,6 +23,7 @@ mitsuami-macros = { path = "crates/mitsuami-macros", version = "=2.5.4" }
 mitsuami-appkit = { path = "crates/mitsuami-appkit", version = "=2.5.4" }
 mitsuami-gtk = { path = "crates/mitsuami-gtk", version = "=2.5.4" }
 mitsuami-winui = { path = "crates/mitsuami-winui", version = "=2.5.4" }
+mitsuami-win32 = { path = "crates/mitsuami-win32", version = "=2.5.4" }
 mitsuami-kirigami = { path = "crates/mitsuami-kirigami", version = "=2.5.4" }
 mitsuami-linux = { path = "crates/mitsuami-linux", version = "=2.5.4" }
 

@@ -5,9 +5,9 @@
 
 use mitsuami::prelude::*;
 
-#[cfg(all(target_os = "linux", feature = "kde"))]
+#[cfg(all(target_os = "linux", any(feature = "kde", feature = "gtk-kde")))]
 mod kde;
-#[cfg(windows)]
+#[cfg(all(windows, not(feature = "win32")))]
 mod windows;
 
 pub struct PipsPager;
@@ -76,7 +76,7 @@ impl Drawn for PipsPager {
 impl Render for PipsPager {
     fn renderer() -> Renderer<Self> {
         platform! {
-            windows => mitsuami::winui::native::<Self>().with_drawn(),
+            winui => mitsuami::winui::native::<Self>().with_drawn(),
             kde => mitsuami::kirigami::native::<Self>().with_drawn(),
             _ => Renderer::drawn(),
         }

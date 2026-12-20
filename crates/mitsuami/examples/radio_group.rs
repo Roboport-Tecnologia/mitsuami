@@ -91,7 +91,8 @@ fn platform_option() -> impl View {
             mitsuami::kirigami::tweak(|c: &mitsuami::kirigami::QmlObject| c.set_int("spacing", 0)),
             "Qt Quick: the column's spacing, here none.",
         ),
-        windows => (
+        win32 => (Tweak::none(), "Win32: no option shown here yet."),
+        winui => (
             mitsuami::winui::tweak(|r: &mitsuami::winui::bindings::RadioButtons| {
                 use mitsuami::winui::bindings::{IRadioButtons, PropertyValue};
                 use mitsuami::winui::windows_core::Interface;

@@ -195,12 +195,27 @@ impl App {
         mitsuami_appkit::run_with(info, options, setup);
         #[cfg(all(target_os = "linux", feature = "kde"))]
         mitsuami_kirigami::run_with(info, options, setup);
-        #[cfg(all(target_os = "linux", feature = "gtk", not(feature = "kde")))]
+        #[cfg(all(target_os = "linux", feature = "gtk", not(feature = "kde"), not(feature = "gtk-kde")))]
         mitsuami_gtk::run_with(info, options, setup);
-        #[cfg(all(target_os = "linux", not(any(feature = "gtk", feature = "kde"))))]
+        // Only one toolkit can start in the process.
+        #[cfg(all(target_os = "linux", feature = "gtk-kde", not(feature = "kde")))]
+        match crate::toolkit() {
+            crate::Toolkit::Kirigami => mitsuami_kirigami::run_with(info, options, setup),
+            _ => mitsuami_gtk::run_with(info, options, setup),
+        }
+        #[cfg(all(target_os = "linux", not(any(feature = "gtk", feature = "kde", feature = "gtk-kde"))))]
         let _ = (info, options, setup);
-        #[cfg(windows)]
+        #[cfg(all(windows, not(feature = "win32"), not(feature = "win32-fallback")))]
         mitsuami_winui::run_with(info, options, setup);
+        #[cfg(all(windows, feature = "win32"))]
+        mitsuami_win32::run_with(info, options, setup);
+        // Chosen before anything shows: once XAML starts on the thread,
+        // there's no going back.
+        #[cfg(all(windows, feature = "win32-fallback", not(feature = "win32")))]
+        match crate::toolkit() {
+            crate::Toolkit::Win32 => mitsuami_win32::run_with(info, options, setup),
+            _ => mitsuami_winui::run_with(info, options, setup),
+        }
         #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
         {
             let _ = (info, options, setup);
@@ -231,12 +246,20 @@ pub fn fatal_error(title: &str, message: &str) {
     mitsuami_appkit::fatal_error(title, message);
     #[cfg(all(target_os = "linux", feature = "kde"))]
     mitsuami_kirigami::fatal_error(title, message);
-    #[cfg(all(target_os = "linux", feature = "gtk", not(feature = "kde")))]
+    #[cfg(all(target_os = "linux", feature = "gtk", not(feature = "kde"), not(feature = "gtk-kde")))]
     mitsuami_gtk::fatal_error(title, message);
-    #[cfg(all(target_os = "linux", not(any(feature = "gtk", feature = "kde"))))]
+    #[cfg(all(target_os = "linux", feature = "gtk-kde", not(feature = "kde")))]
+    match crate::toolkit() {
+        crate::Toolkit::Kirigami => mitsuami_kirigami::fatal_error(title, message),
+        _ => mitsuami_gtk::fatal_error(title, message),
+    }
+    #[cfg(all(target_os = "linux", not(any(feature = "gtk", feature = "kde", feature = "gtk-kde"))))]
     let _ = (title, message);
-    #[cfg(windows)]
+    #[cfg(all(windows, not(feature = "win32"), not(feature = "win32-fallback")))]
     mitsuami_winui::fatal_error(title, message);
+    // Either toolkit's message box is Win32's; this one's is themed.
+    #[cfg(all(windows, any(feature = "win32", feature = "win32-fallback")))]
+    mitsuami_win32::fatal_error(title, message);
     #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
     let _ = (title, message);
 }

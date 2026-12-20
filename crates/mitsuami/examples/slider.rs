@@ -126,7 +126,8 @@ fn platform_option() -> impl View {
             mitsuami::kirigami::tweak(|s: &mitsuami::kirigami::QmlObject| s.set_int("snapMode", 1)),
             "Qt Quick: snapMode SnapAlways makes the handle jump from step to step while dragged.",
         ),
-        windows => (
+        win32 => (Tweak::none(), "Win32: no option shown here yet."),
+        winui => (
             mitsuami::winui::tweak(|s: &mitsuami::winui::bindings::Slider| {
                 use mitsuami::winui::bindings::{ISlider, TickPlacement};
                 use mitsuami::winui::windows_core::Interface;

@@ -317,6 +317,31 @@ async fn the_keyboard_moves_the_selection_and_shows_it(app: TestApp) {
 }
 
 #[mitsuami_test::test]
+async fn an_app_that_always_has_a_row_keeps_the_one_chosen(app: TestApp) {
+    // The app chooses the first row whenever none is (2ksbox's machines).
+    // Win32's list view moves a selection as two changes, all rows cleared
+    // and then the new one set: reported one by one, the app answered the
+    // empty one, and the list showed the first row while the app had the
+    // one chosen.
+    let data = signal(items(10));
+    let selected = signal(vec![0u32]);
+    app.mount(move || {
+        effect(move || {
+            if selected.get().is_empty() {
+                selected.set(vec![0]);
+            }
+        });
+        simple_list(data).selected(selected).selection_mode(SelectionMode::Single)
+    });
+    let list = app.get_by_test_id("list");
+
+    list.press(Key::Down).await;
+    assert_eq!(selected.get(), [1]);
+    list.press(Key::Down).await;
+    assert_eq!(selected.get(), [2]);
+}
+
+#[mitsuami_test::test]
 async fn a_handle_scrolls_to_rows_that_arent_mounted(app: TestApp) {
     let data = signal(items(1000));
     let handle = ListHandle::new();
@@ -366,6 +391,13 @@ async fn rows_are_as_high_as_their_content(app: TestApp) {
     app.settle().await;
 
     assert_eq!(place(&app, "Item 0"), (0.0, 0.0, 40.0));
+    // A Win32 list view's rows are all one height: the highest row's, the
+    // lower ones centred in it.
+    if app.backend_name() == "win32" {
+        assert_eq!(place(&app, "Item 1"), (0.0, 50.0, 20.0));
+        assert_eq!(place(&app, "Item 3"), (0.0, 120.0, 40.0));
+        return;
+    }
     assert_eq!(place(&app, "Item 1"), (0.0, 40.0, 20.0));
     assert_eq!(place(&app, "Item 3"), (0.0, 80.0, 40.0));
 
@@ -461,12 +493,14 @@ fn log_rows(log: Rc<RefCell<Vec<usize>>>) -> Tweak<List> {
             log.borrow_mut().push(v.model().map_or(0, |m| m.n_items() as usize))
         }),
         kde => mitsuami::kirigami::tweak(move |v: &mitsuami::kirigami::QmlObject| log.borrow_mut().push(v.int("count") as usize)),
-        windows => mitsuami::winui::tweak(move |v: &mitsuami::winui::bindings::ListView| {
+        winui => mitsuami::winui::tweak(move |v: &mitsuami::winui::bindings::ListView| {
             use mitsuami::winui::windows_core::Interface;
             let items = v.cast::<mitsuami::winui::bindings::IItemsControl>()?.Items()?;
             log.borrow_mut().push(items.Size()? as usize);
             Ok(())
         }),
+        // `LVM_GETITEMCOUNT`.
+        win32 => mitsuami::win32::tweak(move |v: &mitsuami::win32::Control| log.borrow_mut().push(v.send(0x1004, 0, 0) as usize)),
     }
 }
 
@@ -500,7 +534,7 @@ async fn winui_item_animations_can_be_turned_off(app: TestApp) {
     let (still, animated) = (signal(items(3)), signal(items(3)));
     let transitions = |log: Rc<RefCell<Vec<(&'static str, u32)>>>, list: &'static str, off: bool| -> Tweak<List> {
         platform! {
-            windows => mitsuami::winui::tweak(move |v: &mitsuami::winui::bindings::ListView| {
+            winui => mitsuami::winui::tweak(move |v: &mitsuami::winui::bindings::ListView| {
                 use mitsuami::winui::windows_core::Interface;
                 if off {
                     mitsuami::winui::remove_item_animations(v)?;
@@ -523,7 +557,7 @@ async fn winui_item_animations_can_be_turned_off(app: TestApp) {
         ))
     });
     app.settle().await;
-    if app.is_headless() || !cfg!(windows) {
+    if app.backend_name() != "winui" {
         return;
     }
     // Read again once the lists are in the window, with their style's

@@ -200,9 +200,13 @@ fn log_value(log: Rc<RefCell<Vec<f64>>>) -> Tweak<NumberInput> {
         }),
         gtk => mitsuami::gtk::tweak(move |s: &mitsuami::gtk::gtk::SpinButton| log.borrow_mut().push(s.value())),
         kde => mitsuami::kirigami::tweak(move |s: &mitsuami::kirigami::QmlObject| log.borrow_mut().push(s.real("value"))),
-        windows => mitsuami::winui::tweak(move |n: &mitsuami::winui::bindings::NumberBox| {
+        winui => mitsuami::winui::tweak(move |n: &mitsuami::winui::bindings::NumberBox| {
             log.borrow_mut().push(n.Value()?);
             Ok(())
+        }),
+        // The spin box's field: its text is the value.
+        win32 => mitsuami::win32::tweak(move |f: &mitsuami::win32::Control| {
+            log.borrow_mut().push(f.text().parse().unwrap_or(f64::NAN))
         }),
     }
 }

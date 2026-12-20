@@ -309,7 +309,7 @@ fn showcase() -> impl View {
         .native(platform! {
             // 70% of NavigationView's default pane (320): the examples'
             // titles are short.
-            windows => mitsuami::winui::tweak(|view: &mitsuami::winui::bindings::NavigationView| {
+            winui => mitsuami::winui::tweak(|view: &mitsuami::winui::bindings::NavigationView| {
                 view.SetOpenPaneLength(224.0)
             }),
             // Wider than AppKit's narrowest sidebar (140), which a window

@@ -108,7 +108,8 @@ fn platform_option() -> impl View {
             }),
             "Qt Quick: palette.highlight colours the filled part, in styles that draw it with the palette.",
         ),
-        windows => (
+        win32 => (Tweak::none(), "Win32: no option shown here yet."),
+        winui => (
             mitsuami::winui::tweak(|p: &mitsuami::winui::bindings::ProgressBar| {
                 use mitsuami::winui::windows_core::Interface;
                 p.cast::<mitsuami::winui::bindings::IProgressBar>()?.SetShowPaused(true)

@@ -90,7 +90,8 @@ fn platform_option() -> impl View {
             }),
             "Qt Quick: a larger implicit size, as Kirigami pages show one while loading.",
         ),
-        windows => (
+        win32 => (Tweak::none(), "Win32: no option shown here yet."),
+        winui => (
             mitsuami::winui::tweak(|s: &mitsuami::winui::bindings::ProgressRing| {
                 use mitsuami::winui::windows_core::Interface;
                 let ring = s.cast::<mitsuami::winui::bindings::IProgressRing>()?;

@@ -110,7 +110,7 @@ fn groups() -> impl View {
         .list_style(ListStyle::Framed)
         // Moved rows just take their new places: XAML's list view slid
         // and faded every row in again after each move.
-        .native(platform! { windows => mitsuami::winui::without_item_animations(), _ => Tweak::none() })
+        .native(platform! { winui => mitsuami::winui::without_item_animations(), _ => Tweak::none() })
         .grow(1.0),
         Text::new(status).color(Color::SecondaryLabel),
     ))
@@ -162,7 +162,7 @@ fn playlist() -> impl View {
         .list_style(ListStyle::Framed)
         // Moved rows just take their new places: XAML's list view slid
         // and faded every row in again after each move.
-        .native(platform! { windows => mitsuami::winui::without_item_animations(), _ => Tweak::none() })
+        .native(platform! { winui => mitsuami::winui::without_item_animations(), _ => Tweak::none() })
         .grow(1.0),
         Row::new().gap(Spacing::Sm).children((
             Button::new("Move Up").enabled(move || !selected.get().is_empty()).on_click(move || step(false)),

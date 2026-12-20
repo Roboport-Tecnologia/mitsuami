@@ -120,7 +120,8 @@ fn platform_option() -> impl View {
             mitsuami::kirigami::tweak(|f: &mitsuami::kirigami::QmlObject| f.set_bool("showPassword", true)),
             "Kirigami: showPassword starts with the password shown; the eye button hides it.",
         ),
-        windows => (
+        win32 => (Tweak::none(), "Win32: no option shown here yet."),
+        winui => (
             mitsuami::winui::tweak(|f: &mitsuami::winui::bindings::PasswordBox| {
                 use mitsuami::winui::windows_core::Interface;
                 f.cast::<mitsuami::winui::bindings::IPasswordBox>()?.SetPasswordChar("*")

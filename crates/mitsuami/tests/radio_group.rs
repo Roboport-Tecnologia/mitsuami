@@ -242,10 +242,15 @@ fn log_buttons(log: Rc<RefCell<Vec<usize>>>) -> Tweak<RadioGroup> {
         kde => mitsuami::kirigami::tweak(move |c: &mitsuami::kirigami::QmlObject| {
             log.borrow_mut().push(c.int("mitsuamiCount") as usize)
         }),
-        windows => mitsuami::winui::tweak(move |r: &mitsuami::winui::bindings::RadioButtons| {
+        winui => mitsuami::winui::tweak(move |r: &mitsuami::winui::bindings::RadioButtons| {
             log.borrow_mut().push(r.Items()?.Size()? as usize);
             Ok(())
         }),
+        // No radio group on Win32 yet.
+        win32 => {
+            let _ = log;
+            Tweak::none()
+        }
     }
 }
 

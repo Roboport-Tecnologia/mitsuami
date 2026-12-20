@@ -18,6 +18,8 @@ crate-type = ["cdylib", "rlib"]
 [features]
 # Qt Quick and Kirigami instead of GTK 4 on Linux, as `mitsuami`'s.
 kde = ["mitsuami/kde"]
+# Both, chosen as the app starts, as `mitsuami`'s.
+gtk-kde = ["mitsuami/gtk-kde"]
 
 [dependencies]
 mitsuami.workspace = true

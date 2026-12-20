@@ -109,11 +109,12 @@ fn log_enabled(log: Rc<RefCell<Vec<bool>>>) -> Tweak<Button> {
         kde => mitsuami::kirigami::tweak(move |b: &mitsuami::kirigami::QmlObject| {
             log.borrow_mut().push(b.bool("enabled"))
         }),
-        windows => mitsuami::winui::tweak(move |b: &mitsuami::winui::bindings::Button| {
+        winui => mitsuami::winui::tweak(move |b: &mitsuami::winui::bindings::Button| {
             use mitsuami::winui::windows_core::Interface;
             log.borrow_mut().push(b.cast::<mitsuami::winui::bindings::IControl>()?.IsEnabled()?);
             Ok(())
         }),
+        win32 => mitsuami::win32::tweak(move |b: &mitsuami::win32::Control| log.borrow_mut().push(b.is_enabled())),
     }
 }
 
@@ -150,10 +151,11 @@ async fn a_tweak_with_a_value_runs_again_when_it_changes(app: TestApp) {
         macos => mitsuami::appkit::tweak_with(size, move |_: &mitsuami::appkit::objc2_app_kit::NSButton, s| record(s)),
         gtk => mitsuami::gtk::tweak_with(size, move |_: &mitsuami::gtk::gtk::Button, s| record(s)),
         kde => mitsuami::kirigami::tweak_with(size, move |_, s| record(s)),
-        windows => mitsuami::winui::tweak_with(size, move |_: &mitsuami::winui::bindings::Button, s| {
+        winui => mitsuami::winui::tweak_with(size, move |_: &mitsuami::winui::bindings::Button, s| {
             record(s);
             Ok(())
         }),
+        win32 => mitsuami::win32::tweak_with(size, move |_: &mitsuami::win32::Control, s| record(s)),
     };
     app.mount(move || Button::new("Save").native(tweak));
     app.take_command_log();

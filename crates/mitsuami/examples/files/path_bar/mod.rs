@@ -12,7 +12,7 @@ use mitsuami::prelude::*;
 
 #[cfg(target_os = "macos")]
 mod macos;
-#[cfg(windows)]
+#[cfg(all(windows, not(feature = "win32")))]
 mod windows;
 
 pub struct PathBar;
@@ -130,7 +130,7 @@ impl Render for PathBar {
     fn renderer() -> Renderer<Self> {
         platform! {
             macos => mitsuami::appkit::native::<Self>().with_composed(composed),
-            windows => mitsuami::winui::native::<Self>().with_composed(composed),
+            winui => mitsuami::winui::native::<Self>().with_composed(composed),
             _ => Renderer::composed(composed),
         }
     }

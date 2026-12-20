@@ -124,7 +124,7 @@ fn columns() -> Vec<TableColumn<File>> {
     // WinUI's header pads its title more than the others and keeps room for
     // the sort glyph.
     let lane = platform! {
-        windows => 72,
+        winui => 72,
         _ => 44,
     };
     vec![
@@ -251,7 +251,8 @@ fn platform_option() -> impl View {
             mitsuami::kirigami::tweak(|v: &mitsuami::kirigami::QmlObject| v.set_bool("alternatingRows", true)),
             "Qt Quick: alternatingRows stripes the rows.",
         ),
-        windows => (
+        win32 => (Tweak::none(), "Win32: no option shown here yet."),
+        winui => (
             mitsuami::winui::tweak(|v: &mitsuami::winui::bindings::ListView| {
                 use mitsuami::winui::windows_core::Interface;
                 v.cast::<mitsuami::winui::bindings::IListViewBase>()?.SetSingleSelectionFollowsFocus(false)

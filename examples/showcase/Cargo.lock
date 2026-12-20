@@ -965,6 +965,7 @@ dependencies = [
  "mitsuami-macros",
  "mitsuami-reactive",
  "mitsuami-widgets",
+ "mitsuami-win32",
  "mitsuami-winui",
 ]
 
@@ -1064,6 +1065,17 @@ version = "2.5.4"
 dependencies = [
  "mitsuami-core",
  "mitsuami-reactive",
+]
+
+[[package]]
+name = "mitsuami-win32"
+version = "2.5.4"
+dependencies = [
+ "mitsuami-core",
+ "mitsuami-widgets",
+ "raw-window-handle",
+ "windows-core 0.100.0",
+ "windows-link 0.100.0",
 ]
 
 [[package]]

@@ -124,10 +124,11 @@ fn count_runs(log: Rc<RefCell<u32>>) -> Tweak<Group> {
         macos => mitsuami::appkit::tweak(move |_: &mitsuami::appkit::objc2_app_kit::NSBox| *log.borrow_mut() += 1),
         gtk => mitsuami::gtk::tweak(move |_: &mitsuami::gtk::gtk::Box| *log.borrow_mut() += 1),
         kde => mitsuami::kirigami::tweak(move |_: &mitsuami::kirigami::QmlObject| *log.borrow_mut() += 1),
-        windows => mitsuami::winui::tweak(move |_: &mitsuami::winui::bindings::Border| {
+        winui => mitsuami::winui::tweak(move |_: &mitsuami::winui::bindings::Border| {
             *log.borrow_mut() += 1;
             Ok(())
         }),
+        win32 => mitsuami::win32::tweak(move |_: &mitsuami::win32::Control| *log.borrow_mut() += 1),
     }
 }
 

@@ -312,6 +312,8 @@ async fn toggles_follow_explicit_alignment(app: TestApp) {
     });
     let grid = frame_of(&app, "grid").await;
     assert_eq!(grid.x() + grid.width(), 400.0);
+    // Frames are whole points: a switch an odd number of points wide is
+    // half a point off centre (Win32's are).
     let column = frame_of(&app, "column").await;
-    assert_eq!(column.x(), (400.0 - column.width()) / 2.0);
+    assert!((column.x() - (400.0 - column.width()) / 2.0).abs() <= 0.5, "{column}");
 }

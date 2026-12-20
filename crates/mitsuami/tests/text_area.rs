@@ -83,7 +83,9 @@ async fn tab_is_the_platforms(app: TestApp) {
     let area = app.get_by_label("Note");
     area.type_text("a").await;
     area.press(Key::Tab).await;
-    if app.backend_name() == "winui" {
+    // Tab leaves a WinUI or Win32 text area, as it leaves a dialog's;
+    // Ctrl+Tab types one there.
+    if matches!(app.backend_name(), "winui" | "win32") {
         app.expect(by_label("Next")).to_be_focused().await;
         assert!(has(&app, "Note", Prop::Value("a".into())));
     } else {
@@ -193,7 +195,7 @@ fn select_then_log(log: Rc<RefCell<Vec<usize>>>) -> Tweak<TextArea> {
                 log.borrow_mut().push(a.str("selectedText").chars().count());
             }
         }),
-        windows => mitsuami::winui::tweak(move |t: &mitsuami::winui::bindings::TextBox| {
+        winui => mitsuami::winui::tweak(move |t: &mitsuami::winui::bindings::TextBox| {
             use mitsuami::winui::windows_core::Interface;
             let field = t.cast::<mitsuami::winui::bindings::ITextBox>()?;
             if first.replace(false) {
@@ -203,6 +205,15 @@ fn select_then_log(log: Rc<RefCell<Vec<usize>>>) -> Tweak<TextArea> {
                 log.borrow_mut().push(field.SelectionLength()? as usize);
             }
             Ok(())
+        }),
+        // `EM_SETSEL` all, then `EM_GETSEL`'s start and end.
+        win32 => mitsuami::win32::tweak(move |t: &mitsuami::win32::Control| {
+            if first.replace(false) {
+                t.send(0xB1, 0, -1);
+            } else {
+                let range = t.send(0xB0, 0, 0) as usize;
+                log.borrow_mut().push((range >> 16 & 0xffff) - (range & 0xffff));
+            }
         }),
     }
 }
@@ -312,10 +323,14 @@ fn log_text(log: Rc<RefCell<Vec<String>>>) -> Tweak<TextArea> {
             log.borrow_mut().push(buffer.text(&buffer.start_iter(), &buffer.end_iter(), false).to_string())
         }),
         kde => mitsuami::kirigami::tweak(move |a: &mitsuami::kirigami::QmlObject| log.borrow_mut().push(a.str("text"))),
-        windows => mitsuami::winui::tweak(move |t: &mitsuami::winui::bindings::TextBox| {
+        winui => mitsuami::winui::tweak(move |t: &mitsuami::winui::bindings::TextBox| {
             use mitsuami::winui::windows_core::Interface;
             log.borrow_mut().push(t.cast::<mitsuami::winui::bindings::ITextBox>()?.Text()?);
             Ok(())
+        }),
+        // An edit control's lines end in `\r\n`.
+        win32 => mitsuami::win32::tweak(move |t: &mitsuami::win32::Control| {
+            log.borrow_mut().push(t.text().replace("\r\n", "\n"))
         }),
     }
 }

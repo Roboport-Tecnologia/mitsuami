@@ -1,0 +1,29 @@
+[package]
+name = "mitsuami-win32"
+description = "Win32 (classic Windows controls) backend for mitsuami, without the Windows App Runtime"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+# The bindings generator stays out of the package.
+exclude = ["bindgen"]
+
+[dependencies]
+mitsuami-core.workspace = true
+mitsuami-widgets.workspace = true
+
+# MSVC only, as WinUI's: the bindings link through raw-dylib.
+[target.'cfg(all(windows, target_env = "msvc"))'.dependencies]
+windows-core.workspace = true
+windows-link.workspace = true
+raw-window-handle.workspace = true
+
+[lints]
+workspace = true
+
+# Everything is Windows's: docs.rs's default Linux build would be empty.
+[package.metadata.docs.rs]
+default-target = "x86_64-pc-windows-msvc"

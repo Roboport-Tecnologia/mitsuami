@@ -97,7 +97,8 @@ fn platform_option() -> impl View {
             mitsuami::kirigami::tweak(|s: &mitsuami::kirigami::QmlObject| s.set_str("text", "Tweaked")),
             "Qt Quick: a Switch draws its own text beside the track.",
         ),
-        windows => (
+        win32 => (Tweak::none(), "Win32: no option shown here yet."),
+        winui => (
             mitsuami::winui::tweak(|s: &mitsuami::winui::bindings::ToggleSwitch| {
                 use mitsuami::winui::bindings::{IToggleSwitch, PropertyValue};
                 use mitsuami::winui::windows_core::Interface;

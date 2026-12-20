@@ -15,11 +15,17 @@ name = "showcase"
 path = "src/main.rs"
 
 # The Linux toolkit, as `mitsuami`'s: `--no-default-features --features kde`
-# builds it on Qt Quick and Kirigami without GTK.
+# builds it on Qt Quick and Kirigami without GTK, and `gtk-kde` builds both,
+# on Kirigami in a KDE Plasma session. On Windows, `--features
+# win32` builds it on the classic controls in place of WinUI 3, and
+# `win32-fallback` builds both, on Win32 where the runtime is missing.
 [features]
 default = ["gtk"]
 gtk = ["mitsuami/gtk"]
 kde = ["mitsuami/kde"]
+gtk-kde = ["mitsuami/gtk-kde"]
+win32 = ["mitsuami/win32"]
+win32-fallback = ["mitsuami/win32-fallback"]
 
 [dependencies]
 mitsuami = { path = "../../crates/mitsuami", default-features = false }

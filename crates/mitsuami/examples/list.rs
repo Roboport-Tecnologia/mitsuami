@@ -143,7 +143,8 @@ fn platform_option() -> impl View {
             mitsuami::kirigami::tweak(|v: &mitsuami::kirigami::QmlObject| v.set_bool("keyNavigationWraps", true)),
             "Qt Quick: keyNavigationWraps moves from the last row to the first with the arrow keys, and back.",
         ),
-        windows => (
+        win32 => (Tweak::none(), "Win32: no option shown here yet."),
+        winui => (
             mitsuami::winui::tweak(|v: &mitsuami::winui::bindings::ListView| {
                 use mitsuami::winui::windows_core::Interface;
                 v.cast::<mitsuami::winui::bindings::IListViewBase>()?.SetSingleSelectionFollowsFocus(false)

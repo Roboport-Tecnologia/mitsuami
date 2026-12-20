@@ -165,7 +165,7 @@ pub fn notepad() -> impl View {
 /// others keep theirs.
 fn tab_in_content_colour() -> Tweak<DocumentTabs<u32>> {
     platform! {
-        windows => mitsuami::winui::tweak(|view: &mitsuami::winui::bindings::TabView| {
+        winui => mitsuami::winui::tweak(|view: &mitsuami::winui::bindings::TabView| {
             use mitsuami::winui::bindings::{IFrameworkElement, ResourceDictionary, XamlReader};
             use mitsuami::winui::windows_core::Interface;
             // The chosen tab, and the strip (in the title bar, the band

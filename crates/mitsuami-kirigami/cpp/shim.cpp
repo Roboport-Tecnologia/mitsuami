@@ -16,6 +16,7 @@
 #include <QDesktopServices>
 #include <QFile>
 #include <QFileInfo>
+#include <QFont>
 #include <QFontInfo>
 #include <QHash>
 #include <QIcon>
@@ -56,6 +57,7 @@
 #include <qpa/qplatformnativeinterface.h>
 #include <QUrl>
 #include <atomic>
+#include <dlfcn.h>
 #include <cstring>
 #include <functional>
 #include <optional>
@@ -741,6 +743,90 @@ private:
     }
 };
 
+// With GTK 4 in the process (an app built with both toolkits, mitsuami's
+// `gtk-kde` feature), Qt's GTK 3 platform theme would load GTK 3 beside it:
+// their symbols clash, and the theme hangs registering GTK's types. Qt
+// picks that theme on the desktops in its own list below, and falls back
+// to its GNOME theme, which links no GTK, where it can't load: that one
+// takes its place. Whether it did.
+static bool avoid_gtk3_theme() {
+    using Version = unsigned (*)();
+    auto version = reinterpret_cast<Version>(dlsym(RTLD_DEFAULT, "gtk_get_major_version"));
+    if (!version || version() != 4) return false;
+    const QString theme = qEnvironmentVariable("QT_QPA_PLATFORMTHEME");
+    bool gtk3 = theme == "gtk3";
+    if (theme.isEmpty()) {
+        static const QStringList gtk_desktops = {"GNOME", "X-CINNAMON", "PANTHEON", "UNITY", "MATE", "XFCE", "LXDE"};
+        for (const QString& desktop : qEnvironmentVariable("XDG_CURRENT_DESKTOP").split(':')) {
+            if (desktop.toUpper() == "KDE") break;
+            if (gtk_desktops.contains(desktop.toUpper())) {
+                gtk3 = true;
+                break;
+            }
+        }
+    }
+    if (gtk3) qputenv("QT_QPA_PLATFORMTHEME", "gnome");
+    return gtk3;
+}
+
+// What the GTK 3 theme read from GNOME's settings and the GNOME theme
+// doesn't: the icon theme (it names one called "gnome", which isn't one)
+// and the font. GIO and Pango came with GTK 4, and don't clash. The icon
+// theme is set before Qt starts, where KDE's icon loader reads it; the
+// font, once it has.
+struct GnomeSettings {
+    QString icons;
+    QString font;
+};
+
+static GnomeSettings read_gnome_settings() {
+    auto sym = [](const char* name) { return dlsym(RTLD_DEFAULT, name); };
+    auto source_default = reinterpret_cast<void* (*)()>(sym("g_settings_schema_source_get_default"));
+    auto lookup = reinterpret_cast<void* (*)(void*, const char*, int)>(sym("g_settings_schema_source_lookup"));
+    auto schema_unref = reinterpret_cast<void (*)(void*)>(sym("g_settings_schema_unref"));
+    auto settings_new = reinterpret_cast<void* (*)(const char*)>(sym("g_settings_new"));
+    auto get_string = reinterpret_cast<char* (*)(void*, const char*)>(sym("g_settings_get_string"));
+    auto object_unref = reinterpret_cast<void (*)(void*)>(sym("g_object_unref"));
+    auto g_free = reinterpret_cast<void (*)(void*)>(sym("g_free"));
+    if (!source_default || !lookup || !schema_unref || !settings_new || !get_string || !object_unref || !g_free) return {};
+    // g_settings_new aborts on a schema that isn't installed.
+    void* source = source_default();
+    void* schema = source ? lookup(source, "org.gnome.desktop.interface", 1) : nullptr;
+    if (!schema) return {};
+    schema_unref(schema);
+    void* settings = settings_new("org.gnome.desktop.interface");
+    auto read = [&](const char* key) {
+        char* value = get_string(settings, key);
+        QString text = QString::fromUtf8(value);
+        g_free(value);
+        return text;
+    };
+    GnomeSettings result{read("icon-theme"), read("font-name")};
+    object_unref(settings);
+    return result;
+}
+
+static void use_gnome_font(const QString& font) {
+    auto sym = [](const char* name) { return dlsym(RTLD_DEFAULT, name); };
+    // "Cantarell 11", "Noto Sans Bold 10": Pango's syntax, read by Pango.
+    auto from_string = reinterpret_cast<void* (*)(const char*)>(sym("pango_font_description_from_string"));
+    auto family = reinterpret_cast<const char* (*)(void*)>(sym("pango_font_description_get_family"));
+    auto size = reinterpret_cast<int (*)(void*)>(sym("pango_font_description_get_size"));
+    auto weight = reinterpret_cast<int (*)(void*)>(sym("pango_font_description_get_weight"));
+    auto free_description = reinterpret_cast<void (*)(void*)>(sym("pango_font_description_free"));
+    if (font.isEmpty() || !from_string || !family || !size || !weight || !free_description) return;
+    void* description = from_string(font.toUtf8().constData());
+    if (!description) return;
+    if (family(description) && size(description) > 0) {
+        QFont qfont(QString::fromUtf8(family(description)));
+        // Pango's sizes are in 1024ths of a point; its weights, CSS's, as Qt 6's.
+        qfont.setPointSizeF(size(description) / 1024.0);
+        qfont.setWeight(static_cast<QFont::Weight>(weight(description)));
+        QGuiApplication::setFont(qfont);
+    }
+    free_description(description);
+}
+
 extern "C" {
 
 // ------------------------------------------------------------ application
@@ -750,8 +836,16 @@ void mq_init(mq_callback callback) {
     static int argc = 1;
     static char name[] = "mitsuami";
     static char* argv[] = {name, nullptr};
+    const bool avoided_gtk3 = avoid_gtk3_theme();
+    const GnomeSettings gnome = avoided_gtk3 ? read_gnome_settings() : GnomeSettings{};
+    if (!gnome.icons.isEmpty()) QIcon::setThemeName(gnome.icons);
     // Kirigami apps use QApplication: the desktop style draws with QStyle.
     auto* app = new QApplication(argc, argv);
+    if (!gnome.font.isEmpty()) use_gnome_font(gnome.font);
+    // Kirigami's icons are Breeze's names, which the GTK 3 theme left to
+    // Breeze when the desktop's theme lacks them; the GNOME theme leaves
+    // them to "gnome", which isn't installed.
+    if (avoided_gtk3) QIcon::setFallbackThemeName("breeze");
     app->setQuitOnLastWindowClosed(false);
     // Outside Plasma no platform theme picks the widget style, and Qt falls
     // back to Fusion; KDE apps pick Breeze then (KStyleManager), and so do we.

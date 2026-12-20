@@ -14,7 +14,8 @@
 //!   ticks the UI from its dispatcher queue.
 //!
 //! Needs the Windows App Runtime 2.4 or later installed, and the MSVC
-//! toolchain (`x86_64-pc-windows-msvc` or `aarch64-pc-windows-msvc`).
+//! toolchain (`x86_64-pc-windows-msvc` or `aarch64-pc-windows-msvc`). With
+//! the `empty` feature (`mitsuami`'s `win32`) it builds nothing.
 
 #[cfg(all(windows, not(target_env = "msvc")))]
 compile_error!(concat!(
@@ -23,14 +24,14 @@ compile_error!(concat!(
     "or build with `cargo +1.96-x86_64-pc-windows-msvc ...`."
 ));
 
-#[cfg(all(windows, target_env = "msvc"))]
+#[cfg(all(windows, target_env = "msvc", not(feature = "empty")))]
 mod app;
-#[cfg(all(windows, target_env = "msvc"))]
+#[cfg(all(windows, target_env = "msvc", not(feature = "empty")))]
 mod backend;
 /// The generated WinUI bindings (see `bindgen/filter.txt`): the escape
 /// hatch for reaching the native widgets, like `objc2` types on AppKit. They
 /// cover what this crate uses, not all of WinUI.
-#[cfg(all(windows, target_env = "msvc"))]
+#[cfg(all(windows, target_env = "msvc", not(feature = "empty")))]
 #[allow(
     dead_code,
     non_camel_case_types,
@@ -42,72 +43,74 @@ mod backend;
     missing_docs
 )]
 pub mod bindings;
-#[cfg(all(windows, target_env = "msvc"))]
+#[cfg(all(windows, target_env = "msvc", not(feature = "empty")))]
 mod capture;
-#[cfg(all(windows, target_env = "msvc"))]
+#[cfg(all(windows, target_env = "msvc", not(feature = "empty")))]
 mod custom;
-#[cfg(all(windows, target_env = "msvc"))]
+#[cfg(all(windows, target_env = "msvc", not(feature = "empty")))]
 mod document_tabs;
-#[cfg(all(windows, target_env = "msvc"))]
+#[cfg(all(windows, target_env = "msvc", not(feature = "empty")))]
 mod double_click;
-#[cfg(all(windows, target_env = "msvc"))]
+#[cfg(all(windows, target_env = "msvc", not(feature = "empty")))]
 mod drop;
-#[cfg(all(windows, target_env = "msvc"))]
+#[cfg(all(windows, target_env = "msvc", not(feature = "empty")))]
 mod file_icon;
-#[cfg(all(windows, target_env = "msvc"))]
+#[cfg(all(windows, target_env = "msvc", not(feature = "empty")))]
 mod group;
-#[cfg(all(windows, target_env = "msvc"))]
+#[cfg(all(windows, target_env = "msvc", not(feature = "empty")))]
 mod hover;
-#[cfg(all(windows, target_env = "msvc"))]
+#[cfg(all(windows, target_env = "msvc", not(feature = "empty")))]
 mod instance;
-#[cfg(all(windows, target_env = "msvc"))]
+#[cfg(all(windows, target_env = "msvc", not(feature = "empty")))]
 mod later;
-#[cfg(all(windows, target_env = "msvc"))]
+#[cfg(all(windows, target_env = "msvc", not(feature = "empty")))]
 mod list;
-#[cfg(all(windows, target_env = "msvc"))]
+#[cfg(all(windows, target_env = "msvc", not(feature = "empty")))]
 mod locale;
-#[cfg(all(windows, target_env = "msvc"))]
+#[cfg(all(windows, target_env = "msvc", not(feature = "empty")))]
 mod notifications;
-#[cfg(all(windows, target_env = "msvc"))]
+#[cfg(all(windows, target_env = "msvc", not(feature = "empty")))]
 mod popover;
-#[cfg(all(windows, target_env = "msvc"))]
+#[cfg(all(windows, target_env = "msvc", not(feature = "empty")))]
 mod runtime;
-#[cfg(all(windows, target_env = "msvc"))]
+#[cfg(all(windows, target_env = "msvc", not(feature = "empty")))]
 mod services;
-#[cfg(all(windows, target_env = "msvc"))]
+#[cfg(all(windows, target_env = "msvc", not(feature = "empty")))]
 mod session;
-#[cfg(all(windows, target_env = "msvc"))]
+#[cfg(all(windows, target_env = "msvc", not(feature = "empty")))]
 mod sidebar;
-#[cfg(all(windows, target_env = "msvc"))]
+#[cfg(all(windows, target_env = "msvc", not(feature = "empty")))]
 mod split;
-#[cfg(all(windows, target_env = "msvc"))]
+#[cfg(all(windows, target_env = "msvc", not(feature = "empty")))]
 mod surface;
-#[cfg(all(windows, target_env = "msvc"))]
+#[cfg(all(windows, target_env = "msvc", not(feature = "empty")))]
 mod tabs;
-#[cfg(all(windows, target_env = "msvc"))]
+#[cfg(all(windows, target_env = "msvc", not(feature = "empty")))]
 mod tray;
-#[cfg(all(windows, target_env = "msvc"))]
+#[cfg(all(windows, target_env = "msvc", not(feature = "empty")))]
 mod tweak;
 
-#[cfg(all(windows, target_env = "msvc"))]
+#[cfg(all(windows, target_env = "msvc", not(feature = "empty")))]
 pub use app::{
     fatal_error, init_for_tests, pump, run, run_with, set_full_screen_menu_bar, set_menu_bar_place, set_toolbar_place,
     set_window_placement,
 };
-#[cfg(all(windows, target_env = "msvc"))]
+#[cfg(all(windows, target_env = "msvc", not(feature = "empty")))]
 pub use backend::{
     BackendOptions, FullScreenMenuBar, MenuBarPlace, ToolbarAlign, ToolbarPlace, WinUiBackend, WinUiHandle,
     WindowPlacement,
 };
-#[cfg(all(windows, target_env = "msvc"))]
+#[cfg(all(windows, target_env = "msvc", not(feature = "empty")))]
 pub use custom::{Emitter, NativeRender, NativeView, WinUiCx, ad_hoc, native};
-#[cfg(all(windows, target_env = "msvc"))]
+#[cfg(all(windows, target_env = "msvc", not(feature = "empty")))]
+pub use runtime::runtime_available;
+#[cfg(all(windows, target_env = "msvc", not(feature = "empty")))]
 pub use services::WinUiServices;
-#[cfg(all(windows, target_env = "msvc"))]
+#[cfg(all(windows, target_env = "msvc", not(feature = "empty")))]
 pub use tweak::{ItemAnimations, Tweakable, remove_item_animations, tweak, tweak_with, without_item_animations};
 
 // What native renders and native views are written with, at the versions
 // the backend uses: `cast`, `Result`, event revokers, and collections to
 // fill an `ItemsSource` with.
-#[cfg(all(windows, target_env = "msvc"))]
+#[cfg(all(windows, target_env = "msvc", not(feature = "empty")))]
 pub use {windows_collections, windows_core};

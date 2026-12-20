@@ -14,6 +14,18 @@ readme = "../../README.md"
 # Runs native tests on Qt Quick and Kirigami instead of GTK 4, on Linux.
 # Turn it on together with `mitsuami`'s `kde` feature.
 kde = ["dep:mitsuami-kirigami", "mitsuami-kirigami/qt"]
+# Builds both Linux backends: native tests run on the toolkit
+# `mitsuami::toolkit` would choose (Kirigami in a KDE Plasma session, GTK
+# elsewhere), or on the one MITSUAMI_BACKEND=gtk or =kirigami names. Turn
+# it on together with `mitsuami`'s `gtk-kde` feature.
+gtk-kde = ["dep:mitsuami-kirigami", "mitsuami-kirigami/qt"]
+# Runs native tests on the Win32 backend instead of WinUI 3, on Windows.
+# Turn it on together with `mitsuami`'s `win32` feature.
+win32 = ["dep:mitsuami-win32", "mitsuami-winui/empty"]
+# Builds both Windows backends: native tests run on WinUI 3, or on Win32
+# with MITSUAMI_BACKEND=win32. Turn it on together with `mitsuami`'s
+# `win32-fallback` feature.
+win32-fallback = ["dep:mitsuami-win32"]
 
 [dependencies]
 mitsuami-core.workspace = true
@@ -34,6 +46,7 @@ mitsuami-kirigami = { workspace = true, optional = true }
 
 [target.'cfg(windows)'.dependencies]
 mitsuami-winui.workspace = true
+mitsuami-win32 = { workspace = true, optional = true }
 
 [lints]
 workspace = true

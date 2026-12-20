@@ -196,11 +196,14 @@ fn log_value(log: Rc<RefCell<Vec<f64>>>) -> Tweak<Slider> {
             log.borrow_mut().push(s.value())
         }),
         kde => mitsuami::kirigami::tweak(move |s: &mitsuami::kirigami::QmlObject| log.borrow_mut().push(s.real("value"))),
-        windows => mitsuami::winui::tweak(move |s: &mitsuami::winui::bindings::Slider| {
+        winui => mitsuami::winui::tweak(move |s: &mitsuami::winui::bindings::Slider| {
             use mitsuami::winui::windows_core::Interface;
             log.borrow_mut().push(s.cast::<mitsuami::winui::bindings::IRangeBase>()?.Value()?);
             Ok(())
         }),
+        // The trackbar's position (`TBM_GETPOS`): the value, at these ranges
+        // of whole numbers.
+        win32 => mitsuami::win32::tweak(move |s: &mitsuami::win32::Control| log.borrow_mut().push(s.send(0x400, 0, 0) as f64)),
     }
 }
 

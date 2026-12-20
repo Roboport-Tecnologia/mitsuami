@@ -199,7 +199,8 @@ fn platform_option() -> impl View {
             mitsuami::kirigami::tweak(|f: &mitsuami::kirigami::QmlObject| f.set_bool("delaySearch", true)),
             "Kirigami: delaySearch waits 2 seconds after typing stops before it searches, for slow searches.",
         ),
-        windows => (
+        win32 => (Tweak::none(), "Win32: no option shown here yet."),
+        winui => (
             mitsuami::winui::tweak(|s: &mitsuami::winui::bindings::AutoSuggestBox| {
                 use mitsuami::winui::bindings::{IAutoSuggestBox, PropertyValue};
                 use mitsuami::winui::windows_core::Interface;
