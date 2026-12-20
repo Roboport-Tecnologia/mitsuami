@@ -343,6 +343,9 @@ impl<E: Interface + 'static> View for NativeView<E> {
 /// the core to interpret.
 pub(crate) struct DrawnView {
     pub(crate) canvas: w::Canvas,
+    /// In the canvas: the drawing's paths, one an op, which take no
+    /// pointer input (the canvas does).
+    shapes: w::Canvas,
     drawing: RefCell<DisplayList>,
     emitter: Events,
     id: NodeId,
@@ -375,18 +378,45 @@ impl DrawnView {
                 PointerKind::Up => element.PointerReleased(handler)?,
             });
         }
-        Ok(DrawnView { canvas, drawing: RefCell::default(), emitter: events, id })
+        let shapes = w::Canvas::new()?;
+        shapes.cast::<w::IUIElement>()?.SetIsHitTestVisible(false)?;
+        canvas.cast::<w::IPanel>()?.Children()?.Append(&shapes.cast::<w::UIElement>()?)?;
+        Ok(DrawnView { canvas, shapes, drawing: RefCell::default(), emitter: events, id })
     }
 
     pub(crate) fn drawing(&self) -> DisplayList {
         self.drawing.borrow().clone()
     }
 
+    /// Shows a display list: a path an op, in the shapes' canvas. Only the
+    /// ops that changed are parsed, all in one markup: a drawing redrawn
+    /// whole parsed every shape in it each time, and one the same as shown
+    /// is let be.
     pub(crate) fn set_drawing(&self, drawing: &DisplayList) -> R<()> {
-        let shapes: w::UIElement = w::XamlReader::Load(&markup(drawing))?.cast()?;
-        let children = self.canvas.cast::<w::IPanel>()?.Children()?;
-        children.Clear()?;
-        children.Append(&shapes)?;
+        let shown = self.drawing.borrow().clone();
+        if shown == *drawing {
+            return Ok(());
+        }
+        let ops = drawing.ops();
+        let changed: Vec<usize> = (0..ops.len()).filter(|&i| shown.ops().get(i) != Some(&ops[i])).collect();
+        let children = self.shapes.cast::<w::IPanel>()?.Children()?;
+        if !changed.is_empty() {
+            let parsed: w::Canvas = w::XamlReader::Load(&markup(changed.iter().map(|&i| &ops[i])))?.cast()?;
+            let made = parsed.cast::<w::IPanel>()?.Children()?;
+            let paths: Vec<w::UIElement> = (0..made.Size()?).map(|i| made.GetAt(i)).collect::<R<_>>()?;
+            // An element has one parent: they leave the parsed canvas first.
+            made.Clear()?;
+            for (&i, path) in changed.iter().zip(paths) {
+                if (i as u32) < children.Size()? {
+                    children.SetAt(i as u32, &path)?;
+                } else {
+                    children.Append(&path)?;
+                }
+            }
+        }
+        while children.Size()? > ops.len() as u32 {
+            children.RemoveAtEnd()?;
+        }
         *self.drawing.borrow_mut() = drawing.clone();
         Ok(())
     }
@@ -502,16 +532,15 @@ fn finite(shape: &Shape) -> bool {
     }
 }
 
-/// The display list as XAML markup: a canvas of paths, in paint order.
-/// Shapes with numbers that aren't finite (a chart's 0/0) are left out.
-fn markup(drawing: &DisplayList) -> String {
-    let mut xaml = String::from(
-        r#"<Canvas xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" IsHitTestVisible="False">"#,
-    );
-    for op in drawing.ops() {
+/// Ops as XAML markup: a canvas of a path each, in paint order. Shapes
+/// with numbers that aren't finite (a chart's 0/0) are an empty path, so
+/// the paths stay one an op.
+fn markup<'a>(ops: impl Iterator<Item = &'a DrawOp>) -> String {
+    let mut xaml = String::from(r#"<Canvas xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">"#);
+    for op in ops {
         let _ = match op {
-            DrawOp::Fill { shape, .. } | DrawOp::Stroke { shape, .. } if !finite(shape) => Ok(()),
-            DrawOp::Stroke { width, .. } if !width.is_finite() => Ok(()),
+            DrawOp::Fill { shape, .. } | DrawOp::Stroke { shape, .. } if !finite(shape) => write!(xaml, "<Path/>"),
+            DrawOp::Stroke { width, .. } if !width.is_finite() => write!(xaml, "<Path/>"),
             DrawOp::Fill { shape, color } => {
                 write!(xaml, r#"<Path Data="{}" Fill="{}"/>"#, geometry(shape), brush(*color))
             }
