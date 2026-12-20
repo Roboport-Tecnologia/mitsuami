@@ -32,6 +32,9 @@ win32-fallback = ["mitsuami/win32-fallback", "mitsuami-ffi/win32-fallback"]
 [dependencies]
 mitsuami.workspace = true
 mitsuami-ffi.workspace = true
+# The test kit's scripted platform services, which MIMI_ROP_testing gives a
+# test's instance.
+mitsuami-headless.workspace = true
 
 [dev-dependencies]
 mitsuami-test.workspace = true

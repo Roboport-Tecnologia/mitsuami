@@ -351,6 +351,52 @@ pub fn instance(instance: MimiInstance) -> Result<()> {
     crate::instance::check(instance)
 }
 
+/// What an extension's call asked to set on the `Ui` as it's attached.
+type Attaching = Box<dyn FnOnce(&Ui)>;
+
+thread_local! {
+    static ATTACHING: std::cell::RefCell<Vec<Attaching>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Runs `f` with `instance`'s `Ui` as the instance is attached to it
+/// (`mimiRunInstance`'s first turn, an embedded instance's first on the
+/// host's loop), before `INSTANCE_READY` and so before any of the app's
+/// own calls: for a call made before then whose choice the `Ui` takes as
+/// it starts, as `MIMI_ROP_testing`'s scripted services. An error once the
+/// instance is ready: `what` is read as it starts.
+pub fn when_attached(instance: MimiInstance, what: &str, f: impl FnOnce(&Ui) + 'static) -> Result<()> {
+    crate::instance::check(instance)?;
+    if crate::instance::attached() {
+        return Err(Error::new(
+            crate::MIMI_ERROR_CALL_ORDER_INVALID,
+            "ready",
+            format!("{what} is read as the instance starts: call it before INSTANCE_READY"),
+        ));
+    }
+    ATTACHING.with(|a| a.borrow_mut().push(Box::new(f)));
+    Ok(())
+}
+
+/// Runs what [`when_attached`] kept, once.
+pub(crate) fn run_attaching(ui: &Ui) {
+    for f in ATTACHING.with(|a| std::mem::take(&mut *a.borrow_mut())) {
+        f(ui);
+    }
+}
+
+/// Lets go of what [`when_attached`] kept for an instance destroyed before
+/// it was attached.
+pub(crate) fn forget_attaching() {
+    ATTACHING.with(|a| a.borrow_mut().clear());
+}
+
+/// The titles that lead to the item with the app's id `id` in its menu
+/// bars (`MIMI_MENU_TARGET_MENU_BAR`) or the tray's menu (`…_TRAY`), as
+/// the app set them: what the Rust test kit chooses an item by.
+pub fn menu_item_path(target: crate::MimiMenuTarget, id: u32) -> Option<Vec<String>> {
+    crate::menus::menu_item_path(target, id)
+}
+
 /// The `Ui` of `instance`, checked to be the running instance, on its
 /// thread.
 pub fn instance_ui(instance: MimiInstance) -> Result<Ui> {

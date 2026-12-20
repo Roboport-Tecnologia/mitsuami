@@ -577,9 +577,17 @@ into the backends, so they're Rust on mitsuami and compiled with it:
   accessibility, and gives them input through the platform as the user
   does (keys, typing, scrolling, the pointer over them, double clicks,
   clicks at a point in a drawn node, files dragged in, rows dragged by
-  the app's keys); and it asks a window to close as its close button
-  does. Snapshots stay the kit's: a C test compares what it reads, or
-  captures a window (`mimiCaptureWindow`).
+  the app's keys, a row added to a selection); and it asks a window to
+  close as its close button does, and lists the open windows, the app's
+  own dialogs too. Version 4 gives a test's instance the kit's scripted
+  platform services, asked for before the instance is ready
+  (`mimiUseScriptedServicesROP`, through `extend::when_attached`): the
+  test takes what the app asked (alerts, file dialogs, trash, launches)
+  and answers it, holds the clipboard, clicks notifications or turns
+  them off, chooses the menu bar's and the tray's items by the app's ids
+  (mapped to their titles' path, as the kit chooses), and takes the
+  tray's host away. Snapshots stay the kit's: a C test compares what it
+  reads, or captures a window (`mimiCaptureWindow`).
 
 They're written with `mitsuami_ffi::extend` and listed by the crate that
 makes the library (`mitsuami_ffi::extensions![;

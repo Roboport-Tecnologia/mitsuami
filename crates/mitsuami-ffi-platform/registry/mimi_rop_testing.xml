@@ -2,11 +2,16 @@
 <registry>
     <comment>The MIMI_ROP_testing extension to mitsuami's C API: a fragment to merge with mimi.xml. Generated from the crate's Rust source by mitsuami-ffi-gen: don't edit.</comment>
     <types>
+        <type category="basetype">typedef <type>uint64_t</type> <name>MimiScriptedRequestROP</name>;<comment>A request the app made of the scripted services that the test took (`mimiTakeScriptedRequestROP`), until it answers it: 0 is none.</comment></type>
         <type category="bitmask" bitvalues="MimiA11yStateFlagBitsROP">typedef <type>MimiFlags64</type> <name>MimiA11yStateFlagsROP</name>;<comment></comment></type>
+        <type category="bitmask" bitvalues="MimiScriptedRequestFlagBitsROP">typedef <type>MimiFlags64</type> <name>MimiScriptedRequestFlagsROP</name>;<comment></comment></type>
+        <type category="bitmask" bitvalues="MimiScriptedMenuItemFlagBitsROP">typedef <type>MimiFlags64</type> <name>MimiScriptedMenuItemFlagsROP</name>;<comment></comment></type>
+        <type category="bitmask" bitvalues="MimiScriptedTrayFlagBitsROP">typedef <type>MimiFlags64</type> <name>MimiScriptedTrayFlagsROP</name>;<comment></comment></type>
         <type name="MimiA11yActionROP" category="enum"/>
         <type name="MimiNodeQueryKindROP" category="enum"/>
         <type name="MimiA11yTextROP" category="enum"/>
         <type name="MimiFileDragROP" category="enum"/>
+        <type name="MimiScriptedRequestKindROP" category="enum"/>
         <type category="struct" name="MimiNodeQueryROP">
             <comment>What `mimiQueryNodesROP` looks for.</comment>
             <member values="MIMI_TYPE_NODE_QUERY_ROP"><type>MimiStructureType</type> <name>type</name></member>
@@ -23,6 +28,50 @@
             <member><type>MimiA11yRole</type> <name>role</name><comment>What it reads out as; `MIMI_A11Y_ROLE_NONE` when not shown.</comment></member>
             <member><type>uint32_t</type> <name>level</name><comment>A tree's item: how deep, 1 at the top; else 0.</comment></member>
             <member><type>MimiRect2Df</type> <name>frame</name><comment>Where it is, in its window's coordinates.</comment></member>
+        </type>
+        <type category="struct" name="MimiScriptedRequestInfoROP" returnedonly="true">
+            <comment>What a scripted request asks, as the app asked it. Its texts and arrays live until the request is answered or the instance ends.</comment>
+            <member values="MIMI_TYPE_SCRIPTED_REQUEST_INFO_ROP"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true"><type>void</type>* <name>next</name></member>
+            <member><type>MimiScriptedRequestKindROP</type> <name>kind</name></member>
+            <member><type>MimiScriptedRequestFlagsROP</type> <name>flags</name></member>
+            <member><type>MimiNode</type> <name>window</name><comment>The window it shows on; `MIMI_NULL_HANDLE`: none named.</comment></member>
+            <member optional="true" len="null-terminated">const <type>char</type>* <name>title</name><comment>An alert's or a dialog's title; NULL: none.</comment></member>
+            <member optional="true" len="null-terminated">const <type>char</type>* <name>message</name><comment>An alert's message; NULL: none.</comment></member>
+            <member><type>MimiAlertStyle</type> <name>style</name><comment>An alert's style.</comment></member>
+            <member><type>uint32_t</type> <name>buttonCount</name></member>
+            <member len="buttonCount">const <type>char</type>* const* <name>buttons</name><comment>An alert's buttons, as it shows them (its default one when it gave none), first the default.</comment></member>
+            <member><type>int32_t</type> <name>destructiveButton</name><comment>An alert's destructive button's index; -1: none.</comment></member>
+            <member><type>uint32_t</type> <name>filterCount</name></member>
+            <member len="filterCount">const <type>MimiFileFilter</type>* <name>filters</name><comment>A dialog's filters.</comment></member>
+            <member optional="true" len="null-terminated">const <type>char</type>* <name>defaultName</name><comment>A save dialog's suggested name; NULL: none.</comment></member>
+            <member optional="true" len="null-terminated" path="true">const <type>char</type>* <name>startFolder</name><comment>The folder a dialog opens in; NULL: the platform's choice.</comment></member>
+            <member><type>uint32_t</type> <name>pathCount</name></member>
+            <member len="pathCount" path="true">const <type>char</type>* const* <name>paths</name><comment>A trash's items, or the one path a launch opens.</comment></member>
+            <member optional="true" len="null-terminated">const <type>char</type>* <name>url</name><comment>The URL a launch opens; NULL: it opens a path.</comment></member>
+        </type>
+        <type category="struct" name="MimiScriptedMenuItemROP" returnedonly="true">
+            <comment>A menu bar's or the tray's item, as the scripted services hold it. Its title lives until the next `mimiGetScriptedMenuItemROP`.</comment>
+            <member values="MIMI_TYPE_SCRIPTED_MENU_ITEM_ROP"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true"><type>void</type>* <name>next</name></member>
+            <member><type>MimiScriptedMenuItemFlagsROP</type> <name>flags</name></member>
+            <member optional="true" len="null-terminated">const <type>char</type>* <name>title</name></member>
+        </type>
+        <type category="struct" name="MimiScriptedNotificationROP" returnedonly="true">
+            <comment>A notification showing. Its texts live until the next `mimiEnumerateScriptedNotificationsROP`.</comment>
+            <member values="MIMI_TYPE_SCRIPTED_NOTIFICATION_ROP"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true"><type>void</type>* <name>next</name></member>
+            <member optional="true" len="null-terminated">const <type>char</type>* <name>id</name><comment>What names it: the app's, or the one the core gave it.</comment></member>
+            <member optional="true" len="null-terminated">const <type>char</type>* <name>title</name></member>
+            <member optional="true" len="null-terminated">const <type>char</type>* <name>body</name><comment>NULL: none.</comment></member>
+        </type>
+        <type category="struct" name="MimiScriptedTrayROP" returnedonly="true">
+            <comment>The tray icon the app shows, as the scripted services hold it. Its texts live until the next `mimiGetScriptedTrayROP`; NULL with none.</comment>
+            <member values="MIMI_TYPE_SCRIPTED_TRAY_ROP"><type>MimiStructureType</type> <name>type</name></member>
+            <member optional="true"><type>void</type>* <name>next</name></member>
+            <member><type>MimiScriptedTrayFlagsROP</type> <name>flags</name></member>
+            <member optional="true" len="null-terminated">const <type>char</type>* <name>title</name></member>
+            <member optional="true" len="null-terminated">const <type>char</type>* <name>tooltip</name><comment>Empty: none.</comment></member>
         </type>
     </types>
     <enums name="API Constants" comment="Constants that aren't an enum's">
@@ -61,6 +110,13 @@
         <enum value="1000011442" name="MIMI_FILE_DRAG_LEAVE_ROP" comment="They leave it without being dropped."/>
         <enum value="1000011443" name="MIMI_FILE_DRAG_DROP_ROP" comment="They're dropped on it, having come over it first, as a real drop."/>
     </enums>
+    <enums name="MimiScriptedRequestKindROP" type="enum" comment="What a scripted request asks for.">
+        <enum value="1000011451" name="MIMI_SCRIPTED_REQUEST_KIND_ALERT_ROP" comment="An alert (`mimiShowAlert`): answered with the button chosen."/>
+        <enum value="1000011452" name="MIMI_SCRIPTED_REQUEST_KIND_OPEN_FILE_ROP" comment="An open dialog: answered with the paths chosen, or none."/>
+        <enum value="1000011453" name="MIMI_SCRIPTED_REQUEST_KIND_SAVE_FILE_ROP" comment="A save dialog: answered with the path chosen, or none."/>
+        <enum value="1000011454" name="MIMI_SCRIPTED_REQUEST_KIND_TRASH_ROP" comment="Items to move to the trash. Nothing has been moved: the test does what it wants the platform to have done, then answers."/>
+        <enum value="1000011455" name="MIMI_SCRIPTED_REQUEST_KIND_LAUNCH_ROP" comment="A file, folder or URL to open in another app."/>
+    </enums>
     <enums name="MimiA11yStateFlagBitsROP" type="bitmask">
         <enum value="0x1" name="MIMI_A11Y_STATE_SHOWN_BIT_ROP" comment="It's in what assistive technology reads: shown, not hidden. Without it, the rest is empty."/>
         <enum value="0x2" name="MIMI_A11Y_STATE_ENABLED_BIT_ROP" comment=""/>
@@ -76,6 +132,19 @@
         <enum value="0x800" name="MIMI_A11Y_STATE_PASSWORD_BIT_ROP" comment="A text field that hides its text, which isn't its value."/>
         <enum value="0x1000" name="MIMI_A11Y_STATE_INVALID_BIT_ROP" comment="A text field with an error, which is its description."/>
         <enum value="0x2000" name="MIMI_A11Y_STATE_BUSY_BIT_ROP" comment="A tree's item whose children are being read."/>
+    </enums>
+    <enums name="MimiScriptedRequestFlagBitsROP" type="bitmask">
+        <enum value="0x1" name="MIMI_SCRIPTED_REQUEST_MULTIPLE_BIT_ROP" comment="An open dialog that takes several items."/>
+        <enum value="0x2" name="MIMI_SCRIPTED_REQUEST_DIRECTORIES_BIT_ROP" comment="An open dialog that chooses folders, not files."/>
+    </enums>
+    <enums name="MimiScriptedMenuItemFlagBitsROP" type="bitmask">
+        <enum value="0x1" name="MIMI_SCRIPTED_MENU_ITEM_ENABLED_BIT_ROP" comment=""/>
+        <enum value="0x2" name="MIMI_SCRIPTED_MENU_ITEM_CHECKABLE_BIT_ROP" comment="It shows a check mark, alone or as one of a group of radio items: `CHECKED` says if it's checked."/>
+        <enum value="0x4" name="MIMI_SCRIPTED_MENU_ITEM_CHECKED_BIT_ROP" comment=""/>
+        <enum value="0x8" name="MIMI_SCRIPTED_MENU_ITEM_RADIO_BIT_ROP" comment="One of a group of radio items."/>
+    </enums>
+    <enums name="MimiScriptedTrayFlagBitsROP" type="bitmask">
+        <enum value="0x1" name="MIMI_SCRIPTED_TRAY_SHOWN_BIT_ROP" comment="The app shows a tray icon."/>
     </enums>
     <commands>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED">
@@ -194,6 +263,157 @@
 
 `rows` holds `rowCount` keys.</comment>
         </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_FUNCTION_UNSUPPORTED,MIMI_ERROR_SIZE_INSUFFICIENT">
+            <proto><type>MimiResult</type> <name>mimiEnumerateWindowsROP</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param><type>uint32_t</type> <name>windowCapacityInput</name></param>
+            <param count="windows"><type>uint32_t</type>* <name>windowCountOutput</name></param>
+            <param optional="true" len="windowCapacityInput"><type>MimiNode</type>* <name>windows</name></param>
+            <comment>Every open window, oldest first, by the two-call idiom: the app's own, and those it opened itself (a dialog, an About window). The Rust test kit's `window_titled` finds one among them by its title (`mimiGetA11yTextROP`'s name).
+
+`windowCountOutput` is valid for a write; `windows` holds `windowCapacityInput` handles.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_FUNCTION_UNSUPPORTED">
+            <proto><type>MimiResult</type> <name>mimiUseScriptedServicesROP</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <comment>Gives the instance the Rust test kit's scripted platform services from its start: no real dialog, clipboard, notification, trash, launch, app menu or tray. What the app asks of them waits for the test's answer (`mimiTakeScriptedRequestROP`), as every Rust test's do. Call it before `INSTANCE_READY` (before `mimiRunInstance`, or an embedded instance's first turn): the app's first calls already reach them.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_FUNCTION_UNSUPPORTED">
+            <proto><type>MimiResult</type> <name>mimiGetScriptedRequestCountROP</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param><type>uint32_t</type>* <name>count</name></param>
+            <comment>How many requests wait to be taken, of any kind.
+
+`count` is valid for a write.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_FUNCTION_UNSUPPORTED">
+            <proto><type>MimiResult</type> <name>mimiTakeScriptedRequestROP</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param><type>MimiScriptedRequestKindROP</type> <name>kind</name></param>
+            <param><type>MimiScriptedRequestROP</type>* <name>request</name></param>
+            <comment>Takes the oldest request of `kind` still waiting: `*request` is it, or 0 when none is. It waits for the test's answer (`mimiAnswerAlertROP` and the others); one never answered is cancelled as the instance ends.
+
+`request` is valid for a write.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_FUNCTION_UNSUPPORTED">
+            <proto><type>MimiResult</type> <name>mimiGetScriptedRequestInfoROP</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param><type>MimiScriptedRequestROP</type> <name>request</name></param>
+            <param><type>MimiScriptedRequestInfoROP</type>* <name>info</name></param>
+            <comment>What a request the test took asks, as the app asked it.
+
+`info` points to a `MimiScriptedRequestInfoROP`, valid for a write.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_FUNCTION_UNSUPPORTED,MIMI_ERROR_VALIDATION_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiAnswerAlertROP</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param><type>MimiScriptedRequestROP</type> <name>request</name></param>
+            <param><type>uint32_t</type> <name>button</name></param>
+            <comment>Answers an alert as the user would: `button` is the index of the one chosen, among those `mimiGetScriptedRequestInfoROP` gives.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_FUNCTION_UNSUPPORTED,MIMI_ERROR_VALIDATION_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiAnswerOpenFileROP</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param><type>MimiScriptedRequestROP</type> <name>request</name></param>
+            <param><type>uint32_t</type> <name>pathCount</name></param>
+            <param len="pathCount" path="true">const <type>char</type>* const* <name>paths</name></param>
+            <comment>Answers an open dialog as the user would: with the `pathCount` items chosen, or cancelled with none. More than one only where it takes several.
+
+`paths` holds `pathCount` NUL-terminated paths, in the platform's own encoding.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_FUNCTION_UNSUPPORTED,MIMI_ERROR_VALIDATION_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiAnswerSaveFileROP</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param><type>MimiScriptedRequestROP</type> <name>request</name></param>
+            <param optional="true" len="null-terminated" path="true">const <type>char</type>* <name>path</name></param>
+            <comment>Answers a save dialog as the user would: with the path chosen, or cancelled with NULL.
+
+`path` is NULL or a NUL-terminated path, in the platform's own encoding.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_FUNCTION_UNSUPPORTED,MIMI_ERROR_VALIDATION_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiAnswerScriptedRequestROP</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param><type>MimiScriptedRequestROP</type> <name>request</name></param>
+            <param><type>MimiRequestOutcome</type> <name>outcome</name></param>
+            <param optional="true" len="null-terminated">const <type>char</type>* <name>message</name></param>
+            <comment>Answers a trash or a launch as the platform would: done (`MIMI_REQUEST_OUTCOME_COMPLETED`), the user said no, unavailable, or failed with `message` saying why.
+
+`message` is NULL or a NUL-terminated string.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_FUNCTION_UNSUPPORTED,MIMI_ERROR_SIZE_INSUFFICIENT">
+            <proto><type>MimiResult</type> <name>mimiGetScriptedClipboardTextROP</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param><type>MimiBool32</type>* <name>hasText</name></param>
+            <param><type>uint32_t</type> <name>textCapacityInput</name></param>
+            <param count="text"><type>uint32_t</type>* <name>textCountOutput</name></param>
+            <param optional="true" len="textCapacityInput"><type>char</type>* <name>text</name></param>
+            <comment>The scripted clipboard's text, by the two-call idiom: `*hasText` says whether it holds any.
+
+`hasText` and `textCountOutput` are valid for a write; `text` holds `textCapacityInput` bytes.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_FUNCTION_UNSUPPORTED">
+            <proto><type>MimiResult</type> <name>mimiSetScriptedClipboardTextROP</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param optional="true" len="null-terminated">const <type>char</type>* <name>text</name></param>
+            <comment>Puts text on the scripted clipboard, as another app copying it would.
+
+`text` is a NUL-terminated string.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_FUNCTION_UNSUPPORTED,MIMI_ERROR_SIZE_INSUFFICIENT">
+            <proto><type>MimiResult</type> <name>mimiEnumerateScriptedNotificationsROP</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param><type>uint32_t</type> <name>notificationCapacityInput</name></param>
+            <param count="notifications"><type>uint32_t</type>* <name>notificationCountOutput</name></param>
+            <param optional="true" len="notificationCapacityInput"><type>MimiScriptedNotificationROP</type>* <name>notifications</name></param>
+            <comment>The notifications showing, oldest first, by the two-call idiom: those withdrawn or clicked are gone, and one replaced by another with its id is where it was, with the new text.
+
+`notificationCountOutput` is valid for a write; `notifications` holds `notificationCapacityInput` structures.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_FUNCTION_UNSUPPORTED">
+            <proto><type>MimiResult</type> <name>mimiClickScriptedNotificationROP</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param optional="true" len="null-terminated">const <type>char</type>* <name>id</name></param>
+            <comment>Clicks the notification with this id, as the user would: it goes from those showing and the app hears it. `FEATURE_UNSUPPORTED` if none shows with it.
+
+`id` is a NUL-terminated string.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_FUNCTION_UNSUPPORTED,MIMI_ERROR_VALIDATION_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiSetScriptedNotificationOutcomeROP</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param><type>MimiRequestOutcome</type> <name>outcome</name></param>
+            <comment>What showing a notification answers from now on: shown (`MIMI_REQUEST_OUTCOME_COMPLETED`, at first), the user turned the app's notifications off (`…_CANCELLED`), or there's nothing to show them (`…_UNAVAILABLE`).</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_FUNCTION_UNSUPPORTED,MIMI_ERROR_VALIDATION_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiChooseMenuItemROP</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param><type>MimiMenuTarget</type> <name>target</name></param>
+            <param><type>uint32_t</type> <name>item</name></param>
+            <comment>Chooses the menu bar's (`MIMI_MENU_TARGET_MENU_BAR`: the app's, or a window's own) or the tray's (`…_TRAY`) item with the app's id `item`, as a click or its shortcut would: the app hears it. Its other menus' items have `MIMI_A11Y_ACTION_CONTEXT_MENU_ITEM_ROP` and the others. `FEATURE_UNSUPPORTED` without such an item; `CALL_ORDER_INVALID` while it's disabled.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_FUNCTION_UNSUPPORTED,MIMI_ERROR_VALIDATION_FAILURE">
+            <proto><type>MimiResult</type> <name>mimiGetScriptedMenuItemROP</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param><type>MimiMenuTarget</type> <name>target</name></param>
+            <param><type>uint32_t</type> <name>item</name></param>
+            <param><type>MimiScriptedMenuItemROP</type>* <name>state</name></param>
+            <comment>The menu bar's or the tray's item with the app's id `item`, as the app set it. `FEATURE_UNSUPPORTED` without such an item.
+
+`state` points to a `MimiScriptedMenuItemROP`, valid for a write.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_FUNCTION_UNSUPPORTED">
+            <proto><type>MimiResult</type> <name>mimiGetScriptedTrayROP</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param><type>MimiScriptedTrayROP</type>* <name>tray</name></param>
+            <comment>The tray icon the app shows: `MIMI_SCRIPTED_TRAY_SHOWN_BIT_ROP` with one, and its title and tooltip.
+
+`tray` points to a `MimiScriptedTrayROP`, valid for a write.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_FUNCTION_UNSUPPORTED">
+            <proto><type>MimiResult</type> <name>mimiSetScriptedTrayHostROP</name></proto>
+            <param><type>MimiInstance</type> <name>instance</name></param>
+            <param><type>MimiBool32</type> <name>running</name></param>
+            <comment>The tray's host goes away (`MIMI_FALSE`, as when a Linux panel quits) or comes back: the app hears whether its icon shows.</comment>
+        </command>
     </commands>
     <extensions>
         <extension name="MIMI_ROP_testing" number="12" type="instance" supported="mimi">
@@ -202,13 +422,26 @@
                 <enum value="&quot;MIMI_ROP_testing&quot;" name="MIMI_ROP_TESTING_EXTENSION_NAME"/>
                 <enum value="1000011001" extends="MimiStructureType" name="MIMI_TYPE_NODE_QUERY_ROP"/>
                 <enum value="1000011002" extends="MimiStructureType" name="MIMI_TYPE_A11Y_STATE_ROP"/>
+                <enum value="1000011003" extends="MimiStructureType" name="MIMI_TYPE_SCRIPTED_REQUEST_INFO_ROP"/>
+                <enum value="1000011004" extends="MimiStructureType" name="MIMI_TYPE_SCRIPTED_NOTIFICATION_ROP"/>
+                <enum value="1000011005" extends="MimiStructureType" name="MIMI_TYPE_SCRIPTED_MENU_ITEM_ROP"/>
+                <enum value="1000011006" extends="MimiStructureType" name="MIMI_TYPE_SCRIPTED_TRAY_ROP"/>
+                <type name="MimiScriptedRequestROP"/>
                 <type name="MimiA11yStateFlagsROP"/>
+                <type name="MimiScriptedRequestFlagsROP"/>
+                <type name="MimiScriptedMenuItemFlagsROP"/>
+                <type name="MimiScriptedTrayFlagsROP"/>
                 <type name="MimiA11yActionROP"/>
                 <type name="MimiNodeQueryKindROP"/>
                 <type name="MimiA11yTextROP"/>
                 <type name="MimiFileDragROP"/>
+                <type name="MimiScriptedRequestKindROP"/>
                 <type name="MimiNodeQueryROP"/>
                 <type name="MimiA11yStateROP"/>
+                <type name="MimiScriptedRequestInfoROP"/>
+                <type name="MimiScriptedMenuItemROP"/>
+                <type name="MimiScriptedNotificationROP"/>
+                <type name="MimiScriptedTrayROP"/>
                 <command name="mimiFindNodeByA11yLabelROP"/>
                 <command name="mimiPerformA11yActionROP"/>
                 <command name="mimiRequestWindowCloseROP"/>
@@ -223,6 +456,24 @@
                 <command name="mimiDoubleClickROP"/>
                 <command name="mimiDragFilesROP"/>
                 <command name="mimiMoveRowsROP"/>
+                <command name="mimiEnumerateWindowsROP"/>
+                <command name="mimiUseScriptedServicesROP"/>
+                <command name="mimiGetScriptedRequestCountROP"/>
+                <command name="mimiTakeScriptedRequestROP"/>
+                <command name="mimiGetScriptedRequestInfoROP"/>
+                <command name="mimiAnswerAlertROP"/>
+                <command name="mimiAnswerOpenFileROP"/>
+                <command name="mimiAnswerSaveFileROP"/>
+                <command name="mimiAnswerScriptedRequestROP"/>
+                <command name="mimiGetScriptedClipboardTextROP"/>
+                <command name="mimiSetScriptedClipboardTextROP"/>
+                <command name="mimiEnumerateScriptedNotificationsROP"/>
+                <command name="mimiClickScriptedNotificationROP"/>
+                <command name="mimiSetScriptedNotificationOutcomeROP"/>
+                <command name="mimiChooseMenuItemROP"/>
+                <command name="mimiGetScriptedMenuItemROP"/>
+                <command name="mimiGetScriptedTrayROP"/>
+                <command name="mimiSetScriptedTrayHostROP"/>
             </require>
         </extension>
     </extensions>

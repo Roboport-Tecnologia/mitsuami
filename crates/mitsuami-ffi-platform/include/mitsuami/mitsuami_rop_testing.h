@@ -17,6 +17,16 @@ extern "C" {
 
 #define MIMI_TYPE_NODE_QUERY_ROP ((MimiStructureType)1000011001)
 #define MIMI_TYPE_A11Y_STATE_ROP ((MimiStructureType)1000011002)
+#define MIMI_TYPE_SCRIPTED_REQUEST_INFO_ROP ((MimiStructureType)1000011003)
+#define MIMI_TYPE_SCRIPTED_NOTIFICATION_ROP ((MimiStructureType)1000011004)
+#define MIMI_TYPE_SCRIPTED_MENU_ITEM_ROP ((MimiStructureType)1000011005)
+#define MIMI_TYPE_SCRIPTED_TRAY_ROP ((MimiStructureType)1000011006)
+
+/**
+ * A request the app made of the scripted services that the test took
+ * (`mimiTakeScriptedRequestROP`), until it answers it: 0 is none.
+ */
+typedef uint64_t MimiScriptedRequestROP;
 
 /**
  * What `mimiPerformA11yActionROP` does, as assistive technology does it.
@@ -159,6 +169,34 @@ enum {
   MIMI_FILE_DRAG_DROP_ROP = 1000011443
 };
 
+/**
+ * What a scripted request asks for.
+ */
+typedef int32_t MimiScriptedRequestKindROP;
+enum {
+  /**
+   * An alert (`mimiShowAlert`): answered with the button chosen.
+   */
+  MIMI_SCRIPTED_REQUEST_KIND_ALERT_ROP = 1000011451,
+  /**
+   * An open dialog: answered with the paths chosen, or none.
+   */
+  MIMI_SCRIPTED_REQUEST_KIND_OPEN_FILE_ROP = 1000011452,
+  /**
+   * A save dialog: answered with the path chosen, or none.
+   */
+  MIMI_SCRIPTED_REQUEST_KIND_SAVE_FILE_ROP = 1000011453,
+  /**
+   * Items to move to the trash. Nothing has been moved: the test does what
+   * it wants the platform to have done, then answers.
+   */
+  MIMI_SCRIPTED_REQUEST_KIND_TRASH_ROP = 1000011454,
+  /**
+   * A file, folder or URL to open in another app.
+   */
+  MIMI_SCRIPTED_REQUEST_KIND_LAUNCH_ROP = 1000011455
+};
+
 typedef MimiFlags64 MimiA11yStateFlagsROP;
 /**
  * It's in what assistive technology reads: shown, not hidden. Without it,
@@ -206,8 +244,47 @@ typedef MimiFlags64 MimiA11yStateFlagsROP;
  */
 #define MIMI_A11Y_STATE_BUSY_BIT_ROP ((MimiA11yStateFlagsROP)0x2000)
 
+typedef MimiFlags64 MimiScriptedRequestFlagsROP;
+/**
+ * An open dialog that takes several items.
+ */
+#define MIMI_SCRIPTED_REQUEST_MULTIPLE_BIT_ROP \
+  ((MimiScriptedRequestFlagsROP)0x1)
+/**
+ * An open dialog that chooses folders, not files.
+ */
+#define MIMI_SCRIPTED_REQUEST_DIRECTORIES_BIT_ROP \
+  ((MimiScriptedRequestFlagsROP)0x2)
+
+typedef MimiFlags64 MimiScriptedMenuItemFlagsROP;
+#define MIMI_SCRIPTED_MENU_ITEM_ENABLED_BIT_ROP \
+  ((MimiScriptedMenuItemFlagsROP)0x1)
+/**
+ * It shows a check mark, alone or as one of a group of radio items:
+ * `CHECKED` says if it's checked.
+ */
+#define MIMI_SCRIPTED_MENU_ITEM_CHECKABLE_BIT_ROP \
+  ((MimiScriptedMenuItemFlagsROP)0x2)
+#define MIMI_SCRIPTED_MENU_ITEM_CHECKED_BIT_ROP \
+  ((MimiScriptedMenuItemFlagsROP)0x4)
+/**
+ * One of a group of radio items.
+ */
+#define MIMI_SCRIPTED_MENU_ITEM_RADIO_BIT_ROP \
+  ((MimiScriptedMenuItemFlagsROP)0x8)
+
+typedef MimiFlags64 MimiScriptedTrayFlagsROP;
+/**
+ * The app shows a tray icon.
+ */
+#define MIMI_SCRIPTED_TRAY_SHOWN_BIT_ROP ((MimiScriptedTrayFlagsROP)0x1)
+
 typedef struct MimiNodeQueryROP MimiNodeQueryROP;
 typedef struct MimiA11yStateROP MimiA11yStateROP;
+typedef struct MimiScriptedRequestInfoROP MimiScriptedRequestInfoROP;
+typedef struct MimiScriptedMenuItemROP MimiScriptedMenuItemROP;
+typedef struct MimiScriptedNotificationROP MimiScriptedNotificationROP;
+typedef struct MimiScriptedTrayROP MimiScriptedTrayROP;
 
 /**
  * What `mimiQueryNodesROP` looks for.
@@ -248,6 +325,109 @@ struct MimiA11yStateROP {
   MimiRect2Df frame;
 };
 
+/**
+ * What a scripted request asks, as the app asked it. Its texts and arrays
+ * live until the request is answered or the instance ends.
+ */
+struct MimiScriptedRequestInfoROP {
+  MimiStructureType type;
+  void* next;
+  MimiScriptedRequestKindROP kind;
+  MimiScriptedRequestFlagsROP flags;
+  /**
+   * The window it shows on; `MIMI_NULL_HANDLE`: none named.
+   */
+  MimiNode window;
+  /**
+   * An alert's or a dialog's title; NULL: none.
+   */
+  const char* title;
+  /**
+   * An alert's message; NULL: none.
+   */
+  const char* message;
+  /**
+   * An alert's style.
+   */
+  MimiAlertStyle style;
+  uint32_t buttonCount;
+  /**
+   * An alert's buttons, as it shows them (its default one when it gave
+   * none), first the default.
+   */
+  const char* const* buttons;
+  /**
+   * An alert's destructive button's index; -1: none.
+   */
+  int32_t destructiveButton;
+  uint32_t filterCount;
+  /**
+   * A dialog's filters.
+   */
+  const MimiFileFilter* filters;
+  /**
+   * A save dialog's suggested name; NULL: none.
+   */
+  const char* defaultName;
+  /**
+   * The folder a dialog opens in; NULL: the platform's choice.
+   */
+  const char* startFolder;
+  uint32_t pathCount;
+  /**
+   * A trash's items, or the one path a launch opens.
+   */
+  const char* const* paths;
+  /**
+   * The URL a launch opens; NULL: it opens a path.
+   */
+  const char* url;
+};
+
+/**
+ * A menu bar's or the tray's item, as the scripted services hold it. Its
+ * title lives until the next `mimiGetScriptedMenuItemROP`.
+ */
+struct MimiScriptedMenuItemROP {
+  MimiStructureType type;
+  void* next;
+  MimiScriptedMenuItemFlagsROP flags;
+  const char* title;
+};
+
+/**
+ * A notification showing. Its texts live until the next
+ * `mimiEnumerateScriptedNotificationsROP`.
+ */
+struct MimiScriptedNotificationROP {
+  MimiStructureType type;
+  void* next;
+  /**
+   * What names it: the app's, or the one the core gave it.
+   */
+  const char* id;
+  const char* title;
+  /**
+   * NULL: none.
+   */
+  const char* body;
+};
+
+/**
+ * The tray icon the app shows, as the scripted services hold it. Its texts
+ * live until the next `mimiGetScriptedTrayROP`; NULL with none.
+ */
+struct MimiScriptedTrayROP {
+  MimiStructureType type;
+  void* next;
+  MimiScriptedTrayFlagsROP flags;
+  const char* title;
+  /**
+   * Empty: none.
+   */
+  const char* tooltip;
+};
+
 typedef MimiResult (*PFN_mimiFindNodeByA11yLabelROP)(MimiNode window,
                                                      const char* label,
                                                      MimiNode* node);
@@ -282,6 +462,55 @@ typedef MimiResult (*PFN_mimiMoveRowsROP)(MimiNode node, uint32_t rowCount,
                                           const MimiRowKey* rows,
                                           MimiRowDrop drop,
                                           MimiRowKey targetRow);
+typedef MimiResult (*PFN_mimiEnumerateWindowsROP)(MimiInstance instance,
+                                                  uint32_t windowCapacityInput,
+                                                  uint32_t* windowCountOutput,
+                                                  MimiNode* windows);
+typedef MimiResult (*PFN_mimiUseScriptedServicesROP)(MimiInstance instance);
+typedef MimiResult (*PFN_mimiGetScriptedRequestCountROP)(MimiInstance instance,
+                                                         uint32_t* count);
+typedef MimiResult (*PFN_mimiTakeScriptedRequestROP)(
+    MimiInstance instance, MimiScriptedRequestKindROP kind,
+    MimiScriptedRequestROP* request);
+typedef MimiResult (*PFN_mimiGetScriptedRequestInfoROP)(
+    MimiInstance instance, MimiScriptedRequestROP request,
+    MimiScriptedRequestInfoROP* info);
+typedef MimiResult (*PFN_mimiAnswerAlertROP)(MimiInstance instance,
+                                             MimiScriptedRequestROP request,
+                                             uint32_t button);
+typedef MimiResult (*PFN_mimiAnswerOpenFileROP)(MimiInstance instance,
+                                                MimiScriptedRequestROP request,
+                                                uint32_t pathCount,
+                                                const char* const* paths);
+typedef MimiResult (*PFN_mimiAnswerSaveFileROP)(MimiInstance instance,
+                                                MimiScriptedRequestROP request,
+                                                const char* path);
+typedef MimiResult (*PFN_mimiAnswerScriptedRequestROP)(
+    MimiInstance instance, MimiScriptedRequestROP request,
+    MimiRequestOutcome outcome, const char* message);
+typedef MimiResult (*PFN_mimiGetScriptedClipboardTextROP)(
+    MimiInstance instance, MimiBool32* hasText, uint32_t textCapacityInput,
+    uint32_t* textCountOutput, char* text);
+typedef MimiResult (*PFN_mimiSetScriptedClipboardTextROP)(MimiInstance instance,
+                                                          const char* text);
+typedef MimiResult (*PFN_mimiEnumerateScriptedNotificationsROP)(
+    MimiInstance instance, uint32_t notificationCapacityInput,
+    uint32_t* notificationCountOutput,
+    MimiScriptedNotificationROP* notifications);
+typedef MimiResult (*PFN_mimiClickScriptedNotificationROP)(
+    MimiInstance instance, const char* id);
+typedef MimiResult (*PFN_mimiSetScriptedNotificationOutcomeROP)(
+    MimiInstance instance, MimiRequestOutcome outcome);
+typedef MimiResult (*PFN_mimiChooseMenuItemROP)(MimiInstance instance,
+                                                MimiMenuTarget target,
+                                                uint32_t item);
+typedef MimiResult (*PFN_mimiGetScriptedMenuItemROP)(
+    MimiInstance instance, MimiMenuTarget target, uint32_t item,
+    MimiScriptedMenuItemROP* state);
+typedef MimiResult (*PFN_mimiGetScriptedTrayROP)(MimiInstance instance,
+                                                 MimiScriptedTrayROP* tray);
+typedef MimiResult (*PFN_mimiSetScriptedTrayHostROP)(MimiInstance instance,
+                                                     MimiBool32 running);
 
 /**
  * The first node in `window` (in reading order) that assistive technology
@@ -423,6 +652,192 @@ MIMI_API MimiResult mimiDragFilesROP(MimiNode node, MimiFileDragROP drag,
 MIMI_API MimiResult mimiMoveRowsROP(MimiNode node, uint32_t rowCount,
                                     const MimiRowKey* rows, MimiRowDrop drop,
                                     MimiRowKey targetRow);
+
+/**
+ * Every open window, oldest first, by the two-call idiom: the app's own,
+ * and those it opened itself (a dialog, an About window). The Rust test
+ * kit's `window_titled` finds one among them by its title
+ * (`mimiGetA11yTextROP`'s name).
+ *
+ * `windowCountOutput` is valid for a write; `windows` holds
+ * `windowCapacityInput` handles.
+ */
+MIMI_API MimiResult mimiEnumerateWindowsROP(MimiInstance instance,
+                                            uint32_t windowCapacityInput,
+                                            uint32_t* windowCountOutput,
+                                            MimiNode* windows);
+
+/**
+ * Gives the instance the Rust test kit's scripted platform services from
+ * its start: no real dialog, clipboard, notification, trash, launch, app
+ * menu or tray. What the app asks of them waits for the test's answer
+ * (`mimiTakeScriptedRequestROP`), as every Rust test's do. Call it before
+ * `INSTANCE_READY` (before `mimiRunInstance`, or an embedded instance's
+ * first turn): the app's first calls already reach them.
+ */
+MIMI_API MimiResult mimiUseScriptedServicesROP(MimiInstance instance);
+
+/**
+ * How many requests wait to be taken, of any kind.
+ *
+ * `count` is valid for a write.
+ */
+MIMI_API MimiResult mimiGetScriptedRequestCountROP(MimiInstance instance,
+                                                   uint32_t* count);
+
+/**
+ * Takes the oldest request of `kind` still waiting: `*request` is it, or 0
+ * when none is. It waits for the test's answer (`mimiAnswerAlertROP` and
+ * the others); one never answered is cancelled as the instance ends.
+ *
+ * `request` is valid for a write.
+ */
+MIMI_API MimiResult mimiTakeScriptedRequestROP(MimiInstance instance,
+                                               MimiScriptedRequestKindROP kind,
+                                               MimiScriptedRequestROP* request);
+
+/**
+ * What a request the test took asks, as the app asked it.
+ *
+ * `info` points to a `MimiScriptedRequestInfoROP`, valid for a write.
+ */
+MIMI_API MimiResult mimiGetScriptedRequestInfoROP(
+    MimiInstance instance, MimiScriptedRequestROP request,
+    MimiScriptedRequestInfoROP* info);
+
+/**
+ * Answers an alert as the user would: `button` is the index of the one
+ * chosen, among those `mimiGetScriptedRequestInfoROP` gives.
+ */
+MIMI_API MimiResult mimiAnswerAlertROP(MimiInstance instance,
+                                       MimiScriptedRequestROP request,
+                                       uint32_t button);
+
+/**
+ * Answers an open dialog as the user would: with the `pathCount` items
+ * chosen, or cancelled with none. More than one only where it takes
+ * several.
+ *
+ * `paths` holds `pathCount` NUL-terminated paths, in the platform's own
+ * encoding.
+ */
+MIMI_API MimiResult mimiAnswerOpenFileROP(MimiInstance instance,
+                                          MimiScriptedRequestROP request,
+                                          uint32_t pathCount,
+                                          const char* const* paths);
+
+/**
+ * Answers a save dialog as the user would: with the path chosen, or
+ * cancelled with NULL.
+ *
+ * `path` is NULL or a NUL-terminated path, in the platform's own encoding.
+ */
+MIMI_API MimiResult mimiAnswerSaveFileROP(MimiInstance instance,
+                                          MimiScriptedRequestROP request,
+                                          const char* path);
+
+/**
+ * Answers a trash or a launch as the platform would: done
+ * (`MIMI_REQUEST_OUTCOME_COMPLETED`), the user said no, unavailable, or
+ * failed with `message` saying why.
+ *
+ * `message` is NULL or a NUL-terminated string.
+ */
+MIMI_API MimiResult mimiAnswerScriptedRequestROP(MimiInstance instance,
+                                                 MimiScriptedRequestROP request,
+                                                 MimiRequestOutcome outcome,
+                                                 const char* message);
+
+/**
+ * The scripted clipboard's text, by the two-call idiom: `*hasText` says
+ * whether it holds any.
+ *
+ * `hasText` and `textCountOutput` are valid for a write; `text` holds
+ * `textCapacityInput` bytes.
+ */
+MIMI_API MimiResult mimiGetScriptedClipboardTextROP(MimiInstance instance,
+                                                    MimiBool32* hasText,
+                                                    uint32_t textCapacityInput,
+                                                    uint32_t* textCountOutput,
+                                                    char* text);
+
+/**
+ * Puts text on the scripted clipboard, as another app copying it would.
+ *
+ * `text` is a NUL-terminated string.
+ */
+MIMI_API MimiResult mimiSetScriptedClipboardTextROP(MimiInstance instance,
+                                                    const char* text);
+
+/**
+ * The notifications showing, oldest first, by the two-call idiom: those
+ * withdrawn or clicked are gone, and one replaced by another with its id
+ * is where it was, with the new text.
+ *
+ * `notificationCountOutput` is valid for a write; `notifications` holds
+ * `notificationCapacityInput` structures.
+ */
+MIMI_API MimiResult mimiEnumerateScriptedNotificationsROP(
+    MimiInstance instance, uint32_t notificationCapacityInput,
+    uint32_t* notificationCountOutput,
+    MimiScriptedNotificationROP* notifications);
+
+/**
+ * Clicks the notification with this id, as the user would: it goes from
+ * those showing and the app hears it. `FEATURE_UNSUPPORTED` if none shows
+ * with it.
+ *
+ * `id` is a NUL-terminated string.
+ */
+MIMI_API MimiResult mimiClickScriptedNotificationROP(MimiInstance instance,
+                                                     const char* id);
+
+/**
+ * What showing a notification answers from now on: shown
+ * (`MIMI_REQUEST_OUTCOME_COMPLETED`, at first), the user turned the app's
+ * notifications off (`…_CANCELLED`), or there's nothing to show them
+ * (`…_UNAVAILABLE`).
+ */
+MIMI_API MimiResult mimiSetScriptedNotificationOutcomeROP(
+    MimiInstance instance, MimiRequestOutcome outcome);
+
+/**
+ * Chooses the menu bar's (`MIMI_MENU_TARGET_MENU_BAR`: the app's, or a
+ * window's own) or the tray's (`…_TRAY`) item with the app's id `item`,
+ * as a click or its shortcut would: the app hears it. Its other menus'
+ * items have `MIMI_A11Y_ACTION_CONTEXT_MENU_ITEM_ROP` and the others.
+ * `FEATURE_UNSUPPORTED` without such an item; `CALL_ORDER_INVALID` while
+ * it's disabled.
+ */
+MIMI_API MimiResult mimiChooseMenuItemROP(MimiInstance instance,
+                                          MimiMenuTarget target, uint32_t item);
+
+/**
+ * The menu bar's or the tray's item with the app's id `item`, as the app
+ * set it. `FEATURE_UNSUPPORTED` without such an item.
+ *
+ * `state` points to a `MimiScriptedMenuItemROP`, valid for a write.
+ */
+MIMI_API MimiResult mimiGetScriptedMenuItemROP(MimiInstance instance,
+                                               MimiMenuTarget target,
+                                               uint32_t item,
+                                               MimiScriptedMenuItemROP* state);
+
+/**
+ * The tray icon the app shows: `MIMI_SCRIPTED_TRAY_SHOWN_BIT_ROP` with one,
+ * and its title and tooltip.
+ *
+ * `tray` points to a `MimiScriptedTrayROP`, valid for a write.
+ */
+MIMI_API MimiResult mimiGetScriptedTrayROP(MimiInstance instance,
+                                           MimiScriptedTrayROP* tray);
+
+/**
+ * The tray's host goes away (`MIMI_FALSE`, as when a Linux panel quits)
+ * or comes back: the app hears whether its icon shows.
+ */
+MIMI_API MimiResult mimiSetScriptedTrayHostROP(MimiInstance instance,
+                                               MimiBool32 running);
 
 #if defined(__cplusplus)
 } /* extern "C" */

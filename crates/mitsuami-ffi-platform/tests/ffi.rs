@@ -17,6 +17,11 @@ thread_local! {
 }
 
 // Linux's and Windows' native views and tweaks are tested here.
+/// A C string's text; empty for NULL.
+unsafe fn c_text(text: *const c_char) -> String {
+    if text.is_null() { String::new() } else { unsafe { CStr::from_ptr(text) }.to_string_lossy().into_owned() }
+}
+
 fn heard() -> Vec<String> {
     HEARD.with(|h| h.take())
 }
@@ -49,6 +54,27 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
             let e = unsafe { &*(event as *const MimiEventDataMenuItemChosen) };
             return HEARD.with(|h| h.borrow_mut().push(format!("menu {} item {}", e.menu, e.itemId)));
         }
+        // The scripted services' answers, by the request's tag.
+        MIMI_TYPE_EVENT_DATA_ALERT_ANSWERED => {
+            let e = unsafe { &*(event as *const MimiEventDataAlertAnswered) };
+            let tag = unsafe { c_text(e.userData as *const c_char) };
+            return HEARD.with(|h| h.borrow_mut().push(format!("alert {tag} {} {}", e.outcome, e.buttonIndex)));
+        }
+        MIMI_TYPE_EVENT_DATA_FILE_DIALOG_ANSWERED => {
+            let e = unsafe { &*(event as *const MimiEventDataFileDialogAnswered) };
+            let tag = unsafe { c_text(e.userData as *const c_char) };
+            let paths: Vec<String> = (0..e.pathCount as usize).map(|i| unsafe { c_text(*e.paths.add(i)) }).collect();
+            return HEARD.with(|h| h.borrow_mut().push(format!("files {tag} {} {paths:?}", e.outcome)));
+        }
+        MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED => {
+            let e = unsafe { &*(event as *const MimiEventDataRequestFinished) };
+            let (tag, why) = unsafe { (c_text(e.userData as *const c_char), c_text(e.message)) };
+            return HEARD.with(|h| h.borrow_mut().push(format!("finished {tag} {} {why:?}", e.outcome)));
+        }
+        MIMI_TYPE_EVENT_DATA_NOTIFICATION_ACTIVATED => {
+            let e = unsafe { &*(event as *const MimiEventDataNotificationActivated) };
+            return HEARD.with(|h| h.borrow_mut().push(format!("notification {}", unsafe { c_text(e.id) })));
+        }
         _ => return,
     };
     HEARD.with(|h| h.borrow_mut().push(heard.into()));
@@ -59,7 +85,8 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
 struct Instance(MimiInstance);
 
 impl Instance {
-    fn attach(ui: &Ui, enable: bool) -> Instance {
+    /// Made, then `before` runs on it, then it's attached.
+    fn attach_after(ui: &Ui, enable: bool, before: impl FnOnce(MimiInstance)) -> Instance {
         let mut count = 0;
         assert_eq!(
             unsafe { mimiEnumerateInstanceExtensionProperties(0, &mut count, std::ptr::null_mut()) },
@@ -96,8 +123,13 @@ impl Instance {
         };
         let mut instance = MimiInstance(0);
         assert_eq!(unsafe { mimiCreateInstance(&info, &mut instance) }, MIMI_SUCCESS);
+        before(instance);
         assert_eq!(host::attach(instance, ui), MIMI_SUCCESS);
         Instance(instance)
+    }
+
+    fn attach(ui: &Ui, enable: bool) -> Instance {
+        Instance::attach_after(ui, enable, |_| {})
     }
 }
 
@@ -1218,6 +1250,359 @@ async fn a_test_adds_a_row_to_the_selection(app: TestApp) {
     assert_eq!(mimiSetEnumProperty(list, MIMI_ENUM_PROPERTY_SELECTION_MODE, MIMI_SELECTION_MODE_SINGLE), MIMI_SUCCESS);
     app.settle().await;
     assert_eq!(perform(two, MIMI_A11Y_ACTION_ADD_TO_SELECTION_ROP), MIMI_ERROR_FEATURE_UNSUPPORTED);
+}
+
+/// A test's instance with the scripted services answers the app's dialogs,
+/// trash and launches, holds its clipboard, notifications, menu bar and
+/// tray, as the Rust test kit's do, and finds the windows it opened.
+#[mitsuami_test::test]
+async fn a_test_answers_what_the_app_asks_of_the_scripted_services(app: TestApp) {
+    use mitsuami_ffi_platform::testing::*;
+    let instance = Instance::attach_after(app.ui(), true, |instance| {
+        assert_eq!(mimiUseScriptedServicesROP(instance), MIMI_SUCCESS);
+    });
+    // Read as it starts: once it's ready, too late.
+    assert_eq!(mimiUseScriptedServicesROP(instance.0), MIMI_ERROR_CALL_ORDER_INVALID);
+    app.settle().await;
+    heard();
+    let take = |kind| {
+        let mut request = 0;
+        assert_eq!(unsafe { mimiTakeScriptedRequestROP(instance.0, kind, &mut request) }, MIMI_SUCCESS);
+        request
+    };
+    let info = |request| {
+        let mut info: MimiScriptedRequestInfoROP = unsafe { std::mem::zeroed() };
+        info.r#type = MIMI_TYPE_SCRIPTED_REQUEST_INFO_ROP;
+        assert_eq!(unsafe { mimiGetScriptedRequestInfoROP(instance.0, request, &mut info) }, MIMI_SUCCESS);
+        info
+    };
+    let strings = |count: u32, items: *const *const c_char| -> Vec<String> {
+        (0..count as usize).map(|i| unsafe { c_text(*items.add(i)) }).collect()
+    };
+
+    // The windows: the test's, then one the app opened itself.
+    let windows = || {
+        let mut count = 0;
+        assert_eq!(unsafe { mimiEnumerateWindowsROP(instance.0, 0, &mut count, std::ptr::null_mut()) }, MIMI_SUCCESS);
+        let mut found = vec![MimiNode::NULL; count as usize];
+        assert_eq!(unsafe { mimiEnumerateWindowsROP(instance.0, count, &mut count, found.as_mut_ptr()) }, MIMI_SUCCESS);
+        found
+    };
+    let test_window = MimiNode(app.window().raw());
+    app.settle().await;
+    let before = windows();
+    assert!(before.contains(&test_window), "{before:?}");
+    let about = MimiWindowCreateInfo {
+        r#type: MIMI_TYPE_WINDOW_CREATE_INFO,
+        next: std::ptr::null(),
+        flags: 0,
+        userData: std::ptr::null_mut(),
+        title: c"About".as_ptr(),
+        size: MimiExtent2Df { width: 300.0, height: 200.0 },
+        sizing: MIMI_WINDOW_SIZING_FIXED,
+    };
+    let mut window = MimiNode::NULL;
+    assert_eq!(unsafe { mimiCreateWindow(instance.0, &about, &mut window) }, MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(windows(), [before, vec![window]].concat());
+
+    // An alert, answered with its second button.
+    let buttons = [
+        MimiAlertButton {
+            r#type: MIMI_TYPE_ALERT_BUTTON,
+            next: std::ptr::null(),
+            title: c"Delete".as_ptr(),
+            destructive: MIMI_TRUE,
+        },
+        MimiAlertButton {
+            r#type: MIMI_TYPE_ALERT_BUTTON,
+            next: std::ptr::null(),
+            title: c"Cancel".as_ptr(),
+            destructive: MIMI_FALSE,
+        },
+    ];
+    let alert = MimiAlertInfo {
+        r#type: MIMI_TYPE_ALERT_INFO,
+        next: std::ptr::null(),
+        flags: 0,
+        window,
+        userData: c"delete".as_ptr() as *mut c_void,
+        title: c"Delete it?".as_ptr(),
+        message: c"It goes for good.".as_ptr(),
+        style: MIMI_ALERT_STYLE_WARNING,
+        buttonCount: 2,
+        buttons: buttons.as_ptr(),
+    };
+    assert_eq!(unsafe { mimiShowAlert(instance.0, &alert, std::ptr::null_mut()) }, MIMI_SUCCESS);
+    let mut count = 0;
+    assert_eq!(unsafe { mimiGetScriptedRequestCountROP(instance.0, &mut count) }, MIMI_SUCCESS);
+    assert_eq!(count, 1);
+    assert_eq!(take(MIMI_SCRIPTED_REQUEST_KIND_OPEN_FILE_ROP), 0);
+    let asked = take(MIMI_SCRIPTED_REQUEST_KIND_ALERT_ROP);
+    assert_ne!(asked, 0);
+    let shown = info(asked);
+    assert_eq!(shown.kind, MIMI_SCRIPTED_REQUEST_KIND_ALERT_ROP);
+    assert_eq!(shown.window, window);
+    assert_eq!(
+        unsafe { (c_text(shown.title), c_text(shown.message)) },
+        ("Delete it?".into(), "It goes for good.".into())
+    );
+    assert_eq!(strings(shown.buttonCount, shown.buttons), ["Delete", "Cancel"]);
+    assert_eq!((shown.style, shown.destructiveButton), (MIMI_ALERT_STYLE_WARNING, 0));
+    assert_eq!(unsafe { mimiAnswerSaveFileROP(instance.0, asked, std::ptr::null()) }, MIMI_ERROR_VALIDATION_FAILURE);
+    assert_eq!(mimiAnswerAlertROP(instance.0, asked, 2), MIMI_ERROR_VALIDATION_FAILURE);
+    assert_eq!(mimiAnswerAlertROP(instance.0, asked, 1), MIMI_SUCCESS);
+    assert_eq!(mimiAnswerAlertROP(instance.0, asked, 1), MIMI_ERROR_HANDLE_INVALID);
+    app.settle().await;
+    assert_eq!(heard(), ["alert delete 0 1"]);
+
+    // Open and save dialogs: two files chosen, then cancelled.
+    let extensions = [c"iso".as_ptr()];
+    let filters = [MimiFileFilter {
+        r#type: MIMI_TYPE_FILE_FILTER,
+        next: std::ptr::null(),
+        name: c"Discs".as_ptr(),
+        extensionCount: 1,
+        extensions: extensions.as_ptr(),
+    }];
+    let open = MimiOpenFileDialogInfo {
+        r#type: MIMI_TYPE_OPEN_FILE_DIALOG_INFO,
+        next: std::ptr::null(),
+        flags: MIMI_OPEN_FILE_DIALOG_MULTIPLE_BIT,
+        window: MimiNode::NULL,
+        userData: c"open".as_ptr() as *mut c_void,
+        title: c"Open".as_ptr(),
+        startFolder: c"/tmp".as_ptr(),
+        filterCount: 1,
+        filters: filters.as_ptr(),
+    };
+    assert_eq!(unsafe { mimiShowOpenFileDialog(instance.0, &open, std::ptr::null_mut()) }, MIMI_SUCCESS);
+    let asked = take(MIMI_SCRIPTED_REQUEST_KIND_OPEN_FILE_ROP);
+    let shown = info(asked);
+    assert_eq!(shown.flags, MIMI_SCRIPTED_REQUEST_MULTIPLE_BIT_ROP);
+    assert_eq!(unsafe { c_text(shown.startFolder) }, "/tmp");
+    assert_eq!(shown.filterCount, 1);
+    let filter = unsafe { &*shown.filters };
+    assert_eq!(unsafe { c_text(filter.name) }, "Discs");
+    assert_eq!(strings(filter.extensionCount, filter.extensions), ["iso"]);
+    let chosen = [c"/tmp/a.iso".as_ptr(), c"/tmp/b.iso".as_ptr()];
+    assert_eq!(unsafe { mimiAnswerOpenFileROP(instance.0, asked, 2, chosen.as_ptr()) }, MIMI_SUCCESS);
+    let save = MimiSaveFileDialogInfo {
+        r#type: MIMI_TYPE_SAVE_FILE_DIALOG_INFO,
+        next: std::ptr::null(),
+        flags: 0,
+        window: MimiNode::NULL,
+        userData: c"save".as_ptr() as *mut c_void,
+        title: std::ptr::null(),
+        name: c"Draft.md".as_ptr(),
+        startFolder: std::ptr::null(),
+        filterCount: 0,
+        filters: std::ptr::null(),
+    };
+    assert_eq!(unsafe { mimiShowSaveFileDialog(instance.0, &save, std::ptr::null_mut()) }, MIMI_SUCCESS);
+    let asked = take(MIMI_SCRIPTED_REQUEST_KIND_SAVE_FILE_ROP);
+    let shown = info(asked);
+    assert_eq!(unsafe { c_text(shown.defaultName) }, "Draft.md");
+    assert!(shown.title.is_null() && shown.startFolder.is_null() && shown.filterCount == 0);
+    assert_eq!(unsafe { mimiAnswerSaveFileROP(instance.0, asked, std::ptr::null()) }, MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(heard(), ["files open 0 [\"/tmp/a.iso\", \"/tmp/b.iso\"]", "files save 1 []"]);
+
+    // A trash that failed, and a link that opened.
+    let paths = [c"/tmp/Draft.md".as_ptr()];
+    let trash = MimiTrashInfo {
+        r#type: MIMI_TYPE_TRASH_INFO,
+        next: std::ptr::null(),
+        flags: 0,
+        window: MimiNode::NULL,
+        userData: c"trash".as_ptr() as *mut c_void,
+        pathCount: 1,
+        paths: paths.as_ptr(),
+    };
+    assert_eq!(unsafe { mimiMoveToTrash(instance.0, &trash, std::ptr::null_mut()) }, MIMI_SUCCESS);
+    let asked = take(MIMI_SCRIPTED_REQUEST_KIND_TRASH_ROP);
+    let shown = info(asked);
+    assert_eq!(strings(shown.pathCount, shown.paths), ["/tmp/Draft.md"]);
+    let failed =
+        unsafe { mimiAnswerScriptedRequestROP(instance.0, asked, MIMI_REQUEST_OUTCOME_FAILED, c"read-only".as_ptr()) };
+    assert_eq!(failed, MIMI_SUCCESS);
+    let link = MimiLaunchInfo {
+        r#type: MIMI_TYPE_LAUNCH_INFO,
+        next: std::ptr::null(),
+        flags: 0,
+        window: MimiNode::NULL,
+        userData: c"link".as_ptr() as *mut c_void,
+        targetType: MIMI_LAUNCH_TARGET_URL,
+        target: c"https://example.com".as_ptr(),
+    };
+    assert_eq!(unsafe { mimiLaunch(instance.0, &link, std::ptr::null_mut()) }, MIMI_SUCCESS);
+    let asked = take(MIMI_SCRIPTED_REQUEST_KIND_LAUNCH_ROP);
+    let shown = info(asked);
+    assert_eq!((unsafe { c_text(shown.url) }, shown.pathCount), ("https://example.com".into(), 0));
+    let done =
+        unsafe { mimiAnswerScriptedRequestROP(instance.0, asked, MIMI_REQUEST_OUTCOME_COMPLETED, std::ptr::null()) };
+    assert_eq!(done, MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(heard(), ["finished trash 3 \"read-only\"", "finished link 0 \"\""]);
+
+    // The clipboard: what another app copied, then what the app copies.
+    let clipboard = || {
+        let (mut has, mut count) = (MIMI_FALSE, 0);
+        let get = |has: &mut MimiBool32, capacity, count: &mut u32, text: *mut c_char| unsafe {
+            mimiGetScriptedClipboardTextROP(instance.0, has, capacity, count, text)
+        };
+        assert_eq!(get(&mut has, 0, &mut count, std::ptr::null_mut()), MIMI_SUCCESS);
+        let mut text = vec![0 as c_char; count as usize];
+        assert_eq!(get(&mut has, count, &mut count, text.as_mut_ptr()), MIMI_SUCCESS);
+        (has == MIMI_TRUE).then(|| unsafe { c_text(text.as_ptr()) })
+    };
+    assert_eq!(clipboard(), None);
+    assert_eq!(unsafe { mimiSetScriptedClipboardTextROP(instance.0, c"from elsewhere".as_ptr()) }, MIMI_SUCCESS);
+    assert_eq!(clipboard().as_deref(), Some("from elsewhere"));
+    assert_eq!(
+        unsafe { mimiSetClipboardText(instance.0, c"copied".as_ptr(), std::ptr::null_mut(), std::ptr::null_mut()) },
+        MIMI_SUCCESS
+    );
+    app.settle().await;
+    assert_eq!(clipboard().as_deref(), Some("copied"));
+    heard();
+
+    // Notifications: shown, clicked, then turned off.
+    let notify = |id: &CStr| MimiNotificationInfo {
+        r#type: MIMI_TYPE_NOTIFICATION_INFO,
+        next: std::ptr::null(),
+        flags: 0,
+        userData: c"notify".as_ptr() as *mut c_void,
+        id: id.as_ptr(),
+        title: c"Build finished".as_ptr(),
+        body: c"All green.".as_ptr(),
+    };
+    assert_eq!(unsafe { mimiShowNotification(instance.0, &notify(c"build-1"), std::ptr::null_mut()) }, MIMI_SUCCESS);
+    app.settle().await;
+    let mut count = 0;
+    assert_eq!(
+        unsafe { mimiEnumerateScriptedNotificationsROP(instance.0, 0, &mut count, std::ptr::null_mut()) },
+        MIMI_SUCCESS
+    );
+    assert_eq!(count, 1);
+    let mut showing: Vec<MimiScriptedNotificationROP> = (0..count)
+        .map(|_| MimiScriptedNotificationROP {
+            r#type: MIMI_TYPE_SCRIPTED_NOTIFICATION_ROP,
+            next: std::ptr::null_mut(),
+            id: std::ptr::null(),
+            title: std::ptr::null(),
+            body: std::ptr::null(),
+        })
+        .collect();
+    assert_eq!(
+        unsafe { mimiEnumerateScriptedNotificationsROP(instance.0, count, &mut count, showing.as_mut_ptr()) },
+        MIMI_SUCCESS
+    );
+    let n = &showing[0];
+    assert_eq!(
+        unsafe { (c_text(n.id), c_text(n.title), c_text(n.body)) },
+        ("build-1".into(), "Build finished".into(), "All green.".into())
+    );
+    assert_eq!(unsafe { mimiClickScriptedNotificationROP(instance.0, c"build-1".as_ptr()) }, MIMI_SUCCESS);
+    assert_eq!(
+        unsafe { mimiClickScriptedNotificationROP(instance.0, c"build-1".as_ptr()) },
+        MIMI_ERROR_FEATURE_UNSUPPORTED
+    );
+    app.settle().await;
+    assert_eq!(mimiSetScriptedNotificationOutcomeROP(instance.0, MIMI_REQUEST_OUTCOME_CANCELLED), MIMI_SUCCESS);
+    assert_eq!(unsafe { mimiShowNotification(instance.0, &notify(c"build-2"), std::ptr::null_mut()) }, MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(heard(), ["finished notify 0 \"\"", "notification build-1", "finished notify 1 \"\""]);
+
+    // The menu bar: an item chosen, a disabled one refused, one not there.
+    let bar = [
+        MimiMenuItem { kind: MIMI_MENU_ITEM_KIND_SUBMENU_BEGIN, ..menu_item(0, c"File") },
+        menu_item(5, c"Save"),
+        MimiMenuItem { disabled: MIMI_TRUE, ..menu_item(6, c"Close") },
+        MimiMenuItem { kind: MIMI_MENU_ITEM_KIND_SUBMENU_END, ..menu_item(0, c"") },
+    ];
+    assert_eq!(unsafe { mimiSetMenuBar(instance.0, MimiNode::NULL, 4, bar.as_ptr()) }, MIMI_SUCCESS);
+    app.settle().await;
+    let mut item = MimiScriptedMenuItemROP {
+        r#type: MIMI_TYPE_SCRIPTED_MENU_ITEM_ROP,
+        next: std::ptr::null_mut(),
+        flags: 0,
+        title: std::ptr::null(),
+    };
+    assert_eq!(
+        unsafe { mimiGetScriptedMenuItemROP(instance.0, MIMI_MENU_TARGET_MENU_BAR, 5, &mut item) },
+        MIMI_SUCCESS
+    );
+    assert_eq!((unsafe { c_text(item.title) }, item.flags), ("Save".into(), MIMI_SCRIPTED_MENU_ITEM_ENABLED_BIT_ROP));
+    assert_eq!(
+        unsafe { mimiGetScriptedMenuItemROP(instance.0, MIMI_MENU_TARGET_MENU_BAR, 6, &mut item) },
+        MIMI_SUCCESS
+    );
+    assert_eq!(item.flags, 0);
+    assert_eq!(mimiChooseMenuItemROP(instance.0, MIMI_MENU_TARGET_MENU_BAR, 5), MIMI_SUCCESS);
+    assert_eq!(mimiChooseMenuItemROP(instance.0, MIMI_MENU_TARGET_MENU_BAR, 6), MIMI_ERROR_CALL_ORDER_INVALID);
+    assert_eq!(mimiChooseMenuItemROP(instance.0, MIMI_MENU_TARGET_MENU_BAR, 9), MIMI_ERROR_FEATURE_UNSUPPORTED);
+    assert_eq!(mimiChooseMenuItemROP(instance.0, MIMI_MENU_TARGET_CONTEXT_MENU, 5), MIMI_ERROR_VALIDATION_FAILURE);
+    app.settle().await;
+    assert_eq!(heard(), [format!("menu {MIMI_MENU_TARGET_MENU_BAR} item 5")]);
+
+    // The tray: shown, an item chosen, its host gone.
+    let mut tray = MimiScriptedTrayROP {
+        r#type: MIMI_TYPE_SCRIPTED_TRAY_ROP,
+        next: std::ptr::null_mut(),
+        flags: 0,
+        title: std::ptr::null(),
+        tooltip: std::ptr::null(),
+    };
+    assert_eq!(unsafe { mimiGetScriptedTrayROP(instance.0, &mut tray) }, MIMI_SUCCESS);
+    assert_eq!(tray.flags, 0);
+    let items = [menu_item(7, c"Show")];
+    let info = MimiTrayInfo {
+        r#type: MIMI_TYPE_TRAY_INFO,
+        next: std::ptr::null(),
+        flags: 0,
+        title: c"Builds".as_ptr(),
+        iconName: c"folder".as_ptr(),
+        iconFile: std::ptr::null(),
+        tooltip: c"Your builds".as_ptr(),
+        itemCount: 1,
+        items: items.as_ptr(),
+        iconDataSize: 0,
+        iconData: std::ptr::null(),
+        darkIconFile: std::ptr::null(),
+        darkIconDataSize: 0,
+        darkIconData: std::ptr::null(),
+    };
+    assert_eq!(unsafe { mimiSetTray(instance.0, &info) }, MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(unsafe { mimiGetScriptedTrayROP(instance.0, &mut tray) }, MIMI_SUCCESS);
+    assert_eq!(tray.flags, MIMI_SCRIPTED_TRAY_SHOWN_BIT_ROP);
+    assert_eq!(unsafe { (c_text(tray.title), c_text(tray.tooltip)) }, ("Builds".into(), "Your builds".into()));
+    assert_eq!(mimiChooseMenuItemROP(instance.0, MIMI_MENU_TARGET_TRAY, 7), MIMI_SUCCESS);
+    assert_eq!(mimiSetScriptedTrayHostROP(instance.0, MIMI_FALSE), MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(heard(), [format!("menu {MIMI_MENU_TARGET_TRAY} item 7")]);
+    let mut shown = MIMI_TRUE;
+    assert_eq!(unsafe { mimiGetTrayShown(instance.0, &mut shown) }, MIMI_SUCCESS);
+    assert_eq!(shown, MIMI_FALSE);
+}
+
+/// Without the scripted services, their calls are refused: the platform's
+/// answer for itself.
+#[mitsuami_test::test]
+async fn the_scripted_services_are_asked_for(app: TestApp) {
+    use mitsuami_ffi_platform::testing::*;
+    let instance = Instance::attach(app.ui(), true);
+    let mut request = 0;
+    let refused = unsafe { mimiTakeScriptedRequestROP(instance.0, MIMI_SCRIPTED_REQUEST_KIND_ALERT_ROP, &mut request) };
+    assert_eq!(refused, MIMI_ERROR_CALL_ORDER_INVALID);
+    assert_eq!(mimiChooseMenuItemROP(instance.0, MIMI_MENU_TARGET_MENU_BAR, 1), MIMI_ERROR_CALL_ORDER_INVALID);
+    // The windows don't need them.
+    app.window();
+    app.settle().await;
+    let mut count = 0;
+    assert_eq!(unsafe { mimiEnumerateWindowsROP(instance.0, 0, &mut count, std::ptr::null_mut()) }, MIMI_SUCCESS);
+    assert!(count >= 1);
 }
 
 mitsuami_test::main!();

@@ -504,6 +504,7 @@ pub unsafe extern "C" fn mimiSetTray(instance: MimiInstance, trayInfo: *const Mi
         let icon_file = unsafe { paths::path(info.iconFile, "trayInfo.iconFile")? };
         let tooltip = unsafe { text(info.tooltip, "trayInfo.tooltip")? };
         let entries = unsafe { entries(info.items, info.itemCount, "trayInfo.items")? };
+        let kept = entries.clone();
         let menu = menu_of(MenuData { title: String::new(), entries }, TRAY_TARGET, None);
         let mut tray = mitsuami::core::services::TrayIcon::new(title).tooltip(tooltip).menu(menu);
         use mitsuami::core::AppIcon;
@@ -533,7 +534,12 @@ pub unsafe extern "C" fn mimiSetTray(instance: MimiInstance, trayInfo: *const Mi
         }
         let owner = Owner::new_root();
         owner.with(|| ui.set_tray(tray));
-        let old = STATE.with(|s| s.borrow_mut().as_mut().and_then(|s| s.tray.replace(owner)));
+        let old = STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            let s = s.as_mut()?;
+            s.tray_entries = kept;
+            s.tray.replace(owner)
+        });
         if let Some(old) = old {
             old.dispose();
         }
@@ -548,7 +554,13 @@ pub unsafe extern "C" fn mimiSetTray(instance: MimiInstance, trayInfo: *const Mi
 pub extern "C" fn mimiRemoveTray(instance: MimiInstance) -> MimiResult {
     api("mimiRemoveTray", &[("instance", instance.0)], || {
         nodes::instance_ui(instance)?;
-        if let Some(owner) = STATE.with(|s| s.borrow_mut().as_mut().and_then(|s| s.tray.take())) {
+        let taken = STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            let s = s.as_mut()?;
+            s.tray_entries.clear();
+            s.tray.take()
+        });
+        if let Some(owner) = taken {
             owner.dispose();
         }
         Ok(())
@@ -655,4 +667,46 @@ pub(crate) fn reports_size(ui: &Ui, id: NodeId, on: bool) {
     }
     // Now, as `use_size` starts from the size the node has.
     send(ui.frame(id).map(|f| f.size).unwrap_or(Size::ZERO));
+}
+
+/// The titles that lead to the item with the app's id `id` in `entries`:
+/// its submenus', then its own.
+fn path_to(entries: &[MenuEntry], id: u32) -> Option<Vec<String>> {
+    entries.iter().find_map(|entry| match entry {
+        MenuEntry::Item(item) if item.id == id => Some(vec![item.title.clone()]),
+        MenuEntry::Submenu(menu) => {
+            let mut path = path_to(&menu.entries, id)?;
+            path.insert(0, menu.title.clone());
+            Some(path)
+        }
+        _ => None,
+    })
+}
+
+/// The titles that lead to the item with the app's id `id` in its menu
+/// bars (`MIMI_MENU_TARGET_MENU_BAR`, the app's then its windows') or the
+/// tray's menu (`…_TRAY`), as the app set them: a menu's, its submenus',
+/// then the item's, as the Rust test kit chooses an item. The platform's
+/// items have ids of their own.
+pub(crate) fn menu_item_path(target: MimiMenuTarget, id: u32) -> Option<Vec<String>> {
+    STATE.with(|s| {
+        let s = s.borrow();
+        let s = s.as_ref()?;
+        match target {
+            MIMI_MENU_TARGET_TRAY => path_to(&s.tray_entries, id),
+            MIMI_MENU_TARGET_MENU_BAR => {
+                let mut bars: Vec<_> = s.menu_bars.iter().collect();
+                // The app's (0) first, as the Rust test kit looks.
+                bars.sort_by_key(|(window, _)| **window);
+                bars.into_iter().find_map(|(_, (_, menus))| {
+                    menus.get_untracked().into_iter().find_map(|menu| {
+                        let mut path = path_to(&menu.entries, id)?;
+                        path.insert(0, menu.title);
+                        Some(path)
+                    })
+                })
+            }
+            _ => None,
+        }
+    })
 }

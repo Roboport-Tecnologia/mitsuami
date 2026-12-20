@@ -524,6 +524,7 @@ pub unsafe extern "C" fn mimiCreateInstance(
                 timers: HashMap::new(),
                 observers: Vec::new(),
                 tray: None,
+                tray_entries: Vec::new(),
                 sizes: HashMap::new(),
                 menu_bars: HashMap::new(),
                 names: HashMap::new(),
@@ -863,6 +864,9 @@ pub fn attach(instance: MimiInstance, ui: &Ui) -> MimiResult {
                 "the instance is attached already: an instance drives one Ui, once",
             ));
         }
+        // What extensions asked of the `Ui` as it starts, before the app
+        // hears it's ready.
+        crate::extend::run_attaching(ui);
         // A run's end tells the plug-ins before the platform takes the
         // windows down (mitsuami-core's `on_ending`), so they hear it while
         // every node is whole; `events::end` would be after.
@@ -1000,6 +1004,7 @@ fn forget() {
     }
     rows::forget_all();
     drawn::forget_all();
+    crate::extend::forget_attaching();
     events::dispose_all_owned();
     surfaces::forget_all();
     requests::forget_all();
@@ -1010,6 +1015,11 @@ fn forget() {
         *shared = None;
         crate::set_live(0, None);
     }
+}
+
+/// Whether the instance has been attached to its `Ui`: it's ready.
+pub(crate) fn attached() -> bool {
+    STATE.with(|s| s.borrow().as_ref().is_some_and(|s| s.attached))
 }
 
 /// Whether the instance has started: its loop runs, or an embedded one

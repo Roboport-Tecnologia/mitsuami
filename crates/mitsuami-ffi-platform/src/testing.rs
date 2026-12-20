@@ -2,19 +2,32 @@
 //! assistive technology would: finding nodes by what assistive technology
 //! reads, reading what it reads of them, acting on them through it, input
 //! as the user gives it (keys, typing, scrolling, the pointer, files
-//! dragged in, rows dragged), and asking a window to close. For tests
-//! only: enable it in a test's instance, not an app's.
+//! dragged in, rows dragged), and asking a window to close; and, as the
+//! Rust test kit's, scripted platform services the test answers (dialogs,
+//! the clipboard, notifications, the menus and the tray). For tests only:
+//! enable it in a test's instance, not an app's.
 
 use mitsuami::core::UiCore;
-use std::ffi::{c_char, c_void};
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::ffi::{CString, c_char, c_void};
 
 use mitsuami::core::backend::SyntheticInput;
+use mitsuami::core::services::{AlertStyle, Launch, MenuCheck, MenuItemData, ServiceError};
 use mitsuami::core::{A11yAction, A11yNode, ActionError, Key, NodeId, Point, Role, RowDrop, WidgetKind};
 use mitsuami_ffi::extend::{self, Error, Extension};
 use mitsuami_ffi::{
-    MIMI_A11Y_ROLE_NONE, MIMI_ERROR_CALL_ORDER_INVALID, MIMI_ERROR_FEATURE_UNSUPPORTED, MIMI_ERROR_HANDLE_INVALID,
-    MIMI_ROW_DROP_AT_END, MIMI_ROW_DROP_BEFORE_ROW, MIMI_ROW_DROP_ONTO_ROW, MimiA11yRole, MimiBool32, MimiFlags64,
-    MimiNode, MimiRect2Df, MimiResult, MimiRowDrop, MimiRowKey, MimiShortcut, MimiStructureType,
+    MIMI_A11Y_ROLE_NONE, MIMI_ALERT_STYLE_CRITICAL, MIMI_ALERT_STYLE_INFO, MIMI_ALERT_STYLE_WARNING,
+    MIMI_ERROR_CALL_ORDER_INVALID, MIMI_ERROR_FEATURE_UNSUPPORTED, MIMI_ERROR_HANDLE_INVALID,
+    MIMI_ERROR_SIZE_INSUFFICIENT, MIMI_ERROR_VALIDATION_FAILURE, MIMI_FALSE, MIMI_MENU_TARGET_MENU_BAR,
+    MIMI_MENU_TARGET_TRAY, MIMI_REQUEST_OUTCOME_CANCELLED, MIMI_REQUEST_OUTCOME_COMPLETED, MIMI_REQUEST_OUTCOME_FAILED,
+    MIMI_REQUEST_OUTCOME_UNAVAILABLE, MIMI_ROW_DROP_AT_END, MIMI_ROW_DROP_BEFORE_ROW, MIMI_ROW_DROP_ONTO_ROW,
+    MIMI_TRUE, MIMI_TYPE_FILE_FILTER, MimiA11yRole, MimiAlertStyle, MimiBool32, MimiFileFilter, MimiFlags64,
+    MimiInstance, MimiMenuTarget, MimiNode, MimiRect2Df, MimiRequestOutcome, MimiResult, MimiRowDrop, MimiRowKey,
+    MimiShortcut, MimiStructureType,
+};
+use mitsuami_headless::{
+    FakeServices, FakeServicesHandle, PendingAlert, PendingLaunch, PendingOpen, PendingSave, PendingTrash,
 };
 
 pub static EXTENSION: Extension = Extension {
@@ -37,6 +50,24 @@ pub static EXTENSION: Extension = Extension {
         mitsuami_ffi::function!(mimiDoubleClickROP),
         mitsuami_ffi::function!(mimiDragFilesROP),
         mitsuami_ffi::function!(mimiMoveRowsROP),
+        mitsuami_ffi::function!(mimiEnumerateWindowsROP),
+        mitsuami_ffi::function!(mimiUseScriptedServicesROP),
+        mitsuami_ffi::function!(mimiGetScriptedRequestCountROP),
+        mitsuami_ffi::function!(mimiTakeScriptedRequestROP),
+        mitsuami_ffi::function!(mimiGetScriptedRequestInfoROP),
+        mitsuami_ffi::function!(mimiAnswerAlertROP),
+        mitsuami_ffi::function!(mimiAnswerOpenFileROP),
+        mitsuami_ffi::function!(mimiAnswerSaveFileROP),
+        mitsuami_ffi::function!(mimiAnswerScriptedRequestROP),
+        mitsuami_ffi::function!(mimiGetScriptedClipboardTextROP),
+        mitsuami_ffi::function!(mimiSetScriptedClipboardTextROP),
+        mitsuami_ffi::function!(mimiEnumerateScriptedNotificationsROP),
+        mitsuami_ffi::function!(mimiClickScriptedNotificationROP),
+        mitsuami_ffi::function!(mimiSetScriptedNotificationOutcomeROP),
+        mitsuami_ffi::function!(mimiChooseMenuItemROP),
+        mitsuami_ffi::function!(mimiGetScriptedMenuItemROP),
+        mitsuami_ffi::function!(mimiGetScriptedTrayROP),
+        mitsuami_ffi::function!(mimiSetScriptedTrayHostROP),
     ],
     kinds: &[],
 };
@@ -699,5 +730,856 @@ pub unsafe extern "C" fn mimiMoveRowsROP(
             }
         };
         synthesize(node, SyntheticInput::MoveRows { rows, to })
+    })
+}
+
+/// Every open window, oldest first, by the two-call idiom: the app's own,
+/// and those it opened itself (a dialog, an About window). The Rust test
+/// kit's `window_titled` finds one among them by its title
+/// (`mimiGetA11yTextROP`'s name).
+///
+/// # Safety
+/// `windowCountOutput` is valid for a write; `windows` holds
+/// `windowCapacityInput` handles.
+///
+/// @errors HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID FUNCTION_UNSUPPORTED SIZE_INSUFFICIENT
+/// @param windows optional len=windowCapacityInput
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiEnumerateWindowsROP(
+    instance: MimiInstance,
+    windowCapacityInput: u32,
+    windowCountOutput: *mut u32,
+    windows: *mut MimiNode,
+) -> MimiResult {
+    extend::extension_api(&EXTENSION, "mimiEnumerateWindowsROP", &[("instance", instance.0)], || {
+        let ui = extend::instance_ui(instance)?;
+        let found: Vec<MimiNode> = ui.core().windows().into_iter().map(|w| MimiNode(w.raw())).collect();
+        unsafe { extend::write_array(&found, windowCapacityInput, windowCountOutput, windows) }
+    })
+}
+
+pub const MIMI_TYPE_SCRIPTED_REQUEST_INFO_ROP: MimiStructureType = 1000011003;
+pub const MIMI_TYPE_SCRIPTED_NOTIFICATION_ROP: MimiStructureType = 1000011004;
+pub const MIMI_TYPE_SCRIPTED_MENU_ITEM_ROP: MimiStructureType = 1000011005;
+pub const MIMI_TYPE_SCRIPTED_TRAY_ROP: MimiStructureType = 1000011006;
+
+/// A request the app made of the scripted services that the test took
+/// (`mimiTakeScriptedRequestROP`), until it answers it: 0 is none.
+pub type MimiScriptedRequestROP = u64;
+
+/// What a scripted request asks for.
+pub type MimiScriptedRequestKindROP = i32;
+/// An alert (`mimiShowAlert`): answered with the button chosen.
+pub const MIMI_SCRIPTED_REQUEST_KIND_ALERT_ROP: MimiScriptedRequestKindROP = 1000011451;
+/// An open dialog: answered with the paths chosen, or none.
+pub const MIMI_SCRIPTED_REQUEST_KIND_OPEN_FILE_ROP: MimiScriptedRequestKindROP = 1000011452;
+/// A save dialog: answered with the path chosen, or none.
+pub const MIMI_SCRIPTED_REQUEST_KIND_SAVE_FILE_ROP: MimiScriptedRequestKindROP = 1000011453;
+/// Items to move to the trash. Nothing has been moved: the test does what
+/// it wants the platform to have done, then answers.
+pub const MIMI_SCRIPTED_REQUEST_KIND_TRASH_ROP: MimiScriptedRequestKindROP = 1000011454;
+/// A file, folder or URL to open in another app.
+pub const MIMI_SCRIPTED_REQUEST_KIND_LAUNCH_ROP: MimiScriptedRequestKindROP = 1000011455;
+
+pub type MimiScriptedRequestFlagsROP = MimiFlags64;
+/// An open dialog that takes several items.
+pub const MIMI_SCRIPTED_REQUEST_MULTIPLE_BIT_ROP: MimiScriptedRequestFlagsROP = 0x1;
+/// An open dialog that chooses folders, not files.
+pub const MIMI_SCRIPTED_REQUEST_DIRECTORIES_BIT_ROP: MimiScriptedRequestFlagsROP = 0x2;
+
+/// What a scripted request asks, as the app asked it. Its texts and arrays
+/// live until the request is answered or the instance ends.
+///
+/// @returnedonly
+#[repr(C)]
+pub struct MimiScriptedRequestInfoROP {
+    pub r#type: MimiStructureType,
+    pub next: *mut c_void,
+    pub kind: MimiScriptedRequestKindROP,
+    pub flags: MimiScriptedRequestFlagsROP,
+    /// The window it shows on; `MIMI_NULL_HANDLE`: none named.
+    pub window: MimiNode,
+    /// An alert's or a dialog's title; NULL: none.
+    pub title: *const c_char,
+    /// An alert's message; NULL: none.
+    pub message: *const c_char,
+    /// An alert's style.
+    pub style: MimiAlertStyle,
+    pub buttonCount: u32,
+    /// An alert's buttons, as it shows them (its default one when it gave
+    /// none), first the default.
+    ///
+    /// @len buttonCount
+    pub buttons: *const *const c_char,
+    /// An alert's destructive button's index; -1: none.
+    pub destructiveButton: i32,
+    pub filterCount: u32,
+    /// A dialog's filters.
+    ///
+    /// @len filterCount
+    pub filters: *const MimiFileFilter,
+    /// A save dialog's suggested name; NULL: none.
+    pub defaultName: *const c_char,
+    /// The folder a dialog opens in; NULL: the platform's choice.
+    ///
+    /// @path
+    pub startFolder: *const c_char,
+    pub pathCount: u32,
+    /// A trash's items, or the one path a launch opens.
+    ///
+    /// @len pathCount
+    /// @path
+    pub paths: *const *const c_char,
+    /// The URL a launch opens; NULL: it opens a path.
+    pub url: *const c_char,
+}
+
+pub type MimiScriptedMenuItemFlagsROP = MimiFlags64;
+pub const MIMI_SCRIPTED_MENU_ITEM_ENABLED_BIT_ROP: MimiScriptedMenuItemFlagsROP = 0x1;
+/// It shows a check mark, alone or as one of a group of radio items:
+/// `CHECKED` says if it's checked.
+pub const MIMI_SCRIPTED_MENU_ITEM_CHECKABLE_BIT_ROP: MimiScriptedMenuItemFlagsROP = 0x2;
+pub const MIMI_SCRIPTED_MENU_ITEM_CHECKED_BIT_ROP: MimiScriptedMenuItemFlagsROP = 0x4;
+/// One of a group of radio items.
+pub const MIMI_SCRIPTED_MENU_ITEM_RADIO_BIT_ROP: MimiScriptedMenuItemFlagsROP = 0x8;
+
+/// A menu bar's or the tray's item, as the scripted services hold it. Its
+/// title lives until the next `mimiGetScriptedMenuItemROP`.
+///
+/// @returnedonly
+#[repr(C)]
+pub struct MimiScriptedMenuItemROP {
+    pub r#type: MimiStructureType,
+    pub next: *mut c_void,
+    pub flags: MimiScriptedMenuItemFlagsROP,
+    pub title: *const c_char,
+}
+
+/// A notification showing. Its texts live until the next
+/// `mimiEnumerateScriptedNotificationsROP`.
+///
+/// @returnedonly
+#[repr(C)]
+pub struct MimiScriptedNotificationROP {
+    pub r#type: MimiStructureType,
+    pub next: *mut c_void,
+    /// What names it: the app's, or the one the core gave it.
+    pub id: *const c_char,
+    pub title: *const c_char,
+    /// NULL: none.
+    pub body: *const c_char,
+}
+
+pub type MimiScriptedTrayFlagsROP = MimiFlags64;
+/// The app shows a tray icon.
+pub const MIMI_SCRIPTED_TRAY_SHOWN_BIT_ROP: MimiScriptedTrayFlagsROP = 0x1;
+
+/// The tray icon the app shows, as the scripted services hold it. Its texts
+/// live until the next `mimiGetScriptedTrayROP`; NULL with none.
+///
+/// @returnedonly
+#[repr(C)]
+pub struct MimiScriptedTrayROP {
+    pub r#type: MimiStructureType,
+    pub next: *mut c_void,
+    pub flags: MimiScriptedTrayFlagsROP,
+    pub title: *const c_char,
+    /// Empty: none.
+    pub tooltip: *const c_char,
+}
+
+/// A request taken, waiting for the test's answer, and what its info
+/// points to.
+enum Taken {
+    Alert(PendingAlert),
+    Open(PendingOpen),
+    Save(PendingSave),
+    Trash(PendingTrash),
+    Launch(PendingLaunch),
+}
+
+/// What a request's info points to, kept until it's answered.
+#[derive(Default)]
+struct InfoMemory {
+    strings: Vec<CString>,
+    buttons: Vec<*const c_char>,
+    filters: Vec<MimiFileFilter>,
+    extensions: Vec<Vec<*const c_char>>,
+    paths: Vec<*const c_char>,
+}
+
+/// The scripted services of the instance that asked for them.
+struct Scripted {
+    instance: u64,
+    handle: FakeServicesHandle,
+    next: u64,
+    taken: BTreeMap<u64, (Taken, InfoMemory)>,
+    /// What the last calls that give texts point to.
+    notifications: Vec<[Option<CString>; 3]>,
+    item: Option<CString>,
+    tray: Option<[CString; 2]>,
+}
+
+thread_local! {
+    static SCRIPTED: RefCell<Option<Scripted>> = const { RefCell::new(None) };
+}
+
+/// Runs `f` on `instance`'s scripted services: an error if it didn't ask
+/// for them.
+fn scripted<R>(instance: MimiInstance, f: impl FnOnce(&mut Scripted) -> extend::Result<R>) -> extend::Result<R> {
+    extend::instance_ui(instance)?;
+    SCRIPTED.with(|s| match s.borrow_mut().as_mut().filter(|s| s.instance == instance.0) {
+        Some(scripted) => f(scripted),
+        None => Err(Error::new(
+            MIMI_ERROR_CALL_ORDER_INVALID,
+            "not-scripted",
+            "the instance's services are the platform's: call mimiUseScriptedServicesROP before it's ready",
+        )),
+    })
+}
+
+/// Gives the instance the Rust test kit's scripted platform services from
+/// its start: no real dialog, clipboard, notification, trash, launch, app
+/// menu or tray. What the app asks of them waits for the test's answer
+/// (`mimiTakeScriptedRequestROP`), as every Rust test's do. Call it before
+/// `INSTANCE_READY` (before `mimiRunInstance`, or an embedded instance's
+/// first turn): the app's first calls already reach them.
+///
+/// @errors HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID FUNCTION_UNSUPPORTED
+#[unsafe(no_mangle)]
+pub extern "C" fn mimiUseScriptedServicesROP(instance: MimiInstance) -> MimiResult {
+    extend::extension_api(&EXTENSION, "mimiUseScriptedServicesROP", &[("instance", instance.0)], || {
+        extend::when_attached(instance, "mimiUseScriptedServicesROP", move |ui| {
+            let (services, handle) = FakeServices::new();
+            ui.core().set_services(Box::new(services));
+            let scripted = Scripted {
+                instance: instance.0,
+                handle,
+                next: 1,
+                taken: BTreeMap::new(),
+                notifications: Vec::new(),
+                item: None,
+                tray: None,
+            };
+            SCRIPTED.with(|s| *s.borrow_mut() = Some(scripted));
+            // What waits is let go of with the run, cancelled.
+            ui.core().on_ending(|| drop(SCRIPTED.with(|s| s.borrow_mut().take())));
+        })
+    })
+}
+
+/// How many requests wait to be taken, of any kind.
+///
+/// # Safety
+/// `count` is valid for a write.
+///
+/// @errors HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID FUNCTION_UNSUPPORTED
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiGetScriptedRequestCountROP(instance: MimiInstance, count: *mut u32) -> MimiResult {
+    extend::extension_api(&EXTENSION, "mimiGetScriptedRequestCountROP", &[("instance", instance.0)], || {
+        let count = unsafe { extend::out_ref(count, "count")? };
+        *count = scripted(instance, |s| Ok(s.handle.pending_requests() as u32))?;
+        Ok(())
+    })
+}
+
+/// Takes the oldest request of `kind` still waiting: `*request` is it, or 0
+/// when none is. It waits for the test's answer (`mimiAnswerAlertROP` and
+/// the others); one never answered is cancelled as the instance ends.
+///
+/// # Safety
+/// `request` is valid for a write.
+///
+/// @errors HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID FUNCTION_UNSUPPORTED
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiTakeScriptedRequestROP(
+    instance: MimiInstance,
+    kind: MimiScriptedRequestKindROP,
+    request: *mut MimiScriptedRequestROP,
+) -> MimiResult {
+    extend::extension_api(&EXTENSION, "mimiTakeScriptedRequestROP", &[("instance", instance.0)], || {
+        let request = unsafe { extend::out_ref(request, "request")? };
+        *request = scripted(instance, |s| {
+            let taken = match kind {
+                MIMI_SCRIPTED_REQUEST_KIND_ALERT_ROP => s.handle.take_alert().map(Taken::Alert),
+                MIMI_SCRIPTED_REQUEST_KIND_OPEN_FILE_ROP => s.handle.take_open_file().map(Taken::Open),
+                MIMI_SCRIPTED_REQUEST_KIND_SAVE_FILE_ROP => s.handle.take_save_file().map(Taken::Save),
+                MIMI_SCRIPTED_REQUEST_KIND_TRASH_ROP => s.handle.take_trash().map(Taken::Trash),
+                MIMI_SCRIPTED_REQUEST_KIND_LAUNCH_ROP => s.handle.take_launch().map(Taken::Launch),
+                other => {
+                    return Err(Error::of(
+                        "kind",
+                        "enum",
+                        format!("kind is {other}, which isn't a MimiScriptedRequestKindROP"),
+                    ));
+                }
+            };
+            Ok(taken.map_or(0, |taken| {
+                let id = s.next;
+                s.next += 1;
+                s.taken.insert(id, (taken, InfoMemory::default()));
+                id
+            }))
+        })?;
+        Ok(())
+    })
+}
+
+fn c_text(text: &str) -> CString {
+    CString::new(text.replace('\0', "")).unwrap_or_default()
+}
+
+/// The request `request` names: an error if it isn't one waiting.
+fn taken(s: &mut Scripted, request: MimiScriptedRequestROP) -> extend::Result<&mut (Taken, InfoMemory)> {
+    s.taken.get_mut(&request).ok_or_else(|| {
+        Error::new(MIMI_ERROR_HANDLE_INVALID, "request", format!("request {request} isn't one taken and unanswered"))
+    })
+}
+
+/// What a request the test took asks, as the app asked it.
+///
+/// # Safety
+/// `info` points to a `MimiScriptedRequestInfoROP`, valid for a write.
+///
+/// @errors HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID FUNCTION_UNSUPPORTED
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiGetScriptedRequestInfoROP(
+    instance: MimiInstance,
+    request: MimiScriptedRequestROP,
+    info: *mut MimiScriptedRequestInfoROP,
+) -> MimiResult {
+    extend::extension_api(&EXTENSION, "mimiGetScriptedRequestInfoROP", &[("instance", instance.0)], || {
+        let info = unsafe { crate::out_struct(info, "info", MIMI_TYPE_SCRIPTED_REQUEST_INFO_ROP)? };
+        scripted(instance, |s| {
+            let (taken, memory) = taken(s, request)?;
+            *memory = InfoMemory::default();
+            let mut keep = |text: CString| {
+                let ptr = text.as_ptr();
+                memory.strings.push(text);
+                ptr
+            };
+            let mut out = MimiScriptedRequestInfoROP {
+                r#type: MIMI_TYPE_SCRIPTED_REQUEST_INFO_ROP,
+                next: info.next,
+                kind: 0,
+                flags: 0,
+                window: MimiNode::NULL,
+                title: std::ptr::null(),
+                message: std::ptr::null(),
+                style: MIMI_ALERT_STYLE_INFO,
+                buttonCount: 0,
+                buttons: std::ptr::null(),
+                destructiveButton: -1,
+                filterCount: 0,
+                filters: std::ptr::null(),
+                defaultName: std::ptr::null(),
+                startFolder: std::ptr::null(),
+                pathCount: 0,
+                paths: std::ptr::null(),
+                url: std::ptr::null(),
+            };
+            let (window, filters) = match taken {
+                Taken::Alert(alert) => {
+                    let a = &alert.request;
+                    out.kind = MIMI_SCRIPTED_REQUEST_KIND_ALERT_ROP;
+                    out.title = keep(c_text(&a.title));
+                    out.message = a.message.as_deref().map_or(std::ptr::null(), |m| keep(c_text(m)));
+                    out.style = match a.style {
+                        AlertStyle::Info => MIMI_ALERT_STYLE_INFO,
+                        AlertStyle::Warning => MIMI_ALERT_STYLE_WARNING,
+                        AlertStyle::Critical => MIMI_ALERT_STYLE_CRITICAL,
+                    };
+                    let buttons: Vec<*const c_char> = a.effective_buttons().iter().map(|b| keep(c_text(b))).collect();
+                    out.destructiveButton = a.destructive.map_or(-1, |d| d as i32);
+                    memory.buttons = buttons;
+                    (alert.parent, Vec::new())
+                }
+                Taken::Open(open) => {
+                    let o = &open.request;
+                    out.kind = MIMI_SCRIPTED_REQUEST_KIND_OPEN_FILE_ROP;
+                    out.flags = if o.multiple { MIMI_SCRIPTED_REQUEST_MULTIPLE_BIT_ROP } else { 0 }
+                        | if o.directories { MIMI_SCRIPTED_REQUEST_DIRECTORIES_BIT_ROP } else { 0 };
+                    out.title = o.title.as_deref().map_or(std::ptr::null(), |t| keep(c_text(t)));
+                    out.startFolder = o.start_folder.as_deref().map_or(std::ptr::null(), |f| keep(extend::c_path(f)));
+                    (open.parent, o.filters.clone())
+                }
+                Taken::Save(save) => {
+                    let o = &save.request;
+                    out.kind = MIMI_SCRIPTED_REQUEST_KIND_SAVE_FILE_ROP;
+                    out.title = o.title.as_deref().map_or(std::ptr::null(), |t| keep(c_text(t)));
+                    out.defaultName = o.default_name.as_deref().map_or(std::ptr::null(), |n| keep(c_text(n)));
+                    out.startFolder = o.start_folder.as_deref().map_or(std::ptr::null(), |f| keep(extend::c_path(f)));
+                    (save.parent, o.filters.clone())
+                }
+                Taken::Trash(trash) => {
+                    out.kind = MIMI_SCRIPTED_REQUEST_KIND_TRASH_ROP;
+                    let paths: Vec<*const c_char> = trash.request.iter().map(|p| keep(extend::c_path(p))).collect();
+                    memory.paths = paths;
+                    (trash.parent, Vec::new())
+                }
+                Taken::Launch(launch) => {
+                    out.kind = MIMI_SCRIPTED_REQUEST_KIND_LAUNCH_ROP;
+                    match &launch.request {
+                        Launch::Path(path) => {
+                            let path = keep(extend::c_path(path));
+                            memory.paths = vec![path];
+                        }
+                        Launch::Url(url) => out.url = keep(c_text(url)),
+                    }
+                    (launch.parent, Vec::new())
+                }
+            };
+            out.window = window.map_or(MimiNode::NULL, |w| MimiNode(w.raw()));
+            for filter in &filters {
+                let name = keep(c_text(&filter.name));
+                let extensions: Vec<*const c_char> = filter.extensions.iter().map(|e| keep(c_text(e))).collect();
+                memory.filters.push(MimiFileFilter {
+                    r#type: MIMI_TYPE_FILE_FILTER,
+                    next: std::ptr::null(),
+                    name,
+                    extensionCount: extensions.len() as u32,
+                    extensions: extensions.as_ptr(),
+                });
+                memory.extensions.push(extensions);
+            }
+            out.buttonCount = memory.buttons.len() as u32;
+            out.buttons = if memory.buttons.is_empty() { std::ptr::null() } else { memory.buttons.as_ptr() };
+            out.filterCount = memory.filters.len() as u32;
+            out.filters = if memory.filters.is_empty() { std::ptr::null() } else { memory.filters.as_ptr() };
+            out.pathCount = memory.paths.len() as u32;
+            out.paths = if memory.paths.is_empty() { std::ptr::null() } else { memory.paths.as_ptr() };
+            *info = out;
+            Ok(())
+        })
+    })
+}
+
+/// Takes the request out to answer it, if it's of the kind `pick` takes.
+fn answer(
+    instance: MimiInstance,
+    request: MimiScriptedRequestROP,
+    what: &str,
+    pick: impl FnOnce(Taken) -> std::result::Result<Box<dyn FnOnce()>, (Box<Taken>, String)>,
+) -> extend::Result<()> {
+    let respond = scripted(instance, |s| {
+        taken(s, request)?;
+        let (taken, memory) = s.taken.remove(&request).expect("checked");
+        match pick(taken) {
+            Ok(respond) => Ok(respond),
+            Err((taken, why)) => {
+                s.taken.insert(request, (*taken, memory));
+                Err(Error::new(MIMI_ERROR_VALIDATION_FAILURE, "kind", format!("{what}: {why}")))
+            }
+        }
+    })?;
+    // Outside the borrow: the app's answer may ask the services again.
+    respond();
+    Ok(())
+}
+
+/// Answers an alert as the user would: `button` is the index of the one
+/// chosen, among those `mimiGetScriptedRequestInfoROP` gives.
+///
+/// @errors HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID FUNCTION_UNSUPPORTED VALIDATION_FAILURE
+#[unsafe(no_mangle)]
+pub extern "C" fn mimiAnswerAlertROP(
+    instance: MimiInstance,
+    request: MimiScriptedRequestROP,
+    button: u32,
+) -> MimiResult {
+    extend::extension_api(&EXTENSION, "mimiAnswerAlertROP", &[("instance", instance.0)], || {
+        answer(instance, request, "mimiAnswerAlertROP", |taken| match taken {
+            Taken::Alert(alert) if (button as usize) < alert.request.effective_buttons().len() => {
+                Ok(Box::new(move || alert.respond(button as usize)))
+            }
+            Taken::Alert(alert) => {
+                let count = alert.request.effective_buttons().len();
+                Err((Box::new(Taken::Alert(alert)), format!("button is {button}, but the alert has {count}")))
+            }
+            other => Err((Box::new(other), "the request isn't an alert".to_owned())),
+        })
+    })
+}
+
+/// Answers an open dialog as the user would: with the `pathCount` items
+/// chosen, or cancelled with none. More than one only where it takes
+/// several.
+///
+/// # Safety
+/// `paths` holds `pathCount` NUL-terminated paths, in the platform's own
+/// encoding.
+///
+/// @errors HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID FUNCTION_UNSUPPORTED VALIDATION_FAILURE
+/// @param paths len=pathCount path
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiAnswerOpenFileROP(
+    instance: MimiInstance,
+    request: MimiScriptedRequestROP,
+    pathCount: u32,
+    paths: *const *const c_char,
+) -> MimiResult {
+    extend::extension_api(&EXTENSION, "mimiAnswerOpenFileROP", &[("instance", instance.0)], || {
+        let given = unsafe { extend::array(paths, pathCount, "paths")? };
+        let chosen = given
+            .iter()
+            .enumerate()
+            .map(|(i, p)| unsafe { extend::path(*p, &format!("paths[{i}]")) })
+            .collect::<extend::Result<Vec<_>>>()?;
+        answer(instance, request, "mimiAnswerOpenFileROP", |taken| match taken {
+            Taken::Open(open) if chosen.len() > 1 && !open.request.multiple => {
+                Err((Box::new(Taken::Open(open)), format!("{} paths, but the dialog takes one", chosen.len())))
+            }
+            Taken::Open(open) => {
+                let answer = (!chosen.is_empty()).then_some(chosen);
+                Ok(Box::new(move || open.respond(answer)))
+            }
+            other => Err((Box::new(other), "the request isn't an open dialog".to_owned())),
+        })
+    })
+}
+
+/// Answers a save dialog as the user would: with the path chosen, or
+/// cancelled with NULL.
+///
+/// # Safety
+/// `path` is NULL or a NUL-terminated path, in the platform's own encoding.
+///
+/// @errors HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID FUNCTION_UNSUPPORTED VALIDATION_FAILURE
+/// @param path optional path
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiAnswerSaveFileROP(
+    instance: MimiInstance,
+    request: MimiScriptedRequestROP,
+    path: *const c_char,
+) -> MimiResult {
+    extend::extension_api(&EXTENSION, "mimiAnswerSaveFileROP", &[("instance", instance.0)], || {
+        let chosen = (!path.is_null()).then(|| unsafe { extend::path(path, "path") }).transpose()?;
+        answer(instance, request, "mimiAnswerSaveFileROP", |taken| match taken {
+            Taken::Save(save) => Ok(Box::new(move || save.respond(chosen))),
+            other => Err((Box::new(other), "the request isn't a save dialog".to_owned())),
+        })
+    })
+}
+
+/// What a request's outcome is as a service's answer.
+fn outcome(outcome: MimiRequestOutcome, message: *const c_char) -> extend::Result<Result<(), ServiceError>> {
+    match outcome {
+        MIMI_REQUEST_OUTCOME_COMPLETED => Ok(Ok(())),
+        MIMI_REQUEST_OUTCOME_CANCELLED => Ok(Err(ServiceError::Cancelled)),
+        MIMI_REQUEST_OUTCOME_UNAVAILABLE => Ok(Err(ServiceError::Unavailable)),
+        MIMI_REQUEST_OUTCOME_FAILED => {
+            let why = if message.is_null() { String::new() } else { unsafe { extend::text(message, "message")? } };
+            Ok(Err(ServiceError::Failed(why)))
+        }
+        other => Err(Error::of("outcome", "enum", format!("outcome is {other}, which isn't a MimiRequestOutcome"))),
+    }
+}
+
+/// Answers a trash or a launch as the platform would: done
+/// (`MIMI_REQUEST_OUTCOME_COMPLETED`), the user said no, unavailable, or
+/// failed with `message` saying why.
+///
+/// # Safety
+/// `message` is NULL or a NUL-terminated string.
+///
+/// @errors HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID FUNCTION_UNSUPPORTED VALIDATION_FAILURE
+/// @param message optional
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiAnswerScriptedRequestROP(
+    instance: MimiInstance,
+    request: MimiScriptedRequestROP,
+    outcome: MimiRequestOutcome,
+    message: *const c_char,
+) -> MimiResult {
+    extend::extension_api(&EXTENSION, "mimiAnswerScriptedRequestROP", &[("instance", instance.0)], || {
+        let result = self::outcome(outcome, message)?;
+        answer(instance, request, "mimiAnswerScriptedRequestROP", |taken| match taken {
+            Taken::Trash(trash) => Ok(Box::new(move || trash.respond(result))),
+            Taken::Launch(launch) => Ok(Box::new(move || launch.respond(result))),
+            other => {
+                Err((Box::new(other), "the request isn't a trash or a launch: answer it with its own call".to_owned()))
+            }
+        })
+    })
+}
+
+/// The scripted clipboard's text, by the two-call idiom: `*hasText` says
+/// whether it holds any.
+///
+/// # Safety
+/// `hasText` and `textCountOutput` are valid for a write; `text` holds
+/// `textCapacityInput` bytes.
+///
+/// @errors HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID FUNCTION_UNSUPPORTED SIZE_INSUFFICIENT
+/// @param text optional len=textCapacityInput
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiGetScriptedClipboardTextROP(
+    instance: MimiInstance,
+    hasText: *mut MimiBool32,
+    textCapacityInput: u32,
+    textCountOutput: *mut u32,
+    text: *mut c_char,
+) -> MimiResult {
+    extend::extension_api(&EXTENSION, "mimiGetScriptedClipboardTextROP", &[("instance", instance.0)], || {
+        let has = unsafe { extend::out_ref(hasText, "hasText")? };
+        let held = scripted(instance, |s| Ok(s.handle.clipboard()))?;
+        *has = if held.is_some() { MIMI_TRUE } else { MIMI_FALSE };
+        unsafe { extend::write_string(&held.unwrap_or_default(), textCapacityInput, textCountOutput, text) }
+    })
+}
+
+/// Puts text on the scripted clipboard, as another app copying it would.
+///
+/// # Safety
+/// `text` is a NUL-terminated string.
+///
+/// @errors HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID FUNCTION_UNSUPPORTED
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiSetScriptedClipboardTextROP(instance: MimiInstance, text: *const c_char) -> MimiResult {
+    extend::extension_api(&EXTENSION, "mimiSetScriptedClipboardTextROP", &[("instance", instance.0)], || {
+        let text = unsafe { extend::text(text, "text")? };
+        scripted(instance, |s| {
+            s.handle.set_clipboard(&text);
+            Ok(())
+        })
+    })
+}
+
+/// The notifications showing, oldest first, by the two-call idiom: those
+/// withdrawn or clicked are gone, and one replaced by another with its id
+/// is where it was, with the new text.
+///
+/// # Safety
+/// `notificationCountOutput` is valid for a write; `notifications` holds
+/// `notificationCapacityInput` structures.
+///
+/// @errors HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID FUNCTION_UNSUPPORTED SIZE_INSUFFICIENT
+/// @param notifications optional len=notificationCapacityInput
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiEnumerateScriptedNotificationsROP(
+    instance: MimiInstance,
+    notificationCapacityInput: u32,
+    notificationCountOutput: *mut u32,
+    notifications: *mut MimiScriptedNotificationROP,
+) -> MimiResult {
+    extend::extension_api(&EXTENSION, "mimiEnumerateScriptedNotificationsROP", &[("instance", instance.0)], || {
+        let count = unsafe { extend::out_ref(notificationCountOutput, "notificationCountOutput")? };
+        scripted(instance, |s| {
+            s.notifications = s
+                .handle
+                .notifications()
+                .iter()
+                .map(|n| [n.id.as_deref().map(c_text), Some(c_text(&n.title)), n.body.as_deref().map(c_text)])
+                .collect();
+            let showing = s.notifications.len();
+            *count = showing as u32;
+            if notificationCapacityInput == 0 {
+                return Ok(());
+            }
+            if (notificationCapacityInput as usize) < showing {
+                return Err(Error::new(
+                    MIMI_ERROR_SIZE_INSUFFICIENT,
+                    "capacity",
+                    format!("notificationCapacityInput is {notificationCapacityInput}, and {showing} are needed"),
+                ));
+            }
+            if notifications.is_null() {
+                return Err(Error::of("notifications", "null", "notifications is NULL with a capacity"));
+            }
+            let out = unsafe { std::slice::from_raw_parts_mut(notifications, showing) };
+            if let Some(i) = out.iter().position(|slot| slot.r#type != MIMI_TYPE_SCRIPTED_NOTIFICATION_ROP) {
+                return Err(Error::of(
+                    "notifications",
+                    "type",
+                    format!("notifications[{i}].type isn't MIMI_TYPE_SCRIPTED_NOTIFICATION_ROP"),
+                ));
+            }
+            let ptr = |t: &Option<CString>| t.as_ref().map_or(std::ptr::null(), |t| t.as_ptr());
+            for (slot, [id, title, body]) in out.iter_mut().zip(&s.notifications) {
+                (slot.id, slot.title, slot.body) = (ptr(id), ptr(title), ptr(body));
+            }
+            Ok(())
+        })
+    })
+}
+
+/// Clicks the notification with this id, as the user would: it goes from
+/// those showing and the app hears it. `FEATURE_UNSUPPORTED` if none shows
+/// with it.
+///
+/// # Safety
+/// `id` is a NUL-terminated string.
+///
+/// @errors HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID FUNCTION_UNSUPPORTED
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiClickScriptedNotificationROP(instance: MimiInstance, id: *const c_char) -> MimiResult {
+    extend::extension_api(&EXTENSION, "mimiClickScriptedNotificationROP", &[("instance", instance.0)], || {
+        let id = unsafe { extend::text(id, "id")? };
+        let handle = scripted(instance, |s| Ok(s.handle.clone()))?;
+        match handle.click_notification(&id) {
+            true => Ok(()),
+            false => {
+                Err(Error::new(MIMI_ERROR_FEATURE_UNSUPPORTED, "notification", format!("no notification {id} shows")))
+            }
+        }
+    })
+}
+
+/// What showing a notification answers from now on: shown
+/// (`MIMI_REQUEST_OUTCOME_COMPLETED`, at first), the user turned the app's
+/// notifications off (`…_CANCELLED`), or there's nothing to show them
+/// (`…_UNAVAILABLE`).
+///
+/// @errors HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID FUNCTION_UNSUPPORTED VALIDATION_FAILURE
+#[unsafe(no_mangle)]
+pub extern "C" fn mimiSetScriptedNotificationOutcomeROP(
+    instance: MimiInstance,
+    outcome: MimiRequestOutcome,
+) -> MimiResult {
+    extend::extension_api(&EXTENSION, "mimiSetScriptedNotificationOutcomeROP", &[("instance", instance.0)], || {
+        let error = match outcome {
+            MIMI_REQUEST_OUTCOME_COMPLETED => None,
+            MIMI_REQUEST_OUTCOME_CANCELLED => Some(ServiceError::Cancelled),
+            MIMI_REQUEST_OUTCOME_UNAVAILABLE => Some(ServiceError::Unavailable),
+            other => {
+                return Err(Error::of(
+                    "outcome",
+                    "enum",
+                    format!("outcome is {other}: showing a notification completes, is cancelled or is unavailable"),
+                ));
+            }
+        };
+        scripted(instance, |s| {
+            s.handle.set_notification_error(error);
+            Ok(())
+        })
+    })
+}
+
+/// The path to the menu bar's or the tray's item with the app's id `item`,
+/// and the item as the scripted services hold it.
+fn menu_item(s: &Scripted, target: MimiMenuTarget, item: u32) -> extend::Result<Option<(Vec<String>, MenuItemData)>> {
+    if !matches!(target, MIMI_MENU_TARGET_MENU_BAR | MIMI_MENU_TARGET_TRAY) {
+        return Err(Error::of(
+            "target",
+            "enum",
+            format!("target is {target}: the scripted services hold the menu bar's and the tray's menus"),
+        ));
+    }
+    let Some(path) = extend::menu_item_path(target, item) else { return Ok(None) };
+    let titles: Vec<&str> = path.iter().map(String::as_str).collect();
+    let found = match target {
+        MIMI_MENU_TARGET_TRAY => s.handle.tray_item(&titles),
+        _ => s.handle.menu_item(&titles),
+    };
+    Ok(found.map(|found| (path, found)))
+}
+
+/// Chooses the menu bar's (`MIMI_MENU_TARGET_MENU_BAR`: the app's, or a
+/// window's own) or the tray's (`…_TRAY`) item with the app's id `item`,
+/// as a click or its shortcut would: the app hears it. Its other menus'
+/// items have `MIMI_A11Y_ACTION_CONTEXT_MENU_ITEM_ROP` and the others.
+/// `FEATURE_UNSUPPORTED` without such an item; `CALL_ORDER_INVALID` while
+/// it's disabled.
+///
+/// @errors HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID FUNCTION_UNSUPPORTED VALIDATION_FAILURE
+#[unsafe(no_mangle)]
+pub extern "C" fn mimiChooseMenuItemROP(instance: MimiInstance, target: MimiMenuTarget, item: u32) -> MimiResult {
+    extend::extension_api(&EXTENSION, "mimiChooseMenuItemROP", &[("instance", instance.0)], || {
+        let (handle, path) = scripted(instance, |s| match menu_item(s, target, item)? {
+            None => Err(Error::new(MIMI_ERROR_FEATURE_UNSUPPORTED, "item", format!("the menu has no item {item}"))),
+            Some((_, found)) if !found.enabled => {
+                Err(Error::new(MIMI_ERROR_CALL_ORDER_INVALID, "disabled", format!("item {item} is disabled")))
+            }
+            Some((path, _)) => Ok((s.handle.clone(), path)),
+        })?;
+        // Outside the borrow: the app hears it, and may change the menus.
+        let titles: Vec<&str> = path.iter().map(String::as_str).collect();
+        match target {
+            MIMI_MENU_TARGET_TRAY => handle.choose_tray_item(&titles),
+            _ => handle.choose_menu_item(&titles),
+        };
+        Ok(())
+    })
+}
+
+/// The menu bar's or the tray's item with the app's id `item`, as the app
+/// set it. `FEATURE_UNSUPPORTED` without such an item.
+///
+/// # Safety
+/// `state` points to a `MimiScriptedMenuItemROP`, valid for a write.
+///
+/// @errors HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID FUNCTION_UNSUPPORTED VALIDATION_FAILURE
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiGetScriptedMenuItemROP(
+    instance: MimiInstance,
+    target: MimiMenuTarget,
+    item: u32,
+    state: *mut MimiScriptedMenuItemROP,
+) -> MimiResult {
+    extend::extension_api(&EXTENSION, "mimiGetScriptedMenuItemROP", &[("instance", instance.0)], || {
+        let state = unsafe { crate::out_struct(state, "state", MIMI_TYPE_SCRIPTED_MENU_ITEM_ROP)? };
+        scripted(instance, |s| {
+            let Some((_, found)) = menu_item(s, target, item)? else {
+                return Err(Error::new(MIMI_ERROR_FEATURE_UNSUPPORTED, "item", format!("the menu has no item {item}")));
+            };
+            let checked = |on: bool| if on { MIMI_SCRIPTED_MENU_ITEM_CHECKED_BIT_ROP } else { 0 };
+            let check = match found.check {
+                MenuCheck::None => 0,
+                MenuCheck::Check(on) => MIMI_SCRIPTED_MENU_ITEM_CHECKABLE_BIT_ROP | checked(on),
+                MenuCheck::Radio(on) => {
+                    MIMI_SCRIPTED_MENU_ITEM_CHECKABLE_BIT_ROP | MIMI_SCRIPTED_MENU_ITEM_RADIO_BIT_ROP | checked(on)
+                }
+            };
+            let title = c_text(&found.title);
+            *state = MimiScriptedMenuItemROP {
+                r#type: MIMI_TYPE_SCRIPTED_MENU_ITEM_ROP,
+                next: state.next,
+                flags: check | if found.enabled { MIMI_SCRIPTED_MENU_ITEM_ENABLED_BIT_ROP } else { 0 },
+                title: title.as_ptr(),
+            };
+            s.item = Some(title);
+            Ok(())
+        })
+    })
+}
+
+/// The tray icon the app shows: `MIMI_SCRIPTED_TRAY_SHOWN_BIT_ROP` with one,
+/// and its title and tooltip.
+///
+/// # Safety
+/// `tray` points to a `MimiScriptedTrayROP`, valid for a write.
+///
+/// @errors HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID FUNCTION_UNSUPPORTED
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mimiGetScriptedTrayROP(instance: MimiInstance, tray: *mut MimiScriptedTrayROP) -> MimiResult {
+    extend::extension_api(&EXTENSION, "mimiGetScriptedTrayROP", &[("instance", instance.0)], || {
+        let tray = unsafe { crate::out_struct(tray, "tray", MIMI_TYPE_SCRIPTED_TRAY_ROP)? };
+        scripted(instance, |s| {
+            let shown = s.handle.tray();
+            s.tray = shown.as_ref().map(|t| [c_text(&t.title), c_text(&t.tooltip)]);
+            let ptr = |i: usize| s.tray.as_ref().map_or(std::ptr::null(), |t| t[i].as_ptr());
+            *tray = MimiScriptedTrayROP {
+                r#type: MIMI_TYPE_SCRIPTED_TRAY_ROP,
+                next: tray.next,
+                flags: if shown.is_some() { MIMI_SCRIPTED_TRAY_SHOWN_BIT_ROP } else { 0 },
+                title: ptr(0),
+                tooltip: ptr(1),
+            };
+            Ok(())
+        })
+    })
+}
+
+/// The tray's host goes away (`MIMI_FALSE`, as when a Linux panel quits)
+/// or comes back: the app hears whether its icon shows.
+///
+/// @errors HANDLE_INVALID WRONG_THREAD CALL_ORDER_INVALID FUNCTION_UNSUPPORTED
+#[unsafe(no_mangle)]
+pub extern "C" fn mimiSetScriptedTrayHostROP(instance: MimiInstance, running: MimiBool32) -> MimiResult {
+    extend::extension_api(&EXTENSION, "mimiSetScriptedTrayHostROP", &[("instance", instance.0)], || {
+        let handle = scripted(instance, |s| Ok(s.handle.clone()))?;
+        handle.set_tray_host(extend::boolean(running));
+        Ok(())
     })
 }

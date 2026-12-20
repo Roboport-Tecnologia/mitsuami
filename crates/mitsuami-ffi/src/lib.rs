@@ -244,6 +244,8 @@ pub(crate) struct State {
     /// clicked, relaunches.
     pub observers: Vec<mitsuami::reactive::Owner>,
     pub tray: Option<mitsuami::reactive::Owner>,
+    /// The tray menu's items, as the app gave them, with its ids.
+    pub tray_entries: Vec<mitsuami::core::services::MenuEntry>,
     /// Nodes that report their size, and what watches it.
     pub sizes: HashMap<u64, mitsuami::reactive::Owner>,
     /// Each menu bar's scope, by window (0: the app's): a bar ends with
