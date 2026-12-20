@@ -25,9 +25,11 @@ impl Driver {
                 let handle = backend.handle();
                 // Tests read the commands, as native backends keep them.
                 handle.record_commands(true);
-                // Built for KDE, it stands in for Qt, as the C library does.
-                #[cfg(feature = "kde")]
-                handle.set_toolkit(mitsuami_core::backend::Toolkit::Qt);
+                // It stands in for the toolkit the build runs on, as the C
+                // library does: Kirigami built for KDE, Win32 for Win32.
+                if let Some(toolkit) = stood_in_for() {
+                    handle.set_toolkit(toolkit);
+                }
                 handle.set_metrics(mitsuami_core::PlatformMetrics {
                     dark_mode: appearance == Appearance::Dark,
                     ..mitsuami_headless::metrics()
@@ -130,11 +132,40 @@ fn native(appearance: Appearance) -> (Ui, Box<dyn TestHooks>) {
     (Core::start(backend), Box::new(hooks))
 }
 
+#[cfg(all(target_os = "linux", not(feature = "kde"), not(feature = "gtk-kde")))]
+fn native(appearance: Appearance) -> (Ui, Box<dyn TestHooks>) {
+    gtk_native(appearance)
+}
+
+#[cfg(all(target_os = "linux", feature = "kde"))]
+fn native(appearance: Appearance) -> (Ui, Box<dyn TestHooks>) {
+    kirigami_native(appearance)
+}
+
+/// Both Linux backends built: the one `mitsuami::toolkit` would choose,
+/// by the same rule, so `platform!`'s arms match the backend the test
+/// runs on.
+#[cfg(all(target_os = "linux", feature = "gtk-kde", not(feature = "kde")))]
+fn native(appearance: Appearance) -> (Ui, Box<dyn TestHooks>) {
+    if runs_kirigami() { kirigami_native(appearance) } else { gtk_native(appearance) }
+}
+
+/// With both Linux backends built, whether the tests run on Kirigami, by
+/// `mitsuami::toolkit`'s rule.
+#[cfg(all(target_os = "linux", feature = "gtk-kde", not(feature = "kde")))]
+fn runs_kirigami() -> bool {
+    match std::env::var("MITSUAMI_BACKEND").as_deref() {
+        Ok("kirigami") => true,
+        Ok("gtk") => false,
+        _ => std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|d| d.split(':').any(|d| d.eq_ignore_ascii_case("kde"))),
+    }
+}
+
 /// Tests run on a private display unless MITSUAMI_SHOW_WINDOWS=1 (see
 /// `mitsuami_gtk::init_for_tests`). GTK has no private clipboard, but
 /// the private display's clipboard is its own.
 #[cfg(all(target_os = "linux", not(feature = "kde")))]
-fn native(appearance: Appearance) -> (Ui, Box<dyn TestHooks>) {
+fn gtk_native(appearance: Appearance) -> (Ui, Box<dyn TestHooks>) {
     use mitsuami_gtk::{BackendOptions, GtkBackend};
     let _ = show_windows;
     mitsuami_gtk::init_for_tests();
@@ -149,8 +180,8 @@ fn native(appearance: Appearance) -> (Ui, Box<dyn TestHooks>) {
 
 /// Tests run on Qt's offscreen platform unless MITSUAMI_SHOW_WINDOWS=1 (see
 /// `mitsuami_kirigami::init_for_tests`), whose clipboard is the process's own.
-#[cfg(all(target_os = "linux", feature = "kde"))]
-fn native(appearance: Appearance) -> (Ui, Box<dyn TestHooks>) {
+#[cfg(all(target_os = "linux", any(feature = "kde", feature = "gtk-kde")))]
+fn kirigami_native(appearance: Appearance) -> (Ui, Box<dyn TestHooks>) {
     use mitsuami_kirigami::{BackendOptions, KirigamiBackend};
     let _ = show_windows;
     mitsuami_kirigami::init_for_tests();
@@ -163,10 +194,47 @@ fn native(appearance: Appearance) -> (Ui, Box<dyn TestHooks>) {
     (Core::start(backend), Box::new(hooks))
 }
 
+/// The toolkit headless stands in for where it isn't the target's own
+/// (GTK on Linux, WinUI on Windows): the one native tests would run on.
+fn stood_in_for() -> Option<mitsuami_core::backend::Toolkit> {
+    #[cfg(all(target_os = "linux", feature = "kde"))]
+    return Some(mitsuami_core::backend::Toolkit::Kirigami);
+    #[cfg(all(target_os = "linux", feature = "gtk-kde", not(feature = "kde")))]
+    return runs_kirigami().then_some(mitsuami_core::backend::Toolkit::Kirigami);
+    #[cfg(all(windows, any(feature = "win32", feature = "win32-fallback")))]
+    return runs_win32().then_some(mitsuami_core::backend::Toolkit::Win32);
+    #[allow(unreachable_code)]
+    None
+}
+
 /// Test windows are alive but invisible (and click-through) unless
 /// MITSUAMI_SHOW_WINDOWS=1: XAML only lays out and renders live windows.
-#[cfg(windows)]
+#[cfg(all(windows, not(feature = "win32"), not(feature = "win32-fallback")))]
 fn native(appearance: Appearance) -> (Ui, Box<dyn TestHooks>) {
+    winui_native(appearance)
+}
+
+#[cfg(all(windows, feature = "win32"))]
+fn native(appearance: Appearance) -> (Ui, Box<dyn TestHooks>) {
+    win32_native(appearance)
+}
+
+/// Both Windows backends built: WinUI, or Win32 with
+/// MITSUAMI_BACKEND=win32, as `mitsuami::toolkit` chooses.
+#[cfg(all(windows, feature = "win32-fallback", not(feature = "win32")))]
+fn native(appearance: Appearance) -> (Ui, Box<dyn TestHooks>) {
+    if runs_win32() { win32_native(appearance) } else { winui_native(appearance) }
+}
+
+/// Whether the tests run on Win32: the `win32` feature, or with both
+/// built, MITSUAMI_BACKEND=win32.
+#[cfg(all(windows, any(feature = "win32", feature = "win32-fallback")))]
+fn runs_win32() -> bool {
+    cfg!(feature = "win32") || std::env::var("MITSUAMI_BACKEND").as_deref() == Ok("win32")
+}
+
+#[cfg(all(windows, not(feature = "win32")))]
+fn winui_native(appearance: Appearance) -> (Ui, Box<dyn TestHooks>) {
     use mitsuami_winui::{
         BackendOptions, FullScreenMenuBar, MenuBarPlace, ToolbarPlace, WinUiBackend, WindowPlacement,
     };
@@ -181,6 +249,24 @@ fn native(appearance: Appearance) -> (Ui, Box<dyn TestHooks>) {
         menu_bar: MenuBarPlace::default(),
         placement: WindowPlacement::default(),
         full_screen_menu_bar: FullScreenMenuBar::default(),
+    });
+    let hooks = backend.handle();
+    (Core::start(backend), Box::new(hooks))
+}
+
+/// Test windows are alive but invisible (and click-through) unless
+/// MITSUAMI_SHOW_WINDOWS=1, as WinUI's: a window that isn't shown isn't
+/// active, and gets no focus. Classic controls have no dark mode, so
+/// the appearance is always light.
+#[cfg(all(windows, any(feature = "win32", feature = "win32-fallback")))]
+fn win32_native(_appearance: Appearance) -> (Ui, Box<dyn TestHooks>) {
+    use mitsuami_win32::{BackendOptions, Win32Backend};
+    mitsuami_win32::init_for_tests();
+    let backend = Win32Backend::new(BackendOptions {
+        show_windows: show_windows(),
+        record_commands: true,
+        private_clipboard: true,
+        locale: Some(TEST_LOCALE.into()),
     });
     let hooks = backend.handle();
     (Core::start(backend), Box::new(hooks))
@@ -217,10 +303,24 @@ pub(crate) fn with_pool<R>(f: impl FnOnce() -> R) -> R {
 pub fn init_native_platform() {
     #[cfg(target_os = "macos")]
     let _ = mitsuami_appkit::init_for_tests();
-    #[cfg(all(target_os = "linux", not(feature = "kde")))]
+    #[cfg(all(target_os = "linux", not(feature = "kde"), not(feature = "gtk-kde")))]
     mitsuami_gtk::init_for_tests();
     #[cfg(all(target_os = "linux", feature = "kde"))]
     mitsuami_kirigami::init_for_tests();
-    #[cfg(windows)]
+    #[cfg(all(target_os = "linux", feature = "gtk-kde", not(feature = "kde")))]
+    if runs_kirigami() {
+        mitsuami_kirigami::init_for_tests();
+    } else {
+        mitsuami_gtk::init_for_tests();
+    }
+    #[cfg(all(windows, feature = "win32"))]
+    mitsuami_win32::init_for_tests();
+    #[cfg(all(windows, feature = "win32-fallback", not(feature = "win32")))]
+    if runs_win32() {
+        mitsuami_win32::init_for_tests();
+    } else {
+        mitsuami_winui::init_for_tests();
+    }
+    #[cfg(all(windows, not(feature = "win32"), not(feature = "win32-fallback")))]
     mitsuami_winui::init_for_tests();
 }

@@ -296,10 +296,11 @@ fn log_runs(log: Rc<RefCell<Vec<bool>>>) -> Tweak<Sidebar<Page>> {
         kde => mitsuami::kirigami::tweak(move |page: &mitsuami::kirigami::QmlObject| {
             log.borrow_mut().push(page.object("mitsuamiStack").is_some())
         }),
-        windows => mitsuami::winui::tweak(move |_: &mitsuami::winui::bindings::NavigationView| {
+        winui => mitsuami::winui::tweak(move |_: &mitsuami::winui::bindings::NavigationView| {
             log.borrow_mut().push(true);
             Ok(())
         }),
+        win32 => mitsuami::win32::tweak(move |_: &mitsuami::win32::Control| log.borrow_mut().push(true)),
     }
 }
 

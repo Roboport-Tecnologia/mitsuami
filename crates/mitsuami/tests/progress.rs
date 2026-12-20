@@ -97,11 +97,13 @@ fn log_indeterminate(log: Rc<RefCell<Vec<bool>>>) -> Tweak<Progress> {
         kde => mitsuami::kirigami::tweak(move |p: &mitsuami::kirigami::QmlObject| {
             log.borrow_mut().push(p.bool("indeterminate"))
         }),
-        windows => mitsuami::winui::tweak(move |p: &mitsuami::winui::bindings::ProgressBar| {
+        winui => mitsuami::winui::tweak(move |p: &mitsuami::winui::bindings::ProgressBar| {
             use mitsuami::winui::windows_core::Interface;
             log.borrow_mut().push(p.cast::<mitsuami::winui::bindings::IProgressBar>()?.IsIndeterminate()?);
             Ok(())
         }),
+        // A marquee bar: `PBS_MARQUEE`.
+        win32 => mitsuami::win32::tweak(move |p: &mitsuami::win32::Control| log.borrow_mut().push(p.style() & 8 != 0)),
     }
 }
 

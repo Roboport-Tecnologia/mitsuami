@@ -196,7 +196,8 @@ fn platform_option() -> impl View {
             mitsuami::kirigami::tweak(|a: &mitsuami::kirigami::QmlObject| a.set_int("wrapMode", 3)),
             "Qt Quick: wrapMode WrapAnywhere breaks lines anywhere, even inside a word, instead of between words.",
         ),
-        windows => (
+        win32 => (Tweak::none(), "Win32: no option shown here yet."),
+        winui => (
             mitsuami::winui::tweak(|t: &mitsuami::winui::bindings::TextBox| {
                 use mitsuami::winui::bindings::{ITextBox, PropertyValue};
                 use mitsuami::winui::windows_core::Interface;

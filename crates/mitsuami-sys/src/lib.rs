@@ -140,11 +140,13 @@ pub const MIMI_PATH_VERB_LINE_TO: MimiPathVerb = 2;
 pub const MIMI_PATH_VERB_CUBIC_TO: MimiPathVerb = 3;
 pub const MIMI_PATH_VERB_CLOSE: MimiPathVerb = 4;
 
-/// The toolkit a library shows its UI with, fixed as it was built: what
-/// an app picks the platform's own strings by, such as icons' names (an SF
-/// Symbol, a symbolic theme icon, a Breeze icon, a Segoe Fluent Icons
-/// glyph). Rust apps choose at compile time (`platform!`'s `macos`,
-/// `windows`, `gtk` and `kde` arms).
+/// The toolkit a library shows its UI with: what an app picks the
+/// platform's own strings by, such as icons' names (an SF Symbol, a
+/// symbolic theme icon, a Breeze icon, a Segoe Fluent Icons glyph). Fixed
+/// as the library was built, or, for a library built with both of a
+/// platform's toolkits (mitsuami's `gtk-kde`, `win32-fallback`), chosen as
+/// the app starts, as Rust's `toolkit()` says and `platform!`'s toolkit
+/// arms follow.
 pub type MimiToolkit = i32;
 /// AppKit, on macOS.
 pub const MIMI_TOOLKIT_APPKIT: MimiToolkit = 1;
@@ -152,8 +154,13 @@ pub const MIMI_TOOLKIT_APPKIT: MimiToolkit = 1;
 pub const MIMI_TOOLKIT_WINUI: MimiToolkit = 2;
 /// GTK 4 and libadwaita, on Linux.
 pub const MIMI_TOOLKIT_GTK: MimiToolkit = 3;
-/// Qt Quick and Kirigami, on Linux: a build with mitsuami's `kde` feature.
+/// Qt Quick and Kirigami, on Linux: a build with mitsuami's `kde` feature,
+/// or `gtk-kde` in a KDE Plasma session.
 pub const MIMI_TOOLKIT_QT: MimiToolkit = 4;
+/// The classic Win32 controls, on Windows: a build with mitsuami's `win32`
+/// feature, or `win32-fallback` where the Windows App Runtime can't join
+/// the process. Win32 has no native extension of its own yet.
+pub const MIMI_TOOLKIT_WIN32: MimiToolkit = 5;
 
 /// What a translation's argument is.
 pub type MimiTranslationArgType = i32;
@@ -4880,9 +4887,11 @@ pub struct Api {
     ///
     /// `userData` is valid for a write.
     pub mimiGetTimerUserData: unsafe extern "C" fn(timer: MimiTimer, userData: *mut *mut c_void) -> MimiResult,
-    /// The toolkit this library was built for: any thread may ask, with or
-    /// without an instance. Each platform's extension (`MIMI_ROP_appkit_native`,
-    /// `…_winui_native`, `…_gtk_native`, `…_qt_native`) is its toolkit's.
+    /// The toolkit the app runs on: the one this library was built for, or of
+    /// the two it was built with, the one chosen as the app starts. Any
+    /// thread may ask, with or without an instance. Each platform's extension
+    /// (`MIMI_ROP_appkit_native`, `…_winui_native`, `…_gtk_native`,
+    /// `…_qt_native`) is its toolkit's, and refuses its calls on another.
     pub mimiGetToolkit: unsafe extern "C" fn() -> MimiToolkit,
     /// Whether the tray icon shows: a desktop may have nowhere to show one
     /// (GNOME without its extension).

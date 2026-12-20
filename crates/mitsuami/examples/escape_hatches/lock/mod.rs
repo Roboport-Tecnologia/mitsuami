@@ -11,7 +11,7 @@ use mitsuami::prelude::*;
 
 #[cfg(all(target_os = "linux", not(feature = "kde")))]
 mod gtk;
-#[cfg(all(target_os = "linux", feature = "kde"))]
+#[cfg(all(target_os = "linux", any(feature = "kde", feature = "gtk-kde")))]
 mod kde;
 
 pub struct Lock;

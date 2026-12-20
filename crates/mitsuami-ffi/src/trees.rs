@@ -223,9 +223,12 @@ pub unsafe extern "C" fn mimiCreateTree(
             if let Some(height) = options.estimate {
                 built = built.estimated_row_height(height);
             }
-            #[cfg(windows)]
+            // WinUI's: the other platforms animate nothing to stop.
             if options.still {
-                built = built.native(mitsuami::winui::without_item_animations());
+                built = built.native(mitsuami::platform! {
+                    winui => mitsuami::winui::without_item_animations(),
+                    _ => mitsuami::core::Tweak::none(),
+                });
             }
             let activated = me.clone();
             built = built.on_activate(move |row| rows::report_activated(activated.get(), row));

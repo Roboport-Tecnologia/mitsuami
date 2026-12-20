@@ -11,6 +11,11 @@ homepage.workspace = true
 # The bindings generator and its NuGet cache stay out of the package.
 exclude = ["bindgen"]
 
+[features]
+# Builds the crate empty: `mitsuami`'s `win32` feature sets it, so an app on
+# the Win32 backend links nothing of WinUI or the Windows App SDK.
+empty = []
+
 [dependencies]
 mitsuami-core.workspace = true
 mitsuami-widgets.workspace = true

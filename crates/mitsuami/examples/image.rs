@@ -139,7 +139,8 @@ fn platform_option() -> impl View {
             mitsuami::kirigami::tweak(|i: &mitsuami::kirigami::QmlObject| i.set_bool("smooth", false)),
             "Qt Quick: smooth off scales it pixel by pixel, sharp edges and all.",
         ),
-        windows => (
+        win32 => (Tweak::none(), "Win32: no option shown here yet."),
+        winui => (
             mitsuami::winui::tweak(|i: &mitsuami::winui::bindings::Image| {
                 i.SetStretch(mitsuami::winui::bindings::Stretch::UniformToFill)
             }),

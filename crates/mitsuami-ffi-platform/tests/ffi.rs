@@ -135,7 +135,10 @@ fn node(instance: &Instance, kind: MimiNodeKind, text: &CStr) -> MimiNode {
 #[mitsuami_test::test]
 async fn the_platform_s_extensions_are_listed_and_enabled(app: TestApp) {
     let names: Vec<&str> = mitsuami_ffi_platform::EXTENSIONS.iter().map(|e| e.name).collect();
-    assert!(names.iter().any(|n| n.ends_with("_native")), "{names:?}");
+    // Win32 has no native extension of its own yet.
+    if mitsuami::toolkit() != mitsuami::Toolkit::Win32 {
+        assert!(names.iter().any(|n| n.ends_with("_native")), "{names:?}");
+    }
     let instance = Instance::attach(app.ui(), false);
     let text = node(&instance, MIMI_NODE_KIND_TEXT, c"x");
     #[cfg(all(target_os = "linux", not(feature = "kde")))]
@@ -143,7 +146,7 @@ async fn the_platform_s_extensions_are_listed_and_enabled(app: TestApp) {
         mitsuami_ffi_platform::gtk_native::mimiSetGtkTweakROP(text, None, std::ptr::null_mut()),
         MIMI_ERROR_FUNCTION_UNSUPPORTED
     );
-    #[cfg(windows)]
+    #[cfg(all(windows, not(feature = "win32")))]
     assert_eq!(
         mitsuami_ffi_platform::winui_native::mimiSetWinUiTweakROP(text, None, std::ptr::null_mut()),
         MIMI_ERROR_FUNCTION_UNSUPPORTED
@@ -167,6 +170,10 @@ mod gtk {
     /// they change.
     #[mitsuami_test::test]
     async fn a_tweak_runs_on_the_node_s_widget_after_its_props(app: TestApp) {
+        // Built with both toolkits, the app may run on the other.
+        if mitsuami::toolkit() != mitsuami::Toolkit::Gtk {
+            return;
+        }
         let instance = Instance::attach(app.ui(), true);
         let button = node(&instance, MIMI_NODE_KIND_BUTTON, c"Share");
         app.mount(move || Adopt(button));
@@ -203,6 +210,10 @@ mod gtk {
     /// focus come, and the list never showed (the C showcase, 2026-12-13).
     #[mitsuami_test::test]
     async fn suggestions_first_set_after_focus_show(app: TestApp) {
+        // Built with both toolkits, the app may run on the other.
+        if mitsuami::toolkit() != mitsuami::Toolkit::Gtk {
+            return;
+        }
         use mitsuami::gtk::gtk::{self, glib::translate::from_glib_none, prelude::*};
         let instance = Instance::attach(app.ui(), true);
         let field = node(&instance, MIMI_NODE_KIND_SEARCH_INPUT, c"");
@@ -243,6 +254,10 @@ mod gtk {
     /// lets it go with the node.
     #[mitsuami_test::test]
     async fn a_view_hosts_the_app_s_widget_and_frees_it_with_the_node(app: TestApp) {
+        // Built with both toolkits, the app may run on the other.
+        if mitsuami::toolkit() != mitsuami::Toolkit::Gtk {
+            return;
+        }
         let instance = Instance::attach(app.ui(), true);
         let column = node(&instance, MIMI_NODE_KIND_CONTAINER, c"");
         let info = MimiGtkViewCreateInfoROP {
@@ -285,7 +300,7 @@ mod gtk {
     }
 }
 
-#[cfg(windows)]
+#[cfg(all(windows, not(feature = "win32")))]
 mod winui {
     use super::*;
     use mitsuami::winui::bindings as w;
@@ -306,6 +321,10 @@ mod winui {
     /// they change, and sets what it sets by name.
     #[mitsuami_test::test]
     async fn a_tweak_runs_on_the_node_s_element_after_its_props(app: TestApp) {
+        // Built with both toolkits, the app may run on the other.
+        if mitsuami::toolkit() != mitsuami::Toolkit::WinUI {
+            return;
+        }
         let instance = Instance::attach(app.ui(), true);
         let button = node(&instance, MIMI_NODE_KIND_BUTTON, c"Share");
         app.mount(move || Adopt(button));
@@ -346,6 +365,10 @@ mod winui {
     /// lets it go with the node.
     #[mitsuami_test::test]
     async fn a_view_hosts_the_app_s_element_and_frees_it_with_the_node(app: TestApp) {
+        // Built with both toolkits, the app may run on the other.
+        if mitsuami::toolkit() != mitsuami::Toolkit::WinUI {
+            return;
+        }
         let instance = Instance::attach(app.ui(), true);
         let column = node(&instance, MIMI_NODE_KIND_CONTAINER, c"");
         let info = MimiWinUiViewCreateInfoROP {
@@ -407,6 +430,10 @@ mod winui {
     /// then takes its place.
     #[mitsuami_test::test]
     async fn a_theme_resource_follows_the_theme_over_the_node_s_look(app: TestApp) {
+        // Built with both toolkits, the app may run on the other.
+        if mitsuami::toolkit() != mitsuami::Toolkit::WinUI {
+            return;
+        }
         let instance = Instance::attach(app.ui(), true);
         let label = node(&instance, MIMI_NODE_KIND_TEXT, c"Themed");
         // mitsuami's look for a caption: a style of its own.
@@ -453,6 +480,10 @@ mod winui {
     /// resources, and hears why what XAML refuses didn't take.
     #[mitsuami_test::test]
     async fn xaml_properties_and_resources_are_set_by_name(app: TestApp) {
+        // Built with both toolkits, the app may run on the other.
+        if mitsuami::toolkit() != mitsuami::Toolkit::WinUI {
+            return;
+        }
         let _instance = Instance::attach(app.ui(), true);
         if app.is_headless() {
             return;
@@ -492,7 +523,7 @@ mod winui {
     }
 }
 
-#[cfg(all(target_os = "linux", feature = "kde"))]
+#[cfg(all(target_os = "linux", any(feature = "kde", feature = "gtk-kde")))]
 mod qt {
     use super::*;
     use mitsuami_ffi_platform::qt_native::*;
@@ -508,6 +539,10 @@ mod qt {
     /// they change.
     #[mitsuami_test::test]
     async fn a_tweak_runs_on_the_node_s_item_after_its_props(app: TestApp) {
+        // Built with both toolkits, the app may run on the other.
+        if mitsuami::toolkit() != mitsuami::Toolkit::Kirigami {
+            return;
+        }
         let instance = Instance::attach(app.ui(), true);
         let button = node(&instance, MIMI_NODE_KIND_BUTTON, c"Share");
         app.mount(move || Adopt(button));
@@ -528,6 +563,10 @@ mod qt {
     /// as Rust's QmlObject does.
     #[mitsuami_test::test]
     async fn qml_objects_take_properties_and_are_found(app: TestApp) {
+        // Built with both toolkits, the app may run on the other.
+        if mitsuami::toolkit() != mitsuami::Toolkit::Kirigami {
+            return;
+        }
         let instance = Instance::attach(app.ui(), true);
         if app.is_headless() {
             return;
@@ -596,6 +635,10 @@ mod qt {
     /// and lets it go with the node; QML that doesn't load is an error.
     #[mitsuami_test::test]
     async fn a_view_hosts_the_app_s_item_and_frees_it_with_the_node(app: TestApp) {
+        // Built with both toolkits, the app may run on the other.
+        if mitsuami::toolkit() != mitsuami::Toolkit::Kirigami {
+            return;
+        }
         let instance = Instance::attach(app.ui(), true);
         INSTANCE.set(instance.0);
         let column = node(&instance, MIMI_NODE_KIND_CONTAINER, c"");

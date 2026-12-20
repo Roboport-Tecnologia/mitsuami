@@ -22,6 +22,12 @@ crate-type = ["rlib"]
 [features]
 # Qt Quick and Kirigami instead of GTK 4 on Linux, as `mitsuami`'s.
 kde = ["mitsuami/kde"]
+# Both, chosen as the app starts, as `mitsuami`'s.
+gtk-kde = ["mitsuami/gtk-kde"]
+# The Win32 backend in place of WinUI 3, as `mitsuami`'s.
+win32 = ["mitsuami/win32"]
+# Both Windows backends, chosen as the app starts, as `mitsuami`'s.
+win32-fallback = ["mitsuami/win32-fallback"]
 
 [dependencies]
 mitsuami.workspace = true

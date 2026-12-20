@@ -2237,8 +2237,9 @@ impl Operations for Calls {
     fn toolkit(&self) -> Toolkit {
         match unsafe { (self.api.mimiGetToolkit)() } {
             sys::MIMI_TOOLKIT_APPKIT => Toolkit::AppKit,
-            sys::MIMI_TOOLKIT_WINUI => Toolkit::WinUi,
-            sys::MIMI_TOOLKIT_QT => Toolkit::Qt,
+            sys::MIMI_TOOLKIT_WINUI => Toolkit::WinUI,
+            sys::MIMI_TOOLKIT_WIN32 => Toolkit::Win32,
+            sys::MIMI_TOOLKIT_QT => Toolkit::Kirigami,
             _ => Toolkit::Gtk,
         }
     }

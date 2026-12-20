@@ -173,7 +173,8 @@ fn platform_option() -> impl View {
             mitsuami::kirigami::tweak(|f: &mitsuami::kirigami::QmlObject| f.set_int("maximumLength", 8)),
             "Qt Quick: maximumLength stops the field at 8 characters: type to see.",
         ),
-        windows => (
+        win32 => (Tweak::none(), "Win32: no option shown here yet."),
+        winui => (
             mitsuami::winui::tweak(|f: &mitsuami::winui::bindings::TextBox| {
                 use mitsuami::winui::bindings::{ITextBox, PropertyValue};
                 use mitsuami::winui::windows_core::Interface;

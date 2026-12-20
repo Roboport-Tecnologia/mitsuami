@@ -271,11 +271,13 @@ fn log_text(log: Rc<RefCell<Vec<String>>>) -> Tweak<SearchInput> {
             log.borrow_mut().push(e.text().to_string())
         }),
         kde => mitsuami::kirigami::tweak(move |f: &mitsuami::kirigami::QmlObject| log.borrow_mut().push(f.str("text"))),
-        windows => mitsuami::winui::tweak(move |f: &mitsuami::winui::bindings::AutoSuggestBox| {
+        winui => mitsuami::winui::tweak(move |f: &mitsuami::winui::bindings::AutoSuggestBox| {
             use mitsuami::winui::windows_core::Interface;
             log.borrow_mut().push(f.cast::<mitsuami::winui::bindings::IAutoSuggestBox>()?.Text()?.to_string());
             Ok(())
         }),
+        // No search field on Win32 yet.
+        win32 => { let _ = log; Tweak::none() },
     }
 }
 

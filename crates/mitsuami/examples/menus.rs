@@ -120,7 +120,7 @@ pub fn launcher() -> impl View {
 fn main() {
     // A WinUI-only choice, made before `run`.
     platform! {
-        windows => {
+        winui => {
             use mitsuami::winui::{MenuBarPlace, set_menu_bar_place};
             set_menu_bar_place(match std::env::args().nth(1).as_deref() {
                 Some("title") => MenuBarPlace::InTitleBar,

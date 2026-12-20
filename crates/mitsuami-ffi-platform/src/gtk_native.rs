@@ -71,6 +71,7 @@ pub extern "C" fn mimiSetGtkTweakROP(
 ) -> MimiResult {
     let user = userData as usize;
     extend::extension_api(&EXTENSION, "mimiSetGtkTweakROP", &[("node", node.0)], || {
+        crate::running(mitsuami::Toolkit::Gtk)?;
         use mitsuami::gtk::gtk::glib::object::ObjectType;
         let instance = extend::current_instance();
         let tweak = mitsuami::gtk::tweak_any(move |widget| {
@@ -101,6 +102,7 @@ pub unsafe extern "C" fn mimiCreateGtkViewROP(
     view: *mut MimiNode,
 ) -> MimiResult {
     extend::extension_api(&EXTENSION, "mimiCreateGtkViewROP", &[("instance", instance.0)], || {
+        crate::running(mitsuami::Toolkit::Gtk)?;
         let out = unsafe { extend::out_ref(view, "view")? };
         *out = MimiNode::NULL;
         let (info, _) = unsafe { extend::input(createInfo, "createInfo", &[])? };

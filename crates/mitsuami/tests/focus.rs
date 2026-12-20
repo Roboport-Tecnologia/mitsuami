@@ -182,9 +182,13 @@ async fn focus_in_a_row_that_goes_stays_near(app: TestApp) {
 /// something that isn't an element: a link in a text block, which WinUI's
 /// `FindFirstFocusableElement` gives as the `Hyperlink` itself. Keeping
 /// focus near is the backend's best effort, never a reason to fail.
-#[cfg(windows)]
+#[cfg(all(windows, not(feature = "win32")))]
 #[mitsuami_test::test(core)]
 async fn a_control_goes_beside_a_link_in_text(app: TestApp) {
+    // Built with both Windows toolkits, the app may run on Win32.
+    if mitsuami::toolkit() != mitsuami::Toolkit::WinUI {
+        return;
+    }
     use mitsuami::winui::bindings as w;
     use mitsuami::winui::windows_core::Interface;
     let shown = signal(true);

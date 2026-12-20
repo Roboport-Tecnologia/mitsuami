@@ -70,7 +70,7 @@ fn try_init() -> Result<()> {
     // A package declares the runtime as a dependency in its manifest, and
     // Windows adds it to the package graph before we start.
     if !crate::backend::packaged() {
-        bootstrap()?;
+        bootstrapped()?;
     }
     unsafe {
         let hr = CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32);
@@ -90,6 +90,24 @@ fn try_init() -> Result<()> {
     application.cast::<IApplication>()?.Resources()?.MergedDictionaries()?.Append(&resources)?;
     std::mem::forget(application);
     Ok(())
+}
+
+/// Whether the Windows App Runtime can be had: a package depends on it,
+/// or it's installed and joins the process (Windows 11, unpackaged). It
+/// starts nothing on the thread, so an app can choose another backend
+/// when it's missing. XAML can still fail to start after it.
+pub fn runtime_available() -> bool {
+    crate::backend::packaged() || bootstrapped().is_ok()
+}
+
+/// [`bootstrap`], once a process: the runtime joins the package graph for
+/// the process's life.
+fn bootstrapped() -> Result<()> {
+    static DONE: std::sync::OnceLock<std::result::Result<(), (windows_core::HRESULT, String)>> =
+        std::sync::OnceLock::new();
+    DONE.get_or_init(|| bootstrap().map_err(|e| (e.code(), e.message())))
+        .clone()
+        .map_err(|(code, message)| windows_core::Error::new(code, message))
 }
 
 /// Framework-dependent bootstrap: adds the installed runtime package to our

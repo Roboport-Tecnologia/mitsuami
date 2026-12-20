@@ -1224,11 +1224,12 @@
         <enum value="3" name="MIMI_PATH_VERB_CUBIC_TO" comment=""/>
         <enum value="4" name="MIMI_PATH_VERB_CLOSE" comment=""/>
     </enums>
-    <enums name="MimiToolkit" type="enum" comment="The toolkit a library shows its UI with, fixed as it was built: what an app picks the platform's own strings by, such as icons' names (an SF Symbol, a symbolic theme icon, a Breeze icon, a Segoe Fluent Icons glyph). Rust apps choose at compile time (`platform!`'s `macos`, `windows`, `gtk` and `kde` arms).">
+    <enums name="MimiToolkit" type="enum" comment="The toolkit a library shows its UI with: what an app picks the platform's own strings by, such as icons' names (an SF Symbol, a symbolic theme icon, a Breeze icon, a Segoe Fluent Icons glyph). Fixed as the library was built, or, for a library built with both of a platform's toolkits (mitsuami's `gtk-kde`, `win32-fallback`), chosen as the app starts, as Rust's `toolkit()` says and `platform!`'s toolkit arms follow.">
         <enum value="1" name="MIMI_TOOLKIT_APPKIT" comment="AppKit, on macOS."/>
         <enum value="2" name="MIMI_TOOLKIT_WINUI" comment="WinUI 3, on Windows."/>
         <enum value="3" name="MIMI_TOOLKIT_GTK" comment="GTK 4 and libadwaita, on Linux."/>
-        <enum value="4" name="MIMI_TOOLKIT_QT" comment="Qt Quick and Kirigami, on Linux: a build with mitsuami's `kde` feature."/>
+        <enum value="4" name="MIMI_TOOLKIT_QT" comment="Qt Quick and Kirigami, on Linux: a build with mitsuami's `kde` feature, or `gtk-kde` in a KDE Plasma session."/>
+        <enum value="5" name="MIMI_TOOLKIT_WIN32" comment="The classic Win32 controls, on Windows: a build with mitsuami's `win32` feature, or `win32-fallback` where the Windows App Runtime can't join the process. Win32 has no native extension of its own yet."/>
     </enums>
     <enums name="MimiTranslationArgType" type="enum" comment="What a translation's argument is.">
         <enum value="0" name="MIMI_TRANSLATION_ARG_TYPE_STRING" comment=""/>
@@ -2368,7 +2369,7 @@
         </command>
         <command thread="any">
             <proto><type>MimiToolkit</type> <name>mimiGetToolkit</name></proto>
-            <comment>The toolkit this library was built for: any thread may ask, with or without an instance. Each platform's extension (`MIMI_ROP_appkit_native`, `…_winui_native`, `…_gtk_native`, `…_qt_native`) is its toolkit's.</comment>
+            <comment>The toolkit the app runs on: the one this library was built for, or of the two it was built with, the one chosen as the app starts. Any thread may ask, with or without an instance. Each platform's extension (`MIMI_ROP_appkit_native`, `…_winui_native`, `…_gtk_native`, `…_qt_native`) is its toolkit's, and refuses its calls on another.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_SIZE_INSUFFICIENT,MIMI_ERROR_INITIALIZATION_FAILED,MIMI_ERROR_RUNTIME_FAILURE" thread="any">
             <proto><type>MimiResult</type> <name>mimiEnumerateInstanceExtensionProperties</name></proto>

@@ -208,9 +208,12 @@ pub unsafe extern "C" fn mimiCreateTable(
             if let Some(height) = options.estimate {
                 built = built.estimated_row_height(height);
             }
-            #[cfg(windows)]
+            // WinUI's: the other platforms animate nothing to stop.
             if options.still {
-                built = built.native(mitsuami::winui::without_item_animations());
+                built = built.native(mitsuami::platform! {
+                    winui => mitsuami::winui::without_item_animations(),
+                    _ => mitsuami::core::Tweak::none(),
+                });
             }
             rows::report_selection(me.clone(), selected, set.clone());
             let sort_set = Rc::new(Cell::new(unsorted));

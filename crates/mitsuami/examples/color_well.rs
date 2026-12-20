@@ -91,7 +91,8 @@ fn platform_option() -> impl View {
             mitsuami::kirigami::tweak(|b: &mitsuami::kirigami::QmlObject| b.set_bool("flat", true)),
             "Qt Quick: a flat button shows only its swatch until the pointer is over it.",
         ),
-        windows => (
+        win32 => (Tweak::none(), "Win32: no option shown here yet."),
+        winui => (
             mitsuami::winui::tweak(|b: &mitsuami::winui::bindings::DropDownButton| {
                 use mitsuami::winui::bindings::IControl;
                 use mitsuami::winui::windows_core::Interface;

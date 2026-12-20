@@ -40,11 +40,13 @@ fn log_on(log: Rc<RefCell<Vec<bool>>>) -> Tweak<Switch> {
         kde => mitsuami::kirigami::tweak(move |s: &mitsuami::kirigami::QmlObject| {
             log.borrow_mut().push(s.bool("checked"))
         }),
-        windows => mitsuami::winui::tweak(move |s: &mitsuami::winui::bindings::ToggleSwitch| {
+        winui => mitsuami::winui::tweak(move |s: &mitsuami::winui::bindings::ToggleSwitch| {
             use mitsuami::winui::windows_core::Interface;
             log.borrow_mut().push(s.cast::<mitsuami::winui::bindings::IToggleSwitch>()?.IsOn()?);
             Ok(())
         }),
+        // A checkbox: `BM_GETCHECK` is `BST_CHECKED`.
+        win32 => mitsuami::win32::tweak(move |s: &mitsuami::win32::Control| log.borrow_mut().push(s.send(0xF0, 0, 0) == 1)),
     }
 }
 

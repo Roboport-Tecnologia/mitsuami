@@ -118,7 +118,8 @@ fn platform_option() -> impl View {
             mitsuami::kirigami::tweak(|b: &mitsuami::kirigami::QmlObject| b.set_real("spacing", 24.0)),
             "Qt Quick: a spacing of 24 puts more room between the box and its label.",
         ),
-        windows => (
+        win32 => (Tweak::none(), "Win32: no option shown here yet."),
+        winui => (
             mitsuami::winui::tweak(|b: &mitsuami::winui::bindings::CheckBox| {
                 use mitsuami::winui::bindings::{CornerRadius, IControl};
                 use mitsuami::winui::windows_core::Interface;

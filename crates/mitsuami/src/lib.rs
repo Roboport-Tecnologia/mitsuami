@@ -54,6 +54,7 @@
 
 mod app;
 mod platforms;
+mod toolkit;
 
 pub use app::{App, fatal_error};
 pub use mitsuami_core as core;
@@ -64,29 +65,38 @@ pub use mitsuami_core::{t, tr};
 pub use mitsuami_macros::{IntoValue, component, locales, view};
 pub use mitsuami_reactive as reactive;
 pub use mitsuami_widgets as widgets;
+#[doc(hidden)]
+pub use platforms::__platform_unmatched;
+pub use toolkit::{Toolkit, toolkit};
 
 /// The AppKit backend: native renders, native views, and the `objc2`
 /// bindings to write them with.
 #[cfg(target_os = "macos")]
 pub use mitsuami_appkit as appkit;
 
-/// The GTK 4 backend: native renders, native views, and the `gtk4`
-/// bindings to write them with (`gtk::gtk`).
-#[cfg(all(target_os = "linux", feature = "gtk", not(feature = "kde")))]
+/// The GTK 4 backend (the `gtk` and `gtk-kde` features): native renders,
+/// native views, and the `gtk4` bindings to write them with (`gtk::gtk`).
+#[cfg(all(target_os = "linux", any(feature = "gtk", feature = "gtk-kde"), not(feature = "kde")))]
 pub use mitsuami_gtk as gtk;
 
-/// The Qt Quick and Kirigami backend (the `kde` feature): native renders,
-/// native views, and `QmlObject`, the handle to write them with.
-#[cfg(all(target_os = "linux", feature = "kde"))]
+/// The Qt Quick and Kirigami backend (the `kde` and `gtk-kde` features):
+/// native renders, native views, and `QmlObject`, the handle to write them
+/// with.
+#[cfg(all(target_os = "linux", any(feature = "kde", feature = "gtk-kde")))]
 pub use mitsuami_kirigami as kirigami;
 
-#[cfg(all(target_os = "linux", not(any(feature = "gtk", feature = "kde"))))]
-compile_error!("mitsuami: pick a Linux toolkit with the `gtk` (default) or `kde` feature");
+#[cfg(all(target_os = "linux", not(any(feature = "gtk", feature = "kde", feature = "gtk-kde"))))]
+compile_error!("mitsuami: pick a Linux toolkit with the `gtk` (default), `kde` or `gtk-kde` feature");
 
 /// The WinUI 3 backend: native renders, native views, and the XAML
 /// bindings to write them with (`winui::bindings`, `winui::windows_core`).
-#[cfg(windows)]
+#[cfg(all(windows, not(feature = "win32")))]
 pub use mitsuami_winui as winui;
+
+/// The Win32 backend (the `win32` and `win32-fallback` features): tweaks,
+/// and the bindings to write them with (`win32::bindings`).
+#[cfg(all(windows, any(feature = "win32", feature = "win32-fallback")))]
+pub use mitsuami_win32 as win32;
 
 pub mod prelude {
     pub use crate::{App, IntoValue, component, fatal_error, locales, platform, t, tr, view};

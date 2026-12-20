@@ -189,11 +189,12 @@ fn log_text(log: Rc<RefCell<Vec<String>>>) -> Tweak<TextInput> {
             log.borrow_mut().push(e.text().to_string())
         }),
         kde => mitsuami::kirigami::tweak(move |f: &mitsuami::kirigami::QmlObject| log.borrow_mut().push(f.str("text"))),
-        windows => mitsuami::winui::tweak(move |f: &mitsuami::winui::bindings::TextBox| {
+        winui => mitsuami::winui::tweak(move |f: &mitsuami::winui::bindings::TextBox| {
             use mitsuami::winui::windows_core::Interface;
             log.borrow_mut().push(f.cast::<mitsuami::winui::bindings::ITextBox>()?.Text()?);
             Ok(())
         }),
+        win32 => mitsuami::win32::tweak(move |f: &mitsuami::win32::Control| log.borrow_mut().push(f.text())),
     }
 }
 

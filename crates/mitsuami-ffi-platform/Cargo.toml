@@ -17,6 +17,17 @@ links = "mitsuami-platform"
 # Qt Quick and Kirigami instead of GTK 4 on Linux: MIMI_ROP_qt_native in
 # place of MIMI_ROP_gtk_native.
 kde = ["mitsuami/kde", "mitsuami-ffi/kde"]
+# Both Linux toolkits, chosen as the app starts: MIMI_ROP_gtk_native and
+# MIMI_ROP_qt_native both, each refusing its calls on the other. Turn it
+# on together with `mitsuami`'s `gtk-kde` feature.
+gtk-kde = ["mitsuami/gtk-kde", "mitsuami-ffi/gtk-kde"]
+# The Win32 backend in place of WinUI 3: no MIMI_ROP_winui_native, and no
+# native extension of Win32's own yet. Turn it on together with
+# `mitsuami`'s `win32` feature.
+win32 = ["mitsuami/win32", "mitsuami-ffi/win32"]
+# Both Windows backends, chosen as the app starts: MIMI_ROP_winui_native
+# refuses its calls when the app runs on Win32.
+win32-fallback = ["mitsuami/win32-fallback", "mitsuami-ffi/win32-fallback"]
 
 [dependencies]
 mitsuami.workspace = true

@@ -184,11 +184,13 @@ enum {
 };
 
 /**
- * The toolkit a library shows its UI with, fixed as it was built: what
- * an app picks the platform's own strings by, such as icons' names (an SF
- * Symbol, a symbolic theme icon, a Breeze icon, a Segoe Fluent Icons
- * glyph). Rust apps choose at compile time (`platform!`'s `macos`,
- * `windows`, `gtk` and `kde` arms).
+ * The toolkit a library shows its UI with: what an app picks the
+ * platform's own strings by, such as icons' names (an SF Symbol, a
+ * symbolic theme icon, a Breeze icon, a Segoe Fluent Icons glyph). Fixed
+ * as the library was built, or, for a library built with both of a
+ * platform's toolkits (mitsuami's `gtk-kde`, `win32-fallback`), chosen as
+ * the app starts, as Rust's `toolkit()` says and `platform!`'s toolkit
+ * arms follow.
  */
 typedef int32_t MimiToolkit;
 enum {
@@ -205,9 +207,16 @@ enum {
    */
   MIMI_TOOLKIT_GTK = 3,
   /**
-   * Qt Quick and Kirigami, on Linux: a build with mitsuami's `kde` feature.
+   * Qt Quick and Kirigami, on Linux: a build with mitsuami's `kde` feature,
+   * or `gtk-kde` in a KDE Plasma session.
    */
-  MIMI_TOOLKIT_QT = 4
+  MIMI_TOOLKIT_QT = 4,
+  /**
+   * The classic Win32 controls, on Windows: a build with mitsuami's `win32`
+   * feature, or `win32-fallback` where the Windows App Runtime can't join
+   * the process. Win32 has no native extension of its own yet.
+   */
+  MIMI_TOOLKIT_WIN32 = 5
 };
 
 /**
@@ -5493,9 +5502,11 @@ MIMI_API MimiResult mimiSetVectorIcon(MimiNode node, const char* pathData,
 MIMI_API MimiVersion mimiGetApiVersion(void);
 
 /**
- * The toolkit this library was built for: any thread may ask, with or
- * without an instance. Each platform's extension (`MIMI_ROP_appkit_native`,
- * `…_winui_native`, `…_gtk_native`, `…_qt_native`) is its toolkit's.
+ * The toolkit the app runs on: the one this library was built for, or of
+ * the two it was built with, the one chosen as the app starts. Any
+ * thread may ask, with or without an instance. Each platform's extension
+ * (`MIMI_ROP_appkit_native`, `…_winui_native`, `…_gtk_native`,
+ * `…_qt_native`) is its toolkit's, and refuses its calls on another.
  */
 MIMI_API MimiToolkit mimiGetToolkit(void);
 

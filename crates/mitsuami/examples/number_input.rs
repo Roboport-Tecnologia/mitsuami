@@ -95,7 +95,8 @@ fn platform_option() -> impl View {
             mitsuami::kirigami::tweak(|s: &mitsuami::kirigami::QmlObject| s.set_bool("wheelEnabled", true)),
             "Qt Quick: wheelEnabled lets the mouse wheel change the number under the pointer.",
         ),
-        windows => (
+        win32 => (Tweak::none(), "Win32: no option shown here yet."),
+        winui => (
             mitsuami::winui::tweak(|n: &mitsuami::winui::bindings::NumberBox| {
                 n.SetSpinButtonPlacementMode(mitsuami::winui::bindings::NumberBoxSpinButtonPlacementMode::Compact)
             }),

@@ -209,7 +209,8 @@ fn platform_option() -> impl View {
             mitsuami::kirigami::tweak(|b: &mitsuami::kirigami::QmlObject| b.set_real("padding", 16.0)),
             "Qt Quick: a padding of 16 puts more room around the caption.",
         ),
-        windows => (
+        win32 => (Tweak::none(), "Win32: no option shown here yet."),
+        winui => (
             mitsuami::winui::tweak(|b: &mitsuami::winui::bindings::Button| {
                 use mitsuami::winui::bindings::{CornerRadius, IControl};
                 use mitsuami::winui::windows_core::Interface;

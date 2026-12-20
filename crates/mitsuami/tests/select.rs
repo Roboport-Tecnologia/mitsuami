@@ -216,12 +216,14 @@ fn log_options(log: Rc<RefCell<Vec<usize>>>) -> Tweak<Select> {
         kde => mitsuami::kirigami::tweak(move |c: &mitsuami::kirigami::QmlObject| {
             log.borrow_mut().push(c.int("count") as usize)
         }),
-        windows => mitsuami::winui::tweak(move |c: &mitsuami::winui::bindings::ComboBox| {
+        winui => mitsuami::winui::tweak(move |c: &mitsuami::winui::bindings::ComboBox| {
             use mitsuami::winui::windows_core::Interface;
             let items = c.cast::<mitsuami::winui::bindings::IItemsControl>()?.Items()?;
             log.borrow_mut().push(items.Size()? as usize);
             Ok(())
         }),
+        // `CB_GETCOUNT`.
+        win32 => mitsuami::win32::tweak(move |c: &mitsuami::win32::Control| log.borrow_mut().push(c.send(0x146, 0, 0) as usize)),
     }
 }
 

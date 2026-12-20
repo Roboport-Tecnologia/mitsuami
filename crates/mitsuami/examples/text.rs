@@ -159,7 +159,8 @@ fn platform_option() -> impl View {
             mitsuami::kirigami::tweak(|l: &mitsuami::kirigami::QmlObject| l.set_int("textFormat", 3)),
             "Qt Quick: textFormat MarkdownText renders the text as Markdown.",
         ),
-        windows => (
+        win32 => (Tweak::none(), "Win32: no option shown here yet."),
+        winui => (
             mitsuami::winui::tweak(|t: &mitsuami::winui::bindings::TextBlock| {
                 use mitsuami::winui::windows_core::Interface;
                 t.cast::<mitsuami::winui::bindings::ITextBlock>()?.SetCharacterSpacing(200)

@@ -574,7 +574,7 @@ impl Backend for KirigamiBackend {
     }
 
     fn toolkit(&self) -> Option<mitsuami_core::backend::Toolkit> {
-        Some(mitsuami_core::backend::Toolkit::Qt)
+        Some(mitsuami_core::backend::Toolkit::Kirigami)
     }
 
     /// Below its strip, which is as high as the bar it shows: the

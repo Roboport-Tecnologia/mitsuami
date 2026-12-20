@@ -73,9 +73,10 @@ fn platform_picks_the_arm_for_this_platform() {
 fn platform_tells_the_linux_toolkits_apart() {
     let linux = cfg!(target_os = "linux");
     let toolkit = platform! { kde => "kde", gtk => "gtk", _ => "other" };
-    let expected = match (linux, cfg!(feature = "kde")) {
-        (true, true) => "kde",
-        (true, false) => "gtk",
+    // Settled by the build, or as the app starts with `gtk-kde`.
+    let expected = match (linux, mitsuami::toolkit()) {
+        (true, mitsuami::Toolkit::Kirigami) => "kde",
+        (true, _) => "gtk",
         (false, _) => "other",
     };
     assert_eq!(toolkit, expected);
@@ -315,9 +316,10 @@ async fn each_platform_has_its_own_widget_native(app: TestApp) {
         .collect();
     let expected: &[&str] = platform! {
         macos => &["Rating (native)"],
-        // The rating is built ad hoc there: not labelled native.
-        kde => &["Lock (native)", "Page (native)"],
-        linux => &["Lock (native)"],
+        // The rating is built ad hoc there: not labelled native. Slices,
+        // as `gtk-kde` builds both arms.
+        kde => &["Lock (native)", "Page (native)"][..],
+        linux => &["Lock (native)"][..],
         windows => &["Rating (native)", "Page (native)"],
         _ => &[],
     };
@@ -422,7 +424,7 @@ mod native_views {
 }
 
 #[cfg(all(target_os = "linux", not(feature = "kde")))]
-mod native_views {
+mod gtk_native_views {
     use std::cell::RefCell;
     use std::rc::Rc;
 
@@ -435,6 +437,11 @@ mod native_views {
 
     #[mitsuami_test::test(core)]
     async fn native_views_are_created_measured_and_updated(app: TestApp) {
+        // GTK views: the `gtk-kde` build has them, but runs on Kirigami
+        // with MITSUAMI_BACKEND=kirigami.
+        if app.backend_name() == "kirigami" {
+            return;
+        }
         let title = signal("First".to_string());
         let button: Rc<RefCell<Option<gtk::Button>>> = Rc::default();
         let created = button.clone();
@@ -468,6 +475,11 @@ mod native_views {
 
     #[mitsuami_test::test(core)]
     async fn native_views_report_their_events(app: TestApp) {
+        // GTK views: the `gtk-kde` build has them, but runs on Kirigami
+        // with MITSUAMI_BACKEND=kirigami.
+        if app.backend_name() == "kirigami" {
+            return;
+        }
         let stars = signal(0u8);
         app.mount(move || {
             NativeView::gtk(|cx| {
@@ -494,8 +506,8 @@ mod native_views {
     }
 }
 
-#[cfg(all(target_os = "linux", feature = "kde"))]
-mod native_views {
+#[cfg(all(target_os = "linux", any(feature = "kde", feature = "gtk-kde")))]
+mod kirigami_native_views {
     use std::cell::Cell;
     use std::rc::Rc;
 
@@ -506,6 +518,11 @@ mod native_views {
 
     #[mitsuami_test::test(core)]
     async fn native_views_are_created_measured_and_updated(app: TestApp) {
+        // QML views: the `gtk-kde` build has them, but runs on GTK
+        // outside KDE Plasma.
+        if app.backend_name() == "gtk" {
+            return;
+        }
         let title = signal("First".to_string());
         let button: Rc<Cell<Option<QmlObject>>> = Rc::default();
         let created = button.clone();
@@ -539,6 +556,11 @@ mod native_views {
 
     #[mitsuami_test::test(core)]
     async fn native_views_report_their_events(app: TestApp) {
+        // QML views: the `gtk-kde` build has them, but runs on GTK
+        // outside KDE Plasma.
+        if app.backend_name() == "gtk" {
+            return;
+        }
         let stars = signal(0u8);
         app.mount(move || {
             NativeView::qml(|cx| {
@@ -566,7 +588,7 @@ mod native_views {
     }
 }
 
-#[cfg(windows)]
+#[cfg(all(windows, not(feature = "win32")))]
 mod native_views {
     use std::cell::RefCell;
     use std::rc::Rc;
@@ -585,6 +607,11 @@ mod native_views {
 
     #[mitsuami_test::test(core)]
     async fn native_views_are_created_measured_and_updated(app: TestApp) {
+        // XAML views: the `win32-fallback` build has them, but runs on
+        // Win32 with MITSUAMI_BACKEND=win32.
+        if app.backend_name() == "win32" {
+            return;
+        }
         let title = signal("First".to_string());
         let button: Rc<RefCell<Option<Button>>> = Rc::default();
         let created = button.clone();
@@ -620,6 +647,11 @@ mod native_views {
 
     #[mitsuami_test::test(core)]
     async fn native_views_report_their_events(app: TestApp) {
+        // XAML views: the `win32-fallback` build has them, but runs on
+        // Win32 with MITSUAMI_BACKEND=win32.
+        if app.backend_name() == "win32" {
+            return;
+        }
         let stars = signal(0u8);
         app.mount(move || {
             NativeView::xaml(|cx| {

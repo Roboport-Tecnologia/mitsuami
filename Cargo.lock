@@ -767,6 +767,7 @@ dependencies = [
  "mitsuami-reactive",
  "mitsuami-test",
  "mitsuami-widgets",
+ "mitsuami-win32",
  "mitsuami-winui",
 ]
 
@@ -953,6 +954,7 @@ dependencies = [
  "mitsuami-reactive",
  "mitsuami-sys",
  "mitsuami-test-macros",
+ "mitsuami-win32",
  "mitsuami-winui",
  "objc2",
  "png",
@@ -974,6 +976,17 @@ version = "3.0.0-alpha.1"
 dependencies = [
  "mitsuami-model",
  "mitsuami-reactive",
+]
+
+[[package]]
+name = "mitsuami-win32"
+version = "3.0.0-alpha.1"
+dependencies = [
+ "mitsuami-core",
+ "mitsuami-widgets",
+ "raw-window-handle",
+ "windows-core",
+ "windows-link 0.100.0",
 ]
 
 [[package]]

@@ -77,7 +77,12 @@ app can. A feature isn't done until it's in both, in the same change:
 - `crates/mitsuami-headless`: in-memory backend with fixed metrics; it
   validates the protocol and stands in for a platform in tests.
 - Backends: `mitsuami-appkit`, `mitsuami-gtk` (Linux only),
-  `mitsuami-winui` (Windows only), `mitsuami-kirigami` (Linux, `qt` feature).
+  `mitsuami-winui` (Windows only), `mitsuami-kirigami` (Linux, `qt` feature),
+  `mitsuami-win32` (Windows, `mitsuami`'s `win32` feature, which builds
+  WinUI empty; some widgets only, no C API yet; `win32-fallback` builds
+  both and picks Win32 where the Windows App Runtime is missing).
+  `mitsuami`'s `gtk-kde` feature builds GTK and Kirigami and picks
+  Kirigami in a KDE Plasma session.
   `mitsuami-linux` is GTK's and Kirigami's `GpuSurface` (Wayland subsurface,
   X11 child window, pointer locks).
 - `crates/mitsuami-ffi`: a C ABI over the core's `Ui`, for bindings to
@@ -138,7 +143,12 @@ Backend rules the tests enforce:
   on Linux, WinUI on Windows). Kirigami needs CI's features:
   `-p mitsuami -p mitsuami-kirigami
   --features mitsuami/kde,mitsuami-test/kde,mitsuami-kirigami/qt`; without
-  `mitsuami-test/kde` the tests still run on GTK.
+  `mitsuami-test/kde` the tests still run on GTK. Win32 needs
+  `MITSUAMI_NATIVE=1 cargo test -p mitsuami --features win32` on Windows
+  (or `--features win32-fallback` with `MITSUAMI_BACKEND=win32`). Both
+  Linux toolkits from one build: `--features
+  mitsuami/gtk-kde,mitsuami-test/gtk-kde` with `MITSUAMI_BACKEND=gtk`
+  or `=kirigami`.
 - Native snapshots and visual baselines are per machine image
   (`tests/{snapshots,visual}/<backend>/<image>/`). Only CI's images are
   committed; this machine's (`macos-26@2x`) is recorded on first run and

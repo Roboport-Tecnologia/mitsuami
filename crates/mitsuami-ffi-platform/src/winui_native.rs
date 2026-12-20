@@ -120,6 +120,7 @@ pub extern "C" fn mimiSetWinUiTweakROP(
 ) -> MimiResult {
     let user = userData as usize;
     extend::extension_api(&EXTENSION, "mimiSetWinUiTweakROP", &[("node", node.0)], || {
+        crate::running(mitsuami::Toolkit::WinUI)?;
         use mitsuami::winui::windows_core::Interface;
         let instance = extend::current_instance();
         let tweak = mitsuami::winui::tweak_any(move |element| {
@@ -151,6 +152,7 @@ pub unsafe extern "C" fn mimiCreateWinUiViewROP(
     view: *mut MimiNode,
 ) -> MimiResult {
     extend::extension_api(&EXTENSION, "mimiCreateWinUiViewROP", &[("instance", instance.0)], || {
+        crate::running(mitsuami::Toolkit::WinUI)?;
         let out = unsafe { extend::out_ref(view, "view")? };
         *out = MimiNode::NULL;
         let (info, _) = unsafe { extend::input(createInfo, "createInfo", &[])? };
@@ -182,6 +184,7 @@ pub unsafe extern "C" fn mimiCreateWinUiViewROP(
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSetMenuBarPlaceROP(instance: MimiInstance, place: MimiMenuBarPlaceROP) -> MimiResult {
     extend::extension_api(&EXTENSION, "mimiSetMenuBarPlaceROP", &[("instance", instance.0)], || {
+        crate::running(mitsuami::Toolkit::WinUI)?;
         use mitsuami::winui::MenuBarPlace;
         extend::instance(instance)?;
         extend::before_run("The menu bar's place")?;
@@ -259,6 +262,7 @@ pub unsafe extern "C" fn mimiSetWinUiPropertyROP(
     value: *const std::ffi::c_char,
 ) -> MimiResult {
     extend::extension_api_mid_turn(&EXTENSION, "mimiSetWinUiPropertyROP", &[], || {
+        crate::running(mitsuami::Toolkit::WinUI)?;
         use mitsuami::winui::bindings as w;
         use mitsuami::winui::windows_collections::IVector;
         use mitsuami::winui::windows_core::Interface;
@@ -427,6 +431,7 @@ pub unsafe extern "C" fn mimiMergeWinUiResourcesROP(
     resourceDictionaryXaml: *const std::ffi::c_char,
 ) -> MimiResult {
     extend::extension_api_mid_turn(&EXTENSION, "mimiMergeWinUiResourcesROP", &[], || {
+        crate::running(mitsuami::Toolkit::WinUI)?;
         use mitsuami::winui::bindings as w;
         use mitsuami::winui::windows_core::Interface;
         let object = unsafe { self::element(element)? };
@@ -447,6 +452,7 @@ pub unsafe extern "C" fn mimiMergeWinUiResourcesROP(
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSetToolbarPlaceROP(instance: MimiInstance, place: MimiToolbarPlaceROP) -> MimiResult {
     extend::extension_api(&EXTENSION, "mimiSetToolbarPlaceROP", &[("instance", instance.0)], || {
+        crate::running(mitsuami::Toolkit::WinUI)?;
         use mitsuami::winui::{ToolbarAlign, ToolbarPlace};
         extend::instance(instance)?;
         extend::before_run("The toolbar's place")?;
@@ -476,6 +482,7 @@ pub extern "C" fn mimiSetToolbarPlaceROP(instance: MimiInstance, place: MimiTool
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSetWindowPlacementROP(instance: MimiInstance, placement: MimiWindowPlacementROP) -> MimiResult {
     extend::extension_api(&EXTENSION, "mimiSetWindowPlacementROP", &[("instance", instance.0)], || {
+        crate::running(mitsuami::Toolkit::WinUI)?;
         use mitsuami::winui::WindowPlacement;
         extend::instance(instance)?;
         extend::before_run("Where windows open")?;
@@ -503,6 +510,7 @@ pub extern "C" fn mimiSetWindowPlacementROP(instance: MimiInstance, placement: M
 #[unsafe(no_mangle)]
 pub extern "C" fn mimiSetFullScreenMenuBarROP(instance: MimiInstance, menuBar: MimiFullScreenMenuBarROP) -> MimiResult {
     extend::extension_api(&EXTENSION, "mimiSetFullScreenMenuBarROP", &[("instance", instance.0)], || {
+        crate::running(mitsuami::Toolkit::WinUI)?;
         use mitsuami::winui::FullScreenMenuBar;
         extend::instance(instance)?;
         extend::before_run("The menu bar in full screen")?;

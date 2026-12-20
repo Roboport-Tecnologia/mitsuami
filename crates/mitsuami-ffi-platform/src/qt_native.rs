@@ -82,6 +82,7 @@ pub extern "C" fn mimiSetQtTweakROP(
 ) -> MimiResult {
     let user = userData as usize;
     extend::extension_api(&EXTENSION, "mimiSetQtTweakROP", &[("node", node.0)], || {
+        crate::running(mitsuami::Toolkit::Kirigami)?;
         let instance = extend::current_instance();
         let tweak = mitsuami::kirigami::tweak_any(move |item| {
             if let Some(tweak) = pfnTweak
@@ -111,6 +112,7 @@ pub unsafe extern "C" fn mimiCreateQtViewROP(
     view: *mut MimiNode,
 ) -> MimiResult {
     extend::extension_api(&EXTENSION, "mimiCreateQtViewROP", &[("instance", instance.0)], || {
+        crate::running(mitsuami::Toolkit::Kirigami)?;
         let out = unsafe { extend::out_ref(view, "view")? };
         *out = MimiNode::NULL;
         let (info, _) = unsafe { extend::input(createInfo, "createInfo", &[])? };
@@ -145,6 +147,7 @@ pub unsafe extern "C" fn mimiLoadQmlROP(
 ) -> MimiResult {
     // Called from pfnCreate, mid-turn: it only asks Qt for an item.
     extend::extension_api_mid_turn(&EXTENSION, "mimiLoadQmlROP", &[("instance", instance.0)], || {
+        crate::running(mitsuami::Toolkit::Kirigami)?;
         let out = unsafe { extend::out_ref(item, "item")? };
         *out = std::ptr::null_mut();
         extend::instance_ui(instance)?;
@@ -197,6 +200,7 @@ pub unsafe extern "C" fn mimiSetQtBoolPropertyROP(
     value: mitsuami_ffi::MimiBool32,
 ) -> MimiResult {
     extend::extension_api_mid_turn(&EXTENSION, "mimiSetQtBoolPropertyROP", &[], || {
+        crate::running(mitsuami::Toolkit::Kirigami)?;
         let object = unsafe { qt_object(object)? };
         object.set_bool(&unsafe { property_name(name)? }, value != 0);
         Ok(())
@@ -216,6 +220,7 @@ pub unsafe extern "C" fn mimiSetQtIntPropertyROP(
     value: i32,
 ) -> MimiResult {
     extend::extension_api_mid_turn(&EXTENSION, "mimiSetQtIntPropertyROP", &[], || {
+        crate::running(mitsuami::Toolkit::Kirigami)?;
         let object = unsafe { qt_object(object)? };
         object.set_int(&unsafe { property_name(name)? }, value);
         Ok(())
@@ -235,6 +240,7 @@ pub unsafe extern "C" fn mimiSetQtRealPropertyROP(
     value: f64,
 ) -> MimiResult {
     extend::extension_api_mid_turn(&EXTENSION, "mimiSetQtRealPropertyROP", &[], || {
+        crate::running(mitsuami::Toolkit::Kirigami)?;
         let object = unsafe { qt_object(object)? };
         mitsuami_ffi::extend::finite("value", &[value])?;
         object.set_real(&unsafe { property_name(name)? }, value);
@@ -255,6 +261,7 @@ pub unsafe extern "C" fn mimiSetQtStringPropertyROP(
     value: *const std::ffi::c_char,
 ) -> MimiResult {
     extend::extension_api_mid_turn(&EXTENSION, "mimiSetQtStringPropertyROP", &[], || {
+        crate::running(mitsuami::Toolkit::Kirigami)?;
         let object = unsafe { qt_object(object)? };
         let value = unsafe { extend::text(value, "value")? };
         object.set_str(&unsafe { property_name(name)? }, &value);
@@ -281,6 +288,7 @@ pub unsafe extern "C" fn mimiFindQtObjectROP(
     found: *mut *mut c_void,
 ) -> MimiResult {
     extend::extension_api_mid_turn(&EXTENSION, "mimiFindQtObjectROP", &[], || {
+        crate::running(mitsuami::Toolkit::Kirigami)?;
         let out = unsafe { extend::out_ref(found, "found")? };
         *out = std::ptr::null_mut();
         let object = unsafe { qt_object(object)? };
@@ -308,6 +316,7 @@ pub unsafe extern "C" fn mimiGetQtObjectPropertyROP(
     value: *mut *mut c_void,
 ) -> MimiResult {
     extend::extension_api_mid_turn(&EXTENSION, "mimiGetQtObjectPropertyROP", &[], || {
+        crate::running(mitsuami::Toolkit::Kirigami)?;
         let out = unsafe { extend::out_ref(value, "value")? };
         *out = std::ptr::null_mut();
         let object = unsafe { qt_object(object)? };

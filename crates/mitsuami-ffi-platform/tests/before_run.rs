@@ -8,7 +8,7 @@
 
 mitsuami_ffi::extensions![; mitsuami_ffi_platform::EXTENSIONS];
 
-#[cfg(windows)]
+#[cfg(all(windows, not(feature = "win32")))]
 mod winui {
     use std::cell::Cell;
     use std::ffi::c_void;
@@ -104,14 +104,18 @@ mod winui {
 }
 
 fn main() {
-    if !cfg!(windows) {
-        return println!("before_run: WinUI's choices are Windows': nothing to run here");
+    if !cfg!(all(windows, not(feature = "win32"))) {
+        return println!("before_run: WinUI's choices are WinUI's: nothing to run here");
     }
     if !std::env::var("MITSUAMI_NATIVE").is_ok_and(|v| v == "1") {
         return println!("MITSUAMI_NATIVE isn't 1: no run");
     }
+    // Built with both Windows toolkits, the app may run on Win32.
+    if mitsuami_ffi::mimiGetToolkit() != mitsuami_ffi::MIMI_TOOLKIT_WINUI {
+        return println!("before_run: the app runs on Win32, not WinUI: nothing to run here");
+    }
     mitsuami_test::init_native_platform();
-    #[cfg(windows)]
+    #[cfg(all(windows, not(feature = "win32")))]
     winui::run();
     println!("before_run: ok");
 }

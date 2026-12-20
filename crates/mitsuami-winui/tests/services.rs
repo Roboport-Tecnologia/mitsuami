@@ -5,7 +5,7 @@
 //!
 //! A plain `main` (harness = false): XAML runs on the thread that started it.
 
-#[cfg(all(windows, target_env = "msvc"))]
+#[cfg(all(windows, target_env = "msvc", not(feature = "empty")))]
 mod checks {
     use std::cell::{Cell, RefCell};
     use std::rc::Rc;
@@ -422,7 +422,7 @@ mod checks {
     }
 }
 
-#[cfg(all(windows, target_env = "msvc"))]
+#[cfg(all(windows, target_env = "msvc", not(feature = "empty")))]
 fn main() {
     use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -456,5 +456,5 @@ fn main() {
     std::process::exit(if failed == 0 { 0 } else { 101 });
 }
 
-#[cfg(not(all(windows, target_env = "msvc")))]
+#[cfg(not(all(windows, target_env = "msvc", not(feature = "empty"))))]
 fn main() {}

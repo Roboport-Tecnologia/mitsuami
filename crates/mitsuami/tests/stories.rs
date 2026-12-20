@@ -46,7 +46,9 @@ fn button_tweaked() -> impl View {
             b.add_css_class("circular")
         }),
         kde => mitsuami::kirigami::tweak(|b: &mitsuami::kirigami::QmlObject| b.set_real("padding", 16.0)),
-        windows => mitsuami::winui::tweak(|b: &mitsuami::winui::bindings::Button| {
+        // Visual tweaks wait for the Win32 stories.
+        win32 => Tweak::none(),
+        winui => mitsuami::winui::tweak(|b: &mitsuami::winui::bindings::Button| {
             use mitsuami::winui::bindings::{CornerRadius, IControl};
             use mitsuami::winui::windows_core::Interface;
             let round = CornerRadius { top_left: 16.0, top_right: 16.0, bottom_right: 16.0, bottom_left: 16.0 };
@@ -137,7 +139,9 @@ fn text_tweak() -> Tweak<Text> {
             l.set_attributes(Some(&attributes))
         }),
         kde => mitsuami::kirigami::tweak(|l: &mitsuami::kirigami::QmlObject| l.set_int("textFormat", 3)),
-        windows => mitsuami::winui::tweak(|t: &mitsuami::winui::bindings::TextBlock| {
+        // Visual tweaks wait for the Win32 stories.
+        win32 => Tweak::none(),
+        winui => mitsuami::winui::tweak(|t: &mitsuami::winui::bindings::TextBlock| {
             use mitsuami::winui::windows_core::Interface;
             t.cast::<mitsuami::winui::bindings::ITextBlock>()?.SetCharacterSpacing(200)
         }),
@@ -215,7 +219,9 @@ fn checkbox_tweak() -> Tweak<Checkbox> {
             b.add_css_class("selection-mode")
         }),
         kde => mitsuami::kirigami::tweak(|b: &mitsuami::kirigami::QmlObject| b.set_real("spacing", 24.0)),
-        windows => mitsuami::winui::tweak(|b: &mitsuami::winui::bindings::CheckBox| {
+        // Visual tweaks wait for the Win32 stories.
+        win32 => Tweak::none(),
+        winui => mitsuami::winui::tweak(|b: &mitsuami::winui::bindings::CheckBox| {
             use mitsuami::winui::bindings::{CornerRadius, IControl};
             use mitsuami::winui::windows_core::Interface;
             let round = CornerRadius { top_left: 10.0, top_right: 10.0, bottom_right: 10.0, bottom_left: 10.0 };
@@ -254,7 +260,9 @@ fn switch_tweak() -> Tweak<Switch> {
             }
         }),
         kde => mitsuami::kirigami::tweak(|s: &mitsuami::kirigami::QmlObject| s.set_str("text", "Tweaked")),
-        windows => mitsuami::winui::tweak(|s: &mitsuami::winui::bindings::ToggleSwitch| {
+        // Visual tweaks wait for the Win32 stories.
+        win32 => Tweak::none(),
+        winui => mitsuami::winui::tweak(|s: &mitsuami::winui::bindings::ToggleSwitch| {
             use mitsuami::winui::bindings::{IToggleSwitch, PropertyValue};
             use mitsuami::winui::windows_core::Interface;
             let s = s.cast::<IToggleSwitch>()?;
@@ -281,7 +289,9 @@ fn select_tweak() -> Tweak<Select> {
         macos => mitsuami::appkit::tweak(|p: &mitsuami::appkit::objc2_app_kit::NSPopUpButton| p.setBordered(false)),
         gtk => mitsuami::gtk::tweak(|d: &mitsuami::gtk::gtk::DropDown| d.set_enable_search(true)),
         kde => mitsuami::kirigami::tweak(|c: &mitsuami::kirigami::QmlObject| c.set_bool("flat", true)),
-        windows => mitsuami::winui::tweak(|c: &mitsuami::winui::bindings::ComboBox| {
+        // Visual tweaks wait for the Win32 stories.
+        win32 => Tweak::none(),
+        winui => mitsuami::winui::tweak(|c: &mitsuami::winui::bindings::ComboBox| {
             use mitsuami::winui::bindings::{IComboBox, PropertyValue};
             use mitsuami::winui::windows_core::Interface;
             c.cast::<IComboBox>()?.SetHeader(&PropertyValue::CreateString("Size")?)
@@ -342,7 +352,9 @@ fn slider_tweak() -> Tweak<Slider> {
             s.set_draw_value(true)
         }),
         kde => mitsuami::kirigami::tweak(|s: &mitsuami::kirigami::QmlObject| s.set_int("snapMode", 1)),
-        windows => mitsuami::winui::tweak(|s: &mitsuami::winui::bindings::Slider| {
+        // Visual tweaks wait for the Win32 stories.
+        win32 => Tweak::none(),
+        winui => mitsuami::winui::tweak(|s: &mitsuami::winui::bindings::Slider| {
             use mitsuami::winui::bindings::{ISlider, TickPlacement};
             use mitsuami::winui::windows_core::Interface;
             let s = s.cast::<ISlider>()?;
@@ -374,7 +386,9 @@ fn progress_tweak() -> Tweak<Progress> {
                 palette.set_str("highlight", "#8e44ad");
             }
         }),
-        windows => mitsuami::winui::tweak(|p: &mitsuami::winui::bindings::ProgressBar| {
+        // Visual tweaks wait for the Win32 stories.
+        win32 => Tweak::none(),
+        winui => mitsuami::winui::tweak(|p: &mitsuami::winui::bindings::ProgressBar| {
             use mitsuami::winui::windows_core::Interface;
             p.cast::<mitsuami::winui::bindings::IProgressBar>()?.SetShowPaused(true)
         }),
@@ -409,7 +423,9 @@ fn spinner_tweak() -> Tweak<Spinner> {
             s.set_real("implicitWidth", 48.0);
             s.set_real("implicitHeight", 48.0);
         }),
-        windows => mitsuami::winui::tweak(|s: &mitsuami::winui::bindings::ProgressRing| {
+        // Visual tweaks wait for the Win32 stories.
+        win32 => Tweak::none(),
+        winui => mitsuami::winui::tweak(|s: &mitsuami::winui::bindings::ProgressRing| {
             use mitsuami::winui::windows_core::Interface;
             let ring = s.cast::<mitsuami::winui::bindings::IProgressRing>()?;
             ring.SetIsIndeterminate(false)?;
@@ -466,7 +482,9 @@ fn text_input_tweak() -> Tweak<TextInput> {
             e.set_icon_from_icon_name(mitsuami::gtk::gtk::EntryIconPosition::Primary, Some("system-search-symbolic"))
         }),
         kde => mitsuami::kirigami::tweak(|f: &mitsuami::kirigami::QmlObject| f.set_int("maximumLength", 8)),
-        windows => mitsuami::winui::tweak(|f: &mitsuami::winui::bindings::TextBox| {
+        // Visual tweaks wait for the Win32 stories.
+        win32 => Tweak::none(),
+        winui => mitsuami::winui::tweak(|f: &mitsuami::winui::bindings::TextBox| {
             use mitsuami::winui::bindings::{ITextBox, PropertyValue};
             use mitsuami::winui::windows_core::Interface;
             f.cast::<ITextBox>()?.SetHeader(&PropertyValue::CreateString("Name")?)
@@ -497,7 +515,9 @@ fn password_input_tweak() -> Tweak<PasswordInput> {
         }),
         gtk => mitsuami::gtk::tweak(|e: &mitsuami::gtk::gtk::PasswordEntry| e.set_show_peek_icon(true)),
         kde => mitsuami::kirigami::tweak(|f: &mitsuami::kirigami::QmlObject| f.set_bool("showPassword", true)),
-        windows => mitsuami::winui::tweak(|f: &mitsuami::winui::bindings::PasswordBox| {
+        // Visual tweaks wait for the Win32 stories.
+        win32 => Tweak::none(),
+        winui => mitsuami::winui::tweak(|f: &mitsuami::winui::bindings::PasswordBox| {
             use mitsuami::winui::windows_core::Interface;
             f.cast::<mitsuami::winui::bindings::IPasswordBox>()?.SetPasswordChar("*")
         }),
@@ -526,7 +546,9 @@ fn search_input_tweak() -> Tweak<SearchInput> {
         }),
         gtk => mitsuami::gtk::tweak(|e: &mitsuami::gtk::gtk::SearchEntry| e.set_search_delay(1000)),
         kde => mitsuami::kirigami::tweak(|f: &mitsuami::kirigami::QmlObject| f.set_bool("delaySearch", true)),
-        windows => mitsuami::winui::tweak(|s: &mitsuami::winui::bindings::AutoSuggestBox| {
+        // Visual tweaks wait for the Win32 stories.
+        win32 => Tweak::none(),
+        winui => mitsuami::winui::tweak(|s: &mitsuami::winui::bindings::AutoSuggestBox| {
             use mitsuami::winui::bindings::{IAutoSuggestBox, PropertyValue};
             use mitsuami::winui::windows_core::Interface;
             s.cast::<IAutoSuggestBox>()?.SetHeader(&PropertyValue::CreateString("Find in mail")?)
@@ -579,7 +601,9 @@ fn text_area_tweak() -> Tweak<TextArea> {
         }),
         // TextEdit.WrapAnywhere.
         kde => mitsuami::kirigami::tweak(|a: &mitsuami::kirigami::QmlObject| a.set_int("wrapMode", 3)),
-        windows => mitsuami::winui::tweak(|t: &mitsuami::winui::bindings::TextBox| {
+        // Visual tweaks wait for the Win32 stories.
+        win32 => Tweak::none(),
+        winui => mitsuami::winui::tweak(|t: &mitsuami::winui::bindings::TextBox| {
             use mitsuami::winui::bindings::{ITextBox, PropertyValue};
             use mitsuami::winui::windows_core::Interface;
             t.cast::<ITextBox>()?.SetHeader(&PropertyValue::CreateString("Note")?)
@@ -613,7 +637,9 @@ fn scroll_view_tweak() -> Tweak<ScrollView> {
                 wheel.set_real("verticalStepSize", 20.0);
             }
         }),
-        windows => mitsuami::winui::tweak(|s: &mitsuami::winui::bindings::ScrollViewer| {
+        // Visual tweaks wait for the Win32 stories.
+        win32 => Tweak::none(),
+        winui => mitsuami::winui::tweak(|s: &mitsuami::winui::bindings::ScrollViewer| {
             use mitsuami::winui::windows_core::Interface;
             s.cast::<mitsuami::winui::bindings::IScrollViewer>()?.SetIsScrollInertiaEnabled(false)
         }),
@@ -1224,7 +1250,9 @@ fn list_tweak() -> Tweak<List> {
         }),
         gtk => mitsuami::gtk::tweak(|v: &mitsuami::gtk::gtk::ListView| v.set_show_separators(true)),
         kde => mitsuami::kirigami::tweak(|v: &mitsuami::kirigami::QmlObject| v.set_bool("keyNavigationWraps", true)),
-        windows => mitsuami::winui::tweak(|v: &mitsuami::winui::bindings::ListView| {
+        // Visual tweaks wait for the Win32 stories.
+        win32 => Tweak::none(),
+        winui => mitsuami::winui::tweak(|v: &mitsuami::winui::bindings::ListView| {
             use mitsuami::winui::windows_core::Interface;
             v.cast::<mitsuami::winui::bindings::IListViewBase>()?.SetSingleSelectionFollowsFocus(false)
         }),
