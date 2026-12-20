@@ -1722,6 +1722,53 @@ async fn a_node_taken_out_of_its_parent_lives_on(app: TestApp) {
     assert_eq!(mimiDetachNode(MimiNode(u64::MAX)), MIMI_ERROR_HANDLE_INVALID);
 }
 
+/// The toolkits an app allows: the one it runs on among them, settled as
+/// the instance is made. Another OS's toolkit alone can run nowhere here.
+#[mitsuami_test::test]
+async fn an_app_runs_only_on_a_toolkit_it_allows(app: TestApp) {
+    let _ = &app;
+    let running = mitsuami::platform! {
+        macos => MIMI_TOOLKIT_APPKIT_BIT,
+        winui => MIMI_TOOLKIT_WINUI_BIT,
+        win32 => MIMI_TOOLKIT_WIN32_BIT,
+        gtk => MIMI_TOOLKIT_GTK_BIT,
+        kde => MIMI_TOOLKIT_QT_BIT,
+    };
+    let elsewhere = mitsuami::platform! { macos => MIMI_TOOLKIT_GTK_BIT, _ => MIMI_TOOLKIT_APPKIT_BIT };
+    let make = |allowed: MimiToolkitFlags| {
+        let selection = MimiToolkitSelectionInfo {
+            r#type: MIMI_TYPE_TOOLKIT_SELECTION_INFO,
+            next: std::ptr::null(),
+            allowedToolkits: allowed,
+        };
+        let mut messenger = messenger();
+        messenger.next = (&selection as *const MimiToolkitSelectionInfo).cast();
+        let info = create_info(&messenger);
+        let mut instance = MimiInstance(0);
+        let result = unsafe { mimiCreateInstance(&info, &mut instance) };
+        if result == MIMI_SUCCESS {
+            assert_eq!(mimiDestroyInstance(instance), MIMI_SUCCESS);
+        }
+        result
+    };
+    // None set is any; the one it runs on, alone or with others, is fine.
+    assert_eq!(make(0), MIMI_SUCCESS);
+    assert_eq!(make(running), MIMI_SUCCESS);
+    assert_eq!(make(running | elsewhere), MIMI_SUCCESS);
+    // Only another OS's: none of them can run.
+    assert_eq!(make(elsewhere), MIMI_ERROR_FEATURE_UNSUPPORTED);
+    let said = last_message();
+    assert!(said.contains("[MIMI-CreateInstance-toolkit]"), "{said}");
+    // A bit no toolkit has.
+    assert_eq!(make(1 << 40), MIMI_ERROR_VALIDATION_FAILURE);
+    let said = last_message();
+    assert!(said.contains("[MIMI-CreateInstance-MimiToolkitSelectionInfo-allowedToolkits-bits]"), "{said}");
+    // mimiGetToolkit still says the one it runs on.
+    let toolkit = mimiGetToolkit();
+    assert_ne!(toolkit, 0);
+    messages();
+}
+
 /// A node's children, as the library has them.
 fn children_of(node: MimiNode) -> Vec<MimiNode> {
     let mut count = 0;

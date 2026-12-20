@@ -1,6 +1,8 @@
 //! Starting an app on the native backend of the target platform.
 
 use mitsuami_core::UiCore;
+
+use crate::Toolkit;
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -45,6 +47,8 @@ pub struct App {
     setups: Vec<Setup>,
     runs_without_windows: bool,
     options: RunOptions,
+    /// The toolkits it may run on; empty: any.
+    toolkits: Vec<Toolkit>,
 }
 
 impl App {
@@ -155,6 +159,23 @@ impl App {
         self
     }
 
+    /// The toolkits it may run on, for a build with both of a platform's
+    /// (`win32-fallback`, `gtk-kde`) whose app doesn't work well on one:
+    /// [`toolkit`](crate::toolkit) is chosen among them, and
+    /// `MITSUAMI_BACKEND` naming another is ignored, with a warning on
+    /// stderr. An app runs on the platform's other toolkit, macOS's, or a
+    /// build's only one, only if it's listed too: list every platform's
+    /// you ship on. Empty, the default: any.
+    ///
+    /// # Panics
+    /// In [`run`](App::run) and [`start`](App::start), where none of them
+    /// can run (`win32-fallback` allowing only WinUI, without the Windows
+    /// App Runtime), or a build has none of them.
+    pub fn toolkits(mut self, allowed: &[Toolkit]) -> App {
+        self.toolkits = allowed.to_vec();
+        self
+    }
+
     /// Runs until the last window closes, or, for an app that
     /// [runs without windows](App::runs_without_windows), until it quits.
     /// In a later launch of a [single-instance](App::single_instance) app,
@@ -164,6 +185,7 @@ impl App {
             !self.options.single_instance || self.info.id.is_some(),
             "mitsuami: App::single_instance needs App::id, which is how a later launch finds the first"
         );
+        settle(&self.toolkits);
         let options = self.options.clone();
         let scope: Rc<Cell<Option<(Owner, Ui)>>> = Rc::default();
         let (info, setup) = self.into_setup(scope.clone());
@@ -226,6 +248,7 @@ impl App {
             !self.options.single_instance,
             "mitsuami: App::single_instance is for App::run: a started app's instance is its host's"
         );
+        settle(&self.toolkits);
         let scope: Rc<Cell<Option<(Owner, Ui)>>> = Rc::default();
         let (info, setup) = self.into_setup(scope.clone());
         let started: Option<Embedded>;
@@ -292,6 +315,15 @@ impl App {
             }
         };
         (info, setup)
+    }
+}
+
+/// Settles the toolkit among the app's, before anything starts.
+fn settle(allowed: &[Toolkit]) {
+    match crate::settle_toolkit(allowed) {
+        Ok((_, Some(warning))) => eprintln!("mitsuami: {warning}"),
+        Ok(_) => {}
+        Err(why) => panic!("mitsuami: {why}"),
     }
 }
 

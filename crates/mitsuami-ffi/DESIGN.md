@@ -218,6 +218,19 @@ the API version it was written for), the extensions to enable, the icon,
 required: events arrive one way, through it, as they happen. The first is
 `MIMI_TYPE_EVENT_DATA_INSTANCE_READY`: build the windows there.
 
+The instance settles the toolkit the app runs on. A library built with
+both of a platform's (mitsuami's `gtk-kde`, `win32-fallback`) chooses as
+`mitsuami::toolkit` does, and an app that doesn't work well on one leaves
+it out with a chained `MimiToolkitSelectionInfo` (`allowedToolkits`, a
+`MIMI_TOOLKIT_*_BIT` each), as Rust's `App::toolkits` does: the choice is
+among those, `MITSUAMI_BACKEND` naming another is ignored with a warning
+(the author's word over the user's environment), and none that can run
+here is `MIMI_ERROR_FEATURE_UNSUPPORTED`. A platform's only toolkit
+(macOS's, or a library's one) must be listed too, so an app lists every
+platform's it ships on. Settled once, for the process: `mimiGetToolkit`
+gives it after, and before, the one that would be with every toolkit
+allowed.
+
 - **Run mode**: `mimiRunInstance` gives the thread to the platform's own
   loop until `mimiRequestExit` or the last window goes, and calls the
   callback with each event, inside the platform's nested loops too (a

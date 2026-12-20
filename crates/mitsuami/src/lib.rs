@@ -67,6 +67,8 @@ pub use mitsuami_reactive as reactive;
 pub use mitsuami_widgets as widgets;
 #[doc(hidden)]
 pub use platforms::__platform_unmatched;
+#[doc(hidden)]
+pub use toolkit::settle_toolkit;
 pub use toolkit::{Toolkit, toolkit};
 
 /// The AppKit backend: native renders, native views, and the `objc2`

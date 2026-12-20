@@ -122,6 +122,30 @@ pub struct MimiDebugMessengerCreateInfo {
     pub userData: *mut c_void,
 }
 
+/// Toolkits, as flags: which an app may run on.
+pub type MimiToolkitFlags = MimiFlags64;
+pub const MIMI_TOOLKIT_APPKIT_BIT: MimiToolkitFlags = 0x1;
+pub const MIMI_TOOLKIT_WINUI_BIT: MimiToolkitFlags = 0x2;
+pub const MIMI_TOOLKIT_GTK_BIT: MimiToolkitFlags = 0x4;
+pub const MIMI_TOOLKIT_QT_BIT: MimiToolkitFlags = 0x8;
+pub const MIMI_TOOLKIT_WIN32_BIT: MimiToolkitFlags = 0x10;
+
+/// The toolkits the app may run on, chained on `MimiInstanceCreateInfo`:
+/// for a library built with both of a platform's (`gtk-kde`,
+/// `win32-fallback`) whose app doesn't work well on one. The toolkit is
+/// chosen among them as the instance is made, and `MITSUAMI_BACKEND`
+/// naming another is ignored, with a warning. A platform's only toolkit,
+/// macOS's or a build's, must be among them too: list every platform's
+/// the app ships on. Without it, or with none set, any.
+///
+/// @extends MimiInstanceCreateInfo
+#[repr(C)]
+pub struct MimiToolkitSelectionInfo {
+    pub r#type: MimiStructureType,
+    pub next: *const c_void,
+    pub allowedToolkits: MimiToolkitFlags,
+}
+
 /// The size of `MimiExtensionProperties.extensionName`.
 pub const MIMI_MAX_EXTENSION_NAME_SIZE: usize = 128;
 
@@ -139,7 +163,29 @@ pub struct MimiExtensionProperties {
 in_structure!(
     MimiInstanceCreateInfo = MIMI_TYPE_INSTANCE_CREATE_INFO,
     MimiDebugMessengerCreateInfo = MIMI_TYPE_DEBUG_MESSENGER_CREATE_INFO,
+    MimiToolkitSelectionInfo = MIMI_TYPE_TOOLKIT_SELECTION_INFO,
 );
+
+/// The toolkits `flags` names, as mitsuami's; none: any.
+fn allowed_toolkits(flags: MimiToolkitFlags) -> Result<Vec<mitsuami::Toolkit>> {
+    use mitsuami::Toolkit;
+    let bits = [
+        (MIMI_TOOLKIT_APPKIT_BIT, Toolkit::AppKit),
+        (MIMI_TOOLKIT_WINUI_BIT, Toolkit::WinUI),
+        (MIMI_TOOLKIT_GTK_BIT, Toolkit::Gtk),
+        (MIMI_TOOLKIT_QT_BIT, Toolkit::Kirigami),
+        (MIMI_TOOLKIT_WIN32_BIT, Toolkit::Win32),
+    ];
+    let known = bits.iter().fold(0, |all, (bit, _)| all | bit);
+    if flags & !known != 0 {
+        return Err(Error::of(
+            "MimiToolkitSelectionInfo.allowedToolkits",
+            "bits",
+            format!("allowedToolkits has unknown bits {:#x}", flags & !known),
+        ));
+    }
+    Ok(bits.iter().filter(|(bit, _)| flags & bit != 0).map(|(_, toolkit)| *toolkit).collect())
+}
 
 static NEXT_INSTANCE: AtomicU64 = AtomicU64::new(1);
 
@@ -176,7 +222,9 @@ pub const MIMI_TOOLKIT_QT: MimiToolkit = 4;
 pub const MIMI_TOOLKIT_WIN32: MimiToolkit = 5;
 
 /// The toolkit the app runs on: the one this library was built for, or of
-/// the two it was built with, the one chosen as the app starts. Any
+/// the two it was built with, the one chosen as the instance is made
+/// (`MimiToolkitSelectionInfo`); before that, the one that would be with
+/// every toolkit allowed. Any
 /// thread may ask, with or without an instance. Each platform's extension
 /// (`MIMI_ROP_appkit_native`, `…_winui_native`, `…_win32_native`,
 /// `…_gtk_native`, `…_qt_native`) is its toolkit's, and refuses its
@@ -345,14 +393,18 @@ pub unsafe extern "C" fn mimiGetInstanceProcAddr(
 /// `mimiRunInstance` does. One instance at a time; the thread that makes
 /// it is the one every other call is made on (the main thread, as macOS
 /// requires). `MIMI_ERROR_INITIALIZATION_FAILED`: the library lists two
-/// extensions with one name or number.
+/// extensions with one name or number. It settles the toolkit the app runs
+/// on, among those a chained `MimiToolkitSelectionInfo` allows:
+/// `MIMI_ERROR_FEATURE_UNSUPPORTED` where none of them can run (only WinUI
+/// allowed, and no Windows App Runtime) or the library has none of them,
+/// and where the platform's loop can't be a host's (embedded on WinUI).
 ///
 /// # Safety
 /// `createInfo` points to a valid `MimiInstanceCreateInfo`; `instance` is
 /// valid for a write.
 ///
 /// @thread any
-/// @errors VALIDATION_FAILURE API_VERSION_UNSUPPORTED EXTENSION_NOT_PRESENT LIMIT_REACHED INITIALIZATION_FAILED RUNTIME_FAILURE
+/// @errors VALIDATION_FAILURE API_VERSION_UNSUPPORTED EXTENSION_NOT_PRESENT LIMIT_REACHED FEATURE_UNSUPPORTED INITIALIZATION_FAILED RUNTIME_FAILURE
 /// @global
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiCreateInstance(
@@ -365,8 +417,16 @@ pub unsafe extern "C" fn mimiCreateInstance(
         let out = unsafe { out_ref(instance, "instance")? };
         plugins::discover();
         extend::check_listed()?;
-        let (info, chain) = unsafe { input(createInfo, "createInfo", &[MIMI_TYPE_DEBUG_MESSENGER_CREATE_INFO])? };
-        for (_, ptr) in &chain {
+        let (info, chain) = unsafe {
+            input(createInfo, "createInfo", &[MIMI_TYPE_DEBUG_MESSENGER_CREATE_INFO, MIMI_TYPE_TOOLKIT_SELECTION_INFO])?
+        };
+        let mut allowed = Vec::new();
+        for (ty, ptr) in &chain {
+            if *ty == MIMI_TYPE_TOOLKIT_SELECTION_INFO {
+                let selection = unsafe { &*(*ptr as *const MimiToolkitSelectionInfo) };
+                allowed = allowed_toolkits(selection.allowedToolkits)?;
+                continue;
+            }
             let m = unsafe { &*(*ptr as *const MimiDebugMessengerCreateInfo) };
             if m.pfnUserCallback.is_none() {
                 return Err(Error::of(
@@ -418,6 +478,12 @@ pub unsafe extern "C" fn mimiCreateInstance(
                 "null",
                 "createInfo.pfnEventCallback is NULL: every event comes through it",
             ));
+        }
+        // Chosen among the app's, before anything of it starts, for good.
+        match mitsuami::settle_toolkit(&allowed) {
+            Ok((_, Some(warning))) => warn("mimiCreateInstance", "toolkit-ignored", None, &warning),
+            Ok(_) => {}
+            Err(why) => return Err(Error::new(MIMI_ERROR_FEATURE_UNSUPPORTED, "toolkit", why)),
         }
         let mut shared = SHARED.lock().map_err(|_| Error::new(MIMI_ERROR_RUNTIME_FAILURE, "internal", "poisoned"))?;
         if shared.is_some() {
@@ -660,7 +726,10 @@ unsafe fn chained_messenger(info: *const MimiInstanceCreateInfo) -> Option<Messe
     if info.r#type != MIMI_TYPE_INSTANCE_CREATE_INFO {
         return None;
     }
-    let chain = unsafe { chain(info.next, "createInfo", &[MIMI_TYPE_DEBUG_MESSENGER_CREATE_INFO]) }.ok()?;
+    let chain = unsafe {
+        chain(info.next, "createInfo", &[MIMI_TYPE_DEBUG_MESSENGER_CREATE_INFO, MIMI_TYPE_TOOLKIT_SELECTION_INFO])
+    }
+    .ok()?;
     let (_, ptr) = chain.into_iter().find(|(t, _)| *t == MIMI_TYPE_DEBUG_MESSENGER_CREATE_INFO)?;
     let m = unsafe { &*(ptr as *const MimiDebugMessengerCreateInfo) };
     let severities = match m.messageSeverities {

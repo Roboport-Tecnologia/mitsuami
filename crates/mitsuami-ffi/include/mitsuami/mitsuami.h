@@ -1769,6 +1769,7 @@ enum {
   MIMI_TYPE_EXTENSION_REGISTRATION_INFO = 5,
   MIMI_TYPE_REQUEST_CREATE_INFO = 6,
   MIMI_TYPE_EXTENSION_LOAD_INFO = 7,
+  MIMI_TYPE_TOOLKIT_SELECTION_INFO = 8,
   MIMI_TYPE_NODE_CREATE_INFO = 10,
   MIMI_TYPE_WINDOW_CREATE_INFO = 11,
   MIMI_TYPE_SCROLL_VIEW_CREATE_INFO = 12,
@@ -1974,6 +1975,16 @@ typedef MimiFlags64 MimiDebugMessageSeverityFlags;
  */
 #define MIMI_DEBUG_MESSAGE_SEVERITY_ERROR_BIT \
   ((MimiDebugMessageSeverityFlags)0x1000)
+
+/**
+ * Toolkits, as flags: which an app may run on.
+ */
+typedef MimiFlags64 MimiToolkitFlags;
+#define MIMI_TOOLKIT_APPKIT_BIT ((MimiToolkitFlags)0x1)
+#define MIMI_TOOLKIT_WINUI_BIT ((MimiToolkitFlags)0x2)
+#define MIMI_TOOLKIT_GTK_BIT ((MimiToolkitFlags)0x4)
+#define MIMI_TOOLKIT_QT_BIT ((MimiToolkitFlags)0x8)
+#define MIMI_TOOLKIT_WIN32_BIT ((MimiToolkitFlags)0x10)
 
 /**
  * Which of `MimiNumberFormat`'s fields are given: those left out are the
@@ -2307,6 +2318,7 @@ typedef struct MimiApplicationInfo MimiApplicationInfo;
 typedef struct MimiInstanceCreateInfo MimiInstanceCreateInfo;
 typedef struct MimiDebugMessengerCallbackData MimiDebugMessengerCallbackData;
 typedef struct MimiDebugMessengerCreateInfo MimiDebugMessengerCreateInfo;
+typedef struct MimiToolkitSelectionInfo MimiToolkitSelectionInfo;
 typedef struct MimiExtensionProperties MimiExtensionProperties;
 typedef struct MimiLocale MimiLocale;
 typedef struct MimiTranslationArg MimiTranslationArg;
@@ -3475,6 +3487,21 @@ struct MimiDebugMessengerCreateInfo {
   MimiDebugMessageSeverityFlags messageSeverities;
   PFN_mimiDebugMessengerCallback pfnUserCallback;
   void* userData;
+};
+
+/**
+ * The toolkits the app may run on, chained on `MimiInstanceCreateInfo`:
+ * for a library built with both of a platform's (`gtk-kde`,
+ * `win32-fallback`) whose app doesn't work well on one. The toolkit is
+ * chosen among them as the instance is made, and `MITSUAMI_BACKEND`
+ * naming another is ignored, with a warning. A platform's only toolkit,
+ * macOS's or a build's, must be among them too: list every platform's
+ * the app ships on. Without it, or with none set, any.
+ */
+struct MimiToolkitSelectionInfo {
+  MimiStructureType type;
+  const void* next;
+  MimiToolkitFlags allowedToolkits;
 };
 
 /**
@@ -5503,7 +5530,9 @@ MIMI_API MimiVersion mimiGetApiVersion(void);
 
 /**
  * The toolkit the app runs on: the one this library was built for, or of
- * the two it was built with, the one chosen as the app starts. Any
+ * the two it was built with, the one chosen as the instance is made
+ * (`MimiToolkitSelectionInfo`); before that, the one that would be with
+ * every toolkit allowed. Any
  * thread may ask, with or without an instance. Each platform's extension
  * (`MIMI_ROP_appkit_native`, `…_winui_native`, `…_win32_native`,
  * `…_gtk_native`, `…_qt_native`) is its toolkit's, and refuses its
@@ -5548,7 +5577,11 @@ MIMI_API MimiResult mimiGetInstanceProcAddr(MimiInstance instance,
  * `mimiRunInstance` does. One instance at a time; the thread that makes
  * it is the one every other call is made on (the main thread, as macOS
  * requires). `MIMI_ERROR_INITIALIZATION_FAILED`: the library lists two
- * extensions with one name or number.
+ * extensions with one name or number. It settles the toolkit the app runs
+ * on, among those a chained `MimiToolkitSelectionInfo` allows:
+ * `MIMI_ERROR_FEATURE_UNSUPPORTED` where none of them can run (only WinUI
+ * allowed, and no Windows App Runtime) or the library has none of them,
+ * and where the platform's loop can't be a host's (embedded on WinUI).
  *
  * `createInfo` points to a valid `MimiInstanceCreateInfo`; `instance` is
  * valid for a write.

@@ -67,4 +67,21 @@ async fn a_new_id_replaces_the_old(app: TestApp) {
     }
 }
 
+/// The toolkits an app allows (`App::toolkits`): the one it runs on is
+/// among them, and another OS's alone can run nowhere here. Settled for
+/// the process with the toolkit it runs on, as `App::run` would.
+#[mitsuami_test::test(core)]
+async fn an_app_runs_only_on_a_toolkit_it_allows(_app: TestApp) {
+    use mitsuami::Toolkit;
+    let running = mitsuami::toolkit();
+    let elsewhere = mitsuami::platform! { macos => Toolkit::Gtk, _ => Toolkit::AppKit };
+    assert_eq!(mitsuami::settle_toolkit(&[]).map(|(t, _)| t), Ok(running));
+    assert_eq!(mitsuami::settle_toolkit(&[running]).map(|(t, _)| t), Ok(running));
+    assert_eq!(mitsuami::settle_toolkit(&[elsewhere, running]).map(|(t, _)| t), Ok(running));
+    let why = mitsuami::settle_toolkit(&[elsewhere]).expect_err("another OS's toolkit alone");
+    assert!(why.contains(&format!("{running:?}")), "{why}");
+    // Settled, it stays.
+    assert_eq!(mitsuami::toolkit(), running);
+}
+
 mitsuami_test::main!();
