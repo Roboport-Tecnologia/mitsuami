@@ -45,8 +45,8 @@ use mitsuami_reactive::{Computed, Owner, Signal, signal};
 use unic_langid::CharacterDirection;
 
 pub use format::{
-    CurrencyDisplay, DateTimeFormat, DateTimeStyle, NumberFormat, NumberStyle, NumberSymbols, PlatformLocale,
-    basic_date_time, basic_number, format_date_time, format_number, format_number_with, rounded,
+    CurrencyDisplay, DateTimeFormat, DateTimeStyle, NegativeSign, NumberFormat, NumberStyle, NumberSymbols,
+    PlatformLocale, basic_date_time, basic_number, format_date_time, format_number, format_number_with, rounded,
 };
 pub use unic_langid::LanguageIdentifier;
 

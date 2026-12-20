@@ -249,10 +249,33 @@ pub struct NumberSymbols {
     /// the amount.
     pub currency_before: bool,
     pub currency_space: bool,
+    /// Where a negative amount of money's minus goes, and where its symbol
+    /// goes and whether a space parts it: a region may write them apart
+    /// from a positive amount's (en-US accounting's "($1.10)").
+    pub negative_sign: NegativeSign,
+    pub negative_currency_before: bool,
+    pub negative_currency_space: bool,
     /// The percent sign, with any space the region puts beside it, and
     /// whether it goes before the number.
     pub percent: String,
     pub percent_before: bool,
+}
+
+/// Where a negative amount of money's minus goes, as a region writes it
+/// (Windows' `LOCALE_INEGCURR`, `localeconv`'s `n_sign_posn`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum NegativeSign {
+    /// Before the amount and its symbol: "-$1.10", "-1,10 €".
+    #[default]
+    Before,
+    /// After both: "$1.10-", "1,10 €-".
+    After,
+    /// Right before the digits: "$-1.10", "$ -1.10".
+    BeforeAmount,
+    /// Right after the digits: "1,10-€", "1,10- €".
+    AfterAmount,
+    /// No minus: the amount and its symbol in parentheses, "($1.10)".
+    Parentheses,
 }
 
 impl NumberSymbols {
@@ -264,6 +287,9 @@ impl NumberSymbols {
             grouping: vec![3],
             currency_before: true,
             currency_space: false,
+            negative_sign: NegativeSign::Before,
+            negative_currency_before: true,
+            negative_currency_space: false,
             percent: "%".into(),
             percent_before: false,
         }
@@ -312,12 +338,23 @@ pub fn format_number_with(value: f64, format: &NumberFormat, symbols: &NumberSym
                 (CurrencyDisplay::Symbol, Some(symbol)) => symbol.to_owned(),
                 _ => code.clone(),
             };
+            let (before, space, place) = match negative {
+                true => (symbols.negative_currency_before, symbols.negative_currency_space, symbols.negative_sign),
+                false => (symbols.currency_before, symbols.currency_space, NegativeSign::Before),
+            };
             // A code is always parted from the amount.
-            let space = if symbols.currency_space || symbol == *code { "\u{a0}" } else { "" };
-            if symbols.currency_before {
-                format!("{sign}{symbol}{space}{out}")
-            } else {
-                format!("{sign}{out}{space}{symbol}")
+            let space = if space || symbol == *code { "\u{a0}" } else { "" };
+            let amount = match place {
+                NegativeSign::BeforeAmount => format!("{sign}{out}"),
+                NegativeSign::AfterAmount => format!("{out}{sign}"),
+                _ => out,
+            };
+            let body = if before { format!("{symbol}{space}{amount}") } else { format!("{amount}{space}{symbol}") };
+            match place {
+                NegativeSign::Before => format!("{sign}{body}"),
+                NegativeSign::After => format!("{body}{sign}"),
+                NegativeSign::Parentheses if negative => format!("({body})"),
+                _ => body,
             }
         }
     }

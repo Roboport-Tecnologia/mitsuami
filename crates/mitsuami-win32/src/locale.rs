@@ -3,7 +3,8 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use mitsuami_core::l10n::{
-    DateTimeFormat, DateTimeStyle, NumberFormat, NumberStyle, NumberSymbols, PlatformLocale, format_number_with,
+    DateTimeFormat, DateTimeStyle, NegativeSign, NumberFormat, NumberStyle, NumberSymbols, PlatformLocale,
+    format_number_with,
 };
 use windows_core::{HSTRING, PCWSTR};
 
@@ -77,12 +78,17 @@ impl PlatformLocale for WinLocale {
         let currency = self.number(w::LOCALE_ICURRENCY);
         // 0: 1 %, 1: 1%, 2: %1, 3: % 1.
         let percent = self.number(w::LOCALE_IPOSITIVEPERCENT);
+        let (negative_sign, negative_currency_before, negative_currency_space) =
+            negative_currency(self.number(w::LOCALE_INEGCURR));
         let symbols = NumberSymbols {
             decimal: self.info(decimal),
             group: self.info(group),
             grouping,
             currency_before: currency.is_multiple_of(2),
             currency_space: currency >= 2,
+            negative_sign,
+            negative_currency_before,
+            negative_currency_space,
             percent: match percent {
                 0 => "\u{a0}%".into(),
                 3 => "%\u{a0}".into(),
@@ -132,5 +138,31 @@ impl PlatformLocale for WinLocale {
             parts.push(String::from_utf16_lossy(&buffer[..(len.max(1) - 1) as usize]));
         }
         Some(parts.join(" "))
+    }
+}
+
+/// Where `LOCALE_INEGCURR`'s pattern puts a negative amount's minus and
+/// symbol, and whether a space parts the symbol: 0 ($1.1), 1 -$1.1, 2
+/// $-1.1, 3 $1.1-, 4 (1.1$), 5 -1.1$, 6 1.1-$, 7 1.1$-, 8 -1.1 $, 9 -$ 1.1,
+/// 10 1.1 $-, 11 $ 1.1-, 12 $ -1.1, 13 1.1- $, 14 ($ 1.1), 15 (1.1 $).
+pub(crate) fn negative_currency(pattern: u32) -> (NegativeSign, bool, bool) {
+    use NegativeSign::*;
+    match pattern {
+        0 => (Parentheses, true, false),
+        2 => (BeforeAmount, true, false),
+        3 => (After, true, false),
+        4 => (Parentheses, false, false),
+        5 => (Before, false, false),
+        6 => (AfterAmount, false, false),
+        7 => (After, false, false),
+        8 => (Before, false, true),
+        9 => (Before, true, true),
+        10 => (After, false, true),
+        11 => (After, true, true),
+        12 => (BeforeAmount, true, true),
+        13 => (AfterAmount, false, true),
+        14 => (Parentheses, true, true),
+        15 => (Parentheses, false, true),
+        _ => (Before, true, false),
     }
 }

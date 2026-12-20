@@ -21165,6 +21165,7 @@ pub type LCTYPE = u32;
 pub const LLKHF_EXTENDED: i32 = 1;
 pub const LLKHF_UP: i32 = 128;
 pub const LOCALE_ICURRENCY: i32 = 27;
+pub const LOCALE_INEGCURR: i32 = 28;
 pub const LOCALE_IPOSITIVEPERCENT: i32 = 117;
 pub const LOCALE_RETURN_NUMBER: i32 = 536870912;
 pub const LOCALE_SDECIMAL: i32 = 14;

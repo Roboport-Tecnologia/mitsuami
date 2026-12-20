@@ -5,8 +5,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use gtk::glib;
 use mitsuami_core::l10n::{
-    DateTimeFormat, DateTimeStyle, LanguageIdentifier, NumberFormat, NumberStyle, NumberSymbols, PlatformLocale,
-    format_number_with, parse_tag,
+    DateTimeFormat, DateTimeStyle, LanguageIdentifier, NegativeSign, NumberFormat, NumberStyle, NumberSymbols,
+    PlatformLocale, format_number_with, parse_tag,
 };
 
 /// What GNOME apps go by: GLib's languages (from `LANGUAGE`, `LC_ALL`,
@@ -105,8 +105,35 @@ fn symbols(money: bool) -> NumberSymbols {
         grouping,
         currency_before: conv.p_cs_precedes != 0,
         currency_space: conv.p_sep_by_space != 0,
+        negative_sign: negative_sign(conv.n_sign_posn, conv.n_cs_precedes != 0),
+        // CHAR_MAX: unspecified, as a positive amount's.
+        negative_currency_before: match conv.n_cs_precedes {
+            127 => conv.p_cs_precedes != 0,
+            n => n != 0,
+        },
+        negative_currency_space: match conv.n_sep_by_space {
+            127 => conv.p_sep_by_space != 0,
+            n => n != 0,
+        },
         percent: "%".into(),
         percent_before: false,
+    }
+}
+
+/// Where `localeconv`'s `n_sign_posn` puts a negative amount's minus: 0
+/// parentheses, 1 before all, 2 after all, 3 right before the symbol, 4
+/// right after it (CHAR_MAX: unspecified, before all).
+fn negative_sign(position: libc::c_char, symbol_before: bool) -> NegativeSign {
+    match (position, symbol_before) {
+        (0, _) => NegativeSign::Parentheses,
+        (2, _) => NegativeSign::After,
+        // Right before a symbol that comes first is before all; one that
+        // comes last, between the digits and it.
+        (3, true) => NegativeSign::Before,
+        (3, false) => NegativeSign::AfterAmount,
+        (4, true) => NegativeSign::BeforeAmount,
+        (4, false) => NegativeSign::After,
+        _ => NegativeSign::Before,
     }
 }
 

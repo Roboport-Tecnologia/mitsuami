@@ -169,6 +169,45 @@ async fn mitsuamis_own_numbers_are_intls(_app: TestApp) {
     assert_eq!(number(f64::INFINITY, NumberFormat::default()), "∞");
 }
 
+/// A negative amount of money is written as the region writes it, where
+/// the platform gives only its symbols: its minus before or after it all,
+/// beside the digits, or parentheses instead, with the symbol and a space
+/// where the region puts them for negative amounts. A positive amount and
+/// other numbers keep the minus first.
+#[mitsuami_test::test]
+async fn negative_money_is_written_the_regions_way(_app: TestApp) {
+    use mitsuami::core::l10n::{NegativeSign, NumberSymbols, format_number_with};
+    let usd = NumberFormat {
+        style: NumberStyle::Currency { code: "USD".into(), display: CurrencyDisplay::Symbol },
+        ..Default::default()
+    };
+    let written = |sign, before, space, value: f64| {
+        let symbols = NumberSymbols {
+            negative_sign: sign,
+            negative_currency_before: before,
+            negative_currency_space: space,
+            ..NumberSymbols::us_english()
+        };
+        format_number_with(value, &usd, &symbols).replace('\u{a0}', " ")
+    };
+    assert_eq!(written(NegativeSign::Before, true, false, -1.1), "-$1.10");
+    assert_eq!(written(NegativeSign::Parentheses, true, false, -1.1), "($1.10)");
+    assert_eq!(written(NegativeSign::BeforeAmount, true, false, -1.1), "$-1.10");
+    assert_eq!(written(NegativeSign::BeforeAmount, true, true, -1.1), "$ -1.10");
+    assert_eq!(written(NegativeSign::After, true, true, -1.1), "$ 1.10-");
+    assert_eq!(written(NegativeSign::Before, false, true, -1.1), "-1.10 $");
+    assert_eq!(written(NegativeSign::AfterAmount, false, false, -1.1), "1.10-$");
+    assert_eq!(written(NegativeSign::AfterAmount, false, true, -1.1), "1.10- $");
+    assert_eq!(written(NegativeSign::Parentheses, false, true, -1.1), "(1.10 $)");
+    // A positive amount keeps the positive symbol's place.
+    assert_eq!(written(NegativeSign::Parentheses, false, true, 1.1), "$1.10");
+    // Zero isn't negative, rounded to it neither.
+    assert_eq!(written(NegativeSign::Parentheses, true, false, -0.001), "$0.00");
+    // Other numbers keep the minus first.
+    let accounting = NumberSymbols { negative_sign: NegativeSign::Parentheses, ..NumberSymbols::us_english() };
+    assert_eq!(format_number_with(-1.5, &NumberFormat::default(), &accounting), "-1.5");
+}
+
 /// Arguments that are signals are tracked: the text follows them.
 #[mitsuami_test::test]
 async fn messages_follow_their_arguments(app: TestApp) {
