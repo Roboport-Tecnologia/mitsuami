@@ -4,7 +4,7 @@ use mitsuami_core::{ButtonRole, ButtonStyle, Prop, VectorIcon};
 use windows_core::{IInspectable, Interface};
 
 use super::native_state::elements;
-use super::styles::{foreground_style, style};
+use super::styles::{foreground_style, made_style, style};
 use super::{Node, R, Widget, boxed, unboxed};
 use crate::bindings as w;
 
@@ -74,19 +74,43 @@ pub(super) fn set_path_icon(shown: &w::PathIcon, icon: &VectorIcon, side: f32) -
 /// app's own as a `PathIcon`) before it at Fluent's spacing (8), as
 /// WinUI's gallery lays them out; icon only, the icon, named by the
 /// caption.
-pub(super) fn set_button_content(node: &Node) -> R<()> {
+///
+/// What's shown is kept where it can be: a new caption is the panel's text
+/// set, a glyph the `FontIcon`'s, and the app's own icon is parsed again
+/// only when it's new (`vector_changed`): a button's every prop made its
+/// content anew, and its icon's path markup parsed with it.
+pub(super) fn set_button_content(node: &Node, vector_changed: bool) -> R<()> {
     let control = node.element.cast::<w::IContentControl>()?;
     let vector = node.vector_icon.clone().flatten();
     if node.icon.is_empty() && vector.is_none() {
         w::AutomationProperties::SetName(&node.element, "")?;
         return control.SetContent(&boxed(&node.caption));
     }
-    let (icon, target): (w::UIElement, _) = match &vector {
-        Some(vector) => (path_icon(vector, BUTTON_ICON_SIDE)?.cast()?, "PathIcon"),
+    // What shows now: a panel of the icon and caption, the icon alone, or
+    // a caption alone (a boxed string, no element).
+    let content = control.Content().ok();
+    let children = match content.as_ref().and_then(|c| c.cast::<w::StackPanel>().ok()) {
+        Some(panel) => Some(panel.cast::<w::IPanel>()?.Children()?),
+        None => None,
+    };
+    let shown: Option<w::UIElement> = match &children {
+        Some(children) => children.GetAt(0).ok(),
+        None => content.as_ref().and_then(|c| c.cast::<w::UIElement>().ok()),
+    };
+    let (icon, target, kept): (w::UIElement, _, _) = match &vector {
+        Some(vector) => match shown.filter(|s| !vector_changed && s.cast::<w::PathIcon>().is_ok()) {
+            Some(shown) => (shown, "PathIcon", true),
+            None => (path_icon(vector, BUTTON_ICON_SIDE)?.cast()?, "PathIcon", false),
+        },
         None => {
-            let icon = w::FontIcon::new()?;
+            let shown = shown.and_then(|s| s.cast::<w::FontIcon>().ok());
+            let kept = shown.is_some();
+            let icon = match shown {
+                Some(shown) => shown,
+                None => w::FontIcon::new()?,
+            };
             icon.cast::<w::IFontIcon>()?.SetGlyph(&node.icon)?;
-            (icon.cast()?, "FontIcon")
+            (icon.cast()?, "FontIcon", kept)
         }
     };
     // The app's colour is the icon's alone: the caption and the button's
@@ -99,11 +123,31 @@ pub(super) fn set_button_content(node: &Node) -> R<()> {
     // UIA reads a panel's or icon's content as nothing: the caption names
     // the button either way.
     w::AutomationProperties::SetName(&node.element, &node.caption)?;
+    let in_panel = kept && children.is_some();
     if node.icon_only == Some(true) {
-        control.SetContent(&icon.cast::<IInspectable>()?)?;
+        if !kept || in_panel {
+            // An element has one parent: the icon leaves the panel first.
+            if let Some(children) = &children {
+                children.Clear()?;
+            }
+            control.SetContent(&icon.cast::<IInspectable>()?)?;
+        }
         return fit_icon_padding(node);
     }
     node.element.cast::<w::IDependencyObject>()?.ClearValue(&w::Control::PaddingProperty()?)?;
+    if let Some(children) = &children
+        && children.Size()? == 2
+    {
+        if !kept {
+            children.SetAt(0, &icon)?;
+        }
+        return children.GetAt(1)?.cast::<w::ITextBlock>()?.SetText(&node.caption);
+    }
+    if let Some(children) = &children {
+        children.Clear()?;
+    } else if kept {
+        control.SetContent(None::<&IInspectable>)?;
+    }
     let panel = w::StackPanel::new()?;
     let stack = panel.cast::<w::IStackPanel>()?;
     stack.SetOrientation(w::Orientation::Horizontal)?;
@@ -232,7 +276,7 @@ pub(super) fn set_menu_button_style(element: &w::IFrameworkElement, target: &str
     let markup = format!(
         r#"<Style xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" TargetType="{target}">{setters}</Style>"#
     );
-    element.SetStyle(&w::XamlReader::Load(&markup)?.cast::<w::Style>()?)
+    element.SetStyle(&made_style(markup, None)?)
 }
 
 /// A toggle button's look: Fluent has no subtle toggle button, so
@@ -244,7 +288,7 @@ pub(super) fn set_toggle_style(button: &w::ToggleButton, button_style: ButtonSty
         return element.SetStyle(None::<&w::Style>);
     }
     let markup = r#"<Style xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" TargetType="ToggleButton"><Setter Property="Background" Value="{ThemeResource SubtleFillColorTransparentBrush}"/><Setter Property="BorderBrush" Value="{ThemeResource SubtleFillColorTransparentBrush}"/></Style>"#;
-    element.SetStyle(&w::XamlReader::Load(markup)?.cast::<w::Style>()?)
+    element.SetStyle(&made_style(markup.to_owned(), None)?)
 }
 
 /// A button's XAML style, from its role and style: one style has both.

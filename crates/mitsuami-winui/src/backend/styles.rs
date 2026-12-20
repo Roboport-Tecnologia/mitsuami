@@ -65,8 +65,8 @@ pub(crate) fn set_label_style(label: &w::TextBlock, text_style: Option<TextStyle
 
 thread_local! {
     /// Styles made from markup, by their markup and the style they're
-    /// based on, so each coloured label and separator doesn't parse XAML
-    /// again. One style serves every element with that look, as a
+    /// based on, so each coloured label, separator and borderless menu
+    /// button or toggle doesn't parse XAML again. One style serves every element with that look, as a
     /// resource dictionary's do (a style can't change once applied).
     static MADE_STYLES: RefCell<HashMap<(String, Option<&'static str>), w::Style>> = RefCell::default();
 }
@@ -75,7 +75,7 @@ thread_local! {
 /// colour makes one a frame).
 const MADE_STYLES_LIMIT: usize = 256;
 
-fn made_style(markup: String, based_on: Option<&'static str>) -> R<w::Style> {
+pub(super) fn made_style(markup: String, based_on: Option<&'static str>) -> R<w::Style> {
     let key = (markup, based_on);
     if let Some(made) = MADE_STYLES.with(|m| m.borrow().get(&key).cloned()) {
         return Ok(made);

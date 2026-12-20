@@ -193,36 +193,36 @@ impl State {
                 Widget::Button(_) | Widget::Toggle(_) | Widget::MenuButton(_) | Widget::SplitButton(_),
             ) => {
                 node.caption = t.clone();
-                set_button_content(node)?;
+                set_button_content(node, false)?;
             }
             (
                 Prop::Icon(name),
                 Widget::Button(_) | Widget::Toggle(_) | Widget::MenuButton(_) | Widget::SplitButton(_),
             ) => {
                 node.icon = name.clone();
-                set_button_content(node)?;
+                set_button_content(node, false)?;
             }
             (
                 Prop::VectorIcon(icon),
                 Widget::Button(_) | Widget::Toggle(_) | Widget::MenuButton(_) | Widget::SplitButton(_),
             ) => {
                 node.vector_icon = Some(icon.clone());
-                set_button_content(node)?;
+                set_button_content(node, true)?;
             }
-            // On the icon, which the content makes again with it.
+            // On the icon.
             (
                 Prop::TextColor(color),
                 Widget::Button(_) | Widget::Toggle(_) | Widget::MenuButton(_) | Widget::SplitButton(_),
             ) => {
                 node.text_color = Some(*color);
-                set_button_content(node)?;
+                set_button_content(node, false)?;
             }
             (
                 Prop::IconOnly(only),
                 Widget::Button(_) | Widget::Toggle(_) | Widget::MenuButton(_) | Widget::SplitButton(_),
             ) => {
                 node.icon_only = Some(*only);
-                set_button_content(node)?;
+                set_button_content(node, false)?;
             }
             // A box with no label is just the box, as on the other
             // platforms: the template's `MinWidth` (120) is room for a
