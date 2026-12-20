@@ -654,8 +654,8 @@ pub unsafe extern "C" fn mimiDragFilesROP(
     })
 }
 
-/// Drags rows of a list, table or tree that moves them
-/// (`MimiRowMoveFlags`) within it and drops them onto a row, before one,
+/// Drags rows of a list or tree that moves them (`MimiRowMoveFlags`;
+/// tables don't move rows) within it and drops them onto a row, before one,
 /// or at the end (`targetRow` ignored), through its own drop handling: the
 /// app hears `MIMI_TYPE_EVENT_DATA_ROWS_MOVED` where the platform takes
 /// the drop. Nothing starts a real drag.
@@ -664,7 +664,7 @@ pub unsafe extern "C" fn mimiDragFilesROP(
 /// `rows` holds `rowCount` keys.
 ///
 /// @errors node FUNCTION_UNSUPPORTED FEATURE_UNSUPPORTED
-/// @param node kinds=MIMI_NODE_KIND_LIST,MIMI_NODE_KIND_TABLE,MIMI_NODE_KIND_TREE
+/// @param node kinds=MIMI_NODE_KIND_LIST,MIMI_NODE_KIND_TREE
 /// @param rows len=rowCount
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mimiMoveRowsROP(

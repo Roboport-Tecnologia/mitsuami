@@ -184,12 +184,12 @@
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED,MIMI_ERROR_FEATURE_UNSUPPORTED">
             <proto><type>MimiResult</type> <name>mimiMoveRowsROP</name></proto>
-            <param kinds="MIMI_NODE_KIND_LIST,MIMI_NODE_KIND_TABLE,MIMI_NODE_KIND_TREE"><type>MimiNode</type> <name>node</name></param>
+            <param kinds="MIMI_NODE_KIND_LIST,MIMI_NODE_KIND_TREE"><type>MimiNode</type> <name>node</name></param>
             <param><type>uint32_t</type> <name>rowCount</name></param>
             <param len="rowCount">const <type>MimiRowKey</type>* <name>rows</name></param>
             <param><type>MimiRowDrop</type> <name>drop</name></param>
             <param><type>MimiRowKey</type> <name>targetRow</name></param>
-            <comment>Drags rows of a list, table or tree that moves them (`MimiRowMoveFlags`) within it and drops them onto a row, before one, or at the end (`targetRow` ignored), through its own drop handling: the app hears `MIMI_TYPE_EVENT_DATA_ROWS_MOVED` where the platform takes the drop. Nothing starts a real drag.
+            <comment>Drags rows of a list or tree that moves them (`MimiRowMoveFlags`; tables don't move rows) within it and drops them onto a row, before one, or at the end (`targetRow` ignored), through its own drop handling: the app hears `MIMI_TYPE_EVENT_DATA_ROWS_MOVED` where the platform takes the drop. Nothing starts a real drag.
 
 `rows` holds `rowCount` keys.</comment>
         </command>

@@ -405,8 +405,8 @@ MIMI_API MimiResult mimiDragFilesROP(MimiNode node, MimiFileDragROP drag,
                                      const char* const* paths);
 
 /**
- * Drags rows of a list, table or tree that moves them
- * (`MimiRowMoveFlags`) within it and drops them onto a row, before one,
+ * Drags rows of a list or tree that moves them (`MimiRowMoveFlags`;
+ * tables don't move rows) within it and drops them onto a row, before one,
  * or at the end (`targetRow` ignored), through its own drop handling: the
  * app hears `MIMI_TYPE_EVENT_DATA_ROWS_MOVED` where the platform takes
  * the drop. Nothing starts a real drag.
