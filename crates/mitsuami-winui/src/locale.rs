@@ -1,5 +1,6 @@
 //! The user's languages and formats, and the app's direction, for WinUI.
 
+use std::cell::{Cell, RefCell};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use mitsuami_core::l10n::{
@@ -9,16 +10,31 @@ use windows_core::{HSTRING, PCWSTR};
 
 use crate::bindings as w;
 
+thread_local! {
+    /// Counts the user's changes to their region's formats, which Windows
+    /// tells every top-level window of (`WM_SETTINGCHANGE` "intl").
+    static CHANGES: Cell<u64> = const { Cell::new(0) };
+}
+
+/// The region's formats changed: symbols read before are read again.
+pub(crate) fn changed() {
+    CHANGES.set(CHANGES.get() + 1);
+}
+
 /// Windows' own: the display languages in Settings, and the region's
 /// formats with the user's changes to them (`LOCALE_NAME_USER_DEFAULT`).
 pub(crate) struct WinLocale {
     /// Tests': one locale, dates in UTC, whatever the machine's settings.
     fixed: Option<HSTRING>,
+    /// The number symbols, plain and for money, as of a count of changes:
+    /// each is seven `GetLocaleInfoEx` calls, and a list formats a number
+    /// a cell.
+    symbols: RefCell<(u64, [Option<NumberSymbols>; 2])>,
 }
 
 impl WinLocale {
     pub(crate) fn new(fixed: Option<&str>) -> WinLocale {
-        WinLocale { fixed: fixed.map(HSTRING::from) }
+        WinLocale { fixed: fixed.map(HSTRING::from), symbols: RefCell::new((CHANGES.get(), [None, None])) }
     }
 
     /// The locale's name, or null: the user's.
@@ -37,6 +53,34 @@ impl WinLocale {
         let buffer = windows_core::PWSTR(&mut value as *mut u32 as *mut u16);
         unsafe { w::GetLocaleInfoEx(self.name(), (kind | w::LOCALE_RETURN_NUMBER) as _, buffer, 2) };
         value
+    }
+
+    /// The region's symbols, for money or not.
+    fn symbols(&self, money: bool) -> NumberSymbols {
+        let (decimal, group, grouping) = if money {
+            (w::LOCALE_SMONDECIMALSEP, w::LOCALE_SMONTHOUSANDSEP, w::LOCALE_SMONGROUPING)
+        } else {
+            (w::LOCALE_SDECIMAL, w::LOCALE_STHOUSAND, w::LOCALE_SGROUPING)
+        };
+        // "3;0" is threes, "3;2;0" India's three then twos.
+        let grouping = self.info(grouping).split(';').filter_map(|g| g.parse().ok()).filter(|g| *g > 0).collect();
+        // 0: $1.1, 1: 1.1$, 2: $ 1.1, 3: 1.1 $.
+        let currency = self.number(w::LOCALE_ICURRENCY);
+        // 0: 1 %, 1: 1%, 2: %1, 3: % 1.
+        let percent = self.number(w::LOCALE_IPOSITIVEPERCENT);
+        NumberSymbols {
+            decimal: self.info(decimal),
+            group: self.info(group),
+            grouping,
+            currency_before: currency.is_multiple_of(2),
+            currency_space: currency >= 2,
+            percent: match percent {
+                0 => "\u{a0}%".into(),
+                3 => "%\u{a0}".into(),
+                _ => "%".into(),
+            },
+            percent_before: percent >= 2,
+        }
     }
 }
 
@@ -66,31 +110,13 @@ impl PlatformLocale for WinLocale {
     /// other than the region's.
     fn format_number(&self, value: f64, format: &NumberFormat) -> Option<String> {
         let money = matches!(format.style, NumberStyle::Currency { .. });
-        let (decimal, group, grouping) = if money {
-            (w::LOCALE_SMONDECIMALSEP, w::LOCALE_SMONTHOUSANDSEP, w::LOCALE_SMONGROUPING)
-        } else {
-            (w::LOCALE_SDECIMAL, w::LOCALE_STHOUSAND, w::LOCALE_SGROUPING)
-        };
-        // "3;0" is threes, "3;2;0" India's three then twos.
-        let grouping = self.info(grouping).split(';').filter_map(|g| g.parse().ok()).filter(|g| *g > 0).collect();
-        // 0: $1.1, 1: 1.1$, 2: $ 1.1, 3: 1.1 $.
-        let currency = self.number(w::LOCALE_ICURRENCY);
-        // 0: 1 %, 1: 1%, 2: %1, 3: % 1.
-        let percent = self.number(w::LOCALE_IPOSITIVEPERCENT);
-        let symbols = NumberSymbols {
-            decimal: self.info(decimal),
-            group: self.info(group),
-            grouping,
-            currency_before: currency.is_multiple_of(2),
-            currency_space: currency >= 2,
-            percent: match percent {
-                0 => "\u{a0}%".into(),
-                3 => "%\u{a0}".into(),
-                _ => "%".into(),
-            },
-            percent_before: percent >= 2,
-        };
-        Some(format_number_with(value, format, &symbols))
+        let mut cache = self.symbols.borrow_mut();
+        let changes = CHANGES.get();
+        if cache.0 != changes {
+            *cache = (changes, [None, None]);
+        }
+        let symbols = cache.1[usize::from(money)].get_or_insert_with(|| self.symbols(money));
+        Some(format_number_with(value, format, symbols))
     }
 
     /// Windows has a short and a long date, and a time with or without

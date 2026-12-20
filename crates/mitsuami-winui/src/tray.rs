@@ -458,7 +458,7 @@ unsafe extern "system" fn window_proc(hwnd: w::HWND, message: u32, wparam: w::WP
 
 /// Whether a `WM_SETTINGCHANGE` names `setting`: its `lParam` is the area
 /// that changed, as a string, or null.
-fn setting_is(lparam: w::LPARAM, setting: &str) -> bool {
+pub(crate) fn setting_is(lparam: w::LPARAM, setting: &str) -> bool {
     let name = lparam as *const u16;
     !name.is_null() && unsafe { PCWSTR(name).to_string() }.is_ok_and(|name| name == setting)
 }

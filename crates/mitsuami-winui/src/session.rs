@@ -53,6 +53,10 @@ unsafe extern "system" fn session_proc(
         if wparam == 0 {
             unblock();
         }
+    } else if message == w::WM_SETTINGCHANGE as u32 && crate::tray::setting_is(lparam, "intl") {
+        // Not the session's, but every top-level window hears of it here:
+        // the user changed their region's formats.
+        crate::locale::changed();
     }
     unsafe { w::DefSubclassProc(hwnd, message, wparam, lparam) }
 }
