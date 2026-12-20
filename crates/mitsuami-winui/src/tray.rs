@@ -472,8 +472,8 @@ fn show_menu(hwnd: w::HWND, x: i32, y: i32) {
     else {
         return;
     };
-    let mut titles = Vec::new();
-    let menu = popup(&entries, &mut titles);
+    let (mut titles, mut ids) = (Vec::new(), Vec::new());
+    let menu = popup(&entries, &mut titles, &mut ids);
     let chosen = unsafe {
         _ = w::SetForegroundWindow(hwnd);
         let flags = w::TPM_RETURNCMD | w::TPM_RIGHTBUTTON | w::TPM_BOTTOMALIGN | w::TPM_RIGHTALIGN;
@@ -483,13 +483,17 @@ fn show_menu(hwnd: w::HWND, x: i32, y: i32) {
         chosen.0
     };
     drop(titles);
-    if chosen > 0 {
-        activate(chosen as u32);
+    // 0 is no choice: the items are numbered from 1, in `ids`' order.
+    if let Some(id) = usize::try_from(chosen).ok().and_then(|n| n.checked_sub(1)).and_then(|n| ids.get(n)) {
+        activate(*id);
     }
 }
 
 /// A popup menu of the entries. Titles stay in `titles` while it lives.
-fn popup(entries: &[MenuEntry], titles: &mut Vec<Vec<u16>>) -> w::HMENU {
+/// Each item's command is its place in `ids`, from 1, and `ids` has the
+/// app's id for it: `TrackPopupMenuEx` answers 0 for no choice, which an
+/// item the app numbered 0 couldn't be told from.
+fn popup(entries: &[MenuEntry], titles: &mut Vec<Vec<u16>>, ids: &mut Vec<u32>) -> w::HMENU {
     let menu = unsafe { w::CreatePopupMenu() };
     for (position, entry) in entries.iter().enumerate() {
         let mut info = w::MENUITEMINFOW { cbSize: size_of::<w::MENUITEMINFOW>() as u32, ..Default::default() };
@@ -507,7 +511,8 @@ fn popup(entries: &[MenuEntry], titles: &mut Vec<Vec<u16>>) -> w::HMENU {
             }
             MenuEntry::Item(item) => {
                 info.fMask = (w::MIIM_ID | w::MIIM_STRING | w::MIIM_STATE | w::MIIM_FTYPE) as u32;
-                info.wID = item.id;
+                ids.push(item.id);
+                info.wID = ids.len() as u32;
                 info.dwTypeData = title(&item.title);
                 info.fType = w::MFT_STRING as u32;
                 if !item.enabled {
@@ -532,7 +537,7 @@ fn popup(entries: &[MenuEntry], titles: &mut Vec<Vec<u16>>) -> w::HMENU {
                 info.fMask = (w::MIIM_STRING | w::MIIM_SUBMENU | w::MIIM_FTYPE) as u32;
                 info.fType = w::MFT_STRING as u32;
                 info.dwTypeData = title(&submenu.title);
-                info.hSubMenu = popup(&submenu.entries, titles);
+                info.hSubMenu = popup(&submenu.entries, titles, ids);
             }
         }
         unsafe { _ = w::InsertMenuItemW(menu, position as u32, true.into(), &info) };

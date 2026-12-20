@@ -1,6 +1,6 @@
 //! The real WinUI services, end to end: clipboard (kept in memory), the
-//! menu bar, alerts (`ContentDialog`), file pickers and withdrawing
-//! notifications (none is shown). App tests use
+//! menu bar, alerts (`ContentDialog`), file pickers, withdrawing
+//! notifications (none is shown) and the tray's menu. App tests use
 //! scripted services instead, so this is where the native ones are checked.
 //!
 //! A plain `main` (harness = false): XAML runs on the thread that started it.
@@ -420,6 +420,100 @@ mod checks {
         f.ui.core().tick();
         mitsuami_winui::pump();
     }
+
+    windows_core::link!("user32.dll" "system" fn EnumThreadWindows(thread : u32, callback : Option<unsafe extern "system" fn(w::HWND, w::LPARAM) -> windows_core::BOOL>, lparam : w::LPARAM) -> windows_core::BOOL);
+    windows_core::link!("user32.dll" "system" fn EndMenu() -> windows_core::BOOL);
+
+    /// This thread's top-level window of a class.
+    fn thread_window(class: &str) -> Option<w::HWND> {
+        unsafe extern "system" fn visit(hwnd: w::HWND, found: w::LPARAM) -> windows_core::BOOL {
+            let (class, found) = unsafe { &mut *(found as *mut (String, Option<w::HWND>)) };
+            let mut name = [0u16; 64];
+            let len = unsafe { w::GetClassNameW(hwnd, windows_core::PWSTR(name.as_mut_ptr()), 64) };
+            if String::from_utf16_lossy(&name[..len.max(0) as usize]) == *class {
+                *found = Some(hwnd);
+                return false.into();
+            }
+            true.into()
+        }
+        let mut search = (class.to_owned(), None);
+        unsafe { _ = EnumThreadWindows(w::GetCurrentThreadId(), Some(visit), &mut search as *mut _ as w::LPARAM) };
+        search.1
+    }
+
+    thread_local! {
+        /// The keys the menu gets, and how often the timer came.
+        static KEYS: RefCell<(Vec<u16>, u32)> = const { RefCell::new((Vec::new(), 0)) };
+    }
+
+    /// While the tray's menu is open, its modal loop runs this thread's
+    /// timers: this one presses the keys in it, as the user would, or
+    /// closes it if it never shows.
+    unsafe extern "system" fn press(_: w::HWND, _: u32, timer: usize, _: u32) {
+        let done = KEYS.with(|k| {
+            let mut k = k.borrow_mut();
+            k.1 += 1;
+            let Some(menu) = thread_window("#32768") else { return k.1 > 50 };
+            for key in std::mem::take(&mut k.0) {
+                unsafe { _ = w::PostMessageW(menu, w::WM_KEYDOWN as u32, key as usize, 0) };
+            }
+            true
+        });
+        if done {
+            unsafe { _ = w::KillTimer(std::ptr::null_mut(), timer) };
+            if KEYS.with(|k| k.borrow().1 > 50) {
+                unsafe { _ = EndMenu() };
+            }
+        }
+    }
+
+    /// Every item of the tray's menu runs when chosen, the one the core
+    /// numbered 0 too: `TrackPopupMenuEx` answers 0 for no choice. The
+    /// icon is added to the notification area while it runs.
+    pub fn tray_items_run_whatever_their_ids(_: &Fixture) {
+        use mitsuami_core::backend::Backend;
+        use mitsuami_core::services::{MenuCheck, MenuEntry, MenuItemData, MenuRole, TrayData};
+        const DOWN: u16 = 0x28;
+        const ENTER: u16 = 0x0D;
+        let backend = WinUiBackend::new(BackendOptions { show_windows: false, ..BackendOptions::default() });
+        let mut services = backend.services();
+        let item = |id, title: &str| {
+            MenuEntry::Item(MenuItemData {
+                id,
+                title: title.into(),
+                shortcut: None,
+                enabled: true,
+                check: MenuCheck::None,
+                role: MenuRole::None,
+            })
+        };
+        let tray = TrayData {
+            title: "mitsuami's tray check".into(),
+            icon: None,
+            tooltip: String::new(),
+            menu: vec![item(0, "Zero"), item(7, "Seven")],
+        };
+        let chosen = Rc::new(Cell::new(None));
+        let activate = {
+            let chosen = chosen.clone();
+            Rc::new(move |id| chosen.set(Some(id)))
+        };
+        services.set_tray(Some(&tray), activate, Rc::new(|_| {}));
+        let window = thread_window("MitsuamiTray").expect("the tray's window");
+        for (keys, wanted) in [(vec![DOWN, ENTER], Some(0)), (vec![DOWN, DOWN, ENTER], Some(7)), (vec![], None)] {
+            chosen.set(None);
+            let escape = keys.is_empty();
+            KEYS.with(|k| *k.borrow_mut() = (if escape { vec![0x1B] } else { keys }, 0));
+            unsafe {
+                w::SetTimer(std::ptr::null_mut(), 0, 50, Some(press));
+                // A right-click on the icon, as Explorer reports it
+                // (`NOTIFYICON_VERSION_4`): the menu opens there.
+                w::SendMessageW(window, w::WM_APP as u32 + 1, 0, w::WM_CONTEXTMENU as isize);
+            }
+            assert_eq!(chosen.get(), wanted, "keys {:?}", KEYS.with(|k| k.borrow().1));
+        }
+        services.set_tray(None, Rc::new(|_| {}), Rc::new(|_| {}));
+    }
 }
 
 #[cfg(all(windows, target_env = "msvc", not(feature = "empty")))]
@@ -427,7 +521,7 @@ fn main() {
     use std::panic::{AssertUnwindSafe, catch_unwind};
 
     type Check = (&'static str, fn(&checks::Fixture));
-    let checks: [Check; 11] = [
+    let checks: [Check; 12] = [
         ("clipboard_round_trips", checks::clipboard_round_trips),
         ("menus_are_installed_and_activate", checks::menus_are_installed_and_activate),
         ("window_menus_nest_and_check", checks::window_menus_nest_and_check),
@@ -439,6 +533,7 @@ fn main() {
         ("dialogs_close_with_their_window", checks::dialogs_close_with_their_window),
         ("dialogs_no_one_awaits_close", checks::dialogs_no_one_awaits_close),
         ("withdrawing_unknown_notifications_does_nothing", checks::withdrawing_unknown_notifications_does_nothing),
+        ("tray_items_run_whatever_their_ids", checks::tray_items_run_whatever_their_ids),
     ];
     let filter: Vec<String> = std::env::args().skip(1).filter(|a| !a.starts_with('-')).collect();
     let fixture = checks::fixture();
