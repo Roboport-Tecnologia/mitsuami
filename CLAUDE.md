@@ -145,7 +145,9 @@ Backend rules the tests enforce:
   --features mitsuami/kde,mitsuami-test/kde,mitsuami-kirigami/qt`; without
   `mitsuami-test/kde` the tests still run on GTK. Win32 needs
   `MITSUAMI_NATIVE=1 cargo test -p mitsuami --features win32` on Windows
-  (or `--features win32-fallback` with `MITSUAMI_BACKEND=win32`). Both
+  (or `--features win32-fallback` with `MITSUAMI_BACKEND=win32`); the C
+  API's crates take `--features
+  mitsuami/win32,mitsuami-ffi-platform/win32,mitsuami-test/win32`. Both
   Linux toolkits from one build: `--features
   mitsuami/gtk-kde,mitsuami-test/gtk-kde` with `MITSUAMI_BACKEND=gtk`
   or `=kirigami`.
