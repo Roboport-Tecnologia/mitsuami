@@ -23,6 +23,9 @@ pub(crate) struct DelegateIvars {
     events: EventSink,
     /// Set while the backend changes the tab view itself.
     muted: Rc<Cell<bool>>,
+    /// The tabs' `shown`: the user's choice is the page kept as pages come
+    /// and go, as the core's is, since the core doesn't send it back.
+    shown: Rc<Cell<Option<usize>>>,
 }
 
 define_class!(
@@ -39,13 +42,14 @@ define_class!(
         /// one away: only the user's choice is reported.
         #[unsafe(method(tabView:didSelectTabViewItem:))]
         fn did_select(&self, tab_view: &NSTabView, item: Option<&NSTabViewItem>) {
-            let DelegateIvars { id, events, muted } = self.ivars();
+            let DelegateIvars { id, events, muted, shown } = self.ivars();
             if muted.get() {
                 return;
             }
             if let Some(item) = item {
                 let index = tab_view.indexOfTabViewItem(item);
                 if index >= 0 {
+                    shown.set(Some(index as usize));
                     events.emit(*id, UiEvent::Changed(EventValue::Index(index as usize)));
                 }
             }
@@ -69,7 +73,7 @@ pub(crate) struct Tabs {
     titles: RefCell<Vec<String>>,
     /// The page the core shows, which AppKit may change as pages come and
     /// go: it's shown again after.
-    shown: Cell<Option<usize>>,
+    shown: Rc<Cell<Option<usize>>>,
     /// The frame the core gave it with no room, while it keeps its own
     /// (see `SetFrame`).
     pub(crate) parked: Cell<Option<NSRect>>,
@@ -78,8 +82,13 @@ pub(crate) struct Tabs {
 impl Tabs {
     pub(crate) fn new(mtm: MainThreadMarker, id: NodeId, events: EventSink) -> Tabs {
         let view = NSTabView::initWithFrame(NSTabView::alloc(mtm), zero_rect());
-        let muted = Rc::new(Cell::new(false));
-        let delegate = TabsDelegate::alloc(mtm).set_ivars(DelegateIvars { id, events, muted: muted.clone() });
+        let (muted, shown) = (Rc::new(Cell::new(false)), Rc::new(Cell::new(None)));
+        let delegate = TabsDelegate::alloc(mtm).set_ivars(DelegateIvars {
+            id,
+            events,
+            muted: muted.clone(),
+            shown: shown.clone(),
+        });
         let delegate: Retained<TabsDelegate> = unsafe { msg_send![super(delegate), init] };
         // The node keeps the delegate alive as long as the view.
         view.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
@@ -89,7 +98,7 @@ impl Tabs {
             muted,
             pages: RefCell::default(),
             titles: RefCell::default(),
-            shown: Cell::new(None),
+            shown,
             parked: Cell::new(None),
         }
     }
