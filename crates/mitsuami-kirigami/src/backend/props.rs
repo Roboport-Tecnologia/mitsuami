@@ -343,7 +343,8 @@ impl State {
                 f.set_int("inputMethodHints", hints | purpose_hint(*purpose));
             }
             (Prop::Value(t), Widget::TextArea { root, .. }) => {
-                if root.str("text") != *t {
+                node.crlf_text = t.contains('\r').then(|| t.clone());
+                if root.str("text") != t.replace("\r\n", "\n") {
                     root.invoke("mitsuamiBeforeSet");
                     set_area_text(*root, t);
                     root.invoke("mitsuamiAfterSet");

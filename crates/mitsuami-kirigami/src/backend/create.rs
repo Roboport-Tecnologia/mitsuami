@@ -361,6 +361,7 @@ impl State {
                 role: None,
                 button_style: None,
                 error: None,
+                crlf_text: None,
                 description: None,
                 tabs_style: None,
                 document_tabs_style: None,

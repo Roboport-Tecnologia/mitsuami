@@ -275,6 +275,9 @@ struct Node {
     /// no state for, and the description it gave, which the error
     /// replaces as the field's while there is one.
     error: Option<Option<String>>,
+    /// Text areas: the text the app gave with `\r\n` lines (a file read on
+    /// Windows), which Qt's text document gives back with `\n` ones.
+    crlf_text: Option<String>,
     description: Option<String>,
     /// Tabs: the style the app chose, `Automatic` apart.
     tabs_style: Option<TabsStyle>,

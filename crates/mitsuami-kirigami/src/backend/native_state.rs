@@ -72,7 +72,12 @@ impl KirigamiBackend {
                 }));
             }
             Widget::Field(f) | Widget::TextArea { root: f, .. } => {
-                props.push(Prop::Value(f.str("text")));
+                // The core's own text while the area shows it: Qt's text
+                // document gives its lines back ending in `\n`, whatever they
+                // were set with (`\r\n`, a file read on Windows), as Win32's.
+                let shown = f.str("text");
+                let given = node.crlf_text.clone().filter(|t| t.replace("\r\n", "\n") == shown);
+                props.push(Prop::Value(given.unwrap_or(shown)));
                 props.push(Prop::Placeholder(f.str("placeholderText")));
                 props.push(Prop::ReadOnly(f.bool("readOnly")));
                 // Kept: the list shows only their texts.
