@@ -138,6 +138,39 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
             };
             let mut window = MimiNode::NULL;
             assert_eq!(unsafe { mimiCreateWindow(instance, &info, &mut window) }, MIMI_SUCCESS);
+            // A sidebar beside the content: on Kirigami the content is the
+            // current page, with the page row's own Back (Alt+Left) on.
+            let sidebar_info = MimiNodeCreateInfo {
+                r#type: MIMI_TYPE_NODE_CREATE_INFO,
+                next: std::ptr::null(),
+                flags: 0,
+                kind: MIMI_NODE_KIND_SIDEBAR,
+                parent: window,
+                userData: std::ptr::null_mut(),
+                text: std::ptr::null(),
+            };
+            let mut sidebar = MimiNode::NULL;
+            assert_eq!(unsafe { mimiCreateNode(instance, &sidebar_info, &mut sidebar) }, MIMI_SUCCESS);
+            let places = [MimiSidebarItem {
+                r#type: MIMI_TYPE_SIDEBAR_ITEM,
+                next: std::ptr::null(),
+                title: c"Home".as_ptr(),
+                icon: std::ptr::null(),
+                subtitle: std::ptr::null(),
+                menuItemCount: 0,
+                menuItems: std::ptr::null(),
+            }];
+            let sections = [MimiSidebarSection {
+                r#type: MIMI_TYPE_SIDEBAR_SECTION,
+                next: std::ptr::null(),
+                title: std::ptr::null(),
+                itemCount: 1,
+                items: places.as_ptr(),
+            }];
+            assert_eq!(unsafe { mimiSetSidebarSections(sidebar, 1, sections.as_ptr()) }, MIMI_SUCCESS);
+            let content_info = MimiNodeCreateInfo { kind: MIMI_NODE_KIND_CONTAINER, ..sidebar_info };
+            let mut content = MimiNode::NULL;
+            assert_eq!(unsafe { mimiCreateNode(instance, &content_info, &mut content) }, MIMI_SUCCESS);
             // A button, and a text field, which passes on the keys it
             // doesn't edit with.
             let button_info = MimiNodeCreateInfo {
@@ -145,7 +178,7 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
                 next: std::ptr::null(),
                 flags: 0,
                 kind: MIMI_NODE_KIND_BUTTON,
-                parent: window,
+                parent: content,
                 userData: std::ptr::null_mut(),
                 text: c"Share".as_ptr(),
             };
@@ -158,7 +191,7 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
             let list_info = MimiListCreateInfo {
                 r#type: MIMI_TYPE_LIST_CREATE_INFO,
                 next: std::ptr::null(),
-                parent: window,
+                parent: content,
                 userData: std::ptr::null_mut(),
                 moveFlags: 0,
                 flags: 0,

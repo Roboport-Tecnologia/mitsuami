@@ -63,6 +63,7 @@ impl Wiring {
     /// Shows `menu` in a window: in place when only enabled and checked
     /// states changed, as rebuilding the drawer would close it if open.
     fn update(&self, root: &Rc<WindowRoot>, menu: MenuBarData, dialog: bool) {
+        yield_navigation(root.window, &menu);
         let drawer = root.drawer.get();
         let same = drawer.is_some() && root.menu.borrow().same_structure(&menu);
         let empty = drawer.is_none() && menu.menus.is_empty();
@@ -117,6 +118,17 @@ impl Wiring {
             quit.connect("triggered(QObject*)", move || request());
         }
     }
+}
+
+/// Has Kirigami's page row's Back and Forward (Alt+Left, Alt+Right) step
+/// aside in `window` for the app's own items with those keys.
+pub(crate) fn yield_navigation(window: QmlObject, menu: &MenuBarData) {
+    let takes = |key| {
+        let navigation = Shortcut { key, primary: false, shift: false, alt: true };
+        menu.items().iter().any(|item| item.shortcut == Some(navigation))
+    };
+    window.set_bool("mitsuamiAppBack", takes(Key::Left));
+    window.set_bool("mitsuamiAppForward", takes(Key::Right));
 }
 
 /// Sets enabled and checked states in place, in the actions under `root`.

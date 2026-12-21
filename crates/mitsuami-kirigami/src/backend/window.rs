@@ -482,6 +482,7 @@ impl State {
         // drawer has the app's menus in its text, compiled for it alone,
         // in the window's overlay as `Wiring::install` makes one.
         let window = QmlObject::load(&qml::window());
+        crate::services::yield_navigation(window, &menu);
         if let Some(drawer) = &drawer
             && let Some(overlay) = window.object("overlay")
         {

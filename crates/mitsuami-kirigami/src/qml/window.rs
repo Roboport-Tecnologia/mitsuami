@@ -143,6 +143,25 @@ Kirigami.ApplicationWindow {
         mitsuamiSidebarIn = false
         mitsuamiSidebar = null
     }
+    // Kirigami's page row goes back and forward with Alt+Left and Alt+Right
+    // (`StandardKey.Back`, `Forward`), on whenever a page but the first is
+    // current: the content, beside a sidebar. The app's own items with
+    // those keys (a file manager's Go menu) win, as on GTK: with both on,
+    // Qt ran neither (mitsuamia's flows).
+    property bool mitsuamiAppBack: false
+    property bool mitsuamiAppForward: false
+    function mitsuamiYieldNavigation() {
+        for (const child of pageStack.data) {
+            if (child.sequences === undefined || child.activated === undefined) continue
+            if (child.sequences.includes(StandardKey.Back))
+                child.enabled = Qt.binding(() => !mitsuamiAppBack
+                    && (pageStack.layers.depth > 1 || pageStack.currentIndex > 0))
+            else if (child.sequences.includes(StandardKey.Forward))
+                child.enabled = Qt.binding(() => !mitsuamiAppForward
+                    && pageStack.currentIndex < pageStack.depth - 1)
+        }
+    }
+    Component.onCompleted: mitsuamiYieldNavigation()
     pageStack.initialPage: Kirigami.Page {
         id: mitsuamiContentPage
         objectName: "mitsuamiPage"
