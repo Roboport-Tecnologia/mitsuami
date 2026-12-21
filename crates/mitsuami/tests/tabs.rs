@@ -141,6 +141,38 @@ async fn hidden_pages_stay_mounted(app: TestApp) {
     app.expect(by_label("Name")).to_have_value("Ada").await;
 }
 
+/// A page not chosen isn't shown, and neither the user nor assistive
+/// technology reaches what's on it: acting on it, focusing it or pressing
+/// a key there is refused as not shown (mitsuamia's), until its tab is
+/// chosen.
+#[mitsuami_test::test]
+async fn what_s_on_a_page_not_chosen_isn_t_reached(app: TestApp) {
+    use mitsuami::core::backend::SyntheticInput;
+    use mitsuami::core::{A11yAction, ActionError};
+    let page = signal(Page::General);
+    let toggled = Rc::new(RefCell::new(0));
+    let t = toggled.clone();
+    app.mount(move || {
+        let t = t.clone();
+        Tabs::new(page).children((
+            Tab::new("General", Page::General).child(Text::new("General settings")),
+            Tab::new("Advanced", Page::Advanced)
+                .child(Checkbox::new("Verbose logging").on_change(move |_| *t.borrow_mut() += 1)),
+        ))
+    });
+    app.settle().await;
+    let checkbox = app.ui().core().native_children(pages(&app)[1])[0];
+    let core = app.ui().core();
+    assert_eq!(core.perform(checkbox, &A11yAction::Activate), Err(ActionError::NotShown));
+    assert_eq!(core.perform(checkbox, &A11yAction::Focus), Err(ActionError::NotShown));
+    assert_eq!(core.synthesize(checkbox, &SyntheticInput::Key(Key::Char(' '))), Err(ActionError::NotShown));
+    assert_eq!(*toggled.borrow(), 0);
+
+    app.get_by_role(Role::Tab, "Advanced").select().await;
+    app.get_by_role(Role::Checkbox, "Verbose logging").click().await;
+    assert_eq!(*toggled.borrow(), 1);
+}
+
 /// A page's node replaced keeps the page chosen: the pages never number
 /// fewer than they end with while it's done, which would move the choice.
 #[mitsuami_test::test]

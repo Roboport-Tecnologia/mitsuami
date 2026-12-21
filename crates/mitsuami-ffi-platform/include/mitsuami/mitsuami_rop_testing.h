@@ -529,9 +529,11 @@ MIMI_API MimiResult mimiFindNodeByA11yLabelROP(MimiNode window,
  * accessibility (its click, its value set, its row selected), so the app
  * hears what the user's doing it would send. `index` and `value` are the
  * action's, where it takes one (see `MimiA11yActionROP`); else 0 and
- * NULL. Its events come during the call. One the node refuses because
- * the platform doesn't show it (a sidebar it folds away in a narrow
- * window) is `CALL_ORDER_INVALID`, as for a disabled node.
+ * NULL. Its events come during the call. A node that isn't shown is
+ * `CALL_ORDER_INVALID`, as a disabled one is: one hidden (its style, a
+ * tab view's page not chosen, or round it), which neither the user nor
+ * assistive technology reaches, or one the platform folds away (a
+ * sidebar in a narrow window) and so refuses.
  *
  * `value` is null or a NUL-terminated string.
  */
@@ -585,9 +587,10 @@ MIMI_API MimiResult mimiGetA11yTextROP(MimiNode node, MimiA11yTextROP which,
  * holds, as the keyboard does: focused on the node, where it takes focus,
  * else on the window's focus. Shortcuts take it first (the nodes' keys,
  * `mimiSetKeys`, and the menus'), then the focused control; a key nothing
- * takes is `FEATURE_UNSUPPORTED`, or `CALL_ORDER_INVALID` where the
- * platform doesn't show the node (a sidebar it folds away in a narrow
- * window), as for a disabled one. A text field takes its editing keys
+ * takes is `FEATURE_UNSUPPORTED`. A node that isn't shown is
+ * `CALL_ORDER_INVALID`, as a disabled one is: hidden (its style, a tab
+ * view's page not chosen, or round it), or folded away by the platform
+ * (a sidebar in a narrow window). A text field takes its editing keys
  * (Ctrl+A), and passes the others on, as a user's do.
  *
  * `key` points to a `MimiShortcut`.

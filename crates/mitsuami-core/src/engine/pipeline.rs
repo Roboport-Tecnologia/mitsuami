@@ -230,6 +230,9 @@ impl Core {
     /// [`synthesize`](Core::synthesize): an action can run the app's code
     /// at once.
     pub fn perform(&self, id: NodeId, action: &A11yAction) -> Result<(), ActionError> {
+        if self.inner.borrow().hides(id) {
+            return Err(ActionError::NotShown);
+        }
         let (result, hidden) = self.lend(|backend| {
             let result = backend.perform(id, action);
             let hidden = result == Err(ActionError::Unsupported) && backend.shown(id) == Some(false);
@@ -264,6 +267,9 @@ impl Core {
     /// setting its node's props. The backend is lent out meanwhile, and a
     /// stand-in that has nothing to show takes its place.
     pub fn synthesize(&self, id: NodeId, input: &crate::backend::SyntheticInput) -> Result<(), ActionError> {
+        if self.inner.borrow().hides(id) {
+            return Err(ActionError::NotShown);
+        }
         let result = self.lend(|backend| match backend.synthesize(id, input) {
             // What a node the platform doesn't show refuses, it refuses for that.
             Err(ActionError::Unsupported) if backend.shown(id) == Some(false) => Err(ActionError::NotShown),

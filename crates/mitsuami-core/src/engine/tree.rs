@@ -412,6 +412,23 @@ impl Inner {
 
     /// Whether a node is a page of a `Tabs` that isn't shown: every other
     /// page than the chosen one.
+    /// Whether the core hides a node, or one round it: a hidden style, or
+    /// a tab view's page not chosen. Neither the user nor assistive
+    /// technology reaches it (it's out of the accessibility tree), so the
+    /// test calls can't act on it either. One the app hides from assistive
+    /// technology alone (`A11y::hidden`) is still clicked.
+    pub(super) fn hides(&self, id: NodeId) -> bool {
+        let mut current = Some(id);
+        while let Some(at) = current {
+            let Some(node) = self.nodes.get(&at) else { return false };
+            if node.style.is_hidden() || self.is_hidden_page(at) {
+                return true;
+            }
+            current = node.parent;
+        }
+        false
+    }
+
     pub(super) fn is_hidden_page(&self, id: NodeId) -> bool {
         let Some(tabs) = self.nodes[&id].parent.filter(|p| self.nodes[p].kind == WidgetKind::Tabs) else {
             return false;

@@ -1668,4 +1668,39 @@ async fn a_key_at_a_node_not_shown_is_refused_for_that(app: TestApp) {
     }
 }
 
+/// A button on a tab view's page not chosen isn't shown: activating it,
+/// focusing it and pressing Enter at it are `CALL_ORDER_INVALID`, and
+/// the app hears nothing (mitsuamia's).
+#[mitsuami_test::test]
+async fn a_node_on_a_page_not_chosen_isn_t_reached(app: TestApp) {
+    use mitsuami::prelude::{Button, Column, Signal, Tab, Tabs, Text, signal};
+    use mitsuami_ffi_platform::testing::*;
+    let instance = Instance::attach(app.ui(), true);
+    let page: Signal<u32> = signal(0);
+    app.mount(move || {
+        Tabs::new(page).children((
+            Tab::new("First", 0).child(Column::new().child(Text::new("First page"))),
+            Tab::new("Second", 1).child(Column::new().child(Button::new("Hidden"))),
+        ))
+    });
+    app.settle().await;
+    // The button, found down the core's tree: it's in no accessibility tree.
+    let mut stack = vec![app.window()];
+    let mut found = None;
+    while let Some(at) = stack.pop() {
+        if app.ui().kind(at) == Some(mitsuami::core::WidgetKind::Button) {
+            found = Some(at);
+        }
+        stack.extend(app.ui().children(at));
+    }
+    let button = MimiNode::from(found.expect("the button"));
+    let perform = |action| unsafe { mimiPerformA11yActionROP(button, action, 0, std::ptr::null()) };
+    assert_eq!(perform(MIMI_A11Y_ACTION_ACTIVATE_ROP), MIMI_ERROR_CALL_ORDER_INVALID);
+    assert_eq!(perform(MIMI_A11Y_ACTION_FOCUS_ROP), MIMI_ERROR_CALL_ORDER_INVALID);
+    let enter = MimiShortcut { key: MIMI_KEY_ENTER, character: 0, modifiers: 0 };
+    assert_eq!(unsafe { mimiPressKeyROP(button, &enter) }, MIMI_ERROR_CALL_ORDER_INVALID);
+    app.settle().await;
+    let _ = instance;
+}
+
 mitsuami_test::main!();

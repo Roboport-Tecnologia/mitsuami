@@ -2,9 +2,12 @@
 //! browser computes for the equivalent CSS.
 
 use mitsuami::core::Point;
+use mitsuami::core::UiCore;
 use mitsuami::core::backend::PlatformMetrics;
 use mitsuami::prelude::*;
 use mitsuami_test::prelude::*;
+use std::cell::RefCell;
+use std::rc::Rc;
 
 fn boxed(id: &str, width: impl IntoValue<Length>, height: impl IntoValue<Length>) -> Container {
     Container::new().size(width, height).test_id(id)
@@ -179,6 +182,29 @@ async fn hidden_nodes_take_no_space_and_leave_the_a11y_tree(app: TestApp) {
     app.mount(|| Column::new().children((Text::new("Secret").hidden(true), boxed("after", 10, 10))));
     assert_eq!(frame_of(&app, "after").await.origin, Point::new(0.0, 0.0));
     app.expect(by_text("Secret")).not_to_exist().await;
+}
+
+/// Nor can a hidden node be acted on: the user can't reach it, so the
+/// test calls are refused as not shown. One the app hides from assistive
+/// technology alone (`a11y_hidden`) is still clicked, as a user does.
+#[mitsuami_test::test]
+async fn hidden_nodes_cant_be_acted_on(app: TestApp) {
+    use mitsuami::core::{A11yAction, ActionError};
+    let clicks = Rc::new(RefCell::new(Vec::new()));
+    let (hidden, quiet) = (clicks.clone(), clicks.clone());
+    app.mount(move || {
+        let (hidden, quiet) = (hidden.clone(), quiet.clone());
+        Column::new().test_id("column").children((
+            Button::new("Secret").hidden(true).on_click(move || hidden.borrow_mut().push("secret")),
+            Button::new("Quiet").a11y_hidden().on_click(move || quiet.borrow_mut().push("quiet")),
+        ))
+    });
+    app.settle().await;
+    let buttons = app.ui().children(app.get_by_test_id("column").id());
+    let core = app.ui().core();
+    assert_eq!(core.perform(buttons[0], &A11yAction::Activate), Err(ActionError::NotShown));
+    assert_eq!(core.perform(buttons[1], &A11yAction::Activate), Ok(()));
+    assert_eq!(*clicks.borrow(), ["quiet"]);
 }
 
 #[mitsuami_test::test]
