@@ -100,6 +100,53 @@ impl Node {
     }
 }
 
+/// Whether Win32 makes a widget of a kind: the others are its known gaps
+/// (`docs/ARCHITECTURE.md`), an empty host stands in for each. No `_`
+/// arm, so a new kind is placed here when it's added.
+pub(crate) fn makes(kind: WidgetKind) -> bool {
+    match kind {
+        WidgetKind::Window
+        | WidgetKind::Container
+        | WidgetKind::ToolbarItem
+        | WidgetKind::Sidebar
+        | WidgetKind::Text
+        | WidgetKind::Button
+        | WidgetKind::MenuButton
+        | WidgetKind::TextInput
+        | WidgetKind::PasswordInput
+        | WidgetKind::TextArea
+        | WidgetKind::Checkbox
+        | WidgetKind::Switch
+        | WidgetKind::Select
+        | WidgetKind::Slider
+        | WidgetKind::NumberInput
+        | WidgetKind::Progress
+        | WidgetKind::Spinner
+        | WidgetKind::Separator
+        | WidgetKind::Image
+        | WidgetKind::Icon
+        | WidgetKind::GpuSurface
+        | WidgetKind::ScrollView
+        | WidgetKind::List
+        | WidgetKind::Table
+        | WidgetKind::Group => true,
+        WidgetKind::Fragment
+        | WidgetKind::ToggleButton
+        | WidgetKind::SplitButton
+        | WidgetKind::SearchInput
+        | WidgetKind::RadioGroup
+        | WidgetKind::ColorWell
+        | WidgetKind::FileIcon
+        | WidgetKind::Tree
+        | WidgetKind::Tabs
+        | WidgetKind::DocumentTabs
+        | WidgetKind::Split
+        | WidgetKind::Popover
+        | WidgetKind::Custom(_)
+        | WidgetKind::Native => false,
+    }
+}
+
 pub(crate) fn is_control(kind: WidgetKind) -> bool {
     matches!(
         kind,
@@ -378,10 +425,17 @@ impl Backend for Win32Backend {
         perform::synthesize(&self.state, id, input)
     }
 
-    /// Visible, with its parent windows (`IsWindowVisible`).
+    /// Visible, with its parent windows (`IsWindowVisible`). Not said for
+    /// a kind Win32 doesn't make: its stand-in refuses what it's asked
+    /// because the widget is missing, wherever it sits (a toolbar hides
+    /// one with no size), and that stays `Unsupported`.
     fn shown(&self, id: NodeId) -> Option<bool> {
-        let hwnd = self.state.borrow().nodes.get(&id)?.hwnd;
-        Some(unsafe { w::IsWindowVisible(hwnd) }.as_bool())
+        let state = self.state.borrow();
+        let node = state.nodes.get(&id)?;
+        if !makes(node.kind) {
+            return None;
+        }
+        Some(unsafe { w::IsWindowVisible(node.hwnd) }.as_bool())
     }
 
     fn native_state(&self, id: NodeId) -> Option<NativeState> {
