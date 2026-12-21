@@ -40,7 +40,8 @@ bends to each platform's native controls, never the other way around:
   WinUI empty; some widgets only, no C API yet; `win32-fallback` builds
   both and picks Win32 where the Windows App Runtime is missing).
   `mitsuami`'s `gtk-kde` feature builds GTK and Kirigami and picks
-  Kirigami in a KDE Plasma session.
+  Kirigami in a KDE Plasma session where it can run: the program links
+  no Qt, and loads Kirigami's shim (`mitsuami-kirigami`'s `dlopen`).
   `mitsuami-linux` is GTK's and Kirigami's `GpuSurface` (Wayland subsurface,
   X11 child window, pointer locks).
 - `crates/mitsuami-ffi`: a C ABI over the core's `Ui`, for bindings to

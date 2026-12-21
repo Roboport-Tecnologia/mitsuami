@@ -13,12 +13,18 @@ homepage.workspace = true
 # Builds the backend. Without it the crate is empty, so the workspace builds
 # on Linux machines without Qt; `mitsuami`'s `kde` feature turns it on.
 qt = ["dep:mitsuami-linux", "dep:glib"]
+# The backend links no Qt: its C++ layer is a library of its own, which it
+# carries and loads as the app starts on Kirigami (`available` says whether
+# it can). `mitsuami`'s `gtk-kde` turns it on, to run on GTK where Qt or
+# Kirigami isn't installed.
+dlopen = ["qt", "dep:libc"]
 
 [dependencies]
 mitsuami-core.workspace = true
 mitsuami-widgets.workspace = true
 mitsuami-linux = { workspace = true, optional = true }
 glib = { workspace = true, optional = true }
+libc = { workspace = true, optional = true }
 
 [dev-dependencies]
 mitsuami-reactive.workspace = true
@@ -31,6 +37,11 @@ pkg-config.workspace = true
 name = "services"
 harness = false
 required-features = ["qt"]
+
+[[test]]
+name = "loading"
+harness = false
+required-features = ["dlopen"]
 
 [lints]
 workspace = true

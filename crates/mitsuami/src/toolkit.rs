@@ -25,8 +25,10 @@ pub enum Toolkit {
 /// Runtime can join the process (a package that depends on it, or
 /// Windows 11 with it installed), Win32 where it can't. With `gtk-kde`,
 /// `MITSUAMI_BACKEND=gtk` or `=kirigami` picks one, and otherwise it's
-/// Kirigami in a KDE Plasma session (`XDG_CURRENT_DESKTOP` names KDE),
-/// GTK elsewhere. `platform!`'s toolkit arms follow it.
+/// Kirigami in a KDE Plasma session (`XDG_CURRENT_DESKTOP` names KDE)
+/// where it can run (Qt, Kirigami and KDE's style installed:
+/// `mitsuami_kirigami::available`), GTK elsewhere. `platform!`'s toolkit
+/// arms follow it.
 pub fn toolkit() -> Toolkit {
     #[cfg(target_os = "macos")]
     return Toolkit::AppKit;
@@ -65,10 +67,20 @@ fn chosen() -> Toolkit {
         Ok("gtk") => Toolkit::Gtk,
         // A colon-separated list, "KDE" in Plasma.
         _ if std::env::var("XDG_CURRENT_DESKTOP")
-            .is_ok_and(|d| d.split(':').any(|d| d.eq_ignore_ascii_case("kde"))) =>
+            .is_ok_and(|d| d.split(':').any(|d| d.eq_ignore_ascii_case("kde")))
+            && kirigami_available() =>
         {
             Toolkit::Kirigami
         }
         _ => Toolkit::Gtk,
     })
+}
+
+/// Whether Kirigami can run here: Plasma without it runs the app on GTK,
+/// and says why.
+#[cfg(all(target_os = "linux", feature = "gtk-kde", not(feature = "kde")))]
+fn kirigami_available() -> bool {
+    mitsuami_kirigami::available()
+        .inspect_err(|why| eprintln!("mitsuami: running on GTK, as Kirigami can't run here: {why}"))
+        .is_ok()
 }

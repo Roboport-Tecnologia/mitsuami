@@ -810,6 +810,7 @@ version = "2.6.0"
 dependencies = [
  "cc",
  "glib",
+ "libc",
  "mitsuami-core",
  "mitsuami-linux",
  "mitsuami-reactive",

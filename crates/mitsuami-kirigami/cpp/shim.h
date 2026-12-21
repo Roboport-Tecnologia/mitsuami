@@ -140,6 +140,9 @@ private:
 };
 
 extern "C" {
+// Whether Kirigami's QML modules and KDE's style are installed (probe.cpp),
+// before Qt starts: 1, or 0 and why not in `missing` (free with mq_free).
+int32_t mq_probe(char** missing);
 // Application and event loop.
 void mq_init(mq_callback callback);
 int32_t mq_is_initialized(void);
