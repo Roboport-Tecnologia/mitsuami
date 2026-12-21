@@ -205,6 +205,10 @@ pub enum ActionError {
     Disabled,
     /// A read-only text field can't be edited.
     ReadOnly,
+    /// The node would take it, maybe, but the platform doesn't show it: it
+    /// folds it away or hides it (a sidebar in a window too narrow for it
+    /// on Kirigami). What a node that's shown refuses is `Unsupported`.
+    NotShown,
     Unsupported,
 }
 
@@ -214,6 +218,7 @@ impl std::fmt::Display for ActionError {
             ActionError::UnknownNode => "the node does not exist",
             ActionError::Disabled => "the control is disabled",
             ActionError::ReadOnly => "the control is read-only",
+            ActionError::NotShown => "the platform doesn't show the node (it folds it away or hides it)",
             ActionError::Unsupported => "the control does not support this action",
         })
     }

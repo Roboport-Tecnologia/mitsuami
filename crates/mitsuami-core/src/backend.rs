@@ -129,6 +129,14 @@ pub trait Backend {
 
     fn native_state(&self, id: NodeId) -> Option<NativeState>;
 
+    /// Whether the platform shows a node: `false` for one in a part of its
+    /// window it folds away or hides (a narrow window's sidebar on
+    /// Kirigami, a page not shown), or in a window not shown. What it
+    /// refuses there is reported as `NotShown`. `None` where it can't tell.
+    fn shown(&self, _id: NodeId) -> Option<bool> {
+        None
+    }
+
     /// The work area of a window's screen (the screen less its bars and
     /// docks), as the content size of a window filling it, in points; with
     /// `None`, of the screen a new window opens on. `None` if the platform

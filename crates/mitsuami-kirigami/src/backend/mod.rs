@@ -627,6 +627,10 @@ impl Backend for KirigamiBackend {
         self.synthesize_input(id, input)
     }
 
+    fn shown(&self, id: NodeId) -> Option<bool> {
+        KirigamiBackend::shown(self, id)
+    }
+
     fn native_state(&self, id: NodeId) -> Option<NativeState> {
         self.read_native_state(id)
     }

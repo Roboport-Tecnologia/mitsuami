@@ -39,6 +39,7 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
         MIMI_TYPE_EVENT_DATA_FILE_DROP_HOVER_CHANGED => "files over",
         MIMI_TYPE_EVENT_DATA_FILES_DROPPED => "files dropped",
         MIMI_TYPE_EVENT_DATA_ROWS_MOVED => "rows moved",
+        MIMI_TYPE_EVENT_DATA_SIDEBAR_ITEM_ACTIVATED => "sidebar item activated",
         MIMI_TYPE_EVENT_DATA_SELECTION_CHANGED => {
             let e = unsafe { &*(event as *const MimiEventDataSelectionChanged) };
             return HEARD.with(|h| h.borrow_mut().push(format!("chose {}", e.index)));
@@ -1603,6 +1604,68 @@ async fn the_scripted_services_are_asked_for(app: TestApp) {
     let mut count = 0;
     assert_eq!(unsafe { mimiEnumerateWindowsROP(instance.0, 0, &mut count, std::ptr::null_mut()) }, MIMI_SUCCESS);
     assert!(count >= 1);
+}
+
+/// A key the platform refuses at a node it doesn't show is
+/// `CALL_ORDER_INVALID`, as for a disabled node, not a feature missing:
+/// Kirigami folds the sidebar away in a window too narrow for it beside
+/// the content (pymitsuami's, at 300 points). GTK's collapsed split view
+/// shows the sidebar's page, which takes Return; AppKit's and WinUI's
+/// sidebars don't take it (the sidebar suite).
+#[mitsuami_test::test]
+async fn a_key_at_a_node_not_shown_is_refused_for_that(app: TestApp) {
+    use mitsuami_ffi_platform::testing::*;
+    if matches!(app.backend_name(), "appkit" | "winui" | "win32") {
+        return;
+    }
+    let instance = Instance::attach(app.ui(), true);
+    let info = MimiWindowCreateInfo {
+        r#type: MIMI_TYPE_WINDOW_CREATE_INFO,
+        next: std::ptr::null(),
+        flags: 0,
+        userData: std::ptr::null_mut(),
+        title: c"Narrow".as_ptr(),
+        size: MimiExtent2Df { width: 300.0, height: 400.0 },
+        sizing: MIMI_WINDOW_SIZING_FIXED,
+    };
+    let mut window = MimiNode::NULL;
+    assert_eq!(unsafe { mimiCreateWindow(instance.0, &info, &mut window) }, MIMI_SUCCESS);
+    let content = node(&instance, MIMI_NODE_KIND_CONTAINER, c"");
+    let sidebar = node(&instance, MIMI_NODE_KIND_SIDEBAR, c"");
+    let nodes = [content, sidebar];
+    assert_eq!(unsafe { mimiAppendChildren(window, 2, nodes.as_ptr()) }, MIMI_SUCCESS);
+    let item = |title: &'static CStr| MimiSidebarItem {
+        r#type: MIMI_TYPE_SIDEBAR_ITEM,
+        next: std::ptr::null(),
+        title: title.as_ptr(),
+        icon: std::ptr::null(),
+        subtitle: std::ptr::null(),
+        menuItemCount: 0,
+        menuItems: std::ptr::null(),
+    };
+    let items = [item(c"Home"), item(c"Trash")];
+    let sections = [MimiSidebarSection {
+        r#type: MIMI_TYPE_SIDEBAR_SECTION,
+        next: std::ptr::null(),
+        title: std::ptr::null(),
+        itemCount: 2,
+        items: items.as_ptr(),
+    }];
+    assert_eq!(unsafe { mimiSetSidebarSections(sidebar, 1, sections.as_ptr()) }, MIMI_SUCCESS);
+    assert_eq!(mimiSetIndexProperty(sidebar, MIMI_INDEX_PROPERTY_SELECTED, 1), MIMI_SUCCESS);
+    app.settle().await;
+    heard();
+
+    let enter = MimiShortcut { key: MIMI_KEY_ENTER, character: 0, modifiers: 0 };
+    let pressed = unsafe { mimiPressKeyROP(sidebar, &enter) };
+    app.settle().await;
+    if app.backend_name() == "kirigami" {
+        assert_eq!(pressed, MIMI_ERROR_CALL_ORDER_INVALID);
+        assert!(heard().is_empty());
+    } else {
+        assert_eq!(pressed, MIMI_SUCCESS);
+        assert_eq!(heard(), ["sidebar item activated"]);
+    }
 }
 
 mitsuami_test::main!();

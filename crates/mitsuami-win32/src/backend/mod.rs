@@ -378,6 +378,12 @@ impl Backend for Win32Backend {
         perform::synthesize(&self.state, id, input)
     }
 
+    /// Visible, with its parent windows (`IsWindowVisible`).
+    fn shown(&self, id: NodeId) -> Option<bool> {
+        let hwnd = self.state.borrow().nodes.get(&id)?.hwnd;
+        Some(unsafe { w::IsWindowVisible(hwnd) }.as_bool())
+    }
+
     fn native_state(&self, id: NodeId) -> Option<NativeState> {
         self.state.borrow().native_state(id)
     }

@@ -533,6 +533,14 @@ impl Backend for AppKitBackend {
         self.synthesize_input(id, input)
     }
 
+    /// In a window that's visible, neither it nor a view round it hidden
+    /// (a collapsed split view item's, a tab not chosen).
+    fn shown(&self, id: NodeId) -> Option<bool> {
+        let state = self.state.borrow();
+        let view = state.nodes.get(&id)?.widget.view();
+        Some(!view.isHiddenOrHasHiddenAncestor() && view.window().is_some_and(|w| w.isVisible()))
+    }
+
     fn native_state(&self, id: NodeId) -> Option<NativeState> {
         native_state::native_state(&self.state.borrow(), id)
     }

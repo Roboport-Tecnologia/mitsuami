@@ -631,6 +631,12 @@ impl Backend for GtkBackend {
         self.synthesize_input(id, input)
     }
 
+    /// Mapped, as GTK has what it shows: a collapsed split view's other
+    /// page and a tab view's other pages are unmapped.
+    fn shown(&self, id: NodeId) -> Option<bool> {
+        Some(self.state.borrow().nodes.get(&id)?.widget.widget().is_mapped())
+    }
+
     fn native_state(&self, id: NodeId) -> Option<NativeState> {
         self.read_native_state(id)
     }

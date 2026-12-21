@@ -75,6 +75,39 @@ fn inside(item: QmlObject, point: mitsuami_core::Point) -> Result<mitsuami_core:
 }
 
 impl KirigamiBackend {
+    /// Whether the node's item shows: visible, in a window that is, and in
+    /// the window's area. Kirigami's page row folds a page away (a narrow
+    /// window's sidebar) by moving it out of the window, not by hiding it.
+    pub(super) fn shown(&self, id: NodeId) -> Option<bool> {
+        let state = self.state.borrow();
+        let node = state.nodes.get(&id)?;
+        let mut window_id = id;
+        while let Some(parent) = state.nodes.get(&window_id).and_then(|n| n.parent) {
+            window_id = parent;
+        }
+        let window = match state.nodes.get(&window_id).map(|n| &n.widget) {
+            Some(Widget::Window { root }) => root.window,
+            _ => return Some(false),
+        };
+        if !window.bool("visible") {
+            return Some(false);
+        }
+        if window_id == id {
+            return Some(true);
+        }
+        let item = node.widget.item();
+        if !item.bool("visible") {
+            return Some(false);
+        }
+        let (width, height) = (item.real("width") as f32, item.real("height") as f32);
+        let (start, end) = (
+            item.map_to_scene(mitsuami_core::Point::new(0.0, 0.0)),
+            item.map_to_scene(mitsuami_core::Point::new(width, height)),
+        );
+        let (window_width, window_height) = (window.real("width") as f32, window.real("height") as f32);
+        Some(end.x > 0.0 && end.y > 0.0 && start.x < window_width && start.y < window_height)
+    }
+
     pub(super) fn synthesize_input(&mut self, id: NodeId, input: &SyntheticInput) -> Result<(), ActionError> {
         // Input goes to windows that show, as a user's does. A window laid
         // out this turn shows only as the loop ends it (`settle`), so a

@@ -966,6 +966,24 @@ impl Backend for WinUiBackend {
         self.synthesize_input(id, input)
     }
 
+    /// Loaded, and neither it nor an element round it collapsed (a page of
+    /// `Tabs` not chosen, a `Split`'s hidden pane), as the GPU surface's
+    /// child window checks.
+    fn shown(&self, id: NodeId) -> Option<bool> {
+        let state = self.state.borrow();
+        let element = state.nodes.get(&id)?.control();
+        let loaded = element.cast::<w::IFrameworkElement>().and_then(|e| e.IsLoaded()).unwrap_or(false);
+        let mut current: Option<w::DependencyObject> = element.cast().ok();
+        while let Some(object) = current {
+            if object.cast::<w::IUIElement>().and_then(|e| e.Visibility()).is_ok_and(|v| v == w::Visibility::Collapsed)
+            {
+                return Some(false);
+            }
+            current = w::VisualTreeHelper::GetParent(&object).ok();
+        }
+        Some(loaded)
+    }
+
     fn native_state(&self, id: NodeId) -> Option<NativeState> {
         self.read_native_state(id)
     }

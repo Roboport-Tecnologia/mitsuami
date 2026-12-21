@@ -230,7 +230,11 @@ impl Core {
     /// [`synthesize`](Core::synthesize): an action can run the app's code
     /// at once.
     pub fn perform(&self, id: NodeId, action: &A11yAction) -> Result<(), ActionError> {
-        let result = self.lend(|backend| backend.perform(id, action));
+        let (result, hidden) = self.lend(|backend| {
+            let result = backend.perform(id, action);
+            let hidden = result == Err(ActionError::Unsupported) && backend.shown(id) == Some(false);
+            (result, hidden)
+        });
         let custom = self.inner.borrow().nodes.get(&id).and_then(|n| n.custom()).cloned();
         // The widget's definition runs with the tree free to borrow.
         let result = match (result, custom) {
@@ -244,7 +248,11 @@ impl Core {
             (result, _) => result,
         };
         self.process_events();
-        result
+        // What a node the platform doesn't show refuses, it refuses for that.
+        match result {
+            Err(ActionError::Unsupported) if hidden => Err(ActionError::NotShown),
+            result => result,
+        }
     }
 
     /// Synthesizes raw input on a native control, then dispatches the events
@@ -256,7 +264,11 @@ impl Core {
     /// setting its node's props. The backend is lent out meanwhile, and a
     /// stand-in that has nothing to show takes its place.
     pub fn synthesize(&self, id: NodeId, input: &crate::backend::SyntheticInput) -> Result<(), ActionError> {
-        let result = self.lend(|backend| backend.synthesize(id, input));
+        let result = self.lend(|backend| match backend.synthesize(id, input) {
+            // What a node the platform doesn't show refuses, it refuses for that.
+            Err(ActionError::Unsupported) if backend.shown(id) == Some(false) => Err(ActionError::NotShown),
+            result => result,
+        });
         self.process_events();
         result
     }
