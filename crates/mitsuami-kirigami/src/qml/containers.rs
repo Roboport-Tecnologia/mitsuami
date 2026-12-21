@@ -1332,7 +1332,14 @@ Item {{
                 if (mitsuamiDelegates[delegate.mitsuamiSlot] === delegate) delete mitsuamiDelegates[delegate.mitsuamiSlot]
                 mitsuamiNotify()
             }}
-            function mitsuamiRelayout() {{ Qt.callLater(view.forceLayout) }}
+            function mitsuamiRelayout() {{ Qt.callLater(view.mitsuamiLayOut) }}
+            // A forced layout drops a pending `positionViewAtRow`: the row
+            // being scrolled to is positioned again until it shows (a sort
+            // brings cells whose heights change as a scroll to a row waits).
+            function mitsuamiLayOut() {{
+                forceLayout()
+                if (mitsuamiShowing >= 0) mitsuamiShow(mitsuamiShowing)
+            }}
             // The model is Rust's (a column per column, each cell showing
             // its row's key); the columns' widths go with the columns.
             onMitsuamiColumnsChanged: mitsuamiRelayout()
@@ -1364,13 +1371,18 @@ Item {{
             }}
             // Not while laying out: a scroll bar coming changes the width.
             onWidthChanged: mitsuamiRelayout()
-            onLayoutChanged: mitsuamiCellWidths = mitsuamiColumns.map((_, column) => {{
-                const explicit = explicitColumnWidth(column)
-                const padding = mitsuamiFills(column) ? 0 : 2 * mitsuamiPadding
-                return Math.max(0, (explicit >= 0 ? explicit : mitsuamiWidth(column)) - padding)
-            }}).join(",")
+            onLayoutChanged: {{
+                mitsuamiCellWidths = mitsuamiColumns.map((_, column) => {{
+                    const explicit = explicitColumnWidth(column)
+                    const padding = mitsuamiFills(column) ? 0 : 2 * mitsuamiPadding
+                    return Math.max(0, (explicit >= 0 ? explicit : mitsuamiWidth(column)) - padding)
+                }}).join(",")
+                if (topRow <= mitsuamiShowing && mitsuamiShowing <= bottomRow) mitsuamiShowing = -1
+            }}
+            property int mitsuamiShowing: -1
             function mitsuamiShow(index) {{
-                if (index >= 0 && index < mitsuamiKeys.length) positionViewAtRow(index, TableView.Contain)
+                mitsuamiShowing = index >= 0 && index < mitsuamiKeys.length ? index : -1
+                if (mitsuamiShowing >= 0) positionViewAtRow(index, TableView.Contain)
             }}
             // Once rows just set are laid out: the view ignores rows it
             // hasn't.
@@ -1702,7 +1714,13 @@ QQC2.ScrollView {{
         // One column, as wide as the view.
         columnWidthProvider: function(column) {{ return view.width }}
         onWidthChanged: Qt.callLater(view.forceLayout)
-        function mitsuamiRelayout() {{ Qt.callLater(view.forceLayout) }}
+        function mitsuamiRelayout() {{ Qt.callLater(view.mitsuamiLayOut) }}
+        // As a table's: a forced layout drops a pending `positionViewAtRow`.
+        function mitsuamiLayOut() {{
+            forceLayout()
+            if (mitsuamiShowing >= 0) mitsuamiShow(mitsuamiShowing)
+        }}
+        onLayoutChanged: if (topRow <= mitsuamiShowing && mitsuamiShowing <= bottomRow) mitsuamiShowing = -1
         function mitsuamiNotify() {{ Qt.callLater(view.mitsuamiRowsChanged) }}
         // The delegates by slot ("key:0"), as a table's.
         property var mitsuamiDelegates: ({{}})
@@ -1781,8 +1799,10 @@ QQC2.ScrollView {{
             mitsuamiIndentText = text
             mitsuamiIndented()
         }}
+        property int mitsuamiShowing: -1
         function mitsuamiShow(index) {{
-            if (index >= 0 && index < mitsuamiKeys.length) positionViewAtRow(index, TableView.Contain)
+            mitsuamiShowing = index >= 0 && index < mitsuamiKeys.length ? index : -1
+            if (mitsuamiShowing >= 0) positionViewAtRow(index, TableView.Contain)
         }}
         onMitsuamiScrollToChanged: if (mitsuamiScrollTo >= 0) {{
             const index = mitsuamiScrollTo

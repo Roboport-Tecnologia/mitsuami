@@ -285,6 +285,44 @@ async fn pressing_a_header_sorts(app: TestApp) {
     assert_eq!(header("Name").node().value.as_deref(), Some("Descending"));
 }
 
+/// A scroll to the last row right after a sort shows it. On Kirigami the
+/// sorted rows' cells came as the scroll waited for the view's layout, and
+/// the relayout their heights asked for dropped it (mitsuamia's Table
+/// flow, offscreen); GTK's list view drops a scroll made in the turn its
+/// rows changed.
+#[mitsuami_test::test]
+async fn a_scroll_to_a_row_right_after_a_sort_shows_it(app: TestApp) {
+    let sort = signal(Sort::ascending(By::Size));
+    let data = signal(files(200));
+    let sorted = move || {
+        let mut files = data.get();
+        match sort.get().by {
+            By::Name => files.sort_by(|a, b| a.name.cmp(&b.name)),
+            By::Size => files.sort_by_key(|f| (f.size, f.id)),
+        }
+        files
+    };
+    let handle = ListHandle::new();
+    let h = handle.clone();
+    app.mount(move || {
+        Table::new(sorted, |f: &File| f.id)
+            .column(name_column())
+            .column(size_column())
+            .sort(sort)
+            .handle(h)
+            .height(200)
+            .test_id("table")
+    });
+    app.settle().await;
+
+    // Sorted by name, "File 99" is last; scrolled to in the same turn,
+    // before the platform lays the sorted rows out.
+    sort.set(Sort::ascending(By::Name));
+    handle.scroll_to(&99);
+    app.settle().await;
+    assert!(app.get_by_role(Role::Row, "File 99 63 KB").is_visible());
+}
+
 #[mitsuami_test::test]
 async fn a_column_without_a_sort_key_doesnt_sort(app: TestApp) {
     let data = signal(files(3));

@@ -1494,13 +1494,27 @@ impl List {
     }
 
     pub(crate) fn scroll_to_row(&self, key: RowKey) {
-        let index = {
+        let (index, changed) = {
             let mut data = self.data.borrow_mut();
             data.scrolling_to = (!data.hosts.contains_key(&(key, 0))).then_some(key);
-            data.index.get(&key).copied()
+            // Rows changed this turn (their remeasure is queued till it ends).
+            (data.index.get(&key).copied(), data.remeasure_queued)
         };
-        if let (Some(index), Some(view)) = (index, self.list_view()) {
+        let Some(view) = self.list_view() else { return };
+        if let Some(index) = index {
             let _ = view.activate_action("list.scroll-to-item", Some(&(index as u32).to_variant()));
+        }
+        // GTK drops a scroll made in the turn the rows changed (a sort's,
+        // then a scroll to a row): it's made again once the turn ends.
+        if changed {
+            let (data, view) = (Rc::downgrade(&self.data), view.downgrade());
+            glib::idle_add_local_once(move || {
+                let (Some(data), Some(view)) = (data.upgrade(), view.upgrade()) else { return };
+                let index = data.borrow().index.get(&key).copied();
+                if let Some(index) = index {
+                    let _ = view.activate_action("list.scroll-to-item", Some(&(index as u32).to_variant()));
+                }
+            });
         }
     }
 
