@@ -5,6 +5,10 @@
 //! Pressed at a text field too, which passes on what it doesn't edit
 //! with: Kirigami took keys only where a node's own keys did, and GTK's
 //! and Kirigami's text fields refused keys with modifiers (pymitsuami).
+//! And a window's own menu bar's, set once the window shows, as an app's
+//! page brings it, pressed at the window; and one pressed at a focused
+//! list, which passes on what it doesn't move with (mitsuamia's flows on
+//! Kirigami, which this doesn't reproduce: they pass here, offscreen too).
 //! Its own binary: the platform runs here, with its own menus, as an app
 //! runs it; a test's instance shows menus only to the test kit.
 
@@ -18,14 +22,20 @@ mitsuami_ffi::extensions![; mitsuami_ffi_platform::EXTENSIONS];
 
 thread_local! {
     static INSTANCE: Cell<MimiInstance> = const { Cell::new(MimiInstance(0)) };
-    /// Where the shortcut is pressed, in turn: a button, a text field.
-    static AT: Cell<[MimiNode; 2]> = const { Cell::new([MimiNode::NULL; 2]) };
+    /// Where each shortcut is pressed, in turn: Save at a button and at a
+    /// text field, Run (the window's own menu bar's) at the window, Back at
+    /// a focused list.
+    static AT: Cell<[(MimiNode, MimiShortcut); 4]> = const { Cell::new([(MimiNode::NULL, SAVE); 4]) };
     static PRESSED: std::cell::RefCell<Vec<MimiResult>> = const { std::cell::RefCell::new(Vec::new()) };
+    static LATE: Cell<bool> = const { Cell::new(false) };
     static CHOSEN: std::cell::RefCell<Vec<u32>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 const SAVE: MimiShortcut =
     MimiShortcut { key: MIMI_KEY_CHARACTER, character: 's' as u32, modifiers: MIMI_SHORTCUT_MODIFIER_PRIMARY_BIT };
+const RUN: MimiShortcut =
+    MimiShortcut { key: MIMI_KEY_CHARACTER, character: 'r' as u32, modifiers: MIMI_SHORTCUT_MODIFIER_PRIMARY_BIT };
+const BACK: MimiShortcut = MimiShortcut { key: MIMI_KEY_LEFT, character: 0, modifiers: MIMI_SHORTCUT_MODIFIER_ALT_BIT };
 
 fn item(kind: MimiMenuItemKind, id: u32, title: &'static std::ffi::CStr) -> MimiMenuItem {
     MimiMenuItem {
@@ -39,6 +49,24 @@ fn item(kind: MimiMenuItemKind, id: u32, title: &'static std::ffi::CStr) -> Mimi
         shortcut: MimiShortcut::default(),
         disabled: MIMI_FALSE,
     }
+}
+
+/// A row: its text.
+unsafe extern "C" fn build_row(list: MimiNode, row: MimiNode, key: MimiRowKey, _user: *mut c_void) {
+    let mut instance = MimiInstance(0);
+    assert_eq!(unsafe { mimiGetNodeInstance(list, &mut instance) }, MIMI_SUCCESS);
+    let text = std::ffi::CString::new(format!("Row {key}")).unwrap();
+    let info = MimiNodeCreateInfo {
+        r#type: MIMI_TYPE_NODE_CREATE_INFO,
+        next: std::ptr::null(),
+        flags: 0,
+        kind: MIMI_NODE_KIND_TEXT,
+        parent: row,
+        userData: std::ptr::null_mut(),
+        text: text.as_ptr(),
+    };
+    let mut made = MimiNode::NULL;
+    assert_eq!(unsafe { mimiCreateNode(instance, &info, &mut made) }, MIMI_SUCCESS);
 }
 
 fn timer(instance: MimiInstance, milliseconds: u32) {
@@ -85,13 +113,31 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
                 MimiNodeCreateInfo { kind: MIMI_NODE_KIND_TEXT_INPUT, text: std::ptr::null(), ..button_info };
             let mut field = MimiNode::NULL;
             assert_eq!(unsafe { mimiCreateNode(instance, &field_info, &mut field) }, MIMI_SUCCESS);
-            AT.with(|a| a.set([button, field]));
+            let list_info = MimiListCreateInfo {
+                r#type: MIMI_TYPE_LIST_CREATE_INFO,
+                next: std::ptr::null(),
+                parent: window,
+                userData: std::ptr::null_mut(),
+                moveFlags: 0,
+                flags: 0,
+                estimatedRowHeight: 0.0,
+                pfnBuildRow: Some(build_row),
+            };
+            let mut list = MimiNode::NULL;
+            assert_eq!(unsafe { mimiCreateList(instance, &list_info, &mut list) }, MIMI_SUCCESS);
+            let keys = [1u64, 2];
+            assert_eq!(unsafe { mimiSetRows(list, 2, keys.as_ptr()) }, MIMI_SUCCESS);
+            AT.with(|a| a.set([(button, SAVE), (field, SAVE), (window, RUN), (list, BACK)]));
             let menus = [
                 item(MIMI_MENU_ITEM_KIND_SUBMENU_BEGIN, 0, c"File"),
                 MimiMenuItem { shortcut: SAVE, ..item(MIMI_MENU_ITEM_KIND_ITEM, 7, c"Save") },
                 item(MIMI_MENU_ITEM_KIND_SUBMENU_END, 0, c""),
+                item(MIMI_MENU_ITEM_KIND_SUBMENU_BEGIN, 0, c"Go"),
+                MimiMenuItem { shortcut: BACK, ..item(MIMI_MENU_ITEM_KIND_ITEM, 8, c"Back") },
+                item(MIMI_MENU_ITEM_KIND_SUBMENU_END, 0, c""),
             ];
-            assert_eq!(unsafe { mimiSetMenuBar(instance, MimiNode::NULL, 3, menus.as_ptr()) }, MIMI_SUCCESS);
+            assert_eq!(unsafe { mimiSetMenuBar(instance, MimiNode::NULL, 6, menus.as_ptr()) }, MIMI_SUCCESS);
+
             assert_eq!(mimiFocusNode(button), MIMI_SUCCESS);
             // Pressed once the window shows, a turn apart; ended whatever
             // happens.
@@ -99,10 +145,26 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
         }
         MIMI_TYPE_EVENT_DATA_TIMER_FIRED => {
             let pressed = PRESSED.with(|p| p.borrow().len());
+            if pressed == 2 && !LATE.with(Cell::get) {
+                LATE.with(|l| l.set(true));
+                let window = AT.with(Cell::get)[2].0;
+                // The window's own, as a window's menus are (a `MenuBar` in it).
+                let own = [
+                    item(MIMI_MENU_ITEM_KIND_SUBMENU_BEGIN, 0, c"Machine"),
+                    MimiMenuItem { shortcut: RUN, ..item(MIMI_MENU_ITEM_KIND_ITEM, 9, c"Start") },
+                    item(MIMI_MENU_ITEM_KIND_SUBMENU_END, 0, c""),
+                ];
+                assert_eq!(unsafe { mimiSetMenuBar(instance, window, 3, own.as_ptr()) }, MIMI_SUCCESS);
+                return timer(instance, 300);
+            }
             match AT.with(Cell::get).get(pressed) {
-                Some(&at) => {
-                    assert_eq!(mimiFocusNode(at), MIMI_SUCCESS);
-                    let result = unsafe { mimiPressKeyROP(at, &SAVE) };
+                Some(&(at, shortcut)) => {
+                    // A window takes no focus of its own: the key goes to
+                    // its focus.
+                    if shortcut.character != 'r' as u32 {
+                        assert_eq!(mimiFocusNode(at), MIMI_SUCCESS);
+                    }
+                    let result = unsafe { mimiPressKeyROP(at, &shortcut) };
                     PRESSED.with(|p| p.borrow_mut().push(result));
                     timer(instance, 300);
                 }
@@ -150,7 +212,7 @@ fn main() {
     INSTANCE.with(|i| i.set(instance));
     assert_eq!(mimiRunInstance(instance), MIMI_SUCCESS);
     assert_eq!(mimiDestroyInstance(instance), MIMI_SUCCESS);
-    assert_eq!(PRESSED.with(|p| p.take()), [MIMI_SUCCESS, MIMI_SUCCESS], "the presses");
-    assert_eq!(CHOSEN.with(|c| c.take()), [7, 7], "Save chosen from both");
+    assert_eq!(PRESSED.with(|p| p.take()), [MIMI_SUCCESS; 4], "the presses");
+    assert_eq!(CHOSEN.with(|c| c.take()), [7, 7, 9, 8], "Save from both, the window's Start, Back at the list");
     println!("a menu bar's shortcut pressed chose its item");
 }
