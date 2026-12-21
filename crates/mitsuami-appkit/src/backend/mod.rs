@@ -538,7 +538,10 @@ impl Backend for AppKitBackend {
     fn shown(&self, id: NodeId) -> Option<bool> {
         let state = self.state.borrow();
         let view = state.nodes.get(&id)?.widget.view();
-        Some(!view.isHiddenOrHasHiddenAncestor() && view.window().is_some_and(|w| w.isVisible()))
+        // Windows kept off screen (`show_windows` off, as in tests) are
+        // never visible to AppKit; to the app they're shown.
+        let visible = |w: &NSWindow| w.isVisible() || !state.options.show_windows;
+        Some(!view.isHiddenOrHasHiddenAncestor() && view.window().is_some_and(|w| visible(&w)))
     }
 
     fn native_state(&self, id: NodeId) -> Option<NativeState> {
