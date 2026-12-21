@@ -320,6 +320,11 @@ Kirigami.ScrollablePage {
             subtitle: subtitleText
             icon.name: iconName
             highlighted: ListView.isCurrentItem
+            // The current item has the focus: Return activates it, as the
+            // list's own does, rather than pressing it as a button (Qt's
+            // GNOME theme presses buttons on Return).
+            Keys.onReturnPressed: mitsuamiSidebar.mitsuamiActivate(index)
+            Keys.onEnterPressed: mitsuamiSidebar.mitsuamiActivate(index)
             onClicked: mitsuamiSidebar.mitsuamiChoose(index)
             onDoubleClicked: mitsuamiSidebar.mitsuamiActivate(index)
             TapHandler {

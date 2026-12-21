@@ -972,7 +972,8 @@ QQC2.ScrollView {{
             mitsuamiPick(mitsuamiKeys[currentIndex], mitsuamiKeyModifiers)
         }}
         // Before the view's own handling, which moves the current row.
-        Keys.onPressed: (event) => {{
+        Keys.onPressed: (event) => mitsuamiPressed(event)
+        function mitsuamiPressed(event) {{
             mitsuamiKeyModifiers = event.modifiers & Qt.ShiftModifier
             if (event.matches(StandardKey.SelectAll) && mitsuamiMode === 2) {{
                 mitsuamiSelected = mitsuamiKeys.slice()
@@ -1007,6 +1008,10 @@ QQC2.ScrollView {{
             topInset: 0
             bottomInset: 0
             focusPolicy: Qt.NoFocus
+            // The view gives its current row the focus, so keys come here
+            // first: the list's go to it before the row takes them as a
+            // button's (Qt's GNOME theme presses buttons on Return).
+            Keys.onPressed: (event) => view.mitsuamiPressed(event)
             highlighted: view.mitsuamiSelectedSet[mitsuamiKey] === true
             contentItem: Item {{ }}
             // `clicked` doesn't say which modifiers were held.

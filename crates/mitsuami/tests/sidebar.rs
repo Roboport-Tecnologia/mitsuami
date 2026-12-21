@@ -599,6 +599,26 @@ async fn a_double_click_activates_an_item(app: TestApp) {
     assert_eq!(*log.borrow(), ["start Beta"]);
 }
 
+/// Enter on the chosen item activates it, as on a list's row, on GTK and
+/// Kirigami. AppKit's sidebars don't take Return (Finder's, Mail's), and
+/// WinUI's navigation view activates on a double-tap only. On Kirigami
+/// the item has the focus, and Qt's GNOME theme presses a button on
+/// Return: that only chose it again.
+#[mitsuami_test::test]
+async fn enter_activates_the_chosen_item(app: TestApp) {
+    if matches!(app.backend_name(), "appkit" | "winui" | "win32") {
+        return;
+    }
+    let (names, chosen, log) = (signal(vec!["Alpha", "Beta"]), signal(Some("Beta")), Rc::new(RefCell::new(Vec::new())));
+    let shown = log.clone();
+    app.mount(move || machines(names, chosen, shown.clone()));
+
+    let beta = app.get_by_role(Role::ListItem, "Beta");
+    beta.focus().await;
+    beta.press(Key::Enter).await;
+    assert_eq!(*log.borrow(), ["start Beta"]);
+}
+
 /// A window's sidebar node replaced: the new one is the window's sidebar,
 /// the old one out, kept for the caller as the core keeps what it takes out.
 #[mitsuami_test::test(headless)]

@@ -164,6 +164,14 @@ impl GtkBackend {
                 return Ok(());
             }
         }
+        // A sidebar's Enter, as its key controller takes it.
+        if *key == Key::Enter {
+            let state = self.state.borrow();
+            if let Some(Widget::Sidebar(sidebar)) = state.nodes.get(&id).map(|n| &n.widget) {
+                sidebar.list.grab_focus();
+                return if sidebar.activate() { Ok(()) } else { Err(ActionError::Unsupported) };
+            }
+        }
         let (widget, kind, map) = {
             let state = self.state.borrow();
             let node = state.nodes.get(&id).ok_or(ActionError::UnknownNode)?;

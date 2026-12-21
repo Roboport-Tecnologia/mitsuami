@@ -79,8 +79,9 @@ impl<T: PartialEq + Clone + 'static> Sidebar<T> {
     }
 
     /// Called with an item's value when it's activated, where the
-    /// platform's sidebar has that, as a list's row is: double-clicked or
-    /// Enter pressed on it (AppKit, GTK, Kirigami; WinUI's double-tap).
+    /// platform's sidebar has that, as a list's row is: double-clicked
+    /// (AppKit, GTK, Kirigami; WinUI's double-tap), or Enter pressed on it
+    /// (GTK, Kirigami).
     /// The item is chosen first.
     pub fn on_activate(mut self, activate: impl Fn(T) + 'static) -> Sidebar<T> {
         self.activate = Some(Rc::new(activate));

@@ -146,6 +146,19 @@ impl Sidebar {
             }
         });
         list.add_controller(click);
+        // Return on the chosen row activates its item. GTK's own
+        // `row-activated` comes from a single click too, which only chooses.
+        let keys = gtk::EventControllerKey::new();
+        let (d, e) = (data.clone(), events.clone());
+        keys.connect_key_pressed(move |_, key, _, modifiers| {
+            let enter = matches!(key, gtk::gdk::Key::Return | gtk::gdk::Key::KP_Enter | gtk::gdk::Key::ISO_Enter);
+            let chosen = d.borrow().selected;
+            if let (true, true, Some(item)) = (enter, modifiers.is_empty(), chosen) {
+                e.emit(id, UiEvent::SidebarItemActivated(item));
+            }
+            gtk::glib::Propagation::Proceed
+        });
+        list.add_controller(keys);
         // Chosen in a collapsed split view, the content shows.
         let (d, e) = (data.clone(), events.clone());
         list.connect_row_activated(move |_, _| {

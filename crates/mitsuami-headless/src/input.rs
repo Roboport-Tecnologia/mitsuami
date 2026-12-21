@@ -254,6 +254,14 @@ impl HeadlessBackend {
                 drop(state);
                 return self.perform(id, &A11yAction::Activate);
             }
+            // Enter activates the chosen item, as a list's row (GTK,
+            // Kirigami).
+            (WidgetKind::Sidebar, Key::Enter) => {
+                let index = find_prop!(state.nodes[&id].props, SelectedIndex).flatten();
+                let Some(index) = index else { return Err(ActionError::Unsupported) };
+                state.focus(id);
+                state.emit(id, UiEvent::SidebarItemActivated(index));
+            }
             // Right opens the selected row of a tree, Left closes it, as
             // most platforms' trees do (GTK's take Shift with them).
             (WidgetKind::Tree, Key::Left | Key::Right) => {
