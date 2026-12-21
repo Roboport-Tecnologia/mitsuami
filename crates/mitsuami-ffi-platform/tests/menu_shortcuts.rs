@@ -9,6 +9,8 @@
 //! page brings it, pressed at the window; and one pressed at a focused
 //! list, which passes on what it doesn't move with (mitsuamia's flows on
 //! Kirigami, which this doesn't reproduce: they pass here, offscreen too).
+//! And a window an item's action opens, whose own shortcut is pressed in
+//! the same turn: Kirigami's key went to it before it showed.
 //! Its own binary: the platform runs here, with its own menus, as an app
 //! runs it; a test's instance shows menus only to the test kit.
 
@@ -28,6 +30,8 @@ thread_local! {
     static AT: Cell<[(MimiNode, MimiShortcut); 4]> = const { Cell::new([(MimiNode::NULL, SAVE); 4]) };
     static PRESSED: std::cell::RefCell<Vec<MimiResult>> = const { std::cell::RefCell::new(Vec::new()) };
     static LATE: Cell<bool> = const { Cell::new(false) };
+    /// The editor Edit Notes opens.
+    static EDITOR: Cell<MimiNode> = const { Cell::new(MimiNode::NULL) };
     static CHOSEN: std::cell::RefCell<Vec<u32>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
@@ -36,6 +40,10 @@ const SAVE: MimiShortcut =
 const RUN: MimiShortcut =
     MimiShortcut { key: MIMI_KEY_CHARACTER, character: 'r' as u32, modifiers: MIMI_SHORTCUT_MODIFIER_PRIMARY_BIT };
 const BACK: MimiShortcut = MimiShortcut { key: MIMI_KEY_LEFT, character: 0, modifiers: MIMI_SHORTCUT_MODIFIER_ALT_BIT };
+const EDIT: MimiShortcut =
+    MimiShortcut { key: MIMI_KEY_CHARACTER, character: 'e' as u32, modifiers: MIMI_SHORTCUT_MODIFIER_PRIMARY_BIT };
+const BOLD: MimiShortcut =
+    MimiShortcut { key: MIMI_KEY_CHARACTER, character: 'b' as u32, modifiers: MIMI_SHORTCUT_MODIFIER_PRIMARY_BIT };
 
 fn item(kind: MimiMenuItemKind, id: u32, title: &'static std::ffi::CStr) -> MimiMenuItem {
     MimiMenuItem {
@@ -67,6 +75,40 @@ unsafe extern "C" fn build_row(list: MimiNode, row: MimiNode, key: MimiRowKey, _
     };
     let mut made = MimiNode::NULL;
     assert_eq!(unsafe { mimiCreateNode(instance, &info, &mut made) }, MIMI_SUCCESS);
+}
+
+/// The editor Edit Notes opens: as high as its field, with Bold in its
+/// own menu bar.
+fn open_editor(instance: MimiInstance) {
+    let info = MimiWindowCreateInfo {
+        r#type: MIMI_TYPE_WINDOW_CREATE_INFO,
+        next: std::ptr::null(),
+        flags: MIMI_WINDOW_CREATE_DESTROY_ON_CLOSE_BIT,
+        userData: std::ptr::null_mut(),
+        title: c"Editor".as_ptr(),
+        size: MimiExtent2Df { width: 240.0, height: 0.0 },
+        sizing: MIMI_WINDOW_SIZING_FOLLOW_CONTENT_HEIGHT,
+    };
+    let mut editor = MimiNode::NULL;
+    assert_eq!(unsafe { mimiCreateWindow(instance, &info, &mut editor) }, MIMI_SUCCESS);
+    let field = MimiNodeCreateInfo {
+        r#type: MIMI_TYPE_NODE_CREATE_INFO,
+        next: std::ptr::null(),
+        flags: 0,
+        kind: MIMI_NODE_KIND_TEXT_INPUT,
+        parent: editor,
+        userData: std::ptr::null_mut(),
+        text: std::ptr::null(),
+    };
+    let mut made = MimiNode::NULL;
+    assert_eq!(unsafe { mimiCreateNode(instance, &field, &mut made) }, MIMI_SUCCESS);
+    let own = [
+        item(MIMI_MENU_ITEM_KIND_SUBMENU_BEGIN, 0, c"Format"),
+        MimiMenuItem { shortcut: BOLD, ..item(MIMI_MENU_ITEM_KIND_ITEM, 11, c"Bold") },
+        item(MIMI_MENU_ITEM_KIND_SUBMENU_END, 0, c""),
+    ];
+    assert_eq!(unsafe { mimiSetMenuBar(instance, editor, 3, own.as_ptr()) }, MIMI_SUCCESS);
+    EDITOR.with(|e| e.set(editor));
 }
 
 fn timer(instance: MimiInstance, milliseconds: u32) {
@@ -131,12 +173,13 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
             let menus = [
                 item(MIMI_MENU_ITEM_KIND_SUBMENU_BEGIN, 0, c"File"),
                 MimiMenuItem { shortcut: SAVE, ..item(MIMI_MENU_ITEM_KIND_ITEM, 7, c"Save") },
+                MimiMenuItem { shortcut: EDIT, ..item(MIMI_MENU_ITEM_KIND_ITEM, 10, c"Edit Notes") },
                 item(MIMI_MENU_ITEM_KIND_SUBMENU_END, 0, c""),
                 item(MIMI_MENU_ITEM_KIND_SUBMENU_BEGIN, 0, c"Go"),
                 MimiMenuItem { shortcut: BACK, ..item(MIMI_MENU_ITEM_KIND_ITEM, 8, c"Back") },
                 item(MIMI_MENU_ITEM_KIND_SUBMENU_END, 0, c""),
             ];
-            assert_eq!(unsafe { mimiSetMenuBar(instance, MimiNode::NULL, 6, menus.as_ptr()) }, MIMI_SUCCESS);
+            assert_eq!(unsafe { mimiSetMenuBar(instance, MimiNode::NULL, 7, menus.as_ptr()) }, MIMI_SUCCESS);
 
             assert_eq!(mimiFocusNode(button), MIMI_SUCCESS);
             // Pressed once the window shows, a turn apart; ended whatever
@@ -168,12 +211,31 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
                     PRESSED.with(|p| p.borrow_mut().push(result));
                     timer(instance, 300);
                 }
+                // Edit Notes opens an editor, whose own Bold is pressed in
+                // the same turn: Kirigami showed a window laid out this
+                // turn only as the turn ended, so the key went to a window
+                // not shown, without the focus to take it (mitsuamia's).
+                None if EDITOR.with(Cell::get) == MimiNode::NULL => {
+                    let main = AT.with(Cell::get)[2].0;
+                    let opened = unsafe { mimiPressKeyROP(main, &EDIT) };
+                    let editor = EDITOR.with(Cell::get);
+                    let bold = if editor == MimiNode::NULL {
+                        MIMI_ERROR_HANDLE_INVALID
+                    } else {
+                        unsafe { mimiPressKeyROP(editor, &BOLD) }
+                    };
+                    PRESSED.with(|p| p.borrow_mut().extend([opened, bold]));
+                    timer(instance, 300);
+                }
                 None => assert_eq!(mimiRequestExit(instance), MIMI_SUCCESS),
             }
         }
         MIMI_TYPE_EVENT_DATA_MENU_ITEM_CHOSEN => {
             let chosen = unsafe { &*(event as *const MimiEventDataMenuItemChosen) };
             CHOSEN.with(|c| c.borrow_mut().push(chosen.itemId));
+            if chosen.itemId == 10 {
+                open_editor(instance);
+            }
         }
         _ => {}
     }
@@ -212,7 +274,11 @@ fn main() {
     INSTANCE.with(|i| i.set(instance));
     assert_eq!(mimiRunInstance(instance), MIMI_SUCCESS);
     assert_eq!(mimiDestroyInstance(instance), MIMI_SUCCESS);
-    assert_eq!(PRESSED.with(|p| p.take()), [MIMI_SUCCESS; 4], "the presses");
-    assert_eq!(CHOSEN.with(|c| c.take()), [7, 7, 9, 8], "Save from both, the window's Start, Back at the list");
+    assert_eq!(PRESSED.with(|p| p.take()), [MIMI_SUCCESS; 6], "the presses");
+    assert_eq!(
+        CHOSEN.with(|c| c.take()),
+        [7, 7, 9, 8, 10, 11],
+        "Save from both, the window's Start, Back at the list, Edit Notes, then the editor's Bold"
+    );
     println!("a menu bar's shortcut pressed chose its item");
 }

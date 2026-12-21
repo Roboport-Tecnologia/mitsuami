@@ -12,7 +12,7 @@ use mitsuami_core::{
 use crate::events::node_key;
 use crate::ffi::QmlObject;
 
-use super::{KirigamiBackend, TEXT_EDIT_NO_WRAP, Widget, pump_until};
+use super::{KirigamiBackend, KirigamiHandle, TEXT_EDIT_NO_WRAP, Widget, pump_until};
 
 // Qt key codes (`Qt::Key`).
 const KEY_ESCAPE: i32 = 0x0100_0000;
@@ -76,6 +76,12 @@ fn inside(item: QmlObject, point: mitsuami_core::Point) -> Result<mitsuami_core:
 
 impl KirigamiBackend {
     pub(super) fn synthesize_input(&mut self, id: NodeId, input: &SyntheticInput) -> Result<(), ActionError> {
+        // Input goes to windows that show, as a user's does. A window laid
+        // out this turn shows only as the loop ends it (`settle`), so a
+        // key pressed in a window opened by the last one (an app's Edit
+        // Notes opening its editor, then the editor's Primary+B) went to a
+        // window not shown, which never had the focus to take it.
+        KirigamiHandle { state: self.state.clone() }.show_pending_windows();
         // What the hover handler's signal runs, with the state let go.
         if let SyntheticInput::PointerEnter | SyntheticInput::PointerLeave = input {
             let report = {
