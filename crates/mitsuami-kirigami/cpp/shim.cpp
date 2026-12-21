@@ -872,17 +872,9 @@ static bool avoid_gtk3_theme() {
   return gtk3;
 }
 
-// What the GTK 3 theme read from GNOME's settings and the GNOME theme
-// doesn't: the icon theme (it names one called "gnome", which isn't one)
-// and the font. GIO and Pango came with GTK 4, and don't clash. The icon
-// theme is set before Qt starts, where KDE's icon loader reads it; the
-// font, once it has.
-struct GnomeSettings {
-  QString icons;
-  QString font;
-};
-
-static GnomeSettings read_gnome_settings() {
+// The font the GTK 3 theme read from GNOME's settings, which the GNOME
+// theme doesn't. GIO and Pango came with GTK 4, and don't clash.
+static QString gnome_font() {
   auto sym = [](const char* name) { return dlsym(RTLD_DEFAULT, name); };
   auto source_default = reinterpret_cast<void* (*)()>(
       sym("g_settings_schema_source_get_default"));
@@ -906,15 +898,28 @@ static GnomeSettings read_gnome_settings() {
   if (!schema) return {};
   schema_unref(schema);
   void* settings = settings_new("org.gnome.desktop.interface");
-  auto read = [&](const char* key) {
-    char* value = get_string(settings, key);
-    QString text = QString::fromUtf8(value);
-    g_free(value);
-    return text;
-  };
-  GnomeSettings result{read("icon-theme"), read("font-name")};
+  char* value = get_string(settings, "font-name");
+  QString font = QString::fromUtf8(value);
+  g_free(value);
   object_unref(settings);
-  return result;
+  return font;
+}
+
+// KDE apps' icons outside Plasma (KIconTheme::initTheme, before the
+// application exists): Breeze, or the set the user chose in kdeglobals,
+// drawn by KDE's icon engine, which Kirigami's desktop style looks icons
+// up with; in Plasma the platform theme does it. Without it Kirigami took
+// the desktop's icon theme, which lacks KDE's names (Adwaita has no
+// `application-menu-symbolic`, the drawer's menu button), and showed
+// "unknown" for them. Loaded at run time: the desktop style links the
+// library, so it's there wherever that style is, and building needs none
+// of KDE's headers.
+static void init_kde_icons() {
+  void* library = dlopen("libKF6IconThemes.so.6", RTLD_NOW | RTLD_GLOBAL);
+  if (!library) return;
+  auto init = reinterpret_cast<void (*)()>(
+      dlsym(library, "_ZN10KIconTheme9initThemeEv"));
+  if (init) init();
 }
 
 static void use_gnome_font(const QString& font) {
@@ -958,17 +963,11 @@ void mq_init(mq_callback callback) {
   // application already, with its own style and its own say on quitting.
   auto* app = qobject_cast<QGuiApplication*>(QCoreApplication::instance());
   if (!app) {
-    const bool avoided_gtk3 = avoid_gtk3_theme();
-    const GnomeSettings gnome =
-        avoided_gtk3 ? read_gnome_settings() : GnomeSettings{};
-    if (!gnome.icons.isEmpty()) QIcon::setThemeName(gnome.icons);
+    const QString font = avoid_gtk3_theme() ? gnome_font() : QString();
+    init_kde_icons();
     // Kirigami apps use QApplication: the desktop style draws with QStyle.
     auto* ours = new QApplication(argc, argv);
-    if (!gnome.font.isEmpty()) use_gnome_font(gnome.font);
-    // Kirigami's icons are Breeze's names, which the GTK 3 theme left to
-    // Breeze when the desktop's theme lacks them; the GNOME theme leaves
-    // them to "gnome", which isn't installed.
-    if (avoided_gtk3) QIcon::setFallbackThemeName("breeze");
+    if (!font.isEmpty()) use_gnome_font(font);
     ours->setQuitOnLastWindowClosed(false);
     app = ours;
     // Outside Plasma no platform theme picks the widget style, and Qt

@@ -21,7 +21,7 @@ calls = ["dep:mitsuami-ffi", "dep:mitsuami-calls", "dep:mitsuami-sys"]
 # `mitsuami::toolkit` would choose (Kirigami in a KDE Plasma session, GTK
 # elsewhere), or on the one MITSUAMI_BACKEND=gtk or =kirigami names. Turn
 # it on together with `mitsuami`'s `gtk-kde` feature.
-gtk-kde = ["dep:mitsuami-kirigami", "mitsuami-kirigami/qt"]
+gtk-kde = ["dep:mitsuami-kirigami", "mitsuami-kirigami/dlopen"]
 # Runs native tests on the Win32 backend instead of WinUI 3, on Windows.
 # Turn it on together with `mitsuami`'s `win32` feature.
 win32 = ["dep:mitsuami-win32", "mitsuami-winui/empty"]

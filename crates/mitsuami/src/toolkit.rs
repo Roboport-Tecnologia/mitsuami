@@ -13,9 +13,11 @@ pub use mitsuami_core::backend::Toolkit;
 /// process (a package that depends on it, or Windows 11 with it
 /// installed), Win32 where it can't. With `gtk-kde`,
 /// `MITSUAMI_BACKEND=gtk` or `=kirigami` picks one, and otherwise it's
-/// Kirigami in a KDE Plasma session (`XDG_CURRENT_DESKTOP` names KDE),
-/// GTK elsewhere. Asked before the app starts, it's what would be chosen
-/// with every toolkit allowed. `platform!`'s toolkit arms follow it.
+/// Kirigami in a KDE Plasma session (`XDG_CURRENT_DESKTOP` names KDE)
+/// where it can run (Qt, Kirigami and KDE's style installed:
+/// `mitsuami_kirigami::available`), GTK elsewhere. Asked before the app
+/// starts, it's what would be chosen with every toolkit allowed.
+/// `platform!`'s toolkit arms follow it.
 pub fn toolkit() -> Toolkit {
     #[cfg(target_os = "macos")]
     return Toolkit::AppKit;
@@ -126,7 +128,7 @@ const FALLBACK: Toolkit = Toolkit::Gtk;
 
 #[cfg(all(target_os = "linux", feature = "gtk-kde", not(feature = "kde")))]
 fn choose(allowed: &[Toolkit]) -> Result<(Toolkit, Option<String>), String> {
-    let (picked, warning) = picked(allowed, &[("kirigami", Toolkit::Kirigami), ("gtk", Toolkit::Gtk)]);
+    let (picked, mut warning) = picked(allowed, &[("kirigami", Toolkit::Kirigami), ("gtk", Toolkit::Gtk)]);
     if let Some(toolkit) = picked {
         return Ok((toolkit, warning));
     }
@@ -134,9 +136,23 @@ fn choose(allowed: &[Toolkit]) -> Result<(Toolkit, Option<String>), String> {
     let plasma =
         std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|d| d.split(':').any(|d| d.eq_ignore_ascii_case("kde")));
     let order = if plasma { [Toolkit::Kirigami, Toolkit::Gtk] } else { [Toolkit::Gtk, Toolkit::Kirigami] };
-    order
-        .into_iter()
-        .find(|toolkit| allows(allowed, *toolkit))
-        .map(|toolkit| (toolkit, warning))
-        .ok_or_else(|| "the app allows neither GTK nor Kirigami".into())
+    // Kirigami only where it can run: Plasma without Qt or Kirigami runs
+    // the app on GTK, and says why.
+    let mut unavailable = None;
+    for toolkit in order.into_iter().filter(|toolkit| allows(allowed, *toolkit)) {
+        if toolkit == Toolkit::Kirigami
+            && let Err(why) = mitsuami_kirigami::available()
+        {
+            unavailable = Some(why);
+            continue;
+        }
+        if let Some(why) = unavailable.as_ref().filter(|_| plasma) {
+            warning.get_or_insert_with(|| format!("running on GTK, as Kirigami can't run here: {why}"));
+        }
+        return Ok((toolkit, warning));
+    }
+    Err(match unavailable {
+        Some(why) => format!("the app allows only Kirigami here, which can't run: {why}"),
+        None => "the app allows neither GTK nor Kirigami".into(),
+    })
 }

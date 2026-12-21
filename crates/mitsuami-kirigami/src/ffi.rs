@@ -15,7 +15,71 @@ use mitsuami_core::{Cursor, Point, PointerKind, Rect, SystemCursor};
 
 type Raw = *mut c_void;
 
-unsafe extern "C" {
+/// The C++ layer's functions: an `extern` block where it's linked in, and
+/// otherwise (`dlopen`) a table filled from the library `shim` loads,
+/// behind functions of the same names, so the code calling them is one.
+macro_rules! shim {
+    ($($(#[$attr:meta])* fn $name:ident($($arg:ident: $ty:ty),* $(,)?) $(-> $ret:ty)?;)*) => {
+        #[cfg(not(feature = "dlopen"))]
+        unsafe extern "C" {
+            $($(#[$attr])* fn $name($($arg: $ty),*) $(-> $ret)?;)*
+        }
+
+        /// The layer's functions, from its library.
+        #[cfg(feature = "dlopen")]
+        pub(crate) struct Shim {
+            $($name: unsafe extern "C" fn($($ty),*) $(-> $ret)?,)*
+        }
+
+        #[cfg(feature = "dlopen")]
+        impl Shim {
+            /// Each function from `library`, a handle `dlopen` gave.
+            unsafe fn resolve(library: *mut c_void) -> Result<Shim, String> {
+                Ok(Shim {
+                    // SAFETY: the symbol is the C++ layer's function of
+                    // this name, declared as it is here (shim.h).
+                    $($name: unsafe {
+                        std::mem::transmute::<*mut c_void, unsafe extern "C" fn($($ty),*) $(-> $ret)?>(
+                            crate::shim::symbol(library, concat!(stringify!($name), "\0"))?,
+                        )
+                    },)*
+                })
+            }
+        }
+
+        $(
+            // As many arguments as the C function, which clippy doesn't count.
+            #[cfg(feature = "dlopen")]
+            #[allow(clippy::too_many_arguments)]
+            $(#[$attr])*
+            unsafe fn $name($($arg: $ty),*) $(-> $ret)? {
+                unsafe { (shim().$name)($($arg),*) }
+            }
+        )*
+    };
+}
+
+/// The layer's functions, its library loaded the first time they're asked
+/// for.
+///
+/// # Panics
+///
+/// If it can't load: Kirigami was chosen where `available` said it can't run.
+#[cfg(feature = "dlopen")]
+fn shim() -> &'static Shim {
+    loaded().unwrap_or_else(|why| panic!("mitsuami: Kirigami can't run here: {why}"))
+}
+
+/// [`shim`], or why its library can't load.
+#[cfg(feature = "dlopen")]
+pub(crate) fn loaded() -> Result<&'static Shim, &'static str> {
+    static SHIM: std::sync::OnceLock<Result<Shim, String>> = std::sync::OnceLock::new();
+    // SAFETY: `open` gives a handle that stays open for the process.
+    SHIM.get_or_init(|| unsafe { Shim::resolve(crate::shim::open()?) }).as_ref().map_err(String::as_str)
+}
+
+shim! {
+    fn mq_probe(missing: *mut *mut c_char) -> i32;
     fn mq_init(callback: extern "C" fn(u64, i32, f64, f64));
     fn mq_is_initialized() -> i32;
     fn mq_is_exiting() -> i32;
@@ -330,6 +394,16 @@ extern "C" fn dispatch_notify(key: u64, kind: i32, id: u32, reason: u32, text: *
 }
 
 // ------------------------------------------------------------ application
+
+/// Whether Kirigami's QML modules and KDE's style are installed, or what's
+/// missing (`mq_probe`).
+pub(crate) fn probe() -> Result<(), String> {
+    let mut missing = std::ptr::null_mut();
+    if unsafe { mq_probe(&mut missing) } != 0 {
+        return Ok(());
+    }
+    Err(owned(missing))
+}
 
 pub(crate) fn init() {
     unsafe {

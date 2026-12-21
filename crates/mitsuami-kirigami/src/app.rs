@@ -21,11 +21,33 @@ fn init() {
     }
 }
 
+/// Whether the app can run on Kirigami here, or why not: Qt's libraries
+/// load (with the `dlopen` feature, where the program links none), and
+/// Kirigami's QML modules and KDE's style (`qqc2-desktop-style`) are where
+/// Qt's QML engine finds them. Asked without starting Qt; the answer is
+/// kept for the process. A module there but broken fails as it's first
+/// loaded, as it would have without asking.
+pub fn available() -> Result<(), String> {
+    static AVAILABLE: std::sync::OnceLock<Result<(), String>> = std::sync::OnceLock::new();
+    AVAILABLE
+        .get_or_init(|| {
+            #[cfg(feature = "dlopen")]
+            ffi::loaded().map_err(|why| format!("Qt 6 can't load: {why}"))?;
+            ffi::probe()
+        })
+        .clone()
+}
+
 /// Tells the user the app can't run, in a `QMessageBox::critical` (KDE's
 /// apps show theirs with `KMessageBox::error`, the same widget dialog),
 /// the title its main text and the message its informative text, and
-/// returns once they dismiss it. Qt starts for it if it hasn't.
+/// returns once they dismiss it. Qt starts for it if it hasn't. Where Qt
+/// can't load (`dlopen`), it's said on stderr.
 pub fn fatal_error(title: &str, message: &str) {
+    #[cfg(feature = "dlopen")]
+    if ffi::loaded().is_err() {
+        return eprintln!("{title}: {message} (no dialog: Qt 6 can't load)");
+    }
     init();
     ffi::fatal_error(title, message);
 }
@@ -61,6 +83,15 @@ pub fn run_with(info: AppInfo, options: RunOptions, setup: impl FnOnce(&Ui)) {
     let token = std::env::var("XDG_ACTIVATION_TOKEN").ok().filter(|token| !token.is_empty());
     // X11's, which Qt's xcb plugin takes from the environment as it starts.
     let startup_id = std::env::var("DESKTOP_STARTUP_ID").ok().filter(|id| !id.is_empty());
+    // Before the QML's first import would fail, with the window half built.
+    // A GUI app's panic goes nowhere, so the user is told first, and then
+    // the run fails, as WinUI's does without its runtime.
+    if let Err(why) = available() {
+        let title = format!("{} can't start", info.name.as_deref().unwrap_or("The app"));
+        let message = format!("Kirigami can't run here: {why}");
+        fatal_error(&title, &message);
+        panic!("mitsuami: {message}");
+    }
     init();
     if options.single_instance
         && let Some(id) = &info.id

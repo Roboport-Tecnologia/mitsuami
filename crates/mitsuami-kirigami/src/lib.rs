@@ -18,7 +18,9 @@
 //! The backend is built with the `qt` feature (which `mitsuami`'s `kde`
 //! feature turns on); without it this crate is empty, so workspaces build
 //! where Qt isn't installed. It links Qt 6.5 or newer, and needs Kirigami
-//! and `qqc2-desktop-style` at run time.
+//! and `qqc2-desktop-style` at run time ([`available`] says whether they're
+//! there). With the `dlopen` feature it links no Qt: its C++ layer is a
+//! library of its own, loaded as the app starts on Kirigami.
 
 #[cfg(all(target_os = "linux", feature = "qt"))]
 mod app;
@@ -48,6 +50,8 @@ mod notifications;
 mod qml;
 #[cfg(all(target_os = "linux", feature = "qt"))]
 mod services;
+#[cfg(all(target_os = "linux", feature = "dlopen"))]
+mod shim;
 #[cfg(all(target_os = "linux", feature = "qt"))]
 mod surface;
 #[cfg(all(target_os = "linux", feature = "qt"))]
@@ -57,7 +61,8 @@ mod tweak;
 
 #[cfg(all(target_os = "linux", feature = "qt"))]
 pub use app::{
-    fatal_error, init_for_tests, run, run_with, start, test_accept_next_fatal_error, test_accepted_fatal_error,
+    available, fatal_error, init_for_tests, run, run_with, start, test_accept_next_fatal_error,
+    test_accepted_fatal_error,
 };
 #[cfg(all(target_os = "linux", feature = "qt"))]
 pub use backend::{BackendOptions, KirigamiBackend, KirigamiHandle};

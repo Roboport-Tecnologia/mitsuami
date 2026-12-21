@@ -20,11 +20,14 @@ kde = ["dep:mitsuami-kirigami", "mitsuami-kirigami/qt"]
 # On Linux, both GTK 4 and Qt Quick with Kirigami are built, and the app
 # runs on Kirigami in a KDE Plasma session, on GTK elsewhere
 # (`MITSUAMI_BACKEND=gtk` or `=kirigami` picks one); `toolkit()` says which.
+# The program links GTK but not Qt, which it loads as it starts on
+# Kirigami: where Qt or Kirigami isn't installed, it runs on GTK.
 # `kde` wins if both are on. No difference elsewhere.
-gtk-kde = ["dep:mitsuami-gtk", "dep:mitsuami-kirigami", "mitsuami-kirigami/qt", "mitsuami-test/gtk-kde"]
+gtk-kde = ["dep:mitsuami-gtk", "dep:mitsuami-kirigami", "mitsuami-kirigami/dlopen", "mitsuami-test/gtk-kde"]
 # On Windows, the classic Win32 controls replace WinUI 3, which then builds
-# empty: the app needs no Windows App Runtime. Not every widget is native
-# yet (docs/ARCHITECTURE.md, §15 Win32). No difference elsewhere.
+# empty: the app needs no Windows App Runtime. Experimental: not every
+# widget is implemented yet (docs/ARCHITECTURE.md, §15 Win32). No
+# difference elsewhere.
 win32 = ["dep:mitsuami-win32", "mitsuami-winui/empty", "mitsuami-test/win32"]
 # On Windows, both WinUI 3 and the Win32 controls are built, and the app
 # runs on WinUI where the Windows App Runtime can be had, on Win32 where it

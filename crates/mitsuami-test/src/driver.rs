@@ -157,7 +157,10 @@ fn runs_kirigami() -> bool {
     match std::env::var("MITSUAMI_BACKEND").as_deref() {
         Ok("kirigami") => true,
         Ok("gtk") => false,
-        _ => std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|d| d.split(':').any(|d| d.eq_ignore_ascii_case("kde"))),
+        _ => {
+            std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|d| d.split(':').any(|d| d.eq_ignore_ascii_case("kde")))
+                && mitsuami_kirigami::available().is_ok()
+        }
     }
 }
 

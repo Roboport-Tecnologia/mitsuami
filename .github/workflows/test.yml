@@ -184,6 +184,11 @@ jobs:
           MITSUAMI_NATIVE: "1"
           MITSUAMI_IMAGE: archlinux-2026.09.20
 
+      # `gtk-kde`'s Kirigami links no Qt, and loads it when asked whether it
+      # can run.
+      - name: Test (Kirigami loaded at run time)
+        run: cargo test -p mitsuami-kirigami --features dlopen --test loading
+
       # The showcase as the KDE release builds it.
       - name: Build the showcase
         run: |
