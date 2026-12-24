@@ -55,9 +55,17 @@ impl GtkHandle {
         let (min_width, min_height) = host.size_request();
         let size = Size::new(size.width.max(requested(min_width)), size.height.max(requested(min_height)));
         let (extra_width, extra_height) = self.window_extra(window, size);
-        resize(&gtk_window, size.width as i32 + extra_width, size.height as i32 + extra_height);
         let target = (size.width as i32, size.height as i32);
-        pump_until(Duration::from_secs(2), || (WidgetExt::width(&host), WidgetExt::height(&host)) == target);
+        // Right after another resize, a Wayland compositor's answer to that
+        // one can come after this one is asked for, and GTK takes it: asked
+        // for again, up to 2 s in all.
+        for _ in 0..4 {
+            resize(&gtk_window, size.width as i32 + extra_width, size.height as i32 + extra_height);
+            let sized = || (WidgetExt::width(&host), WidgetExt::height(&host)) == target;
+            if pump_until(Duration::from_millis(500), sized) {
+                break;
+            }
+        }
     }
 
     /// Presents windows whose first layout has been applied. A launch's

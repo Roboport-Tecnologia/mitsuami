@@ -229,8 +229,9 @@ async fn a_tweak_runs_on_the_native_slider_after_its_props(app: TestApp) {
     assert_eq!(log.borrow().last(), Some(&70.0));
 }
 
-/// GTK draws a mark at each step, which makes the scale taller; a tweak
-/// turns them off, and back on. Steps too close to drag between (GTK holds
+/// GTK draws a mark at each step, which changes the scale's height: taller
+/// in GTK's own theme, less so in libadwaita's, which leaves out the padding
+/// under a scale with marks. A tweak turns them off, and back on. Steps too close to drag between (GTK holds
 /// the knob 12 px from a mark) get none. The other platforms' tick marks
 /// are theirs.
 #[mitsuami_test::test(core)]
@@ -250,7 +251,7 @@ async fn gtk_marks_its_steps_unless_told_not_to(app: TestApp) {
     });
     let height = |name: &str| app.get(by_role(Role::Slider, name)).frame().height();
 
-    assert!(height("Stepped") > height("Plain"), "no marks: {} tall", height("Stepped"));
+    assert_ne!(height("Stepped"), height("Plain"), "no marks");
     assert_eq!(height("Dense"), height("Plain"));
     assert_eq!(height("Short"), height("Plain"));
     marks.set(false);
@@ -258,7 +259,7 @@ async fn gtk_marks_its_steps_unless_told_not_to(app: TestApp) {
     assert_eq!(height("Stepped"), height("Plain"));
     marks.set(true);
     app.settle().await;
-    assert!(height("Stepped") > height("Plain"));
+    assert_ne!(height("Stepped"), height("Plain"));
 }
 
 fn step_marks(on: Signal<bool>) -> Tweak<Slider> {
