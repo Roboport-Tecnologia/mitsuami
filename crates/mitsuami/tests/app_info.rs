@@ -75,6 +75,9 @@ async fn an_app_runs_only_on_a_toolkit_it_allows(_app: TestApp) {
     use mitsuami::Toolkit;
     let running = mitsuami::toolkit();
     let elsewhere = mitsuami::platform! { macos => Toolkit::Gtk, _ => Toolkit::AppKit };
+    // Before one is settled: refused as not allowed, not as unable to run.
+    let why = mitsuami::settle_toolkit(&[elsewhere]).expect_err("another OS's toolkit alone");
+    assert!(why.contains("allow") && !why.contains("can't"), "{why}");
     assert_eq!(mitsuami::settle_toolkit(&[]).map(|(t, _)| t), Ok(running));
     assert_eq!(mitsuami::settle_toolkit(&[running]).map(|(t, _)| t), Ok(running));
     assert_eq!(mitsuami::settle_toolkit(&[elsewhere, running]).map(|(t, _)| t), Ok(running));

@@ -120,7 +120,11 @@ fn choose(allowed: &[Toolkit]) -> Result<(Toolkit, Option<String>), String> {
     if allows(allowed, Toolkit::Win32) {
         return Ok((Toolkit::Win32, warning));
     }
-    Err("the app allows only WinUI here, and the Windows App Runtime can't join this process".into())
+    Err(if allows(allowed, Toolkit::WinUI) {
+        "the app allows only WinUI here, and the Windows App Runtime can't join this process".into()
+    } else {
+        "the app allows neither WinUI nor Win32".into()
+    })
 }
 
 #[cfg(all(target_os = "linux", feature = "gtk-kde", not(feature = "kde")))]
