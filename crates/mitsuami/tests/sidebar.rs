@@ -90,12 +90,15 @@ async fn it_is_beside_the_content(app: TestApp) {
 
 /// The window's content keeps the size the app asked for: the sidebar is
 /// added to the window, as a toolbar is. That needs a display with room
-/// for both: Windows makes a window no wider than its display, so on a
-/// 1024 × 768 one (CI's Windows runners) the 800 wide content beside
-/// WinUI's open pane (320) gets 707.
+/// for both: Windows and GTK make a window no wider than its display, so
+/// on a 1024 × 768 one (CI's Windows runners, GTK's Broadway) an 800 wide
+/// content beside WinUI's open pane (320) gets 707, and 768 beside
+/// libadwaita's sidebar. So the content is 640 wide.
 #[mitsuami_test::test]
 async fn the_content_keeps_the_window_size(app: TestApp) {
     let page = signal(Page::General);
+    app.ui().core().set_window_size(app.window(), Size::new(640.0, 500.0));
+    app.settle().await;
     let before = app.ui().core().window_size(app.window()).unwrap();
     app.mount(move || settings(page));
 
@@ -103,9 +106,9 @@ async fn the_content_keeps_the_window_size(app: TestApp) {
     assert!((size.width - before.width).abs() < 1.0 && (size.height - before.height).abs() < 1.0, "{size:?}");
     app.expect(by_test_id("content")).to_have_frame(Rect::new(0.0, 0.0, size.width, size.height)).await;
 
-    app.resize(640.0, 480.0).await;
+    app.resize(600.0, 480.0).await;
     let size = app.ui().core().window_size(app.window()).unwrap();
-    assert!((size.width - 640.0).abs() < 1.0 && (size.height - 480.0).abs() < 1.0, "{size:?}");
+    assert!((size.width - 600.0).abs() < 1.0 && (size.height - 480.0).abs() < 1.0, "{size:?}");
 }
 
 /// Resized by the app, beside a sidebar, the content is reported at the size it got,
@@ -125,7 +128,8 @@ async fn the_app_resizing_it_reports_the_content_it_gets(app: TestApp) {
             seen.borrow_mut().push(size.width);
         }
     });
-    for width in [650.0, 900.0] {
+    // With room for the sidebar too on a 1024 wide display.
+    for width in [650.0, 700.0] {
         reported.borrow_mut().clear();
         app.ui().core().set_window_size(window, Size::new(width, 400.0));
         app.settle().await;

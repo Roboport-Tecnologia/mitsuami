@@ -521,7 +521,9 @@ fn extra_width(view: &adw::NavigationSplitView, sidebar_page: &adw::NavigationPa
     } else if fraction * (content + max) >= max {
         max
     } else {
-        fraction * content / (1.0 - fraction)
+        // libadwaita cuts the fraction of the window's width to whole
+        // points: rounded, the content would get a point more or less.
+        (fraction * content / (1.0 - fraction)).floor()
     };
     let collapse = adw::LengthUnit::Sp.to_px(COLLAPSE_WIDTH, settings.as_ref()) as f32;
     let collapsed = content + width <= collapse;
