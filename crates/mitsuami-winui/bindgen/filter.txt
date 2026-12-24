@@ -61,7 +61,7 @@ Microsoft.UI.Xaml.Setter
 Microsoft.UI.Xaml.ISetter::{get_Property, get_Value}
 Microsoft.UI.Xaml.TextAlignment
 Microsoft.UI.Xaml.CornerRadius
-Microsoft.UI.Xaml.IXamlRoot::get_RasterizationScale
+Microsoft.UI.Xaml.IXamlRoot::{get_RasterizationScale, get_Size}
 Microsoft.UI.Xaml.IResourceDictionary::get_MergedDictionaries
 Microsoft.UI.Xaml.Input.KeyboardNavigationMode
 Microsoft.UI.Xaml.Input.KeyEventHandler

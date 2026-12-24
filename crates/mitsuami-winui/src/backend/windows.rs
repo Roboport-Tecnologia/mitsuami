@@ -870,17 +870,12 @@ pub(super) fn toolbar_item_frame(parts: &WindowParts, id: NodeId, element: &w::U
 /// Sets the content area (the host, below the title and menu bars) to
 /// `size` logical units, and reports the size it got right away, as AppKit
 /// does; XAML's own report comes after its next layout pass.
-///
-/// With the content extended into the title bar, `ResizeClient` sizes the
-/// area below the caption strip while `ClientSize` (and XAML's root) include
-/// it, so aim, look at what we got, and correct once.
 pub(super) fn resize_client(parts: &WindowParts, size: Size) {
     resize_client_with(parts, size, client_insets(parts, scale_of(parts)));
 }
 
-/// `resize_client` with the client insets measured before: they're
-/// measured off the root as XAML last laid it out, which lags a window
-/// Windows has just resized itself.
+/// `resize_client` with the client insets measured before, for a window
+/// Windows may just have resized itself.
 pub(super) fn resize_client_with(parts: &WindowParts, size: Size, (inset_w, inset_h): (i32, i32)) {
     // A window in full screen keeps the screen's size.
     if in_full_screen(&parts.app_window) {
@@ -904,24 +899,31 @@ pub(super) fn resize_client_with(parts: &WindowParts, size: Size, (inset_w, inse
     if let Some(before) = parts.size.get() {
         parts.aimed.set(Some((size, before)));
     }
-    let mut ask = want;
-    for _ in 0..2 {
-        if app_window.ResizeClient(ask).is_err() {
-            return;
-        }
-        let Ok(got) = app_window.ClientSize() else { return };
-        if got == want {
-            break;
-        }
-        ask.width -= got.width - want.width;
-        ask.height -= got.height - want.height;
-    }
     // What the window actually got (it may refuse), in logical units.
-    if let Ok(got) = app_window.ClientSize() {
+    if let Some(got) = set_client_size(&app_window, want) {
         let width = ((got.width - inset_w) as f64 / scale) as f32 - side - border_w;
         let height = ((got.height - inset_h) as f64 / scale - chrome).max(0.0) as f32 - border_h;
         parts.report_size(Size::new(width, height));
     }
+}
+
+/// Gives a window this client size, in pixels, and says what it got.
+///
+/// With the content extended into the title bar, `ResizeClient` sizes the
+/// area below the caption strip while `ClientSize` (and XAML's root) include
+/// it, so aim, look at what we got, and correct once.
+fn set_client_size(app_window: &w::IAppWindow2, want: w::SizeInt32) -> Option<w::SizeInt32> {
+    let mut ask = want;
+    for _ in 0..2 {
+        app_window.ResizeClient(ask).ok()?;
+        let got = app_window.ClientSize().ok()?;
+        if got == want {
+            return Some(got);
+        }
+        ask.width -= got.width - want.width;
+        ask.height -= got.height - want.height;
+    }
+    app_window.ClientSize().ok()
 }
 
 /// Sizes a window that's to open maximized, before its first show, as Windows
@@ -994,21 +996,21 @@ pub(super) fn show_presized(parts: &mut WindowParts) {
 }
 
 /// Windows keeps a resize border inside the client area of windows with
-/// extended title bars (1 px along the top): measured off the live root.
-/// A root XAML hasn't laid out at the window's size yet is off by more
-/// than a border, and the last measure stands.
+/// extended title bars (1 px along the top): measured off the XAML root's
+/// size, which follows the window right away. The root element's is a frame
+/// behind: off by a pixel or two, it reads as a thicker border. More than a
+/// border can be isn't one, and the last measure stands.
 pub(super) fn client_insets(parts: &WindowParts, scale: f64) -> (i32, i32) {
-    let inset = |client: i32, root: R<f64>, last: i32| match root {
-        Ok(root) if root > 0.0 => {
-            Some(client - (root * scale).round() as i32).filter(|i| (0..=8).contains(i)).unwrap_or(last)
-        }
-        _ => last,
+    let inset = |client: i32, root: f64, last: i32| {
+        let inset = client - (root * scale).round() as i32;
+        if root > 0.0 && (0..=8).contains(&inset) { inset } else { last }
     };
     let client = parts.app_window.cast::<w::IAppWindow2>().and_then(|a| a.ClientSize());
     let (last_w, last_h) = parts.insets.get();
-    let insets = match (client, parts.root.cast::<w::IFrameworkElement>()) {
+    let root = parts.root.cast::<w::IUIElement>().and_then(|e| e.XamlRoot()).and_then(|r| r.Size());
+    let insets = match (client, root) {
         (Ok(client), Ok(root)) => {
-            (inset(client.width, root.ActualWidth(), last_w), inset(client.height, root.ActualHeight(), last_h))
+            (inset(client.width, root.width as f64, last_w), inset(client.height, root.height as f64, last_h))
         }
         _ => (last_w, last_h),
     };
@@ -1222,10 +1224,10 @@ pub(super) fn height_locked(parts: &WindowParts) -> bool {
 }
 
 /// Corrects a window once XAML has laid its content out at the size
-/// `resize_client` gave it: that aimed with the title bar's height and the
-/// resize border as XAML last laid them out, at the window's old size, and
-/// they differ by a pixel at the new one. Only small misses: a window that
-/// refused the size keeps what it got.
+/// `resize_client` gave it: that aimed with the title bar's height and a
+/// sidebar's border as XAML last laid them out, at the window's old size,
+/// and they can differ by a pixel at the new one. Only small misses: a
+/// window that refused the size keeps what it got.
 pub(super) fn correct_client(app_window: &w::AppWindow, host: Option<&w::IUIElement>, want: Size, got: Size) {
     let Ok(app_window) = app_window.cast::<w::IAppWindow2>() else { return };
     let scale = host.and_then(|h| h.XamlRoot().ok()).and_then(|r| r.RasterizationScale().ok()).unwrap_or(1.0);
@@ -1235,6 +1237,6 @@ pub(super) fn correct_client(app_window: &w::AppWindow, host: Option<&w::IUIElem
         return;
     }
     if let Ok(client) = app_window.ClientSize() {
-        _ = app_window.ResizeClient(w::SizeInt32 { width: client.width + width, height: client.height + height });
+        set_client_size(&app_window, w::SizeInt32 { width: client.width + width, height: client.height + height });
     }
 }
