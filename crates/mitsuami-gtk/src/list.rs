@@ -66,6 +66,11 @@ struct Data {
     /// A row scrolled to before its host had its size: GTK places it by
     /// the size it had, so it's scrolled to again once it's measured.
     scrolling_to: Option<RowKey>,
+    /// A row scrolled to before GTK placed it (its rows had just changed),
+    /// so it's scrolled to again once its cell is allocated; and whether
+    /// one just was, for tests to lay the list out again.
+    scroll_once_placed: Option<RowKey>,
+    scrolled_again: bool,
     mode: SelectionMode,
     /// GTK can't tell `Automatic` from `Plain`.
     style: Option<ListStyle>,
@@ -248,6 +253,8 @@ fn new_data() -> Rc<RefCell<Data>> {
         estimate: None,
         learned: None,
         scrolling_to: None,
+        scroll_once_placed: None,
+        scrolled_again: false,
         mode: SelectionMode::None,
         style: None,
         row_width: None,
@@ -711,6 +718,9 @@ fn factory(
             let Some(item) = item.downcast_ref::<gtk::ListItem>() else { return };
             let (Some(key), Some(cell)) = (item.item().as_ref().and_then(key_of), cell_of(item)) else { return };
             fill_row(&cell);
+            if let Some(cell) = cell.downcast_ref::<ItemCell>() {
+                cell.imp().unplaced.set(true);
+            }
             if let (Some(expander), Some(row)) = (expander_of(item), item.item().and_downcast::<gtk::TreeListRow>()) {
                 let (any_opens, loading) = {
                     let d = data.borrow();
@@ -742,6 +752,9 @@ fn factory(
             let mut d = data.borrow_mut();
             // The host goes with the row, wherever it's bound next.
             detach(&cell);
+            if let Some(cell) = cell.downcast_ref::<ItemCell>() {
+                cell.imp().once_placed.take();
+            }
             if d.cells.get(&(key, column)) == Some(&cell) {
                 d.cells.remove(&(key, column));
             }
@@ -1494,28 +1507,52 @@ impl List {
     }
 
     pub(crate) fn scroll_to_row(&self, key: RowKey) {
-        let (index, changed) = {
+        let index = {
             let mut data = self.data.borrow_mut();
             data.scrolling_to = (!data.hosts.contains_key(&(key, 0))).then_some(key);
-            // Rows changed this turn (their remeasure is queued till it ends).
-            (data.index.get(&key).copied(), data.remeasure_queued)
+            data.scroll_once_placed = None;
+            data.index.get(&key).copied()
         };
-        let Some(view) = self.list_view() else { return };
-        if let Some(index) = index {
-            let _ = view.activate_action("list.scroll-to-item", Some(&(index as u32).to_variant()));
-        }
-        // GTK drops a scroll made in the turn the rows changed (a sort's,
-        // then a scroll to a row): it's made again once the turn ends.
-        if changed {
-            let (data, view) = (Rc::downgrade(&self.data), view.downgrade());
-            glib::idle_add_local_once(move || {
-                let (Some(data), Some(view)) = (data.upgrade(), view.upgrade()) else { return };
-                let index = data.borrow().index.get(&key).copied();
-                if let Some(index) = index {
-                    let _ = view.activate_action("list.scroll-to-item", Some(&(index as u32).to_variant()));
+        let (Some(index), Some(view)) = (index, self.list_view()) else { return };
+        let _ = view.activate_action("list.scroll-to-item", Some(&(index as u32).to_variant()));
+        // GTK takes a row it hasn't placed yet (a sort's rows, scrolled to
+        // in the same turn) to have no height, and leaves the last row one
+        // short of the view for good. The scroll bound the row, so its cell
+        // says when it's placed: it's scrolled to again then.
+        let cell = self.data.borrow().cells.get(&(key, 0)).and_then(|c| c.clone().downcast::<ItemCell>().ok());
+        let Some(cell) = cell.filter(|c| c.imp().unplaced.get()) else { return };
+        self.data.borrow_mut().scroll_once_placed = Some(key);
+        let (data, view) = (Rc::downgrade(&self.data), view.downgrade());
+        *cell.imp().once_placed.borrow_mut() = Some(Box::new(move || {
+            let (Some(data), Some(view)) = (data.upgrade(), view.upgrade()) else { return };
+            let index = {
+                let mut data = data.borrow_mut();
+                // Another scroll came since.
+                if data.scroll_once_placed.take_if(|k| *k == key).is_none() {
+                    return;
                 }
-            });
-        }
+                data.scrolled_again = true;
+                data.index.get(&key).copied()
+            };
+            if let Some(index) = index {
+                let _ = view.activate_action("list.scroll-to-item", Some(&(index as u32).to_variant()));
+            }
+        }));
+        // A cell bound again at the size it had isn't allocated otherwise.
+        cell.queue_allocate();
+    }
+
+    /// The list is scrolled to an offset: no row scrolled to before is
+    /// scrolled to again.
+    pub(crate) fn forget_scroll_to_row(&self) {
+        let mut data = self.data.borrow_mut();
+        data.scrolling_to = None;
+        data.scroll_once_placed = None;
+    }
+
+    /// Whether a row was scrolled to again since this was last asked.
+    pub(crate) fn take_scrolled_again(&self) -> bool {
+        std::mem::take(&mut self.data.borrow_mut().scrolled_again)
     }
 
     pub(crate) fn activate(&self, key: RowKey) {
@@ -1865,6 +1902,10 @@ mod imp {
         pub(super) report: RefCell<Option<WidthReport>>,
         /// A tree's cell: hears it allocated.
         pub(super) placed: RefCell<Option<Placed>>,
+        /// Bound to a row and not allocated since: GTK may not have placed
+        /// the row yet. And what to do once it has.
+        pub(super) unplaced: Cell<bool>,
+        pub(super) once_placed: RefCell<Option<Box<dyn FnOnce()>>>,
         /// A drop's line, and the edge it's on while a drag shows it, from
         /// how far across the cell (left of it, for a level out).
         pub(super) line: RefCell<Option<gtk::Widget>>,
@@ -1916,6 +1957,11 @@ mod imp {
             let placed = self.placed.borrow().clone();
             if let Some(placed) = placed {
                 placed(self.obj().upcast_ref());
+            }
+            self.unplaced.set(false);
+            // Not while GTK is allocating the rows.
+            if let Some(then) = self.once_placed.take() {
+                glib::idle_add_local_once(then);
             }
         }
     }

@@ -454,7 +454,10 @@ impl State {
             }
             Command::ScrollTo { id, offset } => match self.nodes.get(id).map(|n| &n.widget) {
                 Some(Widget::Scroll { scrolled, .. }) => scroll_to(scrolled, *offset),
-                Some(Widget::List(list)) => scroll_to(&list.scrolled, *offset),
+                Some(Widget::List(list)) => {
+                    list.forget_scroll_to_row();
+                    scroll_to(&list.scrolled, *offset)
+                }
                 _ => violation(command, "not a ScrollView, List or Table"),
             },
             Command::Focus { id } => match self.nodes.get(id) {

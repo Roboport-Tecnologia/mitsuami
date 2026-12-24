@@ -117,6 +117,23 @@ impl GtkHandle {
             scrolled.allocate(width, height, -1, Some(transform));
         }
         self.pump();
+        // A row placed just now was scrolled to again: once more for it.
+        let again = {
+            let state = self.state.borrow();
+            let mut again = false;
+            for node in state.nodes.values() {
+                if let Widget::List(list) = &node.widget {
+                    again |= list.take_scrolled_again();
+                }
+            }
+            if again {
+                state.lists_dirty.set(true);
+            }
+            again
+        };
+        if again {
+            self.layout_lists();
+        }
     }
 
     /// Waits for mapped windows to reach the size the app or their minimum
