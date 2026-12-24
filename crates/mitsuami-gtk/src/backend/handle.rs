@@ -136,6 +136,13 @@ impl GtkHandle {
         }
     }
 
+    /// Waits for the frame that applies widgets' new styles, after which
+    /// they're measured again.
+    fn wait_for_restyles(&self) {
+        let restyles = self.state.borrow().restyles.clone();
+        pump_until(Duration::from_secs(2), || restyles.get() == 0);
+    }
+
     /// Waits for mapped windows to reach the size the app or their minimum
     /// asked for, which GTK allocates (and the host reports) at the next
     /// frame; a platform that gives another size is waited for no longer
@@ -437,6 +444,7 @@ impl mitsuami_core::TestHooks for GtkHandle {
         self.show_pending_windows();
         self.pump();
         self.wait_for_loads();
+        self.wait_for_restyles();
         self.layout_lists();
         self.layout_headers();
         self.layout_tabs();

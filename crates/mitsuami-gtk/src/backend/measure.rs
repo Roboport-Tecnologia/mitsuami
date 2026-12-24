@@ -1,8 +1,14 @@
 //! Measuring leaves.
 
+use std::cell::Cell;
+use std::rc::Rc;
+
+use gtk::glib;
 use gtk::prelude::*;
 use mitsuami_core::backend::{AvailableSpace, MeasureRequest};
-use mitsuami_core::{ImageSource, NodeId, Size};
+use mitsuami_core::{ImageSource, NodeId, Size, UiEvent};
+
+use crate::host::Events;
 
 use super::slider::set_travel;
 use super::text::TEXT_AREA_WIDTH;
@@ -26,6 +32,34 @@ fn measure_widget(widget: &gtk::Widget, wraps: bool, request: MeasureRequest) ->
     let width = width.max(min_width);
     let height = widget.measure(gtk::Orientation::Vertical, width).1;
     Size::new(request.known_width.unwrap_or(width as f32), request.known_height.unwrap_or(height as f32))
+}
+
+/// Reports `Remeasure` once GTK has applied a widget's new style class. GTK
+/// applies styles at the window's next frame, and measures a widget it has
+/// already shown with its old style until then.
+pub(super) fn remeasure_once_styled(widget: &gtk::Widget, id: NodeId, events: &Events, restyles: &Rc<Cell<usize>>) {
+    /// Counts a restyle until it's done, or its widget goes.
+    struct Restyle(Rc<Cell<usize>>);
+    impl Drop for Restyle {
+        fn drop(&mut self) {
+            self.0.set(self.0.get() - 1);
+        }
+    }
+    // A window that isn't shown has no frames to wait for.
+    let restyle = Cell::new(widget.is_mapped().then(|| {
+        restyles.set(restyles.get() + 1);
+        Restyle(restyles.clone())
+    }));
+    let events = events.clone();
+    widget.add_tick_callback(move |_, _| {
+        // Ticks come before the frame applies styles: once it's over.
+        let (events, restyle) = (events.clone(), restyle.take());
+        glib::idle_add_local_once(move || {
+            events.emit(id, UiEvent::Remeasure);
+            drop(restyle);
+        });
+        glib::ControlFlow::Break
+    });
 }
 
 impl GtkBackend {

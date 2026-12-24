@@ -16,6 +16,7 @@ use crate::host::Events;
 use crate::services::ContextMenu;
 
 use super::button::{ROLE_CLASSES, role_class};
+use super::measure::remeasure_once_styled;
 use super::scroll::{scroll_axes, scroll_bars, set_scroll_policy};
 use super::slider::{set_increments, update_marks};
 use super::text::{
@@ -620,11 +621,18 @@ impl State {
             (Prop::Enabled(e), w) if w.is_control() => w.widget().set_sensitive(*e),
             (Prop::TextStyle(style), w) if w.is_control() => {
                 let widget = w.widget();
+                let wanted = text_style_class(*style);
+                let mut changed = false;
                 for class in TEXT_STYLE_CLASSES {
-                    widget.remove_css_class(class);
+                    match (widget.has_css_class(class), wanted == Some(class)) {
+                        (false, true) => widget.add_css_class(class),
+                        (true, false) => widget.remove_css_class(class),
+                        _ => continue,
+                    }
+                    changed = true;
                 }
-                if let Some(class) = text_style_class(*style) {
-                    widget.add_css_class(class);
+                if changed && widget.root().is_some() {
+                    remeasure_once_styled(widget, id, &self.events, &self.restyles);
                 }
                 node.text_style = Some(*style);
             }

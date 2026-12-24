@@ -420,6 +420,9 @@ pub(crate) struct State {
     headers: usize,
     /// File icons being read, which tests' settles wait for.
     loads: file_icon::Loads,
+    /// Widgets in shown windows whose new style GTK hasn't applied yet,
+    /// which tests' settles wait for.
+    restyles: Rc<Cell<usize>>,
     /// The app's id, which notifications are sent under.
     pub(crate) app_id: Option<String>,
     /// The window that was active last, which a click on a notification
@@ -552,6 +555,7 @@ impl GtkBackend {
             headers: 0,
             lists: 0,
             loads: file_icon::Loads::default(),
+            restyles: Rc::default(),
             app_id: None,
             last_active: Rc::default(),
             activation_token: None,
