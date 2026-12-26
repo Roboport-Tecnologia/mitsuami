@@ -54,7 +54,7 @@ pub fn settings() -> impl View {
     view! {
         <Column padding=Spacing::Xl gap=Spacing::Lg>
             <Switch bind=headings>"Show headings"</Switch>
-            <Group title=heading("CD drive") padding=Spacing::Sm>
+            <Group title=heading("CD drive")>
                 <Row gap=Spacing::Md align=Align::Center>
                     <Column grow=1.0>
                         <Text text_style=TextStyle::Headline>"Total Annihilation (1997)"</Text>
