@@ -96,10 +96,10 @@ enum Widget {
     },
     Host(Retained<HostView>),
     Popover(crate::popover::Popover),
-    /// A layout host with an `NSBox` behind its children, the box's size.
+    /// A layout host with a heading and an `NSBox` behind its children.
     Group {
         host: Retained<HostView>,
-        frame: Retained<NSBox>,
+        frame: Retained<group::GroupFrame>,
     },
     Sidebar(Sidebar),
     SplitView(crate::split_view::SplitView),
@@ -482,7 +482,7 @@ impl Backend for AppKitBackend {
     fn group_insets(&self, id: NodeId) -> Option<mitsuami_core::Insets> {
         let state = self.state.borrow();
         let Widget::Group { frame, .. } = &state.nodes.get(&id)?.widget else { return None };
-        Some(group_probe_like(&state.group_probes, frame).0)
+        Some(group_probe_like(&state.group_probes, frame.card()).0)
     }
 
     fn metrics(&self) -> PlatformMetrics {

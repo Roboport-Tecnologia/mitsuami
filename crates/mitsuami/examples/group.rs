@@ -23,7 +23,7 @@ pub fn settings() -> impl View {
             mitsuami::appkit::tweak(|b: &mitsuami::appkit::objc2_app_kit::NSBox| {
                 b.setTitlePosition(mitsuami::appkit::objc2_app_kit::NSTitlePosition::AtBottom)
             }),
-            "AppKit: titlePosition puts the heading at the bottom of the box.",
+            "AppKit: titlePosition puts the heading under the card.",
         ),
         gtk => (
             mitsuami::gtk::tweak(|card: &mitsuami::gtk::gtk::Box| {

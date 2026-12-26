@@ -19,7 +19,6 @@ use crate::custom::NativePayload;
 use crate::services::ItemTarget;
 
 use super::fonts::{font, label_font};
-use super::group::set_group_title;
 use super::images::{FILE_ICON_SIZE, icon_image, image_position, ns_image, show_file_icon};
 use super::menus::{pull_down_title, show_pull_down};
 use super::scrolling::set_scrollers;
@@ -32,7 +31,7 @@ impl State {
         let Some(node) = self.nodes.get_mut(&id) else { violation(command, "node does not exist") };
         match (prop, &mut node.widget) {
             (Prop::Title(t), Widget::Window { window, .. }) => window.setTitle(&ns(t)),
-            (Prop::Title(t), Widget::Group { frame, .. }) => set_group_title(frame, t),
+            (Prop::Title(t), Widget::Group { frame, .. }) => frame.set_title(t),
             // Side by side is AppKit's vertical divider.
             (Prop::Orientation(o), Widget::SplitView(split)) => split.turn(!o.vertical()),
             (Prop::Number(position), Widget::SplitView(split)) => split.set_position(*position),
@@ -749,12 +748,7 @@ fn set_direction(widget: &Widget, direction: LayoutDirection) {
         Widget::Sidebar(sidebar) => sidebar.table.setUserInterfaceLayoutDirection(direction),
         // Its tabs and buttons are placed from its direction.
         Widget::DocumentTabs(tabs) => tabs.strip.setNeedsLayout(true),
-        // Its title is laid out again only when the box is: a title set
-        // just before kept the old side, cut at the old width.
-        Widget::Group { frame, .. } => {
-            frame.setUserInterfaceLayoutDirection(direction);
-            frame.setNeedsLayout(true);
-        }
+        Widget::Group { frame, .. } => frame.set_direction(direction),
         _ => {}
     }
 }

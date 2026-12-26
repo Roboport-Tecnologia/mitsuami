@@ -42,8 +42,12 @@ impl State {
                 Widget::Sidebar(sidebar) => run(&sidebar.table),
                 Widget::TextArea(area) => run(&area.text),
                 Widget::DocumentTabs(tabs) => run(&tabs.strip),
-                // The box, not the layout host its children are in.
-                Widget::Group { frame, .. } => run(frame),
+                // The box, not the layout host its children are in. Its
+                // heading is shown as the tweak left it.
+                Widget::Group { frame, .. } => {
+                    run(frame.card());
+                    frame.sync();
+                }
                 widget => run(widget.view()),
             }
         }
@@ -425,7 +429,7 @@ impl State {
                 // stays just under its surface.
                 let siblings: Vec<_> =
                     parent_view.subviews().iter().filter(|v| !crate::surface::is_backdrop(v)).collect();
-                // A group's box is behind its children.
+                // A group's heading and box are behind its children.
                 let index = &(index + usize::from(matches!(self.nodes[parent].widget, Widget::Group { .. })));
                 if *index >= siblings.len() {
                     parent_view.addSubview(&child_view);

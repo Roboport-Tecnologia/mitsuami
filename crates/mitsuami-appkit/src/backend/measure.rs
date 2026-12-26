@@ -93,7 +93,7 @@ pub(super) fn measure(state: &State, id: NodeId, request: MeasureRequest) -> Siz
         }
         Widget::DocumentTabs(tabs) => tabs.natural_size(),
         // Its title and border, empty.
-        Widget::Group { frame, .. } => group_natural_size(&state.group_probes, frame),
+        Widget::Group { frame, .. } => group_natural_size(&state.group_probes, frame.card()),
         // As high as its rows; the width is its style's.
         Widget::List(list) => Size::new(0.0, list.natural_height()),
         // Measured by the core, or never (the sidebar is the window's).

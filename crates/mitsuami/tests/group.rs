@@ -1,6 +1,6 @@
 //! `Group`: a box around related content, under an optional heading, as
-//! each platform draws one (a box with its title inside on AppKit and
-//! Qt, a card under a heading on GNOME and Windows). The core lays out
+//! each platform draws one (a card under a heading on macOS, GNOME and
+//! Windows, a box with its title inside on Qt). The core lays out
 //! its content inside the platform's insets, which differ per platform:
 //! tests read them from the metrics, and compare the rest.
 
@@ -43,8 +43,8 @@ async fn lays_out_its_content_inside_its_insets(app: TestApp) {
     assert_eq!(app.get(group("Drive")).native_state().kind, WidgetKind::Group);
 }
 
-/// A heading takes room: inside the box at its top (AppKit, Qt), or above
-/// a card (GNOME, Windows). Without one, the content moves up.
+/// A heading takes room: inside the box at its top (Qt), or above a card
+/// (macOS, GNOME, Windows). Without one, the content moves up.
 #[mitsuami_test::test]
 async fn a_heading_takes_room_at_the_top(app: TestApp) {
     let title = signal("Drive".to_owned());
@@ -178,9 +178,7 @@ async fn a_tweak_that_moves_the_heading_moves_its_room(app: TestApp) {
     assert!(g.y() + g.height() - (text.y() + text.height()) > metrics.group_insets.bottom, "{text:?} in {g:?}");
 }
 
-/// A longer heading is drawn whole. AppKit's box draws its title with a
-/// label that keeps its size until the box is laid out again, while
-/// `titleRect` says the new size at once: read the label.
+/// A longer heading is drawn whole: read the label over AppKit's card.
 #[cfg(target_os = "macos")]
 #[mitsuami_test::test]
 async fn a_longer_heading_is_drawn_whole(app: TestApp) {
@@ -201,8 +199,43 @@ async fn a_longer_heading_is_drawn_whole(app: TestApp) {
     title.set("Hello, Ada Lovelace, Countess of Lovelace!".to_owned());
     app.settle().await;
     let frame = shown.borrow().clone().expect("the box");
-    let label = frame.subviews().iter().find_map(|v| v.downcast::<NSTextField>().ok()).expect("a title label");
-    assert!(label.frame().size.width >= frame.titleRect().size.width, "{:?} in {:?}", label.frame(), frame.titleRect());
+    let around = unsafe { frame.superview() }.expect("in the group");
+    let label = around.subviews().iter().find_map(|v| v.downcast::<NSTextField>().ok()).expect("a title label");
+    assert_eq!(label.stringValue().to_string(), "Hello, Ada Lovelace, Countess of Lovelace!");
+    let (shown, needed) = (label.frame().size.width, label.intrinsicContentSize().width);
+    assert!(shown >= needed, "{shown} of {needed}");
+}
+
+/// AppKit's older group box is a tweak away: it draws its own title, and
+/// the content goes where that box puts it.
+#[cfg(target_os = "macos")]
+#[mitsuami_test::test]
+async fn a_tweak_brings_back_the_group_box(app: TestApp) {
+    use mitsuami::appkit::objc2::rc::Retained;
+    use mitsuami::appkit::objc2_app_kit::{NSBox, NSBoxType, NSTextField};
+    let shown: Rc<RefCell<Option<Retained<NSBox>>>> = Rc::default();
+    let keep = shown.clone();
+    let tweak = mitsuami::appkit::tweak(move |b: &NSBox| {
+        b.setBoxType(NSBoxType::Primary);
+        *keep.borrow_mut() = Some(Retained::from(b));
+    });
+    app.mount(move || {
+        Column::new().align(Align::Start).child(Group::new().title("Drive").native(tweak).child(Text::new("Disc")))
+    });
+    app.expect(by_text("Disc")).to_be_visible().await;
+    if app.is_headless() {
+        return;
+    }
+
+    let card = shown.borrow().clone().expect("the box");
+    let around = unsafe { card.superview() }.expect("in the group");
+    assert_eq!(card.frame().size, around.frame().size, "the box is the whole group");
+    let label = around.subviews().iter().find_map(|v| v.downcast::<NSTextField>().ok()).expect("a title label");
+    assert!(label.isHidden(), "the box draws its title itself");
+    // Below the title it draws. (Its y grows up.)
+    let below = card.frame().size.height - card.titleRect().origin.y;
+    let text = f64::from(offset(&app, group("Drive"), by_text("Disc")).y);
+    assert!(below > 0.0 && text >= below, "{text} under {below}");
 }
 
 #[mitsuami_test::test]

@@ -7,8 +7,8 @@ use mitsuami_core::{
 };
 use objc2_app_kit::{
     NSAccessibility, NSCellImagePosition, NSColor, NSColorSpace, NSControlStateValueMixed, NSControlStateValueOn,
-    NSFontDescriptorSymbolicTraits, NSImageScaling, NSLineBreakMode, NSTextAlignment, NSTextContent, NSTitlePosition,
-    NSView, NSWindowStyleMask,
+    NSFontDescriptorSymbolicTraits, NSImageScaling, NSLineBreakMode, NSTextAlignment, NSTextContent, NSView,
+    NSWindowStyleMask,
 };
 use objc2_foundation::NSObjectProtocol;
 
@@ -129,10 +129,7 @@ pub(super) fn native_state(state: &State, id: NodeId) -> Option<NativeState> {
                 props.push(Prop::Menu(entries));
             }
         }
-        Widget::Group { frame, .. } => {
-            let titled = frame.titlePosition() != NSTitlePosition::NoTitle;
-            props.push(Prop::Title(if titled { frame.title().to_string() } else { String::new() }));
-        }
+        Widget::Group { frame, .. } => props.push(Prop::Title(frame.title())),
         Widget::Button(b) => {
             props.push(Prop::Label(b.title().to_string()));
             if node.kind == WidgetKind::ToggleButton {
