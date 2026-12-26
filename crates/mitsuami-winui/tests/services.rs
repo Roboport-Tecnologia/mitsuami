@@ -73,6 +73,13 @@ mod checks {
         window
     }
 
+    fn hwnd(f: &Fixture, window: NodeId) -> w::HWND {
+        let xaml = f.handle.xaml_window(window).expect("a XAML window");
+        let id =
+            xaml.cast::<w::IWindow2>().unwrap().AppWindow().unwrap().cast::<w::IAppWindow>().unwrap().Id().unwrap();
+        id.value as usize as w::HWND
+    }
+
     /// The window's root grid: the title bar, the menu bar and toolbar's
     /// row, then the content.
     fn root(f: &Fixture, window: NodeId) -> w::DependencyObject {
@@ -83,6 +90,30 @@ mod checks {
     /// The window's menu bar, in the row it shares with the toolbar.
     fn find_menu_bar(f: &Fixture, window: NodeId) -> Option<w::MenuBar> {
         children(&root(f, window)).iter().flat_map(children).find_map(|c| c.cast().ok())
+    }
+
+    /// Windows destroys an owner's windows with it: a dialog still open as
+    /// its window goes stays until the app destroys it, and XAML crashes
+    /// closing a window that's gone.
+    pub fn a_dialog_outlives_its_window(f: &Fixture) {
+        for modality in [Modality::Window, Modality::Application] {
+            let owner = window(f, "Owner");
+            let dialog = f.ui.create_window("Dialog", Size::new(200.0, 100.0));
+            f.ui.set_prop(dialog, Prop::Modal { owner: Some(owner), modality });
+            f.ui.core().tick();
+            // Owned, as it is once shown, which these windows never are.
+            let shown = hwnd(f, dialog);
+            unsafe { w::SetWindowLongPtrW(shown, w::GWLP_HWNDPARENT, hwnd(f, owner) as isize) };
+
+            f.ui.destroy(owner);
+            f.ui.core().tick();
+            mitsuami_winui::pump();
+            assert!(unsafe { w::IsWindowEnabled(shown) }.as_bool(), "{modality:?}: it went with its owner");
+            f.ui.destroy(dialog);
+            f.ui.core().tick();
+            mitsuami_winui::pump();
+            assert!(!unsafe { w::IsWindowEnabled(shown) }.as_bool(), "{modality:?}: it closes");
+        }
     }
 
     pub fn clipboard_round_trips(f: &Fixture) {
@@ -521,7 +552,7 @@ fn main() {
     use std::panic::{AssertUnwindSafe, catch_unwind};
 
     type Check = (&'static str, fn(&checks::Fixture));
-    let checks: [Check; 12] = [
+    let checks: [Check; 13] = [
         ("clipboard_round_trips", checks::clipboard_round_trips),
         ("menus_are_installed_and_activate", checks::menus_are_installed_and_activate),
         ("window_menus_nest_and_check", checks::window_menus_nest_and_check),
@@ -532,6 +563,7 @@ fn main() {
         ("open_pickers_report_cancellation", checks::open_pickers_report_cancellation),
         ("dialogs_close_with_their_window", checks::dialogs_close_with_their_window),
         ("dialogs_no_one_awaits_close", checks::dialogs_no_one_awaits_close),
+        ("a_dialog_outlives_its_window", checks::a_dialog_outlives_its_window),
         ("withdrawing_unknown_notifications_does_nothing", checks::withdrawing_unknown_notifications_does_nothing),
         ("tray_items_run_whatever_their_ids", checks::tray_items_run_whatever_their_ids),
     ];

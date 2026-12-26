@@ -312,6 +312,16 @@ impl State {
                     for other in disabled {
                         unsafe { _ = w::EnableWindow(other, true.into()) };
                     }
+                    // Windows destroys an owner's windows with it, and XAML
+                    // crashes closing one that's gone: a dialog the app hasn't
+                    // destroyed yet stays, owned by none.
+                    for dialog in &self.windows {
+                        if let Some(Widget::Window(dialog)) = self.nodes.get(dialog).map(|n| &n.widget)
+                            && dialog.modal.is_some_and(|(owner, _)| owner == Some(*id))
+                        {
+                            unsafe { w::SetWindowLongPtrW(dialog.hwnd, w::GWLP_HWNDPARENT, 0) };
+                        }
+                    }
                     window.cast::<w::IWindow>()?.Close()?;
                     if let Some(Some(Widget::Window(owner))) =
                         modal.and_then(|(owner, _)| owner).map(|o| self.nodes.get(&o).map(|n| &n.widget))
