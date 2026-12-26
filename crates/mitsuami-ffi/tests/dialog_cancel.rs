@@ -109,15 +109,20 @@ fn main() {
         .expect("the bus's config");
         // A Broadway display of its own: the test kit's turns portals off
         // (they'd show on the desktop); on this bus none can show.
-        let display = 300 + std::process::id() % 300;
+        // Not one another run holds: a second daemon would delete its socket.
+        let runtime = std::env::var_os("XDG_RUNTIME_DIR").map_or_else(std::env::temp_dir, Into::into);
+        let socket_of = |display: u32| std::path::Path::new(&runtime).join(format!("broadway{}.socket", display + 1));
+        let first = 300 + std::process::id() % 300;
+        let display = (first..first + 20)
+            .find(|d| std::os::unix::net::UnixStream::connect(socket_of(*d)).is_err())
+            .expect("a free Broadway display");
         let Ok(mut broadway) = std::process::Command::new("gtk4-broadwayd")
             .args(["--address", "127.0.0.1", &format!(":{display}")])
             .spawn()
         else {
             return println!("no gtk4-broadwayd: no run");
         };
-        let runtime = std::env::var_os("XDG_RUNTIME_DIR").map_or_else(std::env::temp_dir, Into::into);
-        let socket = std::path::Path::new(&runtime).join(format!("broadway{}.socket", display + 1));
+        let socket = socket_of(display);
         let started = std::time::Instant::now();
         while std::os::unix::net::UnixStream::connect(&socket).is_err() {
             assert!(started.elapsed().as_secs() < 5, "Broadway :{display} didn't start");

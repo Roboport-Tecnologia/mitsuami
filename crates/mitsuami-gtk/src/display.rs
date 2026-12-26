@@ -33,6 +33,12 @@ pub(crate) fn start_private_display() {
     // Display numbers from the pid, so concurrent test processes don't meet.
     let first = 100 + std::process::id() % 800;
     for display in first..first + 20 {
+        let socket = runtime_dir.join(format!("broadway{}.socket", display + 1));
+        // Another run's: a second daemon would take its socket's place, and
+        // delete it on finding the port taken.
+        if UnixStream::connect(&socket).is_ok() {
+            continue;
+        }
         let mut command = Command::new(DAEMON);
         command
             .arg(format!(":{display}"))
@@ -55,7 +61,6 @@ pub(crate) fn start_private_display() {
                  display; install GTK's Broadway server, or set MITSUAMI_SHOW_WINDOWS=1 to use your display."
             ),
         };
-        let socket = runtime_dir.join(format!("broadway{}.socket", display + 1));
         let started = Instant::now();
         while started.elapsed() < Duration::from_secs(5) {
             if UnixStream::connect(&socket).is_ok() {
