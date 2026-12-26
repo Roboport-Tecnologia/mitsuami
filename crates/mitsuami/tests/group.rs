@@ -210,7 +210,7 @@ async fn a_longer_heading_is_drawn_whole(app: TestApp) {
 /// AppKit's older group box is a tweak away: it draws its own title, and
 /// the content goes where that box puts it.
 #[cfg(target_os = "macos")]
-#[mitsuami_test::test]
+#[mitsuami_test::test(core)]
 async fn a_tweak_brings_back_the_group_box(app: TestApp) {
     use mitsuami::appkit::objc2::rc::Retained;
     use mitsuami::appkit::objc2_app_kit::{NSBox, NSBoxType, NSTextField};
