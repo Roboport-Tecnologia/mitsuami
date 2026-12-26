@@ -2,6 +2,7 @@
 //! items, modality and Escape.
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -174,6 +175,13 @@ impl Maximized {
 /// window ignores a new default size until then. `GtkWindow::present`
 /// would only focus it.
 pub(crate) fn resize(window: &gtk::Window, width: i32, height: i32) {
+    if let Some(surface) = window.surface().filter(|_| window.is_mapped()) {
+        KeptSize::keep(window, &surface, (width, height));
+    }
+    ask_size(window, width, height);
+}
+
+fn ask_size(window: &gtk::Window, width: i32, height: i32) {
     window.set_default_size(width, height);
     if window.is_mapped()
         && let Some(toplevel) = window.surface().and_downcast::<gdk::Toplevel>()
@@ -181,6 +189,70 @@ pub(crate) fn resize(window: &gtk::Window, width: i32, height: i32) {
         let layout = gdk::ToplevelLayout::new();
         layout.set_resizable(window.is_resizable());
         toplevel.present(&layout);
+    }
+}
+
+/// A size the app just gave a shown window, kept through a Wayland
+/// compositor's message on its way with the size the window had. Mutter
+/// tells a new window it has the focus with one, and GTK takes that size
+/// over the one asked for since. If the window is laid out at exactly the
+/// size it had, the app's is asked for again, twice at most and within
+/// [`KeptSize::FOR`]. Any other size is the compositor's, and so is one it
+/// holds a window to (tiled, maximized, full screen).
+struct KeptSize {
+    layout: glib::SignalHandlerId,
+    end: glib::SourceId,
+    /// Cleared once it isn't kept any more, for an ask already on its way.
+    kept: Rc<Cell<bool>>,
+}
+
+thread_local! {
+    static KEPT_SIZES: RefCell<HashMap<gdk::Surface, KeptSize>> = RefCell::default();
+}
+
+impl KeptSize {
+    const FOR: Duration = Duration::from_millis(500);
+
+    /// Keeps `size` for the window, in place of one given before.
+    fn keep(window: &gtk::Window, surface: &gdk::Surface, size: (i32, i32)) {
+        if let Some(old) = KEPT_SIZES.with_borrow_mut(|kept| kept.remove(surface)) {
+            old.kept.set(false);
+            surface.disconnect(old.layout);
+            old.end.remove();
+        }
+        if size == (WidgetExt::width(window), WidgetExt::height(window)) {
+            return;
+        }
+        let before = (surface.width(), surface.height());
+        let (kept, asks) = (Rc::new(Cell::new(true)), Cell::new(2));
+        let layout = surface.connect_layout({
+            let (window, kept) = (window.downgrade(), kept.clone());
+            move |surface, width, height| {
+                let held = gdk::ToplevelState::TILED | gdk::ToplevelState::MAXIMIZED | gdk::ToplevelState::FULLSCREEN;
+                let state = surface.downcast_ref::<gdk::Toplevel>().map(|t| t.state());
+                if (width, height) != before || asks.get() == 0 || state.is_none_or(|s| s.intersects(held)) {
+                    return;
+                }
+                asks.set(asks.get() - 1);
+                // Not in the middle of the layout that took the old size.
+                let (window, kept) = (window.clone(), kept.clone());
+                glib::idle_add_local_once(move || {
+                    if let Some(window) = window.upgrade().filter(|_| kept.get()) {
+                        ask_size(&window, size.0, size.1);
+                    }
+                });
+            }
+        });
+        let end = glib::timeout_add_local_once(Self::FOR, {
+            let surface = surface.clone();
+            move || {
+                if let Some(done) = KEPT_SIZES.with_borrow_mut(|kept| kept.remove(&surface)) {
+                    done.kept.set(false);
+                    surface.disconnect(done.layout);
+                }
+            }
+        });
+        KEPT_SIZES.with_borrow_mut(|sizes| sizes.insert(surface.clone(), KeptSize { layout, end, kept }));
     }
 }
 
