@@ -16,7 +16,7 @@ mod checks {
     use std::time::Duration;
 
     use mitsuami_core::services::{Alert, OpenFile, SaveFile};
-    use mitsuami_core::{AppInfo, NodeId, RunOptions, Size, Ui};
+    use mitsuami_core::{AppInfo, Modality, NodeId, Prop, RunOptions, Size, Ui};
 
     /// Whether a dialog window (`#32770`, a task dialog's class) of this
     /// process shows.
@@ -144,6 +144,48 @@ mod checks {
             })
         });
     }
+
+    /// Whether the window titled `title` takes input.
+    fn takes_input(title: &str) -> bool {
+        #[link(name = "user32")]
+        unsafe extern "system" {
+            fn FindWindowW(class: *const u16, title: *const u16) -> isize;
+            fn IsWindowEnabled(hwnd: isize) -> i32;
+        }
+        let title: Vec<u16> = title.encode_utf16().chain([0]).collect();
+        let hwnd = unsafe { FindWindowW(std::ptr::null(), title.as_ptr()) };
+        assert!(hwnd != 0, "no such window");
+        unsafe { IsWindowEnabled(hwnd) != 0 }
+    }
+
+    /// Of two dialogs on a window, the first to close leaves it blocked by
+    /// the other.
+    pub fn a_window_stays_blocked_until_its_last_dialog_closes() {
+        let seen = Rc::new(Cell::new(None));
+        let result = seen.clone();
+        mitsuami_win32::run_with(AppInfo::default(), RunOptions::default(), move |ui| {
+            let owner = ui.create_window("mitsuami check: owner", Size::new(400.0, 300.0));
+            let dialogs = ["one", "two"].map(|title| {
+                let dialog = ui.create_window(title, Size::new(200.0, 100.0));
+                ui.set_prop(dialog, Prop::Modal { owner: Some(owner), modality: Modality::Window });
+                dialog
+            });
+            let ui = ui.clone();
+            ui.clone().spawn_local(async move {
+                let mut enabled = Vec::new();
+                for step in 0..3 {
+                    ui.sleep(Duration::from_millis(100)).await;
+                    enabled.push(takes_input("mitsuami check: owner"));
+                    if let Some(dialog) = dialogs.get(step) {
+                        ui.destroy(*dialog);
+                    }
+                }
+                result.set(Some((enabled[0], enabled[1], enabled[2])));
+                ui.quit();
+            });
+        });
+        assert_eq!(seen.get(), Some((false, false, true)), "with both, with one, with none");
+    }
 }
 #[cfg(all(windows, target_env = "msvc"))]
 fn main() {
@@ -157,10 +199,14 @@ fn main() {
         std::process::exit(101);
     });
     type Check = (&'static str, fn());
-    let checks: [Check; 3] = [
+    let checks: [Check; 4] = [
         ("an_alert_dropped_while_it_shows_closes", checks::an_alert_dropped_while_it_shows_closes),
         ("an_open_dialog_dropped_while_it_shows_closes", checks::an_open_dialog_dropped_while_it_shows_closes),
         ("a_save_dialog_dropped_while_it_shows_closes", checks::a_save_dialog_dropped_while_it_shows_closes),
+        (
+            "a_window_stays_blocked_until_its_last_dialog_closes",
+            checks::a_window_stays_blocked_until_its_last_dialog_closes,
+        ),
     ];
     let filter: Vec<String> = std::env::args().skip(1).filter(|a| !a.starts_with('-')).collect();
     let mut failed = 0;

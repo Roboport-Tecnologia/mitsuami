@@ -48,6 +48,11 @@ pub(crate) const PBS_MARQUEE: u32 = 8;
 const WS_THICKFRAME: u32 = 0x0004_0000;
 const WS_MAXIMIZEBOX: u32 = 0x0001_0000;
 
+/// The window that owns a dialog's. (`GetParent` gives it only for pop-ups.)
+fn owner(hwnd: w::HWND) -> w::HWND {
+    unsafe { w::GetWindow(hwnd, w::GW_OWNER as u32) }
+}
+
 /// A frame's pixels, edges rounded, so frames that meet still meet.
 pub(crate) fn pixel_rect(frame: Rect, scale: f32) -> w::RECT {
     w::RECT {
@@ -666,7 +671,7 @@ impl State {
             .borrow()
             .values()
             .filter(|w| w.modal.get() && w.hwnd != info.hwnd)
-            .map(|w| (w.hwnd, unsafe { w::GetParent(w.hwnd as w::HWND) }))
+            .map(|w| (w.hwnd, owner(w.hwnd as w::HWND)))
             .collect();
         for other in self.shared.windows.borrow().values() {
             let hwnd = other.hwnd as w::HWND;
@@ -846,6 +851,14 @@ impl State {
                 let info = self.shared.windows.borrow_mut().remove(id);
                 if let Some(info) = info {
                     self.unblock(&info);
+                    // Windows destroys an owner's windows with it: a dialog
+                    // the app hasn't destroyed yet stays, owned by none.
+                    for other in self.shared.windows.borrow().values() {
+                        let hwnd = other.hwnd as w::HWND;
+                        if owner(hwnd) == outer {
+                            unsafe { w::SetWindowLongPtrW(hwnd, w::GWLP_HWNDPARENT, 0) };
+                        }
+                    }
                 }
                 self.pending_show.retain(|w| w != id);
                 // The app's handles own a surface's window.

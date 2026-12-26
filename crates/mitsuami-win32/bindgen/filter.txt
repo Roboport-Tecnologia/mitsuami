@@ -67,6 +67,7 @@ Windows.Win32.GWL_STYLE
 Windows.Win32.GWL_EXSTYLE
 Windows.Win32.GWLP_WNDPROC
 Windows.Win32.GWLP_ID
+Windows.Win32.GWLP_HWNDPARENT
 Windows.Win32.GetWindowLongPtrW
 Windows.Win32.SetWindowLongPtrW
 Windows.Win32.SetWindowPos
@@ -82,6 +83,7 @@ Windows.Win32.GA_ROOT
 Windows.Win32.GetWindow
 Windows.Win32.GW_CHILD
 Windows.Win32.GW_HWNDNEXT
+Windows.Win32.GW_OWNER
 Windows.Win32.IsWindow
 Windows.Win32.IsWindowVisible
 Windows.Win32.ShowWindow

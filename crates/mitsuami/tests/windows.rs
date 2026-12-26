@@ -7,7 +7,7 @@ use mitsuami::core::UiCore;
 use std::cell::Cell;
 use std::rc::Rc;
 
-use mitsuami::core::{CurrentWindow, Prop, Ui};
+use mitsuami::core::{CurrentWindow, Prop, Ui, WidgetKind};
 use mitsuami::prelude::*;
 use mitsuami_test::prelude::*;
 
@@ -407,6 +407,32 @@ async fn a_modal_window_belongs_to_the_window_it_is_declared_in(app: TestApp) {
     assert_eq!(modal(&app, dialog), Some(Prop::Modal { owner: Some(app.window()), modality: Modality::Application }));
     assert_eq!(modal(&app, nested), Some(Prop::Modal { owner: Some(dialog), modality: Modality::Window }));
     assert_eq!(modal(&app, plain), None);
+}
+
+/// The app destroys windows: a dialog still open as its window goes stays,
+/// and works, until the app destroys it too.
+#[mitsuami_test::test]
+async fn a_dialog_outlives_its_window(app: TestApp) {
+    let ui = app.ui();
+    for modality in [Modality::Window, Modality::Application] {
+        let owner = ui.create_window("Owner", Size::new(300.0, 200.0));
+        let dialog = ui.create_window("Dialog", Size::new(200.0, 100.0));
+        ui.set_prop(dialog, Prop::Modal { owner: Some(owner), modality });
+        let text = ui.create(WidgetKind::Text, vec![Prop::Text("Still here".into())]);
+        ui.append_child(dialog, text);
+        app.settle().await;
+
+        ui.destroy(owner);
+        app.settle().await;
+        assert_eq!(app.window_titled("Dialog"), Some(dialog));
+        app.expect(by_text("Still here")).to_be_visible().await;
+        ui.set_prop(text, Prop::Text("Changed".into()));
+        app.expect(by_text("Changed")).to_be_visible().await;
+
+        ui.destroy(dialog);
+        app.settle().await;
+        assert_eq!(app.window_titled("Dialog"), None);
+    }
 }
 
 /// A modal window that closes gives the app back.
