@@ -37,6 +37,10 @@ impl mitsuami_ffi_gen::Facts for Facts {
     fn menu_target(&self, member: &str) -> Option<i64> {
         mitsuami_ffi::facts::menu_target(member)
     }
+
+    fn built_menu(&self, property: i64) -> Option<i64> {
+        mitsuami_ffi::facts::built_menu(property)
+    }
 }
 
 /// The example the README shows compiles against the header, warnings as

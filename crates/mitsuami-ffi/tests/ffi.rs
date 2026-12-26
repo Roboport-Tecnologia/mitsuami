@@ -683,6 +683,19 @@ async fn menu_targets_go_on_the_kinds_the_registry_names(app: TestApp) {
         .filter_map(|l| Some((attr(l, "value")?.parse().ok()?, attr(l, "kinds")?)))
         .collect();
     assert_eq!(targets.len(), 5);
+    // The properties that have a menu built as it opens say which.
+    let built: Vec<_> = enums()
+        .filter_map(|l| Some((attr(l, "name")?, attr(l, "target")?)))
+        .filter(|(name, _)| name.starts_with("MIMI_BOOL_PROPERTY_"))
+        .collect();
+    let pair = |property: &str, target: &str| (property.to_string(), target.to_string());
+    assert_eq!(
+        built,
+        [
+            pair("MIMI_BOOL_PROPERTY_BUILDS_CONTEXT_MENU", "MIMI_MENU_TARGET_CONTEXT_MENU"),
+            pair("MIMI_BOOL_PROPERTY_BUILDS_BUTTON_MENU", "MIMI_MENU_TARGET_BUTTON_MENU"),
+        ]
+    );
     let instance = Instance::attach(app.ui());
     let item = [menu_item(MIMI_MENU_ITEM_KIND_ITEM, 1, c"One")];
     let mut wrong = Vec::new();

@@ -575,8 +575,8 @@ into the backends, so they're Rust on mitsuami and compiled with it:
   assistive technology reads of them (role, state flags, frame, name,
   description, value), acts on them through the platform's
   accessibility, and gives them input through the platform as the user
-  does (keys, typing, scrolling, the pointer over them, double clicks,
-  clicks at a point in a drawn node, files dragged in, rows dragged by
+  does (keys, typing, scrolling, the pointer over them, clicks on a box
+  that hears them, double clicks, clicks at a point in a drawn node, files dragged in, rows dragged by
   the app's keys, a row added to a selection); and it asks a window to
   close as its close button does, and lists the open windows, the app's
   own dialogs too. Version 4 gives a test's instance the kit's scripted

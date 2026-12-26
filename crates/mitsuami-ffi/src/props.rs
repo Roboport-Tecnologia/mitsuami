@@ -793,13 +793,10 @@ pub extern "C" fn mimiSetBoolProperty(node: MimiNode, property: MimiBoolProperty
                     menus::reports_size(&ui, id, value);
                     return Ok(());
                 }
-                MIMI_BOOL_PROPERTY_BUILDS_CONTEXT_MENU => {
-                    return menus::builds(&ui, id, MIMI_MENU_TARGET_CONTEXT_MENU, value);
+                _ => {
+                    let menu = menus::built_menu(property).expect("bool_prop knows its properties");
+                    return menus::builds(&ui, id, menu, value);
                 }
-                MIMI_BOOL_PROPERTY_BUILDS_BUTTON_MENU => {
-                    return menus::builds(&ui, id, MIMI_MENU_TARGET_BUTTON_MENU, value);
-                }
-                _ => unreachable!("bool_prop knows its properties"),
             }
         };
         crate::set_prop(&ui, id, prop)?;

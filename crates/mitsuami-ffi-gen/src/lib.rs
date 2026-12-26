@@ -160,6 +160,12 @@ pub trait Facts {
         let _ = member;
         None
     }
+    /// The `MimiMenuTarget` of the menu a `MimiBoolProperty` says is built
+    /// each time it opens; `None` for the other properties.
+    fn built_menu(&self, property: i64) -> Option<i64> {
+        let _ = property;
+        None
+    }
 }
 
 /// The enums whose values are properties.
@@ -223,6 +229,12 @@ fn fact_attributes(api: &Api, facts: &dyn Facts) -> HashMap<String, String> {
                 let past = taken.iter().map(|(_, v)| *v).max().unwrap() + 1;
                 assert!(!facts.enum_property_takes(value, past), "{name} takes {past}, which {named} hasn't");
                 let _ = write!(attrs, " enum=\"{named}\"");
+            }
+            // A menu built as it opens: which one.
+            if property_enum == "MimiBoolProperty"
+                && let Some(target) = facts.built_menu(value)
+            {
+                let _ = write!(attrs, " target=\"{}\"", name_of(&values("MimiMenuTarget"), target));
             }
             out.insert(name, attrs);
         }
@@ -2742,7 +2754,8 @@ fn registry(api: &Api, reservations: &Reservations) -> String {
          placement as start,span; an array of tracks, \"\", as none). An event's member that \
          carries a property's new value, as the user changed it, says the property in \
          reports. A struct's menu items say in target the MimiMenuTarget their choices come \
-         with. A setter's parameter says in default the value before any set. A \
+         with, and a property that has a menu built each time it opens, that menu's. \
+         A setter's parameter says in default the value before any set. A \
          MimiMenuTarget says in kinds the node kinds mimiSetMenu sets it on (empty: none; \
          those menus are set by calls of their own).</comment>"
     );

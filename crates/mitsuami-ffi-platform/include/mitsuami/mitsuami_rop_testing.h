@@ -12,7 +12,7 @@ extern "C" {
 
 /** The extension: enable it by this name in `MimiInstanceCreateInfo`. */
 #define MIMI_ROP_testing 1
-#define MIMI_ROP_testing_SPEC_VERSION 4
+#define MIMI_ROP_testing_SPEC_VERSION 5
 #define MIMI_ROP_TESTING_EXTENSION_NAME "MIMI_ROP_testing"
 
 #define MIMI_TYPE_NODE_QUERY_ROP ((MimiStructureType)1000011001)
@@ -454,6 +454,7 @@ typedef MimiResult (*PFN_mimiTypeTextROP)(MimiNode node, const char* text);
 typedef MimiResult (*PFN_mimiScrollByROP)(MimiNode node, float dx, float dy);
 typedef MimiResult (*PFN_mimiSetPointerOverROP)(MimiNode node, MimiBool32 over);
 typedef MimiResult (*PFN_mimiClickAtROP)(MimiNode node, float x, float y);
+typedef MimiResult (*PFN_mimiClickROP)(MimiNode node);
 typedef MimiResult (*PFN_mimiDoubleClickROP)(MimiNode node);
 typedef MimiResult (*PFN_mimiDragFilesROP)(MimiNode node, MimiFileDragROP drag,
                                            uint32_t pathCount,
@@ -628,6 +629,14 @@ MIMI_API MimiResult mimiSetPointerOverROP(MimiNode node, MimiBool32 over);
  * `MIMI_A11Y_ACTION_ACTIVATE_ROP`.
  */
 MIMI_API MimiResult mimiClickAtROP(MimiNode node, float x, float y);
+
+/**
+ * Clicks a box that hears clicks (`MIMI_BOOL_PROPERTY_CLICKABLE`), through
+ * the platform's own handling, as a mouse does: it isn't a control
+ * assistive technology presses. Those take `MIMI_A11Y_ACTION_ACTIVATE_ROP`,
+ * and a drawn node `mimiClickAtROP`. Version 5.
+ */
+MIMI_API MimiResult mimiClickROP(MimiNode node);
 
 /**
  * Double-clicks a node that reports double clicks, through the

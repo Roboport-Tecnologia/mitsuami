@@ -204,6 +204,12 @@ pub fn menu_target(member: &str) -> Option<i64> {
     crate::events::menu_target(&event).map(i64::from)
 }
 
+/// The `MimiMenuTarget` of the menu a bool property says is built each time
+/// it opens; `None` for the other properties.
+pub fn built_menu(property: i64) -> Option<i64> {
+    crate::menus::built_menu(i32::try_from(property).ok()?).map(i64::from)
+}
+
 /// What a `MimiLayoutInfo` member is before any set, as its `@default`
 /// writes it: the core's starting style, which every node has (a length
 /// as `UNIT,value`, the unit alone for auto; edges as one length, every

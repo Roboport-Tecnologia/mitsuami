@@ -238,6 +238,11 @@
             <comment>Clicks the primary button at a point in a drawn node, in its own coordinates: where pointer handling is the app's. Other controls take `MIMI_A11Y_ACTION_ACTIVATE_ROP`.</comment>
         </command>
         <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED,MIMI_ERROR_FEATURE_UNSUPPORTED">
+            <proto><type>MimiResult</type> <name>mimiClickROP</name></proto>
+            <param kinds="MIMI_NODE_KIND_CONTAINER,MIMI_NODE_KIND_GROUP"><type>MimiNode</type> <name>node</name></param>
+            <comment>Clicks a box that hears clicks (`MIMI_BOOL_PROPERTY_CLICKABLE`), through the platform's own handling, as a mouse does: it isn't a control assistive technology presses. Those take `MIMI_A11Y_ACTION_ACTIVATE_ROP`, and a drawn node `mimiClickAtROP`. Version 5.</comment>
+        </command>
+        <command successcodes="MIMI_SUCCESS" errorcodes="MIMI_ERROR_VALIDATION_FAILURE,MIMI_ERROR_HANDLE_INVALID,MIMI_ERROR_WRONG_THREAD,MIMI_ERROR_CALL_ORDER_INVALID,MIMI_ERROR_RUNTIME_FAILURE,MIMI_ERROR_FUNCTION_UNSUPPORTED,MIMI_ERROR_FEATURE_UNSUPPORTED">
             <proto><type>MimiResult</type> <name>mimiDoubleClickROP</name></proto>
             <param kinds="all"><type>MimiNode</type> <name>node</name></param>
             <comment>Double-clicks a node that reports double clicks, through the platform's own handling.</comment>
@@ -418,7 +423,7 @@
     <extensions>
         <extension name="MIMI_ROP_testing" number="12" type="instance" supported="mimi">
             <require>
-                <enum value="4" name="MIMI_ROP_testing_SPEC_VERSION"/>
+                <enum value="5" name="MIMI_ROP_testing_SPEC_VERSION"/>
                 <enum value="&quot;MIMI_ROP_testing&quot;" name="MIMI_ROP_TESTING_EXTENSION_NAME"/>
                 <enum value="1000011001" extends="MimiStructureType" name="MIMI_TYPE_NODE_QUERY_ROP"/>
                 <enum value="1000011002" extends="MimiStructureType" name="MIMI_TYPE_A11Y_STATE_ROP"/>
@@ -453,6 +458,7 @@
                 <command name="mimiScrollByROP"/>
                 <command name="mimiSetPointerOverROP"/>
                 <command name="mimiClickAtROP"/>
+                <command name="mimiClickROP"/>
                 <command name="mimiDoubleClickROP"/>
                 <command name="mimiDragFilesROP"/>
                 <command name="mimiMoveRowsROP"/>

@@ -428,8 +428,8 @@ id), reads what assistive technology reads of them
 platform's accessibility (`mimiPerformA11yActionROP`), gives them input
 through the platform as the user does (`mimiPressKeyROP`,
 `mimiTypeTextROP`, `mimiScrollByROP`, `mimiSetPointerOverROP`,
-`mimiClickAtROP`, `mimiDoubleClickROP`, `mimiDragFilesROP`,
-`mimiMoveRowsROP`), and asks a window to close
+`mimiClickROP`, `mimiClickAtROP`, `mimiDoubleClickROP`,
+`mimiDragFilesROP`, `mimiMoveRowsROP`), and asks a window to close
 (`mimiRequestWindowCloseROP`). These are primitives, as the rest of the
 API is: settling between steps, assertions that wait, and locators that
 find their node again are the bindings' test helpers, over them.

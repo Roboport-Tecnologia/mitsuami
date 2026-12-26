@@ -32,7 +32,7 @@ use mitsuami_headless::{
 
 pub static EXTENSION: Extension = Extension {
     name: "MIMI_ROP_testing",
-    version: 4,
+    version: 5,
     number: 12,
     requires: &[],
     functions: &[
@@ -68,6 +68,7 @@ pub static EXTENSION: Extension = Extension {
         mitsuami_ffi::function!(mimiGetScriptedMenuItemROP),
         mitsuami_ffi::function!(mimiGetScriptedTrayROP),
         mitsuami_ffi::function!(mimiSetScriptedTrayHostROP),
+        mitsuami_ffi::function!(mimiClickROP),
     ],
     kinds: &[],
 };
@@ -651,6 +652,20 @@ pub extern "C" fn mimiClickAtROP(node: MimiNode, x: f32, y: f32) -> MimiResult {
     extend::extension_api(&EXTENSION, "mimiClickAtROP", &[("node", node.0)], || {
         extend::finite("x and y", &[f64::from(x), f64::from(y)])?;
         synthesize(node, SyntheticInput::Click(Point::new(x, y)))
+    })
+}
+
+/// Clicks a box that hears clicks (`MIMI_BOOL_PROPERTY_CLICKABLE`), through
+/// the platform's own handling, as a mouse does: it isn't a control
+/// assistive technology presses. Those take `MIMI_A11Y_ACTION_ACTIVATE_ROP`,
+/// and a drawn node `mimiClickAtROP`. Version 5.
+///
+/// @errors node FUNCTION_UNSUPPORTED FEATURE_UNSUPPORTED
+/// @param node kinds=MIMI_NODE_KIND_CONTAINER,MIMI_NODE_KIND_GROUP
+#[unsafe(no_mangle)]
+pub extern "C" fn mimiClickROP(node: MimiNode) -> MimiResult {
+    extend::extension_api(&EXTENSION, "mimiClickROP", &[("node", node.0)], || {
+        synthesize(node, SyntheticInput::SingleClick)
     })
 }
 

@@ -352,6 +352,11 @@ pub struct Functions {
     /// coordinates: where pointer handling is the app's. Other controls take
     /// `MIMI_A11Y_ACTION_ACTIVATE_ROP`.
     pub mimiClickAtROP: unsafe extern "C" fn(node: MimiNode, x: f32, y: f32) -> MimiResult,
+    /// Clicks a box that hears clicks (`MIMI_BOOL_PROPERTY_CLICKABLE`), through
+    /// the platform's own handling, as a mouse does: it isn't a control
+    /// assistive technology presses. Those take `MIMI_A11Y_ACTION_ACTIVATE_ROP`,
+    /// and a drawn node `mimiClickAtROP`. Version 5.
+    pub mimiClickROP: unsafe extern "C" fn(node: MimiNode) -> MimiResult,
     /// Clicks the notification with this id, as the user would: it goes from
     /// those showing and the app hears it. `FEATURE_UNSUPPORTED` if none shows
     /// with it.
@@ -633,6 +638,11 @@ impl Functions {
                     unsafe extern "C" fn(),
                     unsafe extern "C" fn(node: MimiNode, x: f32, y: f32) -> MimiResult,
                 >(find(c"mimiClickAtROP")?)
+            },
+            mimiClickROP: unsafe {
+                core::mem::transmute::<unsafe extern "C" fn(), unsafe extern "C" fn(node: MimiNode) -> MimiResult>(
+                    find(c"mimiClickROP")?,
+                )
             },
             mimiClickScriptedNotificationROP: unsafe {
                 core::mem::transmute::<

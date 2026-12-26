@@ -1182,6 +1182,15 @@ async fn a_test_finds_reads_and_gives_input_as_the_user_would(app: TestApp) {
     assert_eq!(heard(), ["files over", "files dropped", "files over"]);
     // A text takes no double click.
     assert_eq!(mimiDoubleClickROP(hello), MIMI_ERROR_FEATURE_UNSUPPORTED);
+    // A box takes a click once it hears them; what's pressed never does.
+    assert_eq!(mimiClickROP(area), MIMI_ERROR_FEATURE_UNSUPPORTED);
+    assert_eq!(mimiSetBoolProperty(area, MIMI_BOOL_PROPERTY_CLICKABLE, MIMI_TRUE), MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(mimiClickROP(area), MIMI_SUCCESS);
+    app.settle().await;
+    assert_eq!(heard(), ["clicked"]);
+    assert_eq!(mimiClickROP(checkbox), MIMI_ERROR_FEATURE_UNSUPPORTED);
+    assert_eq!(mimiClickROP(MimiNode::NULL), MIMI_ERROR_HANDLE_INVALID);
 
     // Rows dragged within their list, named by the app's keys.
     let dragged = [3u64];

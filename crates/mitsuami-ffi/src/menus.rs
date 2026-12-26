@@ -330,6 +330,16 @@ pub(crate) fn target_prop(target: MimiMenuTarget, entries: Vec<MenuEntry>) -> Op
     }
 }
 
+/// The menu a property says is built each time it opens; none for the
+/// others. The registry's `target` on them is this.
+pub(crate) fn built_menu(property: MimiBoolProperty) -> Option<MimiMenuTarget> {
+    match property {
+        MIMI_BOOL_PROPERTY_BUILDS_CONTEXT_MENU => Some(MIMI_MENU_TARGET_CONTEXT_MENU),
+        MIMI_BOOL_PROPERTY_BUILDS_BUTTON_MENU => Some(MIMI_MENU_TARGET_BUTTON_MENU),
+        _ => None,
+    }
+}
+
 /// Builds a node's context or button menu each time it opens, as
 /// `MIMI_BOOL_PROPERTY_BUILDS_CONTEXT_MENU` and `…_BUTTON_MENU` say: the
 /// platform opening it sends `MENU_OPENING`, and the app sets it then.
