@@ -414,8 +414,10 @@ Item {{
 /// build them (Angelfish's desktop tab bar, which Plasma Mobile's Konsole
 /// took): each tab a `QQC2.TabButton` in a `QQC2.TabBar`, so the style
 /// draws it as KDE's widget tab bars, with its title and a small close
-/// button (`tab-close-symbolic`, red under the pointer) inside, and a
-/// `list-add` tool button for a new tab at the bar's trailing end. A
+/// button (red under the pointer) inside, and a `list-add` tool button for
+/// a new tab at the bar's trailing end. The button is a plain cross, as
+/// Breeze draws Kate's and Konsole's (the title bar's): its
+/// `tab-close-symbolic` is a page with a red cross, a menu's icon. A
 /// middle click closes a tab, as in Angelfish, Kate and Konsole; with
 /// `mitsuamiReorderable`, a tab dragged along the bar moves among the
 /// others, as Kate's and Konsole's movable tab bars do (Angelfish's
@@ -639,7 +641,7 @@ Item {{
                 contentItem: Kirigami.Icon {{
                     implicitWidth: Kirigami.Units.iconSizes.small
                     implicitHeight: Kirigami.Units.iconSizes.small
-                    source: "tab-close-symbolic"
+                    source: "window-close-symbolic"
                     color: mitsuamiClose.hovered ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
                 }}
                 QQC2.ToolTip.text: text
