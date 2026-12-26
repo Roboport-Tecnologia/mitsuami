@@ -1219,7 +1219,7 @@ impl WindowDelegate {
         // un-zooms to (resized while zoomed, AppKit would go back to the
         // frame it had before the first zoom).
         if !shown && self.zoomed(window) {
-            window.zoom(None);
+            toggle_zoom(window);
         }
         let extra = self.extra(window);
         let mtm = MainThreadMarker::from(self);
@@ -1275,7 +1275,7 @@ impl WindowDelegate {
         }
         // Not shown yet and to open zoomed: the frame is the one it un-zooms to.
         if !shown && self.ivars().zoomed.get() && !self.zoomed(window) {
-            window.zoom(None);
+            toggle_zoom(window);
         }
         self.ivars().frame_held.set(false);
         self.report_frame(window);
@@ -1309,14 +1309,26 @@ impl WindowDelegate {
     /// `zoom:` goes back to the frame it had before. In full screen, it
     /// isn't zoomed.
     pub(crate) fn set_zoomed(&self, window: &NSWindow, on: bool) {
+        let was = self.zoomed(window);
         self.ivars().zoomed.set(on);
-        if self.zoomed(window) != on {
-            window.zoom(None);
+        if was != on {
+            toggle_zoom(window);
         }
     }
 
+    /// AppKit calls every window without the resizable style zoomed, so one
+    /// the user can't resize is zoomed only if it was last set or reported
+    /// so. Taken at AppKit's word, it kept the size it was made with: a new
+    /// one was saved for when it un-zooms.
     pub(crate) fn zoomed(&self, window: &NSWindow) -> bool {
-        !window.styleMask().contains(NSWindowStyleMask::FullScreen) && window.isZoomed()
+        let mask = window.styleMask();
+        if mask.contains(NSWindowStyleMask::FullScreen) {
+            return false;
+        }
+        if !mask.contains(NSWindowStyleMask::Resizable) {
+            return self.ivars().zoomed.get();
+        }
+        window.isZoomed()
     }
 
     /// Full screen as the app wants it: applied once the window is shown
@@ -1757,5 +1769,19 @@ impl DrawnView {
         let p = self.convertPoint_fromView(event.locationInWindow(), None);
         let position = Point::new(p.x as f32, p.y as f32);
         self.ivars().events.emit(self.ivars().id, UiEvent::Pointer(PointerEvent { kind, position }));
+    }
+}
+
+/// Zooms a window, or un-zooms it. `zoom:` only nudges one without the
+/// resizable style, so it has it meanwhile.
+fn toggle_zoom(window: &NSWindow) {
+    let mask = window.styleMask();
+    let fixed = !mask.contains(NSWindowStyleMask::Resizable);
+    if fixed {
+        window.setStyleMask(mask | NSWindowStyleMask::Resizable);
+    }
+    window.zoom(None);
+    if fixed {
+        window.setStyleMask(mask);
     }
 }

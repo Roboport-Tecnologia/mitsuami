@@ -254,6 +254,59 @@ async fn a_window_that_follows_keeps_its_minimum(app: TestApp) {
     assert!(about(height_of(&app, window), 200.0), "{:?}", app.ui().window_size(window));
 }
 
+/// One the user can't resize follows its content too: AppKit calls every
+/// such window zoomed, and a zoomed one keeps its size.
+#[mitsuami_test::test]
+async fn follows_its_content_height_when_not_resizable(app: TestApp) {
+    let more = signal(false);
+    app.mount(move || {
+        Window::new("Machine").size(WindowSize::FollowHeight(360.0)).resizable(false).content(move || growing(more))
+    });
+    let window = machine(&app).expect("open");
+    app.settle().await;
+    assert!(about(height_of(&app, window), 140.0), "{:?}", app.ui().window_size(window));
+
+    more.set(true);
+    app.settle().await;
+    assert!(about(height_of(&app, window), 240.0), "grew: {:?}", app.ui().window_size(window));
+
+    more.set(false);
+    app.settle().await;
+    assert!(about(height_of(&app, window), 140.0), "shrank: {:?}", app.ui().window_size(window));
+}
+
+/// One the user can't resize takes the app's size, isn't maximized until
+/// the app says so, and goes back to its size after.
+#[mitsuami_test::test]
+async fn maximizes_when_not_resizable(app: TestApp) {
+    let maximized = signal(false);
+    app.mount(move || {
+        Window::new("Machine")
+            .size(Size::new(360.0, 200.0))
+            .resizable(false)
+            .maximized(maximized)
+            .content(|| Text::new("Screen"))
+    });
+    let window = machine(&app).expect("open");
+    app.settle().await;
+    assert!(!maximized.get_untracked());
+    app.ui().set_window_size(window, Size::new(400.0, 240.0));
+    app.settle().await;
+    assert_eq!(app.ui().window_size(window), Some(Size::new(400.0, 240.0)));
+
+    maximized.set(true);
+    app.settle().await;
+    assert!(maximized.get_untracked());
+    if app.backend_name() == "appkit" {
+        let size = app.ui().window_size(window).expect("sized");
+        assert!(size.width > 400.0 && size.height > 240.0, "{size:?}");
+    }
+    maximized.set(false);
+    app.settle().await;
+    assert!(!maximized.get_untracked());
+    assert_eq!(app.ui().window_size(window), Some(Size::new(400.0, 240.0)));
+}
+
 /// `FollowHeightUntilResized` follows until the user changes its height,
 /// and keeps following while they change only its width.
 #[mitsuami_test::test]
