@@ -537,6 +537,16 @@ mod winui {
         assert_eq!(read.Text().unwrap(), "Tab\there <&>");
         assert_eq!(read.FontSize().unwrap(), 20.0);
         assert_eq!(read.MaxLines().unwrap(), 2);
+        // A choice that's a control's own, not XAML's.
+        let number = w::NumberBox::new().unwrap().cast::<IInspectable>().unwrap();
+        let choose = |value: &CStr| unsafe {
+            mimiSetWinUiPropertyROP(number.as_raw(), c"SpinButtonPlacementMode".as_ptr(), value.as_ptr())
+        };
+        assert_eq!(choose(c"Compact"), MIMI_SUCCESS);
+        let mode = || number.cast::<w::INumberBox>().unwrap().SpinButtonPlacementMode().unwrap();
+        assert_eq!(mode(), w::NumberBoxSpinButtonPlacementMode::Compact);
+        assert_eq!(choose(c"Sideways"), MIMI_ERROR_VALIDATION_FAILURE);
+        assert_eq!(mode(), w::NumberBoxSpinButtonPlacementMode::Compact);
         // What XAML refuses.
         assert_eq!(set(c"NoSuchProperty", c"1"), MIMI_ERROR_VALIDATION_FAILURE);
         assert_eq!(set(c"FontSize", c"large"), MIMI_ERROR_VALIDATION_FAILURE);
