@@ -864,9 +864,9 @@ fn split_buttons() -> impl View {
     ))
 }
 
-/// Groups as each platform draws them: a box with its heading inside on
-/// AppKit and Qt, a card under a heading on GNOME and Windows; one
-/// without a heading; content laid out inside each platform's margins.
+/// Groups as each platform draws them: a card under a heading on macOS,
+/// GNOME and Windows, a box with its heading inside on Qt; one without a
+/// heading; content laid out inside each platform's margins.
 #[mitsuami_test::story(sizes = [(360, fit)])]
 fn groups() -> impl View {
     Column::new().padding(16).gap(16).children((

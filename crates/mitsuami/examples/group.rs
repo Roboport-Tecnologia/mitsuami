@@ -1,13 +1,11 @@
 //! Groups: `cargo run -p mitsuami --example group`.
 //!
 //! A machine's settings in groups, as each platform groups settings: a
-//! box with its heading inside on macOS and KDE, a card under a heading
-//! on GNOME and Windows.
+//! card under a heading on macOS, GNOME and Windows, a box with its
+//! heading inside on KDE.
 //!
 //! - "Show headings" takes the headings away: the boxes stay, and their
 //!   content moves up into the room the heading had.
-//! - The CD drive's group has padding of the app's, on top of the
-//!   platform's margins.
 //! - A raw platform setting, through `.native()`, on the last group.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -23,7 +21,7 @@ pub fn settings() -> impl View {
             mitsuami::appkit::tweak(|b: &mitsuami::appkit::objc2_app_kit::NSBox| {
                 b.setTitlePosition(mitsuami::appkit::objc2_app_kit::NSTitlePosition::AtBottom)
             }),
-            "AppKit: titlePosition puts the heading at the bottom of the box.",
+            "AppKit: titlePosition puts the heading under the card.",
         ),
         gtk => (
             mitsuami::gtk::tweak(|card: &mitsuami::gtk::gtk::Box| {
@@ -58,7 +56,7 @@ pub fn settings() -> impl View {
     view! {
         <Column padding=Spacing::Xl gap=Spacing::Lg>
             <Switch bind=headings>"Show headings"</Switch>
-            <Group title=heading("CD drive") padding=Spacing::Sm>
+            <Group title=heading("CD drive")>
                 <Row gap=Spacing::Md align=Align::Center>
                     <Column grow=1.0>
                         <Text text_style=TextStyle::Headline>"Total Annihilation (1997)"</Text>

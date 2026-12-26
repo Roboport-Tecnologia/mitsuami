@@ -36,10 +36,10 @@ More in [the examples](#examples): one per widget, and a few whole apps in
 
 ```toml
 [dependencies]
-mitsuami = "2.6"
+mitsuami = "2.7"
 
 [dev-dependencies]
-mitsuami-test = "2.6"
+mitsuami-test = "2.7"
 ```
 
 The backend is picked by the target OS; there's nothing to configure. Rust
@@ -61,8 +61,8 @@ For KDE Plasma, turn on the `kde` feature (with `gtk` on too, `kde` wins),
 and the test kit's own `kde` feature:
 
 ```toml
-mitsuami = { version = "2.6", default-features = false, features = ["kde"] }
-mitsuami-test = { version = "2.6", features = ["kde"] }
+mitsuami = { version = "2.7", default-features = false, features = ["kde"] }
+mitsuami-test = { version = "2.7", features = ["kde"] }
 ```
 
 ## The basics

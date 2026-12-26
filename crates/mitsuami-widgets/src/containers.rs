@@ -250,9 +250,9 @@ impl Grid {
     }
 }
 
-/// A box around related content, as the platform groups it: an `NSBox`
-/// (its heading inside, at the top), libadwaita's card under a heading,
-/// a Fluent card under a heading on Windows, a `QQC2.GroupBox`. The
+/// A box around related content, as the platform groups it: a card under a
+/// heading as in macOS's System Settings, libadwaita's card under a
+/// heading, a Fluent card under one on Windows, a `QQC2.GroupBox`. The
 /// heading is optional; it names the group to assistive technology.
 ///
 /// Its children are laid out as a column's (`gap`, and any style), inside

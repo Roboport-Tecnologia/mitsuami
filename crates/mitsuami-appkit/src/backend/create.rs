@@ -25,7 +25,7 @@ use crate::surface::SurfaceView;
 use crate::tabs::Tabs;
 
 use super::fonts::font;
-use super::group::group_box;
+use super::group::GroupFrame;
 use super::menus::show_pull_down;
 use super::{Node, State, Widget, key, ns, violation};
 
@@ -102,7 +102,7 @@ impl State {
             }
             WidgetKind::Group => {
                 let host = HostView::new(mtm);
-                let frame = group_box(mtm, NSSize::new(0.0, 0.0));
+                let frame = GroupFrame::new(mtm);
                 frame.setAutoresizingMask(
                     NSAutoresizingMaskOptions::ViewWidthSizable | NSAutoresizingMaskOptions::ViewHeightSizable,
                 );

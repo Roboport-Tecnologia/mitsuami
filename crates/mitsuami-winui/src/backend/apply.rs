@@ -94,12 +94,16 @@ impl State {
                     parts.sidebar_revokers = revokers;
                     parts.sidebar_place = Some(place);
                     parts.sidebar = Some((*child, view.clone()));
-                    // Laid out first at the width the window will have:
-                    // laid out at its old width, `Auto` closed the pane
-                    // (minimal), and one shown again in a shown window
-                    // could stay closed once the window was wide.
+                    // In a window too narrow for icons, laid out first at the
+                    // width the window will have: at its old width, `Auto`
+                    // closed the pane (minimal), and one shown again in a
+                    // shown window could stay closed once the window was
+                    // wide. Only then: forced wider than a window that shows
+                    // icons only, the pane opened with its items left as icons.
                     let size = parts.requested.or(parts.size.get());
-                    if let Some(size) = size {
+                    if let Some(size) = size
+                        && f64::from(size.width) < view.CompactModeThresholdWidth()?
+                    {
                         fe.SetWidth((size.width + crate::sidebar::Sidebar::extra_width(&view, size.width)) as f64)?;
                     }
                     parts.root.cast::<w::IUIElement>()?.UpdateLayout()?;
