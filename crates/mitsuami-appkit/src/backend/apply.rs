@@ -657,6 +657,8 @@ impl State {
                 if view.isHidden() != empty {
                     view.setHidden(empty);
                 }
+                // The backend's own hiding, which `shown` passes over.
+                self.nodes[id].squeezed.set(empty);
                 // A tab view keeps its frame while it has no room: macOS 26's
                 // tab strip (SwiftUI's segmented control) laid its tabs out
                 // for the frame it had then, and came back with them

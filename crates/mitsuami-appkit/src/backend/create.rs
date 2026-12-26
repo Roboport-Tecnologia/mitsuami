@@ -381,6 +381,7 @@ impl State {
                 tab_icons: None,
                 orientation: None,
                 step_unset: false,
+                squeezed: std::cell::Cell::new(false),
                 scroll_axes: ScrollAxes::default(),
                 scroll_bars: true,
                 image: None,

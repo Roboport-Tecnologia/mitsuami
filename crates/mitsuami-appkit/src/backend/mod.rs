@@ -18,7 +18,7 @@ mod selection;
 mod split_button;
 mod windows;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -306,6 +306,9 @@ struct Node {
     /// Number inputs: whether the app cleared the step, which the stepper
     /// can't tell from its default of 1.
     step_unset: bool,
+    /// Hidden by the backend for having no room (see `SetFrame`), which
+    /// isn't the platform not showing it (`shown`).
+    squeezed: Cell<bool>,
     /// Checkboxes: whether the app gave `Mixed`, and the `Checked` the box
     /// shows when it isn't mixed.
     mixed: Option<bool>,
@@ -534,14 +537,28 @@ impl Backend for AppKitBackend {
     }
 
     /// In a window that's visible, neither it nor a view round it hidden
-    /// (a collapsed split view item's, a tab not chosen).
+    /// (a collapsed split view item's, a split's pane, a tab not chosen).
+    /// A node's own view the backend hid for having no room (`squeezed`,
+    /// see `SetFrame`) doesn't count: no other platform hides a node for
+    /// that, and a node with room inside it still shows, as on GTK.
     fn shown(&self, id: NodeId) -> Option<bool> {
         let state = self.state.borrow();
         let view = state.nodes.get(&id)?.widget.view();
+        let squeezed = |view: &NSView| {
+            let by_view = state.by_view.borrow();
+            by_view.get(&key(view)).and_then(|id| state.nodes.get(id)).is_some_and(|node| node.squeezed.get())
+        };
+        let mut at = Some(view.retain());
+        while let Some(current) = at {
+            if current.isHidden() && !squeezed(&current) {
+                return Some(false);
+            }
+            at = unsafe { current.superview() };
+        }
         // Windows kept off screen (`show_windows` off, as in tests) are
         // never visible to AppKit; to the app they're shown.
         let visible = |w: &NSWindow| w.isVisible() || !state.options.show_windows;
-        Some(!view.isHiddenOrHasHiddenAncestor() && view.window().is_some_and(|w| visible(&w)))
+        Some(view.window().is_some_and(|w| visible(&w)))
     }
 
     fn native_state(&self, id: NodeId) -> Option<NativeState> {
