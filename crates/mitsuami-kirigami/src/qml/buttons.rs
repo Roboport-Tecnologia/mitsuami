@@ -145,17 +145,29 @@ QQC2.Button {{
     )
 }
 
+/// Assistive technology's toggle, as the user's. Before Qt 6.11 a button
+/// has no toggle of its own, and Qt sets its `checked` without `toggled`:
+/// the app wouldn't hear of it.
+const A11Y_TOGGLE: &str = r#"
+    Accessible.onToggleAction: {
+        if (typeof accessibleToggleAction === "function") return accessibleToggleAction()
+        toggle()
+        toggled()
+        clicked()
+    }
+"#;
+
 /// A button that stays pressed: a checkable button, whose `toggled` is
 /// the user's.
 pub(crate) fn toggle_button() -> String {
-    button_with("    checkable: true")
+    button_with(&format!("    checkable: true\n{A11Y_TOGGLE}"))
 }
 
 pub(crate) fn checkbox() -> String {
-    format!("QQC2.CheckBox {{ {TEXT_STYLE} {} }}", a11y("text"))
+    format!("QQC2.CheckBox {{ {TEXT_STYLE} {} {A11Y_TOGGLE} }}", a11y("text"))
 }
 
 pub(crate) fn switch() -> String {
     // No caption: the label is the accessible name.
-    format!("QQC2.Switch {{ text: \"\"; {TEXT_STYLE} {} }}", a11y("\"\""))
+    format!("QQC2.Switch {{ text: \"\"; {TEXT_STYLE} {} {A11Y_TOGGLE} }}", a11y("\"\""))
 }
