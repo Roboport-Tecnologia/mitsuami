@@ -595,11 +595,13 @@ pub(super) fn remove_toolbar_item(root: &WindowRoot, id: NodeId, host: QmlObject
 pub(super) fn hide_sidebar(root: &WindowRoot) {
     let Some((_, page)) = root.sidebar.take() else { return };
     page.set_object("mitsuamiContent", None);
+    // Read before: a row that lays out at once has stretched the content
+    // over the sidebar's column by the time it's back.
+    let size = root.size.get();
     root.window.invoke("mitsuamiHideSidebar");
     if let Some(content) = root.window.child("mitsuamiPage") {
         content.set_str("title", &root.window.str("title"));
     }
-    let size = root.size.get();
     if !size.is_empty() {
         root.resize_to(size);
     }
