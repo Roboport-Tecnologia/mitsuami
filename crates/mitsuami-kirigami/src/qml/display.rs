@@ -65,7 +65,6 @@ pub(crate) fn file_icon() -> String {
     format!(
         r#"
 Kirigami.Icon {{
-    property string mitsuamiFile: ""
     property bool mitsuamiThumbnail: false
     // mitsuami's FileLookup: 0 the file on disk, 1 a file's name, 2 a folder.
     property int mitsuamiLookup: 0

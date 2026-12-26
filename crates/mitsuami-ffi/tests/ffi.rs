@@ -2075,7 +2075,7 @@ async fn a_sidebar_shows_its_sections_and_reports_choices(app: TestApp) {
     // Kirigami's sidebar, a page, shows no context menu of its own; the
     // others' come as the sidebar's context menu.
     match app.ui().core().perform(sidebar.id(), &mitsuami::core::A11yAction::ContextMenuItem(9)) {
-        Err(mitsuami::core::ActionError::Unsupported) if cfg!(feature = "kde") && !app.is_headless() => {}
+        Err(mitsuami::core::ActionError::Unsupported) if app.backend_name() == "kirigami" => {}
         result => {
             assert_eq!(result, Ok(()));
             app.settle().await;

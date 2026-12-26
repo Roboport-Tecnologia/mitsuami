@@ -369,6 +369,7 @@ impl State {
                 mixed: None,
                 checked: false,
                 icon_size: false,
+                file: None,
                 icon_only: false,
                 vector_icon: None,
                 tweak: None,

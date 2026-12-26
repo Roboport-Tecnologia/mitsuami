@@ -240,18 +240,20 @@ async fn menu_and_split_button_icons_take_the_colour_they_are_given(app: TestApp
 }
 
 /// A named icon alone takes it too: GTK's menu button shows one in its
-/// own button, not as its child.
+/// own button, not as its child. On Kirigami, one in the text's colour:
+/// KDE's icons keep their other colours, as Breeze's red `edit-delete`.
 #[mitsuami_test::test]
 async fn named_icons_alone_on_menu_and_split_buttons_take_the_colour(app: TestApp) {
+    let icon = || platform! { kde => "bookmarks".to_owned(), _ => trash() };
     app.mount(move || {
         Row::new().align(Align::Start).padding(10).gap(10).children((
             MenuButton::new("Trash")
-                .icon(trash())
+                .icon(icon())
                 .icon_only(true)
                 .icon_color(Color::rgb(255, 0, 0))
                 .menu(MenuItem::new("Empty").on_select(|| {})),
             SplitButton::new("Discard")
-                .icon(trash())
+                .icon(icon())
                 .icon_only(true)
                 .icon_color(Color::rgb(255, 0, 0))
                 .menu(MenuItem::new("Discard all").on_select(|| {})),

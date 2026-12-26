@@ -410,12 +410,14 @@ impl State {
                 node.vector_icon = Some(icon.clone());
             }
             (Prop::File(path), Widget::FileIcon(i)) => {
-                i.set_str("mitsuamiFile", &path.to_string_lossy());
-                load_file_icon(*i);
+                load_file_icon(*i, path);
+                node.file = Some(path.clone());
             }
             (Prop::FileLookup(lookup), Widget::FileIcon(i)) => {
                 i.set_int("mitsuamiLookup", lookup_number(*lookup));
-                load_file_icon(*i);
+                if let Some(path) = &node.file {
+                    load_file_icon(*i, path);
+                }
             }
             (Prop::Thumbnail(on), Widget::FileIcon(i)) => i.set_bool("mitsuamiThumbnail", *on),
             (Prop::IconSize(points), Widget::Icon(i) | Widget::FileIcon(i)) => {
@@ -648,17 +650,19 @@ pub(super) fn lookup_of(number: i32) -> FileLookup {
 /// Shows a file icon's file as its lookup says: from disk off the UI
 /// thread, by name now. Not the last file's icon while this one's type is
 /// found.
-fn load_file_icon(icon: QmlObject) {
-    let path = std::path::PathBuf::from(icon.str("mitsuamiFile"));
-    match lookup_of(icon.int("mitsuamiLookup")) {
+fn load_file_icon(icon: QmlObject, path: &std::path::Path) {
+    let lookup = lookup_of(icon.int("mitsuamiLookup"));
+    // No file has an empty path or one with a NUL: nothing to look up, and
+    // the icon is a file's of no known type.
+    let none = path.as_os_str().is_empty() || path.as_os_str().as_encoded_bytes().contains(&0);
+    match lookup {
+        FileLookup::Folder => icon.file_icon_by_name(path, true),
+        _ if none => icon.file_icon_by_name(std::path::Path::new(""), false),
         FileLookup::Disk => {
             icon.set_str("fallback", "");
             icon.set_str("source", "");
-            if !path.as_os_str().is_empty() {
-                icon.load_file_icon(&path);
-            }
+            icon.load_file_icon(path);
         }
-        FileLookup::FileName => icon.file_icon_by_name(&path, false),
-        FileLookup::Folder => icon.file_icon_by_name(&path, true),
+        FileLookup::FileName => icon.file_icon_by_name(path, false),
     }
 }

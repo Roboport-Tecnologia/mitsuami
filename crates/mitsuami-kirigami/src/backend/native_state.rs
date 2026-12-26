@@ -172,10 +172,7 @@ impl KirigamiBackend {
             Widget::Separator(_) => props.extend(node.orientation.map(Prop::Orientation)),
             Widget::FileIcon(i) => {
                 props.extend(node.a11y_label.clone().map(Prop::Label));
-                let file = i.str("mitsuamiFile");
-                if !file.is_empty() {
-                    props.push(Prop::File(file.into()));
-                }
+                props.extend(node.file.clone().map(Prop::File));
                 props.push(Prop::Thumbnail(i.bool("mitsuamiThumbnail")));
                 props.push(Prop::FileLookup(super::props::lookup_of(i.int("mitsuamiLookup"))));
                 if node.icon_size {

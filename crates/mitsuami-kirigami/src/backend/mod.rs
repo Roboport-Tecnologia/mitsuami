@@ -298,6 +298,9 @@ struct Node {
     /// The app's own icon, if the app set one (`None` inside: unset),
     /// which the widget only has as a file.
     vector_icon: Option<Option<mitsuami_core::VectorIcon>>,
+    /// A file icon's path: QML's strings hold no NUL, nor bytes that
+    /// aren't UTF-8.
+    file: Option<std::path::PathBuf>,
     /// The app's raw settings, run after every other prop.
     tweak: Option<Opaque>,
     scroll_axes: Option<ScrollAxes>,
