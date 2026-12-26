@@ -107,8 +107,12 @@ impl Core {
 
     /// The part of a node that can be seen: its window frame, clipped by
     /// every enclosing scroll view's viewport and by the window (or, in the toolbar,
-    /// by its toolbar item; the sidebar, by itself). `None` if nothing is.
+    /// by its toolbar item; the sidebar, by itself). `None` if nothing is,
+    /// as on a tab view's page not chosen, whose nodes keep their frames.
     pub fn visible_rect(&self, id: NodeId) -> Option<Rect> {
+        if self.inner.borrow().hides(id) {
+            return None;
+        }
         let window = self.window_of(id)?;
         let size = self.window_size(window)?;
         let mut visible = self.window_frame(id)?;

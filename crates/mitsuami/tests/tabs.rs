@@ -68,6 +68,45 @@ async fn it_reads_as_its_tabs_then_the_page_shown(app: TestApp) {
     app.expect(by_text("Advanced settings")).not_to_exist().await;
 }
 
+/// What's on a page not chosen keeps its frame, and shows nowhere.
+#[mitsuami_test::test]
+async fn nothing_shows_of_a_page_not_chosen(app: TestApp) {
+    let page = signal(Page::Network);
+    app.mount(move || {
+        Tabs::new(page).children((
+            Tab::new("General", Page::General).child(Text::new("General settings")),
+            Tab::new("Network", Page::Network).child(Checkbox::new("Proxy")),
+        ))
+    });
+    let proxy = app.get_by_role(Role::Checkbox, "Proxy").id();
+    let shows = || app.ui().visible_rect(proxy).is_some_and(|r| !r.size.is_empty());
+    assert!(shows());
+    page.set(Page::General);
+    app.settle().await;
+    assert!(!shows(), "{:?}", app.ui().visible_rect(proxy));
+    page.set(Page::Network);
+    app.settle().await;
+    assert!(shows());
+}
+
+/// On Kirigami the arrow keys go along the navigation tabs, as in any tab
+/// strip: Kirigami's own bar leaves them, so the backend takes them.
+#[mitsuami_test::test]
+async fn kirigamis_navigation_tabs_take_the_arrow_keys(app: TestApp) {
+    if app.backend_name() != "kirigami" {
+        return;
+    }
+    let page = signal(Page::General);
+    app.mount(move || settings(page).test_id("tabs"));
+    let strip = app.get(by_test_id("tabs"));
+    strip.press(Key::Right).await;
+    assert_eq!(page.get_untracked(), Page::Network);
+    strip.press(Key::Right).await;
+    assert_eq!(page.get_untracked(), Page::Advanced);
+    strip.press(Key::Left).await;
+    assert_eq!(page.get_untracked(), Page::Network);
+}
+
 #[mitsuami_test::test]
 async fn picking_a_tab_shows_its_page(app: TestApp) {
     let page = signal(Page::General);

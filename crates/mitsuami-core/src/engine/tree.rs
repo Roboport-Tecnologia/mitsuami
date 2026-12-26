@@ -410,8 +410,6 @@ impl Inner {
         self.nodes[&id].parent.is_some_and(|p| self.nodes[&p].kind == WidgetKind::Tabs)
     }
 
-    /// Whether a node is a page of a `Tabs` that isn't shown: every other
-    /// page than the chosen one.
     /// Whether the core hides a node, or one round it: a hidden style, or
     /// a tab view's page not chosen. Neither the user nor assistive
     /// technology reaches it (it's out of the accessibility tree), so the
@@ -429,6 +427,8 @@ impl Inner {
         false
     }
 
+    /// Whether a node is a page of a `Tabs` that isn't shown: every other
+    /// page than the chosen one.
     pub(super) fn is_hidden_page(&self, id: NodeId) -> bool {
         let Some(tabs) = self.nodes[&id].parent.filter(|p| self.nodes[p].kind == WidgetKind::Tabs) else {
             return false;

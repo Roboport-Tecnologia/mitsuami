@@ -270,7 +270,7 @@ pub unsafe extern "C" fn mimiGetScrollOffset(node: MimiNode, offset: *mut MimiOf
 
 /// The part of a node that shows, in its window's coordinates: its frame
 /// clipped by every scroll view around it and by the window. An empty
-/// rectangle if none of it shows.
+/// rectangle if none of it shows, as on a tab view's page not chosen.
 ///
 /// # Safety
 /// `rect` is valid for a write.

@@ -381,8 +381,10 @@ pub unsafe extern "C" fn mimiSetLayout(node: MimiNode, layoutInfo: *const MimiLa
     })
 }
 
-/// Where a node was laid out, in points from its window's content's top
-/// left, as of the last layout (the end of the last turn).
+/// Where a node was laid out, in points from its parent's top left (in a
+/// scroll view, its content's; in a tab view, its page's), as of the last
+/// layout (the end of the last turn). `mimiGetVisibleRect` says where it
+/// shows in its window.
 ///
 /// # Safety
 /// `frame` is valid for a write.
