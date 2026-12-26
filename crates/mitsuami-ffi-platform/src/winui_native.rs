@@ -279,6 +279,7 @@ pub unsafe extern "C" fn mimiSetWinUiPropertyROP(
                 r#"<Style xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:t="using:{namespace}" TargetType="t:{ty}">{setters}</Style>"#
             )
         };
+        let value_text = &value;
         let setter = (|| -> mitsuami::winui::windows_core::Result<w::Setter> {
             let style: w::Style = w::XamlReader::Load(&style(&setter(&name, &value)))?.cast()?;
             style.Setters()?.cast::<IVector<w::SetterBase>>()?.GetAt(0)?.cast()
@@ -289,20 +290,43 @@ pub unsafe extern "C" fn mimiSetWinUiPropertyROP(
             return themed::wear(&object, &property, &name, Some(&value), &style);
         }
         let set = (|| {
+            let object = object.cast::<w::DependencyObject>()?;
             // `{x:Null}`'s value is null, which windows-rs reads as an error
             // that succeeded.
-            let value = match setter.Value() {
+            let mut value = match setter.Value() {
                 Ok(value) => Some(value),
                 Err(e) if e.code().is_ok() => None,
                 Err(e) => return Err(e),
             };
-            object.cast::<w::DependencyObject>()?.SetValue(&property, value.as_ref())
+            // A control's own choice (a `NumberBoxSpinButtonPlacementMode`):
+            // the setter keeps its text, for a style to convert as it's
+            // applied. Set as text the control refuses it, but has it all the
+            // same, and then can't read its own property. An element made in
+            // markup has it converted.
+            if value.as_ref().is_some_and(|v| boxed(v) == Some(true))
+                && object.GetValue(&property).is_ok_and(|now| boxed(&now) == Some(false))
+            {
+                let made = w::XamlReader::Load(&format!(
+                    r#"<t:{ty} xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:t="using:{namespace}" {}="{}"/>"#,
+                    attribute(&name),
+                    attribute(value_text)
+                ))?;
+                value = Some(made.cast::<w::DependencyObject>()?.GetValue(&property)?);
+            }
+            object.SetValue(&property, value.as_ref())
         })();
         set.map_err(|e| xaml_error("name and value", e))?;
         // A value of its own: the property's theme resource, if it had one,
         // goes from the element's style.
         themed::wear(&object, &property, &name, None, &style)
     })
+}
+
+/// Whether a boxed value (a number, a choice, a string) is a string; `None`
+/// for an object.
+fn boxed(value: &mitsuami::winui::windows_core::IInspectable) -> Option<bool> {
+    let class = value.GetRuntimeClassName().ok()?.to_string_lossy();
+    Some(class.strip_prefix("Windows.Foundation.IReference`1<")? == "String>")
 }
 
 /// A setter for a style's markup.
