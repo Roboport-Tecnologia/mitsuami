@@ -383,17 +383,11 @@ Item {{
         onCountChanged: mitsuamiTabs.mitsuamiShow()
         // Focused, the bar's selected tab takes it, as Tab focuses it.
         onActiveFocusChanged: if (activeFocus && tabGroup.checkedButton) tabGroup.checkedButton.forceActiveFocus(focusReason)
-        // Kirigami's own, with the arrow keys.
-        delegate: Kirigami.NavigationTabButton {{
-            required property QtObject modelData
-            parent: mitsuamiNavBar.contentItem
-            action: modelData
-            Layout.minimumWidth: mitsuamiNavBar.buttonWidth
-            Layout.maximumWidth: mitsuamiNavBar.buttonWidth
-            Layout.fillHeight: true
-            Keys.onLeftPressed: mitsuamiTabs.mitsuamiStep(mirrored ? 1 : -1)
-            Keys.onRightPressed: mitsuamiTabs.mitsuamiStep(mirrored ? -1 : 1)
-        }}
+        // The arrow keys its buttons leave. Not on a `delegate` of ours: the
+        // bar has that property from Kirigami 6.24, and QML that names one
+        // it doesn't have fails to load, the whole tab view with it.
+        Keys.onLeftPressed: mitsuamiTabs.mitsuamiStep(mirrored ? 1 : -1)
+        Keys.onRightPressed: mitsuamiTabs.mitsuamiStep(mirrored ? -1 : 1)
     }}
     Item {{
         id: mitsuamiPages

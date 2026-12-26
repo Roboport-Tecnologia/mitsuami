@@ -1615,9 +1615,12 @@ void mq_click(QObject* window, double x, double y) {
   QPointF local(x, y), global = quick->mapToGlobal(local);
   QMouseEvent press(QEvent::MouseButtonPress, local, global, Qt::LeftButton,
                     Qt::LeftButton, Qt::NoModifier);
+  QCoreApplication::sendEvent(quick, &press);
+  // Made once the press is over: the pointer's state is its device's, which
+  // making an event changes. Made before, the item that took the press never
+  // got the release on Qt before 6.11.
   QMouseEvent release(QEvent::MouseButtonRelease, local, global, Qt::LeftButton,
                       Qt::NoButton, Qt::NoModifier);
-  QCoreApplication::sendEvent(quick, &press);
   QCoreApplication::sendEvent(quick, &release);
 }
 
