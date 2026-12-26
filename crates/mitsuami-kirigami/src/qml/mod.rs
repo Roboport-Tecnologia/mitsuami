@@ -22,13 +22,16 @@ pub(crate) fn text_style(style: TextStyle) -> i32 {
 /// Kirigami's type scale: titles are `Kirigami.Heading` sizes (levels 1, 2
 /// and 3: 1.35, 1.2 and 1.15 × the default font), captions the small font,
 /// monospace the fixed-width one. KDE has no callout size. Without Plasma's
-/// platform theme the small font can be the larger one; captions are then
-/// 0.8 × the default, Plasma's ratio (8 and 10 pt).
+/// platform theme the small font can be the larger one, any the system
+/// has; captions are then the default font at 0.8 × its size, Plasma's
+/// ratio (8 and 10 pt). `mitsuamiFixedSize` (the shim's) is monospace's
+/// size where the platform theme's isn't the desktop's, or 0.
 const TEXT_STYLE: &str = r#"
     property int mitsuamiTextStyle: 0
     font.family: mitsuamiTextStyle === 6 ? Kirigami.Theme.fixedWidthFont.family
-        : mitsuamiTextStyle === 5 ? Kirigami.Theme.smallFont.family : Kirigami.Theme.defaultFont.family
-    font.pointSize: mitsuamiTextStyle === 6 ? Kirigami.Theme.fixedWidthFont.pointSize
+        : mitsuamiTextStyle === 5 && Kirigami.Theme.smallFont.pointSize < Kirigami.Theme.defaultFont.pointSize
+            ? Kirigami.Theme.smallFont.family : Kirigami.Theme.defaultFont.family
+    font.pointSize: mitsuamiTextStyle === 6 ? (mitsuamiFixedSize || Kirigami.Theme.fixedWidthFont.pointSize)
         : mitsuamiTextStyle === 5 ? (Kirigami.Theme.smallFont.pointSize < Kirigami.Theme.defaultFont.pointSize
             ? Kirigami.Theme.smallFont.pointSize : Kirigami.Theme.defaultFont.pointSize * 0.8)
         : Kirigami.Theme.defaultFont.pointSize * [1, 1.35, 1.2, 1.15, 1, 1, 1][mitsuamiTextStyle]
@@ -186,7 +189,9 @@ pub(crate) fn theme() -> String {
 QtObject {
     property font defaultFont: Kirigami.Theme.defaultFont
     property font smallFont: Kirigami.Theme.smallFont
-    property font fixedWidthFont: Kirigami.Theme.fixedWidthFont
+    property font fixedWidthFont: mitsuamiFixedSize
+        ? Qt.font({ family: Kirigami.Theme.fixedWidthFont.family, pointSize: mitsuamiFixedSize })
+        : Kirigami.Theme.fixedWidthFont
     property real smallSpacing: Kirigami.Units.smallSpacing
     property real mediumSpacing: Kirigami.Units.mediumSpacing
     property real largeSpacing: Kirigami.Units.largeSpacing

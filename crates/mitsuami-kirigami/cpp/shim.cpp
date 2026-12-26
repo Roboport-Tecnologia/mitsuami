@@ -922,6 +922,11 @@ static void init_kde_icons() {
   if (init) init();
 }
 
+// Monospace text's size in points where the platform theme's isn't the
+// desktop's, or 0: the GNOME theme's is Qt's own 9, the GTK 3 theme's the
+// desktop font's. QML reads it as `mitsuamiFixedSize`.
+static double g_fixed_size = 0;
+
 static void use_gnome_font(const QString& font) {
   auto sym = [](const char* name) { return dlsym(RTLD_DEFAULT, name); };
   // "Cantarell 11", "Noto Sans Bold 10": Pango's syntax, read by Pango.
@@ -946,6 +951,7 @@ static void use_gnome_font(const QString& font) {
     qfont.setPointSizeF(size(description) / 1024.0);
     qfont.setWeight(static_cast<QFont::Weight>(weight(description)));
     QGuiApplication::setFont(qfont);
+    g_fixed_size = qfont.pointSizeF();
   }
   free_description(description);
 }
@@ -1001,6 +1007,8 @@ void mq_init(mq_callback callback) {
   // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks)
   g_main_thread = QThread::currentThread();
   g_engine = new QQmlEngine();
+  g_engine->rootContext()->setContextProperty("mitsuamiFixedSize",
+                                              g_fixed_size);
   g_pixels = new PixelsProvider();
   g_engine->addImageProvider(QStringLiteral("mitsuami"), g_pixels);
   (void)&g_exit_sentinel;
@@ -1150,6 +1158,8 @@ void mq_set_app_font(const char* family, double point_size) {
   QFont font(QString::fromUtf8(family));
   font.setPointSizeF(point_size);
   QGuiApplication::setFont(font);
+  // The tests' font: whatever the desktop's was, the theme's monospace.
+  g_engine->rootContext()->setContextProperty("mitsuamiFixedSize", 0.0);
 }
 
 // The application palette from a color scheme, as KColorScheme's

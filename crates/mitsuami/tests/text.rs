@@ -58,6 +58,27 @@ async fn monospace_text_goes_back_to_the_body_font(app: TestApp) {
     assert_eq!(width("text"), body, "the body font didn't come back");
 }
 
+/// Without Plasma's platform theme, as in the tests, Qt's small font is any
+/// the system has: captions on Kirigami are the body's font, smaller.
+#[mitsuami_test::test]
+async fn kirigami_captions_are_the_bodys_font(app: TestApp) {
+    if app.backend_name() != "kirigami" {
+        return;
+    }
+    const TEXT: &str = "Quick brown foxes jump over the lazy dogs by the river";
+    app.mount(|| {
+        Column::new().align(Align::Start).children((
+            Text::new(TEXT).test_id("body"),
+            Text::new(TEXT).text_style(TextStyle::Caption).test_id("caption"),
+        ))
+    });
+    let width = |id: &str| app.get_by_test_id(id).frame().width();
+    let ratio = width("caption") / width("body");
+    // 0.8 of its size, and a little wider than that as hinting has it; in
+    // the font database's first font (DejaVu Sans) it was 0.91.
+    assert!((0.75..0.88).contains(&ratio), "a caption is {ratio} as wide as the body");
+}
+
 /// Text within the limit is as high as without one.
 #[mitsuami_test::test]
 async fn text_within_the_limit_keeps_its_height(app: TestApp) {
