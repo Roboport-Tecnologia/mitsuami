@@ -21,6 +21,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFont>
+#include <QFontDatabase>
 #include <QFontInfo>
 #include <QHash>
 #include <QIcon>
@@ -1009,6 +1010,9 @@ void mq_init(mq_callback callback) {
   g_engine = new QQmlEngine();
   g_engine->rootContext()->setContextProperty("mitsuamiFixedSize",
                                               g_fixed_size);
+  // What Kirigami's theme gives as `fixedWidthFont`, from 6.14.
+  g_engine->rootContext()->setContextProperty(
+      "mitsuamiFixedFont", QFontDatabase::systemFont(QFontDatabase::FixedFont));
   g_pixels = new PixelsProvider();
   g_engine->addImageProvider(QStringLiteral("mitsuami"), g_pixels);
   (void)&g_exit_sentinel;

@@ -583,9 +583,11 @@ impl State {
         if let Prop::SidebarShown(_) = prop
             && let Some(Widget::Window { root }) = node.parent.and_then(|p| self.nodes.get(&p)).map(|p| &p.widget)
         {
+            // Read before: a row that lays out at once has stretched the
+            // content over the column by the time it's back.
+            let size = root.size.get();
             root.window.invoke("mitsuamiApplySidebarShown");
             root.sidebar_moved.set(true);
-            let size = root.size.get();
             if !size.is_empty() {
                 root.resize_to(size);
             }

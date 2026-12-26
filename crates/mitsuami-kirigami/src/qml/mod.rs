@@ -26,12 +26,14 @@ pub(crate) fn text_style(style: TextStyle) -> i32 {
 /// has; captions are then the default font at 0.8 × its size, Plasma's
 /// ratio (8 and 10 pt). `mitsuamiFixedSize` (the shim's) is monospace's
 /// size where the platform theme's isn't the desktop's, or 0.
+/// `mitsuamiFixedFont` (the shim's) is the system's fixed-width font, which
+/// Kirigami's theme has from 6.14.
 const TEXT_STYLE: &str = r#"
     property int mitsuamiTextStyle: 0
-    font.family: mitsuamiTextStyle === 6 ? Kirigami.Theme.fixedWidthFont.family
+    font.family: mitsuamiTextStyle === 6 ? (Kirigami.Theme.fixedWidthFont ?? mitsuamiFixedFont).family
         : mitsuamiTextStyle === 5 && Kirigami.Theme.smallFont.pointSize < Kirigami.Theme.defaultFont.pointSize
             ? Kirigami.Theme.smallFont.family : Kirigami.Theme.defaultFont.family
-    font.pointSize: mitsuamiTextStyle === 6 ? (mitsuamiFixedSize || Kirigami.Theme.fixedWidthFont.pointSize)
+    font.pointSize: mitsuamiTextStyle === 6 ? (mitsuamiFixedSize || (Kirigami.Theme.fixedWidthFont ?? mitsuamiFixedFont).pointSize)
         : mitsuamiTextStyle === 5 ? (Kirigami.Theme.smallFont.pointSize < Kirigami.Theme.defaultFont.pointSize
             ? Kirigami.Theme.smallFont.pointSize : Kirigami.Theme.defaultFont.pointSize * 0.8)
         : Kirigami.Theme.defaultFont.pointSize * [1, 1.35, 1.2, 1.15, 1, 1, 1][mitsuamiTextStyle]
@@ -190,8 +192,8 @@ QtObject {
     property font defaultFont: Kirigami.Theme.defaultFont
     property font smallFont: Kirigami.Theme.smallFont
     property font fixedWidthFont: mitsuamiFixedSize
-        ? Qt.font({ family: Kirigami.Theme.fixedWidthFont.family, pointSize: mitsuamiFixedSize })
-        : Kirigami.Theme.fixedWidthFont
+        ? Qt.font({ family: (Kirigami.Theme.fixedWidthFont ?? mitsuamiFixedFont).family, pointSize: mitsuamiFixedSize })
+        : (Kirigami.Theme.fixedWidthFont ?? mitsuamiFixedFont)
     property real smallSpacing: Kirigami.Units.smallSpacing
     property real mediumSpacing: Kirigami.Units.mediumSpacing
     property real largeSpacing: Kirigami.Units.largeSpacing

@@ -103,6 +103,7 @@ impl State {
                     page.set_str("title", &root.window.str("title"));
                     page.set_object("mitsuamiContent", Some(content));
                     root.window.set_object("mitsuamiSidebar", Some(page));
+                    let size = root.size.get();
                     root.window.invoke("mitsuamiShowSidebar");
                     root.sidebar_moved.set(true);
                     root.sidebar.set(Some((*child, page)));
@@ -111,7 +112,6 @@ impl State {
                     self.run_tweak(*child);
                     // The content keeps its size: the window grows by the
                     // sidebar's column.
-                    let size = root.size.get();
                     if !size.is_empty() {
                         root.resize_to(size);
                     }

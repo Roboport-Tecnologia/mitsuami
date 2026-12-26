@@ -123,24 +123,34 @@ Kirigami.ApplicationWindow {
     }
     function mitsuamiAddSidebar() {
         // `insertPage` pops the pages from its position on first, which
-        // would take the content's: pushed after it, then moved ahead.
+        // would take the content's: pushed after it, then moved ahead. A
+        // push pops what's after the current page, so there has to be one.
+        if (pageStack.currentIndex < 0) pageStack.currentIndex = pageStack.depth - 1
         pageStack.push(mitsuamiSidebar)
         pageStack.movePage(pageStack.depth - 1, 0)
-        pageStack.currentIndex = pageStack.wideMode ? 1 : 0
+        // As `wideMode` has it, once the row has a width: before Kirigami
+        // 6.14 it's laid out after its window's first sidebar.
+        const width = pageStack.width || mitsuamiWindow.width
+        pageStack.currentIndex = width >= pageStack.defaultColumnWidth * 2 ? 1 : 0
         mitsuamiSidebarIn = true
+    }
+    function mitsuamiTakeSidebar() {
+        // The content's page stays current: Kirigami leaves none, or none it
+        // can push after, where the page it removes was.
+        pageStack.currentIndex = pageStack.depth - 1
+        pageStack.removePage(mitsuamiSidebar)
+        mitsuamiSidebarIn = false
     }
     function mitsuamiApplySidebarShown() {
         if (!mitsuamiSidebar || mitsuamiSidebar.mitsuamiShown === mitsuamiSidebarIn) return
         if (mitsuamiSidebar.mitsuamiShown) {
             mitsuamiAddSidebar()
         } else {
-            pageStack.removePage(mitsuamiSidebar)
-            mitsuamiSidebarIn = false
+            mitsuamiTakeSidebar()
         }
     }
     function mitsuamiHideSidebar() {
-        if (mitsuamiSidebarIn) pageStack.removePage(mitsuamiSidebar)
-        mitsuamiSidebarIn = false
+        if (mitsuamiSidebarIn) mitsuamiTakeSidebar()
         mitsuamiSidebar = null
     }
     // Kirigami's page row goes back and forward with Alt+Left and Alt+Right
