@@ -63,6 +63,23 @@ fn assert_fits(size: SurfaceSize, frame: Rect) {
     }
 }
 
+/// The window's own content, as a game's or a video's is, with no box
+/// around it.
+#[mitsuami_test::test]
+async fn a_surface_with_no_box_around_it_reports_its_size(app: TestApp) {
+    let seen = Rc::new(RefCell::new(Vec::new()));
+    let s = seen.clone();
+    app.mount(move || surface(&s).grow(1.0));
+    app.settle().await;
+    assert_fits(last_size(&seen).expect("the window's content has a size"), app.get(screen()).frame());
+
+    app.resize(400.0, 300.0).await;
+    let frame = app.get(screen()).frame();
+    assert!(frame.width() > 0.0 && frame.height() > 0.0, "{frame:?}");
+    assert_fits(last_size(&seen).unwrap(), frame);
+    assert_eq!(handle(&seen).size(), last_size(&seen).unwrap());
+}
+
 #[mitsuami_test::test]
 async fn reports_the_surface_then_its_size(app: TestApp) {
     let seen = Rc::new(RefCell::new(Vec::new()));

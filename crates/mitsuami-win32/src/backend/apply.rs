@@ -540,6 +540,10 @@ impl State {
         if node.kind == WidgetKind::Window {
             return;
         }
+        // A log at its end stays there as it gets its size.
+        let follow = node.kind == WidgetKind::TextArea
+            && find_prop!(node.props, FollowsEnd) == Some(true)
+            && fields::at_end(node.hwnd);
         // A window's toolbar item (only its size is the core's) and content
         // (past the chrome); its sidebar the window places.
         if let Some(parent) = node.parent
@@ -554,7 +558,10 @@ impl State {
                     crate::chrome::size_item(&self.shared, parent, id, frame.width(), frame.height())
                 }
                 WidgetKind::Sidebar => {}
-                _ => crate::chrome::place_content(&self.shared, parent, id, crate::list::outer(hwnd), frame),
+                _ => {
+                    crate::chrome::place_content(&self.shared, parent, id, crate::list::outer(hwnd), frame);
+                    self.placed(id, follow);
+                }
             }
             return;
         }
@@ -582,10 +589,6 @@ impl State {
         }
         let node = &self.nodes[&id];
         let r = pixel_rect(node.frame, scale(node.hwnd));
-        // A log at its end stays there as it gets its size.
-        let follow = node.kind == WidgetKind::TextArea
-            && find_prop!(node.props, FollowsEnd) == Some(true)
-            && fields::at_end(node.hwnd);
         // A label resized paints only what the new size uncovered, and its
         // text wraps anew: it's painted whole, or old lines stay under the
         // new ones. A group's box likewise, its frame where its edges were.
@@ -601,6 +604,14 @@ impl State {
                 (w::SWP_NOZORDER | w::SWP_NOACTIVATE) as u32 | whole,
             )
         };
+        self.placed(id, follow);
+    }
+
+    /// What follows a node's window getting its size, wherever it is: a
+    /// window's content too.
+    fn placed(&self, id: NodeId, follow: bool) {
+        let node = &self.nodes[&id];
+        let r = pixel_rect(node.frame, scale(node.hwnd));
         if node.kind == WidgetKind::NumberInput {
             self.place_number(id, r.right - r.left, r.bottom - r.top);
         }
