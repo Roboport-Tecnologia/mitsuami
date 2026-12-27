@@ -24,13 +24,15 @@ jobs:
             exit 1
           fi
 
-  # Build and headless tests on every OS. The native suites don't gate
-  # releases yet.
+  # Build and headless tests on Linux and Windows. The native suites, and
+  # macOS, ran on the commit before it was tagged (CLAUDE.md, Releasing): a
+  # release doesn't wait for a Mac, which GitHub may have none of.
   test:
     needs: version
     uses: ./.github/workflows/test.yml
     with:
       headless_only: true
+      skip_macos: true
 
   # A `+ghfix` tag only fixes the GitHub release of a version whose crates
   # are already on crates.io, which can't take them again.
@@ -56,26 +58,58 @@ jobs:
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
 
-  # The showcase, every example in one window, and the Files example, for
-  # macOS and Windows. The showcase is a crate of its own, outside the
-  # workspace (it has the GPU surface example, which needs wgpu), so it
-  # builds with `--manifest-path`.
-  apps:
-    name: Build the apps (${{ matrix.name }})
+  # The showcase, every example in one window, and the Files example. The
+  # showcase is a crate of its own, outside the workspace (it has the GPU
+  # surface example, which needs wgpu), so it builds with `--manifest-path`.
+  windows:
+    name: Build for Windows
     needs: test
-    strategy:
-      matrix:
-        include:
-          - { name: macos-universal, os: macos-26 }
-          - { name: windows-x86_64, os: windows-2025 }
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-2025
     defaults:
       run:
         shell: bash
     env:
       # No version in the files' names, so the newest release's are always at
       # releases/latest/download/<name> (the site links them there).
-      SUFFIX: ${{ matrix.name }}
+      SUFFIX: windows-x86_64
+      SHOWCASE: examples/showcase/Cargo.toml
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install the toolchain from rust-toolchain.toml
+        run: rustup toolchain install
+
+      - name: Build and package
+        run: |
+          cargo build --release --manifest-path "$SHOWCASE"
+          cargo build --release -p mitsuami --example files
+          for app in showcase files; do
+            mkdir "mitsuami-$app-$SUFFIX"
+          done
+          cp examples/showcase/target/release/showcase.exe "mitsuami-showcase-$SUFFIX/"
+          cp target/release/examples/files.exe "mitsuami-files-$SUFFIX/"
+          for app in showcase files; do
+            7z a "mitsuami-$app-$SUFFIX.zip" "mitsuami-$app-$SUFFIX"
+          done
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: apps-windows
+          path: "*.zip"
+
+  # The same for macOS. The release doesn't wait for it: if it fails, or no
+  # Mac is free, "Re-run failed jobs" on the run builds it later, and
+  # `macos-release` adds it to the release.
+  macos:
+    name: Build for macOS
+    needs: test
+    runs-on: macos-26
+    defaults:
+      run:
+        shell: bash
+    env:
+      # No version in the names, as for Windows.
+      SUFFIX: macos-universal
       SHOWCASE: examples/showcase/Cargo.toml
       # The backend's floor (README), for the Intel half too.
       MACOSX_DEPLOYMENT_TARGET: "11.0"
@@ -88,8 +122,7 @@ jobs:
       # The Developer ID certificate goes in a keychain of its own, and the
       # App Store Connect API key in a file, for macos-app.sh to sign and
       # notarize with.
-      - name: Set up signing and notarization (macOS)
-        if: runner.os == 'macOS'
+      - name: Set up signing and notarization
         env:
           CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
           CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
@@ -122,8 +155,7 @@ jobs:
 
       # One binary for Apple silicon and Intel Macs, in an app bundle in a
       # disk image, both signed and notarized.
-      - name: Build and package (macOS)
-        if: runner.os == 'macOS'
+      - name: Build and package
         env:
           MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
           MACOS_NOTARY_ISSUER: ${{ secrets.MACOS_NOTARY_ISSUER }}
@@ -144,26 +176,11 @@ jobs:
           .github/scripts/macos-app.sh universal/files br.com.roboport.mitsuami.Files \
             "$version" "mitsuami-files-$SUFFIX.dmg"
 
-      - name: Build and package (Windows)
-        if: runner.os == 'Windows'
-        run: |
-          cargo build --release --manifest-path "$SHOWCASE"
-          cargo build --release -p mitsuami --example files
-          for app in showcase files; do
-            mkdir "mitsuami-$app-$SUFFIX"
-          done
-          cp examples/showcase/target/release/showcase.exe "mitsuami-showcase-$SUFFIX/"
-          cp target/release/examples/files.exe "mitsuami-files-$SUFFIX/"
-          for app in showcase files; do
-            7z a "mitsuami-$app-$SUFFIX.zip" "mitsuami-$app-$SUFFIX"
-          done
-
       - uses: actions/upload-artifact@v5
         with:
-          name: apps-${{ matrix.name }}
-          path: |
-            *.dmg
-            *.zip
+          name: macos
+          path: "*.dmg"
+          overwrite: true
 
   # The showcase and the Files example for Linux, on GTK and on Qt Quick
   # and Kirigami (the `kde` feature, without GTK): as AppImages, which
@@ -244,16 +261,19 @@ jobs:
 
       - uses: actions/upload-artifact@v5
         with:
-          name: linux-${{ matrix.toolkit }}
+          name: apps-linux-${{ matrix.toolkit }}
           path: |
             *.AppImage
             *.tar.gz
 
   release:
     name: Create the GitHub release
-    needs: [publish, apps, appimage]
-    # Also when a `+ghfix` tag skipped the publish.
-    if: ${{ !failure() && !cancelled() }}
+    needs: [publish, windows, appimage]
+    # Each by its result: a `+ghfix` tag skips the publish, and without a
+    # check here a job skipped because the tests failed would do too.
+    if: >-
+      ${{ !cancelled() && needs.windows.result == 'success' && needs.appimage.result == 'success'
+      && (needs.publish.result == 'success' || contains(github.ref_name, '+ghfix')) }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -265,6 +285,7 @@ jobs:
 
       - uses: actions/download-artifact@v5
         with:
+          pattern: apps-*
           path: dist
           merge-multiple: true
 
@@ -276,5 +297,25 @@ jobs:
           if [ -f "$own" ]; then cat "$own" >> notes.md; fi
           gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
             --title "$GITHUB_REF_NAME" --notes-file notes.md --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  # Adds the macOS apps once there's a release and they're built, in the
+  # first run or a later one.
+  macos-release:
+    name: Add the macOS apps to the release
+    needs: [release, macos]
+    if: ${{ !cancelled() && needs.release.result == 'success' && needs.macos.result == 'success' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: macos
+          path: dist
+
+      - name: Add the apps
+        run: gh release upload "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --clobber
         env:
           GH_TOKEN: ${{ github.token }}
