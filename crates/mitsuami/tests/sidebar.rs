@@ -624,13 +624,13 @@ async fn enter_activates_the_chosen_item(app: TestApp) {
 }
 
 /// In a window too narrow for the sidebar beside the content, Kirigami's
-/// page row folds the sidebar away: Enter at it is refused as not shown,
-/// not as a key it doesn't take (pymitsuami's, at 300 points). GTK's
-/// collapsed split view shows the sidebar's page instead, which takes it.
-/// AppKit's and WinUI's sidebars don't take Return (above).
+/// page row and WinUI's navigation view fold the sidebar away: Enter at it
+/// is refused as not shown, not as a key it doesn't take (pymitsuami's, at
+/// 300 points). GTK's collapsed split view shows the sidebar's page
+/// instead, which takes it. AppKit's sidebars don't take Return (above).
 #[mitsuami_test::test]
 async fn a_key_at_a_folded_sidebar_is_refused_as_not_shown(app: TestApp) {
-    if matches!(app.backend_name(), "appkit" | "winui" | "win32") {
+    if matches!(app.backend_name(), "appkit" | "win32") {
         return;
     }
     let (names, chosen, log) = (signal(vec!["Alpha", "Beta"]), signal(Some("Beta")), Rc::new(RefCell::new(Vec::new())));
@@ -640,7 +640,7 @@ async fn a_key_at_a_folded_sidebar_is_refused_as_not_shown(app: TestApp) {
 
     let id = sidebar(&app).expect("a sidebar");
     let pressed = app.ui().core().synthesize(id, &mitsuami::core::backend::SyntheticInput::Key(Key::Enter));
-    if app.backend_name() == "kirigami" {
+    if matches!(app.backend_name(), "kirigami" | "winui") {
         assert_eq!(pressed, Err(mitsuami::core::ActionError::NotShown));
         assert!(log.borrow().is_empty());
     } else {

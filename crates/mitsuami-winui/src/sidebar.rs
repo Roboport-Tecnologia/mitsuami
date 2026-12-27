@@ -271,6 +271,12 @@ impl Sidebar {
         Ok(true)
     }
 
+    /// Whether the pane is out of sight: a narrow window's (`Minimal`), or a
+    /// closed one hidden whole, until its button opens it.
+    pub(crate) fn folded(&self) -> bool {
+        Self::pane_width(&self.view) == 0.0 && !self.view.IsPaneOpen().unwrap_or(false)
+    }
+
     /// Where the pane is in the view: open, icons only, or closed.
     pub(crate) fn pane_width(view: &w::NavigationView) -> f32 {
         if !view.cast::<w::INavigationView2>().and_then(|v| v.IsPaneVisible()).unwrap_or(true) {

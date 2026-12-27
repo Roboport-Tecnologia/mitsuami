@@ -970,10 +970,17 @@ impl Backend for WinUiBackend {
 
     /// Loaded, and neither it nor an element round it collapsed (a page of
     /// `Tabs` not chosen, a `Split`'s hidden pane), as the GPU surface's
-    /// child window checks.
+    /// child window checks; nor a sidebar whose pane is folded away.
     fn shown(&self, id: NodeId) -> Option<bool> {
         let state = self.state.borrow();
-        let element = state.nodes.get(&id)?.control();
+        let node = state.nodes.get(&id)?;
+        // Its view is the whole window's: only the pane is the sidebar.
+        if let Widget::Sidebar(sidebar) = &node.widget
+            && sidebar.folded()
+        {
+            return Some(false);
+        }
+        let element = node.control();
         let loaded = element.cast::<w::IFrameworkElement>().and_then(|e| e.IsLoaded()).unwrap_or(false);
         let mut current: Option<w::DependencyObject> = element.cast().ok();
         while let Some(object) = current {
