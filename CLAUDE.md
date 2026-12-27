@@ -177,9 +177,13 @@ WinUI bindings are generated: add types and members to
    the maintainer to review in `cargo mitsuami visual review`, commit what
    they accept, and run CI again.
 5. `git tag vX.Y.Z && git push origin vX.Y.Z`. `release.yml` checks
-   the tag matches the version, runs the headless tests, publishes the
-   crates, builds the showcase and Files apps, and creates the GitHub
-   release from the notes file.
+   the tag matches the version, runs the headless tests on Linux and
+   Windows, publishes the crates, builds the showcase and Files apps, and
+   creates the GitHub release from the notes file. Nothing waits for a Mac:
+   step 4 tested macOS, and the macOS apps are added to the release when
+   they're built. If that job fails or gets no runner, the release is out
+   without them (the site's macOS download links are broken meanwhile):
+   `gh run rerun <run id> --failed` builds and adds them.
 6. Once the crates are out, move mitsuami-extras (`../mitsuami-extras`) to
    the release: in its `Cargo.toml`, `X.Y.Z` (a caret version: extras is a
    library) for `mitsuami` and `mitsuami-test`, `=X.Y.Z` for the patch, and
