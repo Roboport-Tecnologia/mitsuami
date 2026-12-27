@@ -7,6 +7,7 @@ windows_core::link!("user32.dll" "system" fn BeginPaint(hwnd : HWND, lppaint : *
 windows_core::link!("user32.dll" "system" fn CallNextHookEx(hhk : HHOOK, ncode : i32, wparam : WPARAM, lparam : LPARAM) -> LRESULT);
 windows_core::link!("user32.dll" "system" fn CallWindowProcW(lpprevwndfunc : WNDPROC, hwnd : HWND, msg : u32, wparam : WPARAM, lparam : LPARAM) -> LRESULT);
 windows_core::link!("user32.dll" "system" fn ChildWindowFromPointEx(hwnd : HWND, pt : POINT, flags : u32) -> HWND);
+windows_core::link!("user32.dll" "system" fn ClientToScreen(hwnd : HWND, lppoint : *mut POINT) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn ClipCursor(lprect : *const RECT) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn CloseClipboard() -> windows_core::BOOL);
 windows_core::link!("uxtheme.dll" "system" fn CloseThemeData(htheme : HTHEME) -> windows_core::HRESULT);
@@ -100,6 +101,13 @@ windows_core::link!("kernel32.dll" "system" fn GlobalFree(hmem : HGLOBAL) -> HGL
 windows_core::link!("kernel32.dll" "system" fn GlobalLock(hmem : HGLOBAL) -> *mut core::ffi::c_void);
 windows_core::link!("kernel32.dll" "system" fn GlobalSize(hmem : HGLOBAL) -> usize);
 windows_core::link!("kernel32.dll" "system" fn GlobalUnlock(hmem : HGLOBAL) -> windows_core::BOOL);
+windows_core::link!("imm32.dll" "system" fn ImmAssociateContextEx(param0 : HWND, param1 : HIMC, param2 : u32) -> windows_core::BOOL);
+windows_core::link!("imm32.dll" "system" fn ImmGetCompositionStringW(param0 : HIMC, param1 : u32, lpbuf : *mut core::ffi::c_void, dwbuflen : u32) -> i32);
+windows_core::link!("imm32.dll" "system" fn ImmGetContext(param0 : HWND) -> HIMC);
+windows_core::link!("imm32.dll" "system" fn ImmNotifyIME(param0 : HIMC, dwaction : u32, dwindex : u32, dwvalue : u32) -> windows_core::BOOL);
+windows_core::link!("imm32.dll" "system" fn ImmReleaseContext(param0 : HWND, param1 : HIMC) -> windows_core::BOOL);
+windows_core::link!("imm32.dll" "system" fn ImmSetCandidateWindow(param0 : HIMC, lpcandidate : *const CANDIDATEFORM) -> windows_core::BOOL);
+windows_core::link!("imm32.dll" "system" fn ImmSetCompositionWindow(param0 : HIMC, lpcompform : *const COMPOSITIONFORM) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn InvalidateRect(hwnd : HWND, lprect : *const RECT, berase : windows_core::BOOL) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn IsChild(hwndparent : HWND, hwnd : HWND) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn IsIconic(hwnd : HWND) -> windows_core::BOOL);
@@ -246,7 +254,17 @@ pub struct BUTTON_SPLITINFO {
     pub uSplitStyle: u32,
     pub size: SIZE,
 }
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct CANDIDATEFORM {
+    pub dwIndex: u32,
+    pub dwStyle: u32,
+    pub ptCurrentPos: POINT,
+    pub rcArea: RECT,
+}
 pub const CB_GETITEMHEIGHT: i32 = 340;
+pub const CFS_EXCLUDE: i32 = 128;
+pub const CFS_POINT: i32 = 2;
 pub const CF_HDROP: i32 = 15;
 pub const CF_UNICODETEXT: i32 = 13;
 pub type CLIPFORMAT = u16;
@@ -269,7 +287,16 @@ pub struct COMDLG_FILTERSPEC {
     pub pszName: windows_core::PCWSTR,
     pub pszSpec: windows_core::PCWSTR,
 }
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct COMPOSITIONFORM {
+    pub dwStyle: u32,
+    pub ptCurrentPos: POINT,
+    pub rcArea: RECT,
+}
 pub const COPYENGINE_E_USER_CANCELLED: windows_core::HRESULT = windows_core::HRESULT(0x80270000_u32 as _);
+pub const CPS_CANCEL: i32 = 4;
+pub const CPS_COMPLETE: i32 = 1;
 pub const CS_DBLCLKS: i32 = 8;
 pub const CWP_SKIPINVISIBLE: i32 = 1;
 pub const CWP_SKIPTRANSPARENT: i32 = 4;
@@ -339,6 +366,9 @@ pub const FileOpenDialog: windows_core::GUID = windows_core::GUID::from_u128(0xd
 pub const FileOperation: windows_core::GUID = windows_core::GUID::from_u128(0x3ad05575_8857_4850_9277_11b85bdb8e09);
 pub const FileSaveDialog: windows_core::GUID = windows_core::GUID::from_u128(0xc0b4e2f3_ba21_4773_8dba_335ec946eb8b);
 pub const GA_ROOT: i32 = 2;
+pub const GCS_COMPSTR: i32 = 8;
+pub const GCS_CURSORPOS: i32 = 128;
+pub const GCS_RESULTSTR: i32 = 2048;
 pub const GMEM_MOVEABLE: i32 = 2;
 pub const GWLP_HWNDPARENT: i32 = -8;
 pub const GWLP_ID: i32 = -12;
@@ -378,6 +408,7 @@ pub type HGLOBAL = HANDLE;
 pub type HHOOK = *mut core::ffi::c_void;
 pub type HICON = *mut core::ffi::c_void;
 pub type HIMAGELIST = *mut _IMAGELIST;
+pub type HIMC = *mut core::ffi::c_void;
 pub type HINSTANCE = *mut core::ffi::c_void;
 pub type HKEY = *mut core::ffi::c_void;
 pub type HKL = *mut core::ffi::c_void;
@@ -393,6 +424,7 @@ pub type HWND = *mut core::ffi::c_void;
 pub const HWND_BOTTOM: HWND = 1 as _;
 pub const HWND_MESSAGE: HWND = -3 as _;
 pub const HWND_TOP: HWND = 0 as _;
+pub const IACE_DEFAULT: i32 = 16;
 windows_core::imp::define_interface!(IBindCtx, IBindCtx_Vtbl, 0x0000000e_0000_0000_c000_000000000046);
 windows_core::imp::interface_hierarchy!(IBindCtx, windows_core::IUnknown);
 #[repr(C)]
@@ -829,6 +861,16 @@ pub struct IFileSaveDialog_Vtbl {
     GetProperties: usize,
     ApplyProperties: usize,
 }
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct IMECHARPOSITION {
+    pub dwSize: u32,
+    pub dwCharPos: u32,
+    pub pt: POINT,
+    pub cLineHeight: u32,
+    pub rcDocument: RECT,
+}
+pub const IMR_QUERYCHARPOSITION: i32 = 6;
 windows_core::imp::define_interface!(IModalWindow, IModalWindow_Vtbl, 0xb4db1657_70d7_485e_8e3e_6fcb5a5c1802);
 windows_core::imp::interface_hierarchy!(IModalWindow, windows_core::IUnknown);
 impl IModalWindow {
@@ -871,6 +913,7 @@ pub struct IOleWindow_Vtbl {
     pub GetWindow: unsafe extern "system" fn(*mut core::ffi::c_void, *mut HWND) -> windows_core::HRESULT,
     ContextSensitiveHelp: usize,
 }
+pub const ISC_SHOWUICOMPOSITIONWINDOW: u32 = 2147483648;
 windows_core::imp::define_interface!(ISequentialStream, ISequentialStream_Vtbl, 0x0c733a30_2a1c_11ce_ade5_00aa0044773d);
 windows_core::imp::interface_hierarchy!(ISequentialStream, windows_core::IUnknown);
 #[repr(C)]
@@ -1153,6 +1196,7 @@ pub struct MSG {
 }
 pub const MUI_LANGUAGE_NAME: i32 = 8;
 pub const MWMO_INPUTAVAILABLE: i32 = 4;
+pub const NI_COMPOSITIONSTR: i32 = 21;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct NMCUSTOMDRAW {
@@ -1702,6 +1746,11 @@ pub const WM_GETFONT: i32 = 49;
 pub const WM_GETICON: i32 = 127;
 pub const WM_GETMINMAXINFO: i32 = 36;
 pub const WM_HSCROLL: i32 = 276;
+pub const WM_IME_COMPOSITION: i32 = 271;
+pub const WM_IME_ENDCOMPOSITION: i32 = 270;
+pub const WM_IME_REQUEST: i32 = 648;
+pub const WM_IME_SETCONTEXT: i32 = 641;
+pub const WM_IME_STARTCOMPOSITION: i32 = 269;
 pub const WM_KEYDOWN: i32 = 256;
 pub const WM_KEYFIRST: i32 = 256;
 pub const WM_KEYLAST: i32 = 265;

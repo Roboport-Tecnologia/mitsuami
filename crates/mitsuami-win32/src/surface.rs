@@ -14,7 +14,8 @@
 //!   dispatched, so at its `WM_KEYDOWN` they're taken off the queue and go
 //!   out with it, with the layout's dead keys and AltGr in them. A dead
 //!   key's accent (`WM_DEADCHAR`) is the preedit until the next key composes
-//!   it. Characters no key came with are committed text.
+//!   it. Characters no key came with are committed text. Input methods
+//!   compose in it through IMM32 (`ime.rs`).
 //! - The pointer lock hides the cursor (`ShowCursor`), clips it to the
 //!   surface (`ClipCursor`) and puts it back in the middle after each move
 //!   (`SetCursorPos`), reporting the move; the mouse is registered for Raw
@@ -35,13 +36,14 @@ use std::collections::HashSet;
 use std::num::NonZeroIsize;
 
 use mitsuami_core::{
-    Cursor, KeyCode, Modifiers, MouseButton, NodeId, Pixels, Point, ScrollDelta, SurfaceHandle, SurfaceInput,
+    Cursor, KeyCode, Modifiers, MouseButton, NodeId, Pixels, Point, Rect, ScrollDelta, SurfaceHandle, SurfaceInput,
     SurfaceSize, SystemCursor, UiEvent,
 };
 use raw_window_handle::{HandleError, RawDisplayHandle, RawWindowHandle, Win32WindowHandle, WindowsDisplayHandle};
 use windows_core::PCWSTR;
 
 use crate::bindings as w;
+use crate::ime::{self, Ime};
 use crate::registry::{Shared, lookup, scale};
 use crate::runtime::{self, wide};
 
@@ -68,10 +70,16 @@ pub(crate) struct Surface {
     pub dead_shown: bool,
     /// A `WM_CHAR`'s high surrogate, waiting for the low one.
     pub surrogate: Option<u16>,
+    pub ime: Ime,
 }
 
 impl Surface {
-    fn takes_text(&self) -> bool {
+    /// Takes text, and input methods compose in it.
+    pub(crate) fn composes(&self) -> bool {
+        self.takes_text() && self.ime.wanted
+    }
+
+    pub(crate) fn takes_text(&self) -> bool {
         self.takes_input && self.text_input
     }
 
@@ -152,8 +160,11 @@ pub(crate) fn create(shared: &std::rc::Rc<Shared>, id: NodeId) -> w::HWND {
             text_input: false,
             dead_shown: false,
             surrogate: None,
+            ime: Ime::default(),
         },
     );
+    // No input method until it takes text.
+    ime::sync(shared, id);
     shared.emit(id, UiEvent::SurfaceReady(handle));
     hwnd
 }
@@ -167,6 +178,7 @@ pub(crate) fn detach(shared: &Shared, id: NodeId) {
     if let Some(cursor) = surface.image_cursor.take() {
         unsafe { _ = w::DestroyCursor(cursor as w::HCURSOR) };
     }
+    ime::cancel(surface.hwnd as w::HWND);
     unsafe { w::SetParent(surface.hwnd as w::HWND, w::HWND_MESSAGE) };
 }
 
@@ -186,6 +198,7 @@ pub(crate) fn set_takes_input(shared: &Shared, id: NodeId, on: bool) {
     if let Some(surface) = shared.surfaces.borrow_mut().get_mut(&id) {
         surface.takes_input = on;
     }
+    ime::sync(shared, id);
 }
 
 /// Whether keys report what they type.
@@ -198,6 +211,23 @@ pub(crate) fn set_text_input(shared: &Shared, id: NodeId, on: bool) {
     if let Some(input) = ended {
         shared.emit(id, UiEvent::SurfaceInput(input));
     }
+    ime::sync(shared, id);
+}
+
+/// Whether input methods compose in it while it takes text.
+pub(crate) fn set_input_method(shared: &Shared, id: NodeId, on: bool) {
+    if let Some(surface) = shared.surfaces.borrow_mut().get_mut(&id) {
+        surface.ime.wanted = on;
+    }
+    ime::sync(shared, id);
+}
+
+/// Where the app's caret is, which input methods open their windows by.
+pub(crate) fn set_text_cursor(shared: &Shared, id: NodeId, caret: Option<Rect>) {
+    if let Some(surface) = shared.surfaces.borrow_mut().get_mut(&id) {
+        surface.ime.caret = caret;
+    }
+    ime::place(shared, id);
 }
 
 pub(crate) fn set_cursor(shared: &Shared, id: NodeId, cursor: &Cursor) {
@@ -385,6 +415,8 @@ pub(crate) fn window_deactivated(shared: &Shared, root: w::HWND) {
 
 /// The surface lost focus, or its window did.
 fn focus_lost(shared: &Shared, id: NodeId) {
+    // Before the keys: what it was composing came before.
+    ime::complete(shared, id);
     let mut events = Vec::new();
     {
         let mut surfaces = shared.surfaces.borrow_mut();
@@ -750,6 +782,9 @@ pub(crate) unsafe extern "system" fn surface_proc(
             unsafe { w::SetCursor(cursor.unwrap_or(std::ptr::null_mut())) };
             return 1;
         }
+        // An input method's own keys, as in a text field.
+        WM_KEYDOWN | WM_SYSKEYDOWN | WM_KEYUP | WM_SYSKEYUP
+            if ime::is_key(wparam) && shared.surfaces.borrow().get(&id).is_some_and(Surface::composes) => {}
         WM_KEYDOWN | WM_SYSKEYDOWN if takes_input => {
             key(&shared, id, hwnd, wparam, lparam, true);
             // Alt+F4 still closes the window, and Alt alone still reaches
@@ -789,7 +824,15 @@ pub(crate) unsafe extern "system" fn surface_proc(
             mouse(&shared, id, hwnd, message, wparam, lparam);
             return (message == WM_XBUTTONDOWN || message == WM_XBUTTONUP) as isize;
         }
-        _ => {}
+        _ => {
+            // While it has a context: one being turned off completes its
+            // composition first.
+            if shared.surfaces.try_borrow().is_ok_and(|s| s.get(&id).is_some_and(|s| s.ime.context))
+                && let Some(answer) = ime::message(&shared, id, hwnd, message, wparam, lparam)
+            {
+                return answer;
+            }
+        }
     }
     unsafe { w::DefWindowProcW(hwnd, message, wparam, lparam) }
 }
@@ -910,11 +953,11 @@ pub(crate) fn synthesize(
 ) -> Result<(), mitsuami_core::a11y::ActionError> {
     use mitsuami_core::SyntheticInput as S;
     use mitsuami_core::a11y::ActionError;
-    let (hwnd, takes, takes_text) = shared
+    let (hwnd, takes, takes_text, composes) = shared
         .surfaces
         .borrow()
         .get(&id)
-        .map(|s| (s.hwnd as w::HWND, s.takes_input, s.takes_text()))
+        .map(|s| (s.hwnd as w::HWND, s.takes_input, s.takes_text(), s.composes()))
         .ok_or(ActionError::Unsupported)?;
     if !takes {
         return Err(ActionError::Unsupported);
@@ -951,6 +994,9 @@ pub(crate) fn synthesize(
                 });
             }
         }
+        // As an input method commits, or shows its composition so far.
+        S::Text(text) if composes => ime::commit(shared, id, text),
+        S::Compose(text) if composes => ime::set_preedit(shared, id, Some((text.clone(), Some(text.len())))),
         S::Scroll { dx, dy } => report(SurfaceInput::Scroll {
             delta: ScrollDelta::Points { x: *dx, y: *dy },
             modifiers: Modifiers::default(),

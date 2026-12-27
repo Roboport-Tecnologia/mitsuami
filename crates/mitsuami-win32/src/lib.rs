@@ -49,6 +49,8 @@ mod chrome;
 #[cfg(all(windows, target_env = "msvc"))]
 mod dialogs;
 #[cfg(all(windows, target_env = "msvc"))]
+mod ime;
+#[cfg(all(windows, target_env = "msvc"))]
 mod keys;
 #[cfg(all(windows, target_env = "msvc"))]
 mod list;

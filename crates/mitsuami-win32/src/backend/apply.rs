@@ -322,6 +322,10 @@ impl State {
                 crate::surface::set_keyboard_grab(&self.shared, id, *on)
             }
             (Prop::TextInput(on), WidgetKind::GpuSurface) => crate::surface::set_text_input(&self.shared, id, *on),
+            (Prop::InputMethod(on), WidgetKind::GpuSurface) => crate::surface::set_input_method(&self.shared, id, *on),
+            (Prop::TextCursor(caret), WidgetKind::GpuSurface) => {
+                crate::surface::set_text_cursor(&self.shared, id, *caret)
+            }
             (Prop::Cursor(cursor), WidgetKind::GpuSurface) => crate::surface::set_cursor(&self.shared, id, cursor),
             (Prop::Rows(rows), WidgetKind::List | WidgetKind::Table) => crate::list::set_rows(&self.shared, id, rows),
             (Prop::Selected(rows), WidgetKind::List | WidgetKind::Table) => {

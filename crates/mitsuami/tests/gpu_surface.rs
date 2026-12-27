@@ -1408,6 +1408,35 @@ fn input_methods_have_a_document() -> bool {
     }
 }
 
+/// Whether input methods compose in the surface now, wherever its backend
+/// has them: on WinUI its text box has XAML's focus; on Win32 its own window
+/// has the focus and an input context (`ImmGetContext`), which it has only
+/// for this.
+#[cfg(windows)]
+fn composes(app: &TestApp, seen: &Rc<RefCell<Vec<Seen>>>) -> bool {
+    use mitsuami::raw_window_handle::RawWindowHandle;
+
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn GetFocus() -> isize;
+    }
+    #[link(name = "imm32")]
+    unsafe extern "system" {
+        fn ImmGetContext(hwnd: isize) -> isize;
+        fn ImmReleaseContext(hwnd: isize, context: isize) -> i32;
+    }
+    if app.backend_name() != "win32" {
+        return text_box_has_focus(xaml_window(seen));
+    }
+    let RawWindowHandle::Win32(child) = handle(seen).window_handle().unwrap().as_raw() else { panic!() };
+    let child = child.hwnd.get();
+    let context = unsafe { ImmGetContext(child) };
+    if context != 0 {
+        unsafe { ImmReleaseContext(child, context) };
+    }
+    context != 0 && unsafe { GetFocus() } == child
+}
+
 /// Whether the text box in `window` (its one edit control, as UI
 /// Automation sees the window) has XAML's focus, where input methods
 /// compose, rather than the canvas: `IUIAutomation::ElementFromHandle`
@@ -1486,14 +1515,24 @@ fn text_box_has_focus(window: isize) -> bool {
     }
 }
 
+/// What an input method composes in while the surface has focus: XAML's
+/// document on WinUI, the surface's own input context on Win32.
+#[cfg(windows)]
+fn compose_place(app: &TestApp, seen: &Rc<RefCell<Vec<Seen>>>) -> bool {
+    if app.backend_name() == "win32" { composes(app, seen) } else { input_methods_have_a_document() }
+}
+
 /// On Windows, taking text with focus from a click, an input method has
 /// somewhere to compose. On the canvas alone XAML gave them no document,
-/// and Japanese typed as Latin letters.
+/// and Japanese typed as Latin letters. Win32's surface gives them an input
+/// context instead of a document of its own.
 #[cfg(windows)]
 #[mitsuami_test::test]
 async fn gives_input_methods_a_document_on_windows(app: TestApp) {
+    let seen = Rc::new(RefCell::new(Vec::new()));
     let (_log, on_input) = input_log();
-    app.mount(move || Column::new().child(taking_input(on_input).text_input(true)));
+    let s = seen.clone();
+    app.mount(move || Column::new().child(surface(&s).size(200.px(), 100.px()).on_input(on_input).text_input(true)));
     app.settle().await;
     if app.is_headless() {
         return;
@@ -1501,7 +1540,7 @@ async fn gives_input_methods_a_document_on_windows(app: TestApp) {
     app.get(screen()).click_at(10.0, 10.0).await;
     app.settle().await;
 
-    assert!(input_methods_have_a_document(), "no text services document to compose in");
+    assert!(compose_place(&app, &seen), "nowhere for an input method to compose");
 }
 
 /// The same with focus from code as the surface is built, as an editor
@@ -1510,11 +1549,13 @@ async fn gives_input_methods_a_document_on_windows(app: TestApp) {
 #[cfg(windows)]
 #[mitsuami_test::test]
 async fn gives_input_methods_a_document_when_focused_from_code(app: TestApp) {
+    let seen = Rc::new(RefCell::new(Vec::new()));
     let (_log, on_input) = input_log();
+    let s = seen.clone();
     app.mount(move || {
-        let surface = node_ref();
-        surface.focus();
-        Column::new().child(taking_input(on_input).node_ref(surface).text_input(true))
+        let node = node_ref();
+        node.focus();
+        Column::new().child(surface(&s).size(200.px(), 100.px()).on_input(on_input).node_ref(node).text_input(true))
     });
     app.settle().await;
     if app.is_headless() {
@@ -1522,7 +1563,7 @@ async fn gives_input_methods_a_document_when_focused_from_code(app: TestApp) {
     }
     app.expect(screen()).to_be_focused().await;
 
-    assert!(input_methods_have_a_document(), "no text services document to compose in");
+    assert!(compose_place(&app, &seen), "nowhere for an input method to compose");
 }
 
 /// The XAML window a surface is in, from its child window.
@@ -1566,8 +1607,7 @@ async fn keeps_input_methods_through_a_click_on_windows(app: TestApp) {
     }
     app.get(screen()).click_at(10.0, 10.0).await;
     app.settle().await;
-    let window = xaml_window(&seen);
-    assert!(text_box_has_focus(window), "the text box hasn't focus before the click");
+    assert!(composes(&app, &seen), "input methods don't compose before the click");
     let RawWindowHandle::Win32(child) = handle(&seen).window_handle().unwrap().as_raw() else { panic!() };
 
     let at = 10 | 10 << 16;
@@ -1578,7 +1618,7 @@ async fn keeps_input_methods_through_a_click_on_windows(app: TestApp) {
     app.settle().await;
 
     app.expect(screen()).to_be_focused().await;
-    assert!(text_box_has_focus(window), "the click took focus from the text box");
+    assert!(composes(&app, &seen), "the click stopped input methods composing");
 }
 
 /// On Windows, with input methods off the canvas has focus, not the text
@@ -1601,18 +1641,112 @@ async fn takes_focus_from_the_text_box_with_input_methods_off_on_windows(app: Te
     }
     app.get(screen()).click_at(10.0, 10.0).await;
     app.settle().await;
-    let window = xaml_window(&seen);
-    assert!(text_box_has_focus(window), "the text box hasn't focus");
+    assert!(composes(&app, &seen), "input methods don't compose");
 
     input_method.set(false);
     app.settle().await;
     app.expect(screen()).to_be_focused().await;
-    assert!(!text_box_has_focus(window), "the text box has focus with input methods off");
+    assert!(!composes(&app, &seen), "input methods compose while they're off");
 
     input_method.set(true);
     app.settle().await;
     app.expect(screen()).to_be_focused().await;
-    assert!(text_box_has_focus(window), "the text box hasn't focus with input methods back on");
+    assert!(composes(&app, &seen), "input methods don't compose, back on");
+}
+
+/// On Win32, a composition through the platform's own path: set in the
+/// surface's input context, as an input method sets it (`IMM32`, which
+/// Windows' text services reach such a window through). It's completed when
+/// the app asks, when the surface loses focus and when input methods are
+/// turned off, leaving nothing composing; and the input method's own keys
+/// aren't the surface's.
+#[cfg(windows)]
+#[mitsuami_test::test(core)]
+async fn composes_through_an_input_context_on_win32(app: TestApp) {
+    use mitsuami::raw_window_handle::RawWindowHandle;
+
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn SetFocus(hwnd: isize) -> isize;
+        fn GetAncestor(hwnd: isize, flags: u32) -> isize;
+        fn SendMessageW(hwnd: isize, msg: u32, w: usize, l: isize) -> isize;
+    }
+    #[link(name = "imm32")]
+    unsafe extern "system" {
+        fn ImmGetContext(hwnd: isize) -> isize;
+        fn ImmReleaseContext(hwnd: isize, context: isize) -> i32;
+        fn ImmSetCompositionStringW(
+            context: isize,
+            index: u32,
+            text: *const u16,
+            size: u32,
+            reading: *const u16,
+            reading_size: u32,
+        ) -> i32;
+        fn ImmNotifyIME(context: isize, action: u32, index: u32, value: u32) -> i32;
+    }
+    const SCS_SETSTR: u32 = 9;
+    const NI_COMPOSITIONSTR: u32 = 0x15;
+    const CPS_COMPLETE: u32 = 1;
+    const VK_PROCESSKEY: usize = 0xE5;
+    const ROOT: u32 = 2;
+
+    let input_method = signal(true);
+    let seen = Rc::new(RefCell::new(Vec::new()));
+    let (log, on_input) = input_log();
+    let s = seen.clone();
+    app.mount(move || {
+        let surface = surface(&s).size(200.px(), 100.px()).on_input(on_input);
+        Column::new().child(surface.text_input(true).input_method(input_method))
+    });
+    app.settle().await;
+    if app.backend_name() != "win32" {
+        return;
+    }
+    let RawWindowHandle::Win32(child) = handle(&seen).window_handle().unwrap().as_raw() else { panic!() };
+    let hwnd = child.hwnd.get();
+    let with_context = |f: &dyn Fn(isize)| {
+        let context = unsafe { ImmGetContext(hwnd) };
+        assert_ne!(context, 0, "no input context to compose in");
+        f(context);
+        unsafe { ImmReleaseContext(hwnd, context) };
+    };
+    let compose = || {
+        let kana: Vec<u16> = "かんじ".encode_utf16().collect();
+        let size = (kana.len() * 2) as u32;
+        with_context(&|context| {
+            let set =
+                unsafe { ImmSetCompositionStringW(context, SCS_SETSTR, kana.as_ptr(), size, std::ptr::null(), 0) };
+            assert_ne!(set, 0, "the composition didn't take");
+        });
+    };
+    let composed = [
+        SurfaceInput::Preedit { text: "かんじ".to_owned(), cursor: Some(9) },
+        SurfaceInput::Preedit { text: String::new(), cursor: None },
+        SurfaceInput::Text("かんじ".to_owned()),
+    ];
+
+    for ending in ["committed", "focus gone", "turned off"] {
+        app.get(screen()).click_at(10.0, 10.0).await;
+        log.borrow_mut().clear();
+        // Taken by the input method: not reported.
+        unsafe { SendMessageW(hwnd, 0x100, VK_PROCESSKEY, 1 | 0x1E << 16) };
+        compose();
+        app.settle().await;
+        assert_eq!(*log.borrow(), composed[..1], "{ending}");
+        match ending {
+            "committed" => with_context(&|context| {
+                unsafe { ImmNotifyIME(context, NI_COMPOSITIONSTR, CPS_COMPLETE, 0) };
+            }),
+            "focus gone" => unsafe {
+                SetFocus(GetAncestor(hwnd, ROOT));
+            },
+            _ => input_method.set(false),
+        }
+        app.settle().await;
+        assert_eq!(*log.borrow(), composed, "{ending}");
+    }
+    assert!(!composes(&app, &seen), "it still has an input context");
 }
 
 mitsuami_test::main!();
