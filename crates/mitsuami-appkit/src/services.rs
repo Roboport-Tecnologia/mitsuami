@@ -20,8 +20,8 @@ use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol, Sel};
 use objc2::{ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSAlert, NSAlertFirstButtonReturn, NSAlertStyle, NSApplication, NSControlStateValueOff, NSControlStateValueOn,
-    NSEventModifierFlags, NSMenu, NSMenuItem, NSModalResponse, NSModalResponseCancel, NSModalResponseOK, NSOpenPanel,
-    NSPasteboard, NSPasteboardTypeString, NSRunningApplication, NSSavePanel, NSWindow,
+    NSEvent, NSEventModifierFlags, NSMenu, NSMenuItem, NSModalResponse, NSModalResponseCancel, NSModalResponseOK,
+    NSOpenPanel, NSPasteboard, NSPasteboardTypeString, NSRunningApplication, NSSavePanel, NSWindow,
     NSWindowDidBecomeMainNotification, NSWindowDidResignMainNotification, NSWorkspace, NSWorkspaceOpenConfiguration,
 };
 use objc2_core_foundation::{CFRunLoop, kCFRunLoopCommonModes};
@@ -46,7 +46,11 @@ struct Menus {
 
 impl Menus {
     fn shown(&self) -> MenuBarData {
-        match self.main.and_then(|main| self.windows.get(&main)) {
+        self.shown_for(self.main)
+    }
+
+    fn shown_for(&self, main: Option<NodeId>) -> MenuBarData {
+        match main.and_then(|main| self.windows.get(&main)) {
             Some(window) => self.app.merged(window),
             None => self.app.clone(),
         }
@@ -63,7 +67,7 @@ define_class!(
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
     #[ivars = MenuIvars]
-    struct MenuTarget;
+    pub(crate) struct MenuTarget;
 
     impl MenuTarget {
         #[unsafe(method(choose:))]
@@ -120,6 +124,30 @@ impl MenuTarget {
         if changed {
             self.install(&menus.borrow());
         }
+    }
+
+    /// A key a test presses in this window, offered to the menu bar as the
+    /// keyboard's is before any view sees it. `None` if no item has it, or
+    /// else whether its item ran. The bar has the main window's menus, and
+    /// a test's window may not be main (its app isn't active, or the window
+    /// opened this turn): the bar is then made as it would be if it were.
+    pub(crate) fn press(&self, window: &NSWindow, shortcut: Shortcut, event: &NSEvent) -> Option<bool> {
+        let menus = self.ivars().menus.upgrade()?;
+        let bar = {
+            let menus = menus.borrow();
+            // No app set any: a test's own services stand in for these.
+            menus.activate.as_ref()?;
+            // A sheet leaves its window main.
+            let main = menus.backend.window_node(&window.sheetParent().unwrap_or_else(|| window.retain()));
+            let installed = NSApplication::sharedApplication(menus.mtm).mainMenu();
+            match installed.filter(|_| main == menus.main) {
+                Some(bar) => bar,
+                None => menu_bar(menus.mtm, menus.shown_for(main), &menus.backend.app_name(), self),
+            }
+        };
+        let item = item_with(&bar, shortcut)?;
+        // AppKit answers yes for a disabled item's key too, and runs nothing.
+        Some(item.isEnabled() && bar.performKeyEquivalent(event))
     }
 
     fn install(&self, menus: &Menus) {
@@ -332,6 +360,7 @@ impl AppKitServices {
                 None,
             );
         }
+        backend.set_menu_target(menu_target.clone());
         let tray = crate::tray::Tray::new(mtm, backend.clone());
         AppKitServices { mtm, backend, pasteboard, menus, menu_target, sheets: Rc::default(), tray }
     }
@@ -860,17 +889,10 @@ pub(crate) fn context_menu_entries(menu: &NSMenu, sent: &[MenuEntry]) -> Vec<Men
                 let id = item.tag() as u32;
                 let original = menu_item_by_id(sent, id);
                 let on = item.state() == NSControlStateValueOn;
-                let key = item.keyEquivalent().to_string();
-                let mask = item.keyEquivalentModifierMask();
                 MenuEntry::Item(MenuItemData {
                     id,
                     title: item.title().to_string(),
-                    shortcut: key.chars().next().map(|key| Shortcut {
-                        key: key_of(key),
-                        primary: mask.contains(NSEventModifierFlags::Command),
-                        shift: mask.contains(NSEventModifierFlags::Shift),
-                        alt: mask.contains(NSEventModifierFlags::Option),
-                    }),
+                    shortcut: item_shortcut(&item),
                     enabled: item.isEnabled(),
                     check: match original.map(|s| s.check) {
                         Some(MenuCheck::Radio(_)) => MenuCheck::Radio(on),
@@ -884,6 +906,36 @@ pub(crate) fn context_menu_entries(menu: &NSMenu, sent: &[MenuEntry]) -> Vec<Men
             .collect()
     }
     read(menu, sent)
+}
+
+/// The shortcut an item shows.
+fn item_shortcut(item: &NSMenuItem) -> Option<Shortcut> {
+    let mask = item.keyEquivalentModifierMask();
+    item.keyEquivalent().to_string().chars().next().map(|key| Shortcut {
+        key: key_of(key),
+        primary: mask.contains(NSEventModifierFlags::Command),
+        shift: mask.contains(NSEventModifierFlags::Shift),
+        alt: mask.contains(NSEventModifierFlags::Option),
+    })
+}
+
+/// The first item with this shortcut, submenus' included, as AppKit looks
+/// for a key's. Standard menus enable their items as they're asked to.
+fn item_with(menu: &NSMenu, shortcut: Shortcut) -> Option<Retained<NSMenuItem>> {
+    menu.update();
+    menu.itemArray().iter().find_map(|item| match item.submenu() {
+        Some(submenu) => item_with(&submenu, shortcut),
+        // A capital's key equivalent is the letter with Shift (Redo's Z).
+        None => {
+            let shown = item_shortcut(&item).map(|s| match s.key {
+                Key::Char(c) if c.is_ascii_uppercase() => {
+                    Shortcut { key: Key::Char(c.to_ascii_lowercase()), shift: true, ..s }
+                }
+                _ => s,
+            });
+            (shown == Some(shortcut)).then_some(item)
+        }
+    })
 }
 
 /// The item of a context menu with this id, submenus' included, and the

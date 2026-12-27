@@ -4,15 +4,28 @@ use mitsuami_core::a11y::{A11yAction, ActionError};
 use mitsuami_core::backend::{Backend, Key, SyntheticInput};
 use mitsuami_core::services::Shortcut;
 use mitsuami_core::{NodeId, ScrollAxes, WidgetKind};
+use objc2::rc::Retained;
 use objc2::{MainThreadMarker, Message, msg_send, sel};
 use objc2_app_kit::{
     NSApplication, NSEvent, NSEventMask, NSEventModifierFlags, NSEventType, NSStandardKeyBindingResponding,
-    NSTextField, NSTextView, NSView,
+    NSTextField, NSTextView, NSView, NSWindow,
 };
 use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSPoint, NSRange, NSSize};
 
 use super::scrolling::scroll_to;
 use super::{AppKitBackend, Widget, ns};
+
+/// Focuses a view, if it takes focus, for a key pressed at it.
+fn focus_for_key(view: &NSView) -> Result<Retained<NSWindow>, ActionError> {
+    let window = view.window().ok_or(ActionError::Unsupported)?;
+    // A field being edited keeps its editor: focusing it again would
+    // select all its text.
+    let editing = view.downcast_ref::<NSTextField>().is_some_and(|f| f.currentEditor().is_some());
+    if view.acceptsFirstResponder() && !editing {
+        window.makeFirstResponder(Some(view));
+    }
+    Ok(window)
+}
 
 impl AppKitBackend {
     pub(super) fn synthesize_input(&mut self, id: NodeId, input: &SyntheticInput) -> Result<(), ActionError> {
@@ -194,7 +207,7 @@ impl AppKitBackend {
         // A key the field takes itself goes in as the keyboard's, through
         // its editor to its delegate.
         if own && matches!(kind, WidgetKind::TextInput | WidgetKind::SearchInput) {
-            return self.post_key(&view, Shortcut::new(*key));
+            return self.send_key(id, Shortcut::new(*key));
         }
         match (kind, key) {
             (
@@ -269,17 +282,29 @@ impl AppKitBackend {
         }
     }
 
-    /// A key the control doesn't use, as the keyboard sends it: a real key
-    /// event to its window, the control focused, which goes up the
-    /// responder chain to a host or table that takes it. `Unsupported` if
-    /// none around does: AppKit would beep.
+    /// A key the control doesn't use, as the keyboard sends it: the menu
+    /// bar's items first, whose key equivalents come before the focused
+    /// view, then a real key event to its window, the control focused,
+    /// which goes up the responder chain to a host or table that takes it.
+    /// `Unsupported` if none around does: AppKit would beep.
     fn send_key(&self, id: NodeId, shortcut: Shortcut) -> Result<(), ActionError> {
-        let (view, own) = {
+        let (view, own, menus) = {
             let state = self.state.borrow();
             let node = state.nodes.get(&id).ok_or(ActionError::UnknownNode)?;
             let own = node._target.as_ref().and_then(|t| t.keys()).is_some_and(|keys| keys.contains(&shortcut));
-            (node.widget.key_view(), own)
+            (node.widget.key_view(), own, state.menu_target.borrow().clone())
         };
+        // With nothing of ours borrowed: the item's action runs in it.
+        if let Some(menus) = menus {
+            let window = focus_for_key(&view)?;
+            let event = crate::keys::key_event(&window, shortcut).ok_or(ActionError::Unsupported)?;
+            match menus.press(&window, shortcut, &event) {
+                Some(true) => return Ok(()),
+                // A disabled item keeps its key from the views.
+                Some(false) => return Err(ActionError::Unsupported),
+                None => {}
+            }
+        }
         // A text field's own keys go in as the keyboard's, through its
         // editor to its delegate.
         if own {
@@ -292,13 +317,7 @@ impl AppKitBackend {
     }
 
     fn post_key(&self, view: &NSView, shortcut: Shortcut) -> Result<(), ActionError> {
-        let window = view.window().ok_or(ActionError::Unsupported)?;
-        // A field being edited keeps its editor: focusing it again would
-        // select all its text.
-        let editing = view.downcast_ref::<NSTextField>().is_some_and(|f| f.currentEditor().is_some());
-        if view.acceptsFirstResponder() && !editing {
-            window.makeFirstResponder(Some(view));
-        }
+        let window = focus_for_key(view)?;
         let event = crate::keys::key_event(&window, shortcut).ok_or(ActionError::Unsupported)?;
         // Through the event queue, as the keyboard's: the app's current
         // event is the last it took from there, and text views' delegates

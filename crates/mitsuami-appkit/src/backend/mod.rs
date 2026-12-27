@@ -405,6 +405,8 @@ struct State {
     touched_lists: HashSet<NodeId>,
     touched_windows: HashSet<NodeId>,
     touched_all_lists: bool,
+    /// The menu bar's, for the keys tests press.
+    menu_target: RefCell<Option<Retained<crate::services::MenuTarget>>>,
 }
 
 pub struct AppKitBackend {
@@ -473,6 +475,7 @@ impl AppKitBackend {
                 touched_lists: HashSet::new(),
                 touched_windows: HashSet::new(),
                 touched_all_lists: false,
+                menu_target: RefCell::default(),
             })),
         }
     }

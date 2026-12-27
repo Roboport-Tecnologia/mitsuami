@@ -148,6 +148,12 @@ impl AppKitHandle {
         }
     }
 
+    /// The menu bar tests' keys go to. The app makes its services while it
+    /// reads the state.
+    pub(crate) fn set_menu_target(&self, target: Retained<crate::services::MenuTarget>) {
+        self.state.borrow().menu_target.replace(Some(target));
+    }
+
     /// The window node showing this native window.
     pub(crate) fn window_node(&self, ns_window: &NSWindow) -> Option<NodeId> {
         self.state.borrow().nodes.iter().find_map(|(id, node)| match &node.widget {
