@@ -115,6 +115,7 @@ Windows.Win32.PostMessageW
 Windows.Win32.SendMessageW
 Windows.Win32.MsgWaitForMultipleObjectsEx
 Windows.Win32.PM_REMOVE
+Windows.Win32.PM_NOREMOVE
 Windows.Win32.QS_ALLINPUT
 Windows.Win32.MWMO_INPUTAVAILABLE
 Windows.Win32.SetTimer
@@ -142,6 +143,9 @@ Windows.Win32.WM_KEYDOWN
 Windows.Win32.WM_KEYUP
 Windows.Win32.WM_SYSKEYDOWN
 Windows.Win32.WM_CHAR
+Windows.Win32.WM_DEADCHAR
+Windows.Win32.WM_KEYFIRST
+Windows.Win32.WM_KEYLAST
 Windows.Win32.WM_SYSCOMMAND
 Windows.Win32.WM_SETTINGCHANGE
 Windows.Win32.WM_CTLCOLORSTATIC

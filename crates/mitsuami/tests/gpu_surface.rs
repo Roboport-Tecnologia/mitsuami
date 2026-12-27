@@ -1183,7 +1183,8 @@ async fn keeps_its_caret(app: TestApp) {
 /// folds in, Control types nothing, a dead key composes with the next
 /// key, AltGr types what the layout gives it (reported with Control and
 /// Alt held, as Windows has it), and characters no key typed are an input
-/// method's. The right Shift is itself flagged as an extended key too.
+/// method's. A dead key the next doesn't compose with types both, a held
+/// key types with each repeat, and Caps Lock counts. The right Shift is itself flagged as an extended key too.
 #[cfg(windows)]
 #[mitsuami_test::test(core)]
 async fn types_through_windows_text_input(app: TestApp) {
@@ -1261,6 +1262,11 @@ async fn types_through_windows_text_input(app: TestApp) {
     unsafe { ActivateKeyboardLayout(intl, 0) };
     press(0xDE, &[]).await;
     press(0x45, &[]).await;
+    // One it doesn't compose with: both are typed. Then a chord that types
+    // nothing, for all it holds what AltGr does.
+    press(0xDE, &[]).await;
+    press(0x58, &[]).await;
+    press(0x58, &[CONTROL, MENU]).await;
     press(0x45, &[CONTROL, MENU, LCONTROL, RMENU]).await;
     unsafe { ActivateKeyboardLayout(previous, 0) };
     if !had[..count].contains(&intl) {
@@ -1274,6 +1280,9 @@ async fn types_through_windows_text_input(app: TestApp) {
         (KeyCode::KeyA, None, Some('a')),
         (KeyCode::Quote, None, Some('\'')),
         (KeyCode::KeyE, Some("é".to_owned()), Some('e')),
+        (KeyCode::Quote, None, Some('\'')),
+        (KeyCode::KeyX, Some("'x".to_owned()), Some('x')),
+        (KeyCode::KeyX, None, Some('x')),
         (KeyCode::KeyE, Some("é".to_owned()), Some('e')),
     ];
     assert_eq!(typed(&log), expected, "{log:?}");
@@ -1303,6 +1312,30 @@ async fn types_through_windows_text_input(app: TestApp) {
     });
     assert_eq!(altgr, Some(Modifiers { control: true, alt: true, ..Modifiers::default() }), "{log:?}");
     assert!(log.borrow().contains(&SurfaceInput::Text("日".to_owned())), "{log:?}");
+
+    // Held with Caps Lock on: the key, then its repeats, each typing.
+    log.borrow_mut().clear();
+    let mut caps = [0u8; 256];
+    caps[0x14] = 1;
+    let held = 1 | (unsafe { MapVirtualKeyW(0x41, 0) } as isize) << 16;
+    for (msg, l) in [(0x100, held), (0x100, held | 1 << 30), (0x101, held | 3 << 30)] {
+        unsafe {
+            SetKeyboardState(caps.as_ptr());
+            PostMessageW(focus, msg, 0x41, l);
+        }
+        app.settle().await;
+    }
+    unsafe { SetKeyboardState([0u8; 256].as_ptr()) };
+    let repeats: Vec<(bool, bool, Option<String>)> = log
+        .borrow()
+        .iter()
+        .filter_map(|input| match input {
+            SurfaceInput::Key { pressed, repeat, text, .. } => Some((*pressed, *repeat, text.clone())),
+            _ => None,
+        })
+        .collect();
+    let a = || Some("A".to_owned());
+    assert_eq!(repeats, [(true, false, a()), (true, true, a()), (false, false, None)], "{log:?}");
 
     // The right Shift flagged as an extended key, as a grab's low-level
     // keyboard hook has it.

@@ -1241,6 +1241,7 @@ pub type PFTASKDIALOGCALLBACK = Option<
         lprefdata: isize,
     ) -> windows_core::HRESULT,
 >;
+pub const PM_NOREMOVE: i32 = 0;
 pub const PM_REMOVE: i32 = 1;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -1694,6 +1695,7 @@ pub const WM_CHAR: i32 = 258;
 pub const WM_CLOSE: i32 = 16;
 pub const WM_COMMAND: i32 = 273;
 pub const WM_CTLCOLORSTATIC: i32 = 312;
+pub const WM_DEADCHAR: i32 = 259;
 pub const WM_DPICHANGED: i32 = 736;
 pub const WM_ERASEBKGND: i32 = 20;
 pub const WM_GETFONT: i32 = 49;
@@ -1701,6 +1703,8 @@ pub const WM_GETICON: i32 = 127;
 pub const WM_GETMINMAXINFO: i32 = 36;
 pub const WM_HSCROLL: i32 = 276;
 pub const WM_KEYDOWN: i32 = 256;
+pub const WM_KEYFIRST: i32 = 256;
+pub const WM_KEYLAST: i32 = 265;
 pub const WM_KEYUP: i32 = 257;
 pub const WM_KILLFOCUS: i32 = 8;
 pub const WM_NCDESTROY: i32 = 130;

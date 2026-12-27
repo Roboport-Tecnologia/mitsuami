@@ -9,6 +9,12 @@
 //!   pointer, buttons and wheel, and holds the pointer while a button is
 //!   down (`SetCapture`). Keys held when it loses focus are reported
 //!   released.
+//! - Taking text (`TextInput`), a key reports what it typed: the message
+//!   loop's `TranslateMessage` queues a key's `WM_CHAR`s before the key is
+//!   dispatched, so at its `WM_KEYDOWN` they're taken off the queue and go
+//!   out with it, with the layout's dead keys and AltGr in them. A dead
+//!   key's accent (`WM_DEADCHAR`) is the preedit until the next key composes
+//!   it. Characters no key came with are committed text.
 //! - The pointer lock hides the cursor (`ShowCursor`), clips it to the
 //!   surface (`ClipCursor`) and puts it back in the middle after each move
 //!   (`SetCursorPos`), reporting the move; the mouse is registered for Raw
@@ -57,6 +63,22 @@ pub(crate) struct Surface {
     pub image_cursor: Option<isize>,
     pub keys_down: HashSet<u32>,
     pub tracking: bool,
+    pub text_input: bool,
+    /// A dead key's accent is the preedit, until the next key composes it.
+    pub dead_shown: bool,
+    /// A `WM_CHAR`'s high surrogate, waiting for the low one.
+    pub surrogate: Option<u16>,
+}
+
+impl Surface {
+    fn takes_text(&self) -> bool {
+        self.takes_input && self.text_input
+    }
+
+    /// Ends a dead key's composition, if one shows: what to report.
+    fn end_dead(&mut self) -> Option<SurfaceInput> {
+        std::mem::take(&mut self.dead_shown).then(|| SurfaceInput::Preedit { text: String::new(), cursor: None })
+    }
 }
 
 thread_local! {
@@ -127,6 +149,9 @@ pub(crate) fn create(shared: &std::rc::Rc<Shared>, id: NodeId) -> w::HWND {
             image_cursor: None,
             keys_down: HashSet::new(),
             tracking: false,
+            text_input: false,
+            dead_shown: false,
+            surrogate: None,
         },
     );
     shared.emit(id, UiEvent::SurfaceReady(handle));
@@ -160,6 +185,18 @@ pub(crate) fn placed(shared: &Shared, id: NodeId, width: i32, height: i32) {
 pub(crate) fn set_takes_input(shared: &Shared, id: NodeId, on: bool) {
     if let Some(surface) = shared.surfaces.borrow_mut().get_mut(&id) {
         surface.takes_input = on;
+    }
+}
+
+/// Whether keys report what they type.
+pub(crate) fn set_text_input(shared: &Shared, id: NodeId, on: bool) {
+    let ended = shared.surfaces.borrow_mut().get_mut(&id).and_then(|surface| {
+        surface.text_input = on;
+        surface.surrogate = None;
+        if on { None } else { surface.end_dead() }
+    });
+    if let Some(input) = ended {
+        shared.emit(id, UiEvent::SurfaceInput(input));
     }
 }
 
@@ -362,6 +399,8 @@ fn focus_lost(shared: &Shared, id: NodeId) {
             surface.grab_asked = false;
             events.push(UiEvent::KeyboardGrabEnded);
         }
+        surface.surrogate = None;
+        events.extend(surface.end_dead().map(UiEvent::SurfaceInput));
         // Their releases would go elsewhere: the app would think them held.
         for native in surface.keys_down.drain() {
             events.push(UiEvent::SurfaceInput(SurfaceInput::Key {
@@ -420,13 +459,87 @@ fn unmodified(virtual_key: u32, scan_code: u32) -> Option<char> {
     char::decode_utf16(out[..len].iter().copied()).next()?.ok().filter(|c| !c.is_control())
 }
 
-/// Reports a key from its message, its repeat from the keys seen down.
-fn key(shared: &Shared, id: NodeId, wparam: w::WPARAM, lparam: w::LPARAM, pressed: bool) {
+/// Text from `WM_CHAR`s: control characters (Control+letters, Enter, Tab,
+/// Backspace, Escape) aren't text.
+fn typed_text(units: &[u16]) -> String {
+    char::decode_utf16(units.iter().copied()).filter_map(Result::ok).filter(|c| !c.is_control()).collect()
+}
+
+/// Takes off the queue the `WM_CHAR`s `TranslateMessage` queued for the
+/// key going down in `hwnd` (two for a dead key that didn't compose, or a
+/// character outside the BMP), and a dead key's `WM_DEADCHAR`, whose accent
+/// comes back on its own.
+fn typed_after_key(hwnd: w::HWND) -> (String, Option<char>) {
+    let mut units = Vec::new();
+    let mut dead = None;
+    loop {
+        let mut message = w::MSG::default();
+        let (first, last) = (w::WM_KEYFIRST as u32, w::WM_KEYLAST as u32);
+        let queued = unsafe { w::PeekMessageW(&mut message, hwnd, first, last, w::PM_NOREMOVE as u32) };
+        let kind = message.message;
+        if !queued.as_bool() || (kind != w::WM_CHAR as u32 && kind != w::WM_DEADCHAR as u32) {
+            break;
+        }
+        unsafe { _ = w::PeekMessageW(&mut message, hwnd, kind, kind, w::PM_REMOVE as u32) };
+        if kind == w::WM_CHAR as u32 {
+            units.push(message.wParam as u16);
+        } else {
+            dead = char::from_u32(message.wParam as u32).filter(|c| !c.is_control());
+        }
+    }
+    (typed_text(&units), dead)
+}
+
+/// A `WM_CHAR` no key down came with, an input method's: one UTF-16 unit at
+/// a time.
+fn char_typed(shared: &Shared, id: NodeId, unit: u16) {
+    let units = {
+        let mut surfaces = shared.surfaces.borrow_mut();
+        let Some(surface) = surfaces.get_mut(&id) else { return };
+        match (surface.surrogate.take(), unit) {
+            (_, 0xD800..=0xDBFF) => {
+                surface.surrogate = Some(unit);
+                return;
+            }
+            (Some(high), 0xDC00..=0xDFFF) => vec![high, unit],
+            _ => vec![unit],
+        }
+    };
+    let text = typed_text(&units);
+    if !text.is_empty() {
+        shared.emit(id, UiEvent::SurfaceInput(SurfaceInput::Text(text)));
+    }
+}
+
+/// Keys that change what others type, rather than typing.
+fn is_modifier(code: KeyCode) -> bool {
+    use KeyCode::*;
+    matches!(
+        code,
+        ShiftLeft | ShiftRight | ControlLeft | ControlRight | AltLeft | AltRight | MetaLeft | MetaRight | CapsLock
+    )
+}
+
+/// Reports a key from its message, its repeat from the keys seen down, and
+/// what it typed. A dead key's accent shows as a composition, as it does in
+/// a text field, until the next key (not a modifier, which may be what it
+/// composes with) composes it in or types it on its own: it ends before
+/// that key's text.
+fn key(shared: &Shared, id: NodeId, hwnd: w::HWND, wparam: w::WPARAM, lparam: w::LPARAM, pressed: bool) {
     let native = scan_code(lparam);
+    let code = KeyCode::from_windows_scancode(native);
+    let takes_text = shared.surfaces.borrow().get(&id).is_some_and(Surface::takes_text);
+    let (typed, dead) = if pressed && takes_text { typed_after_key(hwnd) } else { Default::default() };
+    let text = Some(typed).filter(|t| !t.is_empty());
+    let mut ended = None;
     let repeat = {
         let mut surfaces = shared.surfaces.borrow_mut();
         let Some(surface) = surfaces.get_mut(&id) else { return };
         if pressed {
+            if text.is_some() || dead.is_some() || !is_modifier(code) {
+                ended = surface.end_dead();
+            }
+            surface.dead_shown |= dead.is_some();
             !surface.keys_down.insert(native)
         } else {
             // A release whose press went elsewhere isn't reported.
@@ -436,20 +549,12 @@ fn key(shared: &Shared, id: NodeId, wparam: w::WPARAM, lparam: w::LPARAM, presse
             false
         }
     };
-    let code = KeyCode::from_windows_scancode(native);
     let unmodified = unmodified(wparam as u32, native & 0xFF);
-    shared.emit(
-        id,
-        UiEvent::SurfaceInput(SurfaceInput::Key {
-            code,
-            native,
-            pressed,
-            repeat,
-            modifiers: modifiers(),
-            text: None,
-            unmodified,
-        }),
-    );
+    let key = SurfaceInput::Key { code, native, pressed, repeat, modifiers: modifiers(), text, unmodified };
+    let preedit = dead.map(|c| SurfaceInput::Preedit { text: c.to_string(), cursor: Some(c.len_utf8()) });
+    for input in ended.into_iter().chain([key]).chain(preedit) {
+        shared.emit(id, UiEvent::SurfaceInput(input));
+    }
 }
 
 /// A key the hook took: reported, its modifiers from the keys it saw.
@@ -476,6 +581,7 @@ fn hooked_key(shared: &Shared, id: NodeId, key: &w::KBDLLHOOKSTRUCT) {
     };
     let code = KeyCode::from_windows_scancode(native);
     let unmodified = unmodified(key.vkCode, key.scanCode);
+    // The hook comes before keys are translated: they type nothing.
     shared.emit(
         id,
         UiEvent::SurfaceInput(SurfaceInput::Key { code, native, pressed, repeat, modifiers, text: None, unmodified }),
@@ -616,6 +722,7 @@ pub(crate) unsafe extern "system" fn surface_proc(
     const WM_NCHITTEST: u32 = 0x84;
     const WM_KEYDOWN: u32 = 0x100;
     const WM_KEYUP: u32 = 0x101;
+    const WM_CHAR: u32 = 0x102;
     const WM_SYSKEYDOWN: u32 = 0x104;
     const WM_SYSKEYUP: u32 = 0x105;
     const WM_GETDLGCODE: u32 = 0x87;
@@ -644,7 +751,7 @@ pub(crate) unsafe extern "system" fn surface_proc(
             return 1;
         }
         WM_KEYDOWN | WM_SYSKEYDOWN if takes_input => {
-            key(&shared, id, wparam, lparam, true);
+            key(&shared, id, hwnd, wparam, lparam, true);
             // Alt+F4 still closes the window, and Alt alone still reaches
             // the menu bar, unless the keyboard is grabbed.
             let grabbed = shared.surfaces.borrow().get(&id).is_some_and(|s| s.grabbed);
@@ -654,11 +761,15 @@ pub(crate) unsafe extern "system" fn surface_proc(
             return 0;
         }
         WM_KEYUP | WM_SYSKEYUP if takes_input => {
-            key(&shared, id, wparam, lparam, false);
+            key(&shared, id, hwnd, wparam, lparam, false);
             let grabbed = shared.surfaces.borrow().get(&id).is_some_and(|s| s.grabbed);
             if message == WM_SYSKEYUP && !grabbed {
                 return unsafe { w::DefWindowProcW(hwnd, message, wparam, lparam) };
             }
+            return 0;
+        }
+        WM_CHAR if shared.surfaces.borrow().get(&id).is_some_and(Surface::takes_text) => {
+            char_typed(&shared, id, wparam as u16);
             return 0;
         }
         WM_SETFOCUS => shared.focus_in(id),
@@ -799,11 +910,11 @@ pub(crate) fn synthesize(
 ) -> Result<(), mitsuami_core::a11y::ActionError> {
     use mitsuami_core::SyntheticInput as S;
     use mitsuami_core::a11y::ActionError;
-    let (hwnd, takes) = shared
+    let (hwnd, takes, takes_text) = shared
         .surfaces
         .borrow()
         .get(&id)
-        .map(|s| (s.hwnd as w::HWND, s.takes_input))
+        .map(|s| (s.hwnd as w::HWND, s.takes_input, s.takes_text()))
         .ok_or(ActionError::Unsupported)?;
     if !takes {
         return Err(ActionError::Unsupported);
@@ -825,13 +936,17 @@ pub(crate) fn synthesize(
             let native = (mapped & 0xFF) | if mapped & 0xFF00 != 0 { 0xE000 } else { 0 };
             let code = KeyCode::from_windows_scancode(native);
             for pressed in [true, false] {
+                let text = match key {
+                    mitsuami_core::Key::Char(c) if pressed && takes_text && !c.is_control() => Some(c.to_string()),
+                    _ => None,
+                };
                 report(SurfaceInput::Key {
                     code,
                     native,
                     pressed,
                     repeat: false,
                     modifiers: Modifiers::default(),
-                    text: None,
+                    text,
                     unmodified: code.us_char(),
                 });
             }
