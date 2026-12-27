@@ -23,7 +23,7 @@ pub enum Toolkit {
 /// any window). With `win32-fallback`, `MITSUAMI_BACKEND=winui` or
 /// `=win32` picks one, and otherwise it's WinUI where the Windows App
 /// Runtime can join the process (a package that depends on it, or
-/// Windows 11 with it installed), Win32 where it can't. With `gtk-kde`,
+/// Windows 11 24H2 with it installed), Win32 where it can't. With `gtk-kde`,
 /// `MITSUAMI_BACKEND=gtk` or `=kirigami` picks one, and otherwise it's
 /// Kirigami in a KDE Plasma session (`XDG_CURRENT_DESKTOP` names KDE)
 /// where it can run (Qt, Kirigami and KDE's style installed:

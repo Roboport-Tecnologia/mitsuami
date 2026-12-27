@@ -27,8 +27,9 @@ thread_local! {
 /// Makes the Windows App Runtime and XAML available on this thread. Idempotent.
 ///
 /// # Panics
-/// If the Windows App Runtime 2.4 (or later 2.x) is not installed, or XAML
-/// was already started differently on this thread.
+/// If the Windows App Runtime 2.4 (or later 2.x) is not installed, an
+/// unpackaged app runs on Windows before 11 24H2, or XAML was already
+/// started differently on this thread.
 pub fn init() {
     if let Err(message) = start() {
         panic!("{message}");
@@ -42,6 +43,10 @@ pub fn start() -> std::result::Result<(), String> {
         return Ok(());
     }
     try_init().map_err(|error| {
+        // Installing the runtime wouldn't help there.
+        if error.code() == OLD_WINDOWS {
+            return error.message();
+        }
         format!(
             "mitsuami-winui: could not start WinUI ({error}). Mitsuami needs the Windows App Runtime 2.4 or later: \
              https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads"
@@ -90,7 +95,7 @@ fn try_init() -> Result<()> {
 }
 
 /// Whether the Windows App Runtime can be had: a package depends on it,
-/// or it's installed and joins the process (Windows 11, unpackaged). It
+/// or it's installed and joins the process (Windows 11 24H2, unpackaged). It
 /// starts nothing on the thread, so an app can choose another backend
 /// when it's missing. XAML can still fail to start after it.
 pub fn runtime_available() -> bool {
@@ -157,14 +162,26 @@ type AddPackageDependency = unsafe extern "system" fn(
     *mut PWSTR,
 ) -> windows_core::HRESULT;
 
+/// What starting WinUI fails with where Windows can't add the runtime to
+/// an unpackaged app: `ERROR_PROC_NOT_FOUND`.
+const OLD_WINDOWS: windows_core::HRESULT = windows_core::HRESULT(0x8007_007Fu32 as i32);
+
 /// Windows' dynamic dependency API, looked up rather than linked: it came
 /// with Windows 11, and a link would keep the executable from loading on
 /// Windows 10 even packaged, where it isn't needed.
+///
+/// Before 24H2 it isn't enough for WinUI: on 22H2 the runtime's input
+/// thread can't activate its own `DispatcherQueueController`, and ends the
+/// process with no error anyone sees (`0xC0000409` in
+/// `Microsoft.InputStateManager.dll`). The Windows App SDK's bootstrapper
+/// uses Windows' API only where `TryCreatePackageDependency2` exists, which
+/// came with 24H2, so we refuse without it and `run` can say why.
 fn dynamic_dependencies() -> Result<(TryCreatePackageDependency, AddPackageDependency)> {
     let missing = || {
         windows_core::Error::new(
-            windows_core::HRESULT(0x8007_007Fu32 as i32), // ERROR_PROC_NOT_FOUND
-            "an unpackaged app needs Windows 11; on Windows 10 install it as an MSIX package",
+            OLD_WINDOWS,
+            "This app needs Windows 11 version 24H2 or later. On an older Windows it only runs installed \
+             as a package (MSIX), as from the Microsoft Store.",
         )
     };
     unsafe {
@@ -172,6 +189,7 @@ fn dynamic_dependencies() -> Result<(TryCreatePackageDependency, AddPackageDepen
         if module.is_null() {
             return Err(missing());
         }
+        GetProcAddress(module, windows_core::s!("TryCreatePackageDependency2")).ok_or_else(missing)?;
         let try_create = GetProcAddress(module, windows_core::s!("TryCreatePackageDependency")).ok_or_else(missing)?;
         let add = GetProcAddress(module, windows_core::s!("AddPackageDependency")).ok_or_else(missing)?;
         Ok((
