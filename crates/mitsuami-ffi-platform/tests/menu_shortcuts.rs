@@ -11,6 +11,8 @@
 //! Kirigami, which this doesn't reproduce: they pass here, offscreen too).
 //! And a window an item's action opens, whose own shortcut is pressed in
 //! the same turn: Kirigami's key went to it before it showed.
+//! On Windows, a disabled item's shortcut too, which nothing takes, and
+//! Copy at the text field, whose editing it is.
 //! Its own binary: the platform runs here, with its own menus, as an app
 //! runs it; a test's instance shows menus only to the test kit.
 
@@ -42,6 +44,11 @@ const RUN: MimiShortcut =
 const BACK: MimiShortcut = MimiShortcut { key: MIMI_KEY_LEFT, character: 0, modifiers: MIMI_SHORTCUT_MODIFIER_ALT_BIT };
 const EDIT: MimiShortcut =
     MimiShortcut { key: MIMI_KEY_CHARACTER, character: 'e' as u32, modifiers: MIMI_SHORTCUT_MODIFIER_PRIMARY_BIT };
+const COPY: MimiShortcut =
+    MimiShortcut { key: MIMI_KEY_CHARACTER, character: 'c' as u32, modifiers: MIMI_SHORTCUT_MODIFIER_PRIMARY_BIT };
+/// A disabled item's.
+const PRINT: MimiShortcut =
+    MimiShortcut { key: MIMI_KEY_CHARACTER, character: 'p' as u32, modifiers: MIMI_SHORTCUT_MODIFIER_PRIMARY_BIT };
 const BOLD: MimiShortcut =
     MimiShortcut { key: MIMI_KEY_CHARACTER, character: 'b' as u32, modifiers: MIMI_SHORTCUT_MODIFIER_PRIMARY_BIT };
 
@@ -207,12 +214,14 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
                 item(MIMI_MENU_ITEM_KIND_SUBMENU_BEGIN, 0, c"File"),
                 MimiMenuItem { shortcut: SAVE, ..item(MIMI_MENU_ITEM_KIND_ITEM, 7, c"Save") },
                 MimiMenuItem { shortcut: EDIT, ..item(MIMI_MENU_ITEM_KIND_ITEM, 10, c"Edit Notes") },
+                MimiMenuItem { shortcut: COPY, ..item(MIMI_MENU_ITEM_KIND_ITEM, 12, c"Copy") },
+                MimiMenuItem { shortcut: PRINT, disabled: MIMI_TRUE, ..item(MIMI_MENU_ITEM_KIND_ITEM, 13, c"Print") },
                 item(MIMI_MENU_ITEM_KIND_SUBMENU_END, 0, c""),
                 item(MIMI_MENU_ITEM_KIND_SUBMENU_BEGIN, 0, c"Go"),
                 MimiMenuItem { shortcut: BACK, ..item(MIMI_MENU_ITEM_KIND_ITEM, 8, c"Back") },
                 item(MIMI_MENU_ITEM_KIND_SUBMENU_END, 0, c""),
             ];
-            assert_eq!(unsafe { mimiSetMenuBar(instance, MimiNode::NULL, 7, menus.as_ptr()) }, MIMI_SUCCESS);
+            assert_eq!(unsafe { mimiSetMenuBar(instance, MimiNode::NULL, 9, menus.as_ptr()) }, MIMI_SUCCESS);
 
             assert_eq!(mimiFocusNode(button), MIMI_SUCCESS);
             // Pressed once the window shows, a turn apart; ended whatever
@@ -249,7 +258,17 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
                 // turn only as the turn ended, so the key went to a window
                 // not shown, without the focus to take it (mitsuamia's).
                 None if EDITOR.with(Cell::get) == MimiNode::NULL => {
-                    let main = AT.with(Cell::get)[2].0;
+                    let [(button, _), (field, _), (main, _), _] = AT.with(Cell::get);
+                    if cfg!(windows) {
+                        assert_eq!(unsafe { mimiPressKeyROP(button, &PRINT) }, MIMI_ERROR_FEATURE_UNSUPPORTED);
+                        // Copy at a text field: XAML's keeps it, and a press
+                        // doesn't simulate it; Win32's menus come first.
+                        let kept = mitsuami::toolkit() == mitsuami::Toolkit::WinUI;
+                        let copied = unsafe { mimiPressKeyROP(field, &COPY) };
+                        assert_eq!(copied, if kept { MIMI_ERROR_FEATURE_UNSUPPORTED } else { MIMI_SUCCESS });
+                        assert_eq!(CHOSEN.with(|c| c.borrow().last() == Some(&12)), !kept);
+                        CHOSEN.with(|c| c.borrow_mut().retain(|id| *id != 12));
+                    }
                     let opened = unsafe { mimiPressKeyROP(main, &EDIT) };
                     let editor = EDITOR.with(Cell::get);
                     let bold = if editor == MimiNode::NULL {
@@ -278,10 +297,11 @@ fn main() {
     if !std::env::var("MITSUAMI_NATIVE").is_ok_and(|v| v == "1") {
         return println!("MITSUAMI_NATIVE isn't 1: no run");
     }
-    // Linux's: GTK's, and Kirigami's on Qt's offscreen platform. On macOS
-    // and Windows the menu bar is the desktop's own.
-    if !cfg!(target_os = "linux") {
-        return println!("not Linux: no run");
+    // Linux's: GTK's, and Kirigami's on Qt's offscreen platform; and
+    // Windows', whose windows show for a moment. On macOS the menu bar is the
+    // desktop's own.
+    if cfg!(target_os = "macos") {
+        return println!("macOS: no run");
     }
     mitsuami_test::init_native_platform();
     let name = c"MIMI_ROP_testing";

@@ -229,13 +229,9 @@ impl WinUiBackend {
         let key = match input {
             SyntheticInput::Key(key) => key,
             SyntheticInput::Shortcut(shortcut) => {
-                // Text fields take keys with modifiers as editing
-                // commands, which aren't simulated.
-                if matches!(
-                    widget_kind,
-                    WidgetKind::TextInput | WidgetKind::PasswordInput | WidgetKind::SearchInput | WidgetKind::TextArea
-                ) || self.uses(id, *shortcut)
-                {
+                // The control's own with modifiers (a text field's editing
+                // commands) aren't simulated.
+                if self.uses(id, *shortcut) {
                     return Err(ActionError::Unsupported);
                 }
                 return self.send_key(id, *shortcut);
@@ -395,21 +391,37 @@ impl WinUiBackend {
     /// A key the control doesn't use, as XAML routes it: `KeyDown` goes up
     /// from the focused control, and the nearest node that takes the key
     /// handles it (`keys.rs`). The control is focused first, if it takes
-    /// focus. `Unsupported` if nothing takes it.
+    /// focus. One they all left is the window's menus', whose item runs as
+    /// its accelerator would. `Unsupported` if nothing takes it.
     fn send_key(&self, id: NodeId, shortcut: Shortcut) -> Result<(), ActionError> {
-        let state = self.state.borrow();
-        let node = state.nodes.get(&id).ok_or(ActionError::UnknownNode)?;
-        if is_control(&node.widget) {
-            state.focus(id, w::FocusState::Keyboard);
-        }
-        let mut current = Some(id);
-        while let Some(node) = current.and_then(|c| state.nodes.get(&c)) {
-            if node.keys.as_ref().is_some_and(|keys| keys.take(shortcut)) {
-                return Ok(());
+        let (activate, item) = {
+            let state = self.state.borrow();
+            let node = state.nodes.get(&id).ok_or(ActionError::UnknownNode)?;
+            if is_control(&node.widget) {
+                state.focus(id, w::FocusState::Keyboard);
             }
-            current = node.parent;
+            let mut current = Some(id);
+            let mut item = None;
+            while let Some(node) = current.and_then(|c| state.nodes.get(&c)) {
+                if node.keys.as_ref().is_some_and(|keys| keys.take(shortcut)) {
+                    return Ok(());
+                }
+                if let Widget::Window(parts) = &node.widget {
+                    item = super::menus::chosen(&parts.menu_shown, shortcut);
+                }
+                current = node.parent;
+            }
+            (state.menus.activate.clone(), item)
+        };
+        // The app's code runs at once, and may open a window: nothing of ours
+        // is borrowed.
+        match (activate, item) {
+            (Some(activate), Some(item)) => {
+                activate(item);
+                Ok(())
+            }
+            _ => Err(ActionError::Unsupported),
         }
-        Err(ActionError::Unsupported)
     }
 
     /// Whether the control handles a key itself on `KeyDown`, so it never
@@ -421,6 +433,9 @@ impl WinUiBackend {
         let Some(node) = state.nodes.get(&id) else { return false };
         let Shortcut { key, primary, alt, .. } = shortcut;
         let plain = !primary && !alt;
+        // Typing, or an editing command: select all, copy, cut, paste, undo
+        // and redo. A text box leaves other letters with Control.
+        let edits = matches!(key, Key::Char(c) if !primary || matches!(c, 'a' | 'c' | 'v' | 'x' | 'y' | 'z'));
         let arrow = matches!(key, Key::Up | Key::Down | Key::Left | Key::Right);
         let paging = matches!(key, Key::Home | Key::End | Key::PageUp | Key::PageDown);
         key == Key::Tab
@@ -428,18 +443,18 @@ impl WinUiBackend {
                 // Text boxes: typing, and moving and selecting in the text
                 // (with Control by words, and its own editing commands).
                 Widget::Field(_) | Widget::Password(_) => {
-                    !alt && matches!(key, Key::Char(_) | Key::Backspace | Key::Delete | Key::Left | Key::Right)
+                    !alt && (edits || matches!(key, Key::Backspace | Key::Delete | Key::Left | Key::Right))
                         || matches!(key, Key::Home | Key::End)
                 }
                 // Up and Down go through its suggestions.
                 Widget::Search(_) => {
-                    !alt && (matches!(key, Key::Char(_) | Key::Backspace | Key::Delete) || arrow)
+                    !alt && (edits || matches!(key, Key::Backspace | Key::Delete) || arrow)
                         || matches!(key, Key::Home | Key::End)
                 }
                 // A text area also takes Return and moves by lines; a
                 // number box steps with its arrows and page keys.
                 Widget::TextArea { .. } | Widget::Number { .. } => {
-                    !alt && matches!(key, Key::Char(_) | Key::Backspace | Key::Delete | Key::Enter) || arrow || paging
+                    !alt && (edits || matches!(key, Key::Backspace | Key::Delete | Key::Enter)) || arrow || paging
                 }
                 Widget::Button(_)
                 | Widget::Toggle(_)

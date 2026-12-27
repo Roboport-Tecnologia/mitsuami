@@ -40,18 +40,39 @@ pub(crate) fn handle(msg: &w::MSG) -> bool {
     handle_key(msg.hwnd, msg.wParam as i32, Modifiers::now())
 }
 
+/// The menu item a key chooses. The menus' shortcuts come first, as
+/// accelerators do; a text field keeps the keys that type and edit.
+fn menu_item(shared: &Shared, root: w::HWND, kind: WidgetKind, shortcut: &Shortcut) -> Option<u32> {
+    let (window, _) = shared.window_of_root(root)?;
+    if !shortcut.primary && !shortcut.alt && is_field(kind) && !matches!(shortcut.key, Key::F(_)) {
+        return None;
+    }
+    crate::menus::shortcut(shared, window, shortcut)
+}
+
+/// A key a test presses on this window: as `handle_key`, but a menu's item
+/// has run once it returns.
+pub(crate) fn press_key(hwnd: w::HWND, vk: i32, modifiers: Modifiers) -> bool {
+    if let Some((shared, _, kind, control)) = lookup_up(hwnd)
+        && let Some(key) = key_of(vk)
+        && let root = unsafe { w::GetAncestor(control, w::GA_ROOT as u32) }
+        && let shortcut = (Shortcut { key, primary: modifiers.control, shift: modifiers.shift, alt: modifiers.alt })
+        && let Some(item) = menu_item(&shared, root, kind, &shortcut)
+    {
+        crate::menus::activate_now(&shared, item);
+        return true;
+    }
+    handle_key(hwnd, vk, modifiers)
+}
+
 /// A key pressed on this window, with these modifiers.
 pub(crate) fn handle_key(hwnd: w::HWND, vk: i32, modifiers: Modifiers) -> bool {
     let Some((shared, id, kind, control)) = lookup_up(hwnd) else { return false };
     let root = unsafe { w::GetAncestor(control, w::GA_ROOT as u32) };
     let shortcut =
         key_of(vk).map(|key| Shortcut { key, primary: modifiers.control, shift: modifiers.shift, alt: modifiers.alt });
-    // The menus' shortcuts come first, as accelerators do; a text field
-    // keeps the keys that type and edit.
     if let Some(shortcut) = &shortcut
-        && let Some((window, _)) = shared.window_of_root(root)
-        && (shortcut.primary || shortcut.alt || !is_field(kind) || matches!(shortcut.key, Key::F(_)))
-        && let Some(item) = crate::menus::shortcut(&shared, window, shortcut)
+        && let Some(item) = menu_item(&shared, root, kind, shortcut)
     {
         crate::menus::activate(&shared, item);
         return true;

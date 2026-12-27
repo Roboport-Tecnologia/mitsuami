@@ -174,6 +174,12 @@ impl Menus {
     }
 }
 
+/// The enabled item of a window's menus with this shortcut, if any: what its
+/// accelerator runs.
+pub(super) fn chosen(menu: &MenuBarData, shortcut: Shortcut) -> Option<u32> {
+    menu.items().into_iter().find(|item| item.enabled && item.shortcut == Some(shortcut)).map(|item| item.id)
+}
+
 /// Brings a window's bar up to date with the menus it shows: in place
 /// when only enabled and checked states changed, so an open menu stays
 /// open, and rebuilt otherwise.

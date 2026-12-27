@@ -151,6 +151,14 @@ pub(crate) fn activate(shared: &Shared, id: u32) {
     }
 }
 
+/// The same at once, for a test's press: nothing of ours may be borrowed.
+pub(crate) fn activate_now(shared: &Shared, id: u32) {
+    let activate = shared.menus.borrow().activate.clone();
+    if let Some(activate) = activate {
+        activate(id);
+    }
+}
+
 const MF_STRING: u32 = 0;
 const MF_GRAYED: u32 = 1;
 const MF_CHECKED: u32 = 8;

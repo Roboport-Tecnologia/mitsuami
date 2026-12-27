@@ -249,12 +249,12 @@ pub(crate) fn synthesize(state: &RefCell<State>, id: NodeId, input: &SyntheticIn
         super::scroll::scroll_by(&shared, id, *dx, *dy);
         return Ok(());
     }
-    // A key with modifiers goes to the nodes that take it; editing
-    // commands aren't simulated.
+    // A window takes no focus of its own: its keys go to its focus.
+    let focus = unsafe { w::GetFocus() };
+    let hwnd = if kind == WidgetKind::Window && unsafe { w::IsChild(hwnd, focus) }.as_bool() { focus } else { hwnd };
+    // A key with modifiers goes to the menus, and the nodes that take it;
+    // editing commands aren't simulated.
     if let SyntheticInput::Shortcut(shortcut) = input {
-        if fields::is_text(kind) {
-            return Err(ActionError::Unsupported);
-        }
         let vk = crate::keys::virtual_key(shortcut.key).ok_or(ActionError::Unsupported)?;
         let modifiers = Modifiers { control: shortcut.primary, shift: shortcut.shift, alt: shortcut.alt };
         unsafe {
@@ -262,7 +262,7 @@ pub(crate) fn synthesize(state: &RefCell<State>, id: NodeId, input: &SyntheticIn
                 w::SetFocus(hwnd);
             }
         }
-        return if crate::keys::handle_key(hwnd, vk, modifiers) { Ok(()) } else { Err(ActionError::Unsupported) };
+        return if crate::keys::press_key(hwnd, vk, modifiers) { Ok(()) } else { Err(ActionError::Unsupported) };
     }
     let SyntheticInput::Key(key) = input else { return Err(ActionError::Unsupported) };
     if fields::is_text(kind) {
@@ -298,7 +298,7 @@ pub(crate) fn synthesize(state: &RefCell<State>, id: NodeId, input: &SyntheticIn
         }
     }
     let vk = own.or_else(|| crate::keys::virtual_key(*key)).ok_or(ActionError::Unsupported)?;
-    if crate::keys::handle_key(hwnd, vk, Modifiers::default()) {
+    if crate::keys::press_key(hwnd, vk, Modifiers::default()) {
         return Ok(());
     }
     if own.is_none() {
@@ -340,7 +340,7 @@ fn type_key(hwnd: w::HWND, kind: WidgetKind, key: &Key) -> Result<(), ActionErro
     // Other keys go up to the nodes that take them first, then to the
     // field (its arrows, Delete).
     let vk = crate::keys::virtual_key(*key).ok_or(ActionError::Unsupported)?;
-    if !crate::keys::handle_key(hwnd, vk, Modifiers::default()) {
+    if !crate::keys::press_key(hwnd, vk, Modifiers::default()) {
         press(hwnd, vk);
     }
     Ok(())
