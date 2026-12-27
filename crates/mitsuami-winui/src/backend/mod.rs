@@ -959,10 +959,12 @@ impl Backend for WinUiBackend {
     }
 
     fn perform(&mut self, id: NodeId, action: &A11yAction) -> Result<(), ActionError> {
+        self.load(id);
         self.perform_action(id, action)
     }
 
     fn synthesize(&mut self, id: NodeId, input: &SyntheticInput) -> Result<(), ActionError> {
+        self.load(id);
         self.synthesize_input(id, input)
     }
 

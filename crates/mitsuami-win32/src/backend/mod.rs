@@ -418,10 +418,14 @@ impl Backend for Win32Backend {
     }
 
     fn perform(&mut self, id: NodeId, action: &A11yAction) -> Result<(), ActionError> {
+        self.handle().show_pending_windows();
         perform::perform(&self.state, id, action)
     }
 
     fn synthesize(&mut self, id: NodeId, input: &SyntheticInput) -> Result<(), ActionError> {
+        // Input goes to windows that show, as a user's does; a window made
+        // this turn shows only as the loop ends it.
+        self.handle().show_pending_windows();
         perform::synthesize(&self.state, id, input)
     }
 

@@ -53,5 +53,9 @@ name = "menu_shortcuts"
 harness = false
 
 [[test]]
+name = "new_window_input"
+harness = false
+
+[[test]]
 name = "header"
 harness = false

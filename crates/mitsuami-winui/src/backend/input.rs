@@ -1,5 +1,7 @@
 //! Synthesized input: keys, pointer, wheel and dragged files.
 
+use std::time::{Duration, Instant};
+
 use mitsuami_core::a11y::{A11yAction, ActionError};
 use mitsuami_core::backend::{Backend, Key, SyntheticInput};
 use mitsuami_core::services::Shortcut;
@@ -14,7 +16,72 @@ use super::{Node, Widget, WinUiBackend};
 use crate::bindings as w;
 use crate::runtime;
 
+/// How long input waits for XAML to load a new control: a few frames.
+const LOAD_LIMIT: Duration = Duration::from_millis(500);
+
+/// Whether XAML has yet to load an element.
+enum Loading {
+    /// It's in its window's live tree, shown: the next frame loads it.
+    ToCome,
+    /// It's loaded, or won't be: collapsed, or in no live tree (a closed
+    /// popover's content).
+    Over,
+}
+
 impl WinUiBackend {
+    /// Lets XAML load a control before a test acts on it: it loads what's put
+    /// in a window at its next frame, and until then a new window's controls
+    /// refuse input that a user, who sees none of them yet, couldn't give.
+    pub(super) fn load(&self, id: NodeId) {
+        if matches!(self.loading(id), Loading::Over) {
+            return;
+        }
+        let deadline = Instant::now() + LOAD_LIMIT;
+        while matches!(self.loading(id), Loading::ToCome) && Instant::now() < deadline {
+            // Inside a `Ui` call, with our state let go.
+            runtime::pump_nested();
+            if matches!(self.loading(id), Loading::ToCome) {
+                runtime::wait(Some(Duration::from_millis(5)));
+            }
+        }
+    }
+
+    fn loading(&self, id: NodeId) -> Loading {
+        let (element, root) = {
+            let state = self.state.borrow();
+            let Some(node) = state.nodes.get(&id) else { return Loading::Over };
+            let element = node.control().clone();
+            if element.cast::<w::IFrameworkElement>().and_then(|e| e.IsLoaded()).unwrap_or(true) {
+                return Loading::Over;
+            }
+            let mut current = Some(node);
+            let root = loop {
+                match current {
+                    Some(Node { widget: Widget::Window(parts), .. }) => break parts.root.clone(),
+                    Some(node) => current = node.parent.and_then(|p| state.nodes.get(&p)),
+                    None => return Loading::Over,
+                }
+            };
+            (element, root)
+        };
+        // A control's content is in the tree once its template is, which
+        // laying it out applies.
+        let Ok(root) = root.cast::<w::IUIElement>() else { return Loading::Over };
+        _ = root.UpdateLayout();
+        let mut current: Option<w::DependencyObject> = element.cast().ok();
+        while let Some(object) = current {
+            let Ok(element) = object.cast::<w::IUIElement>() else { return Loading::Over };
+            if element.Visibility().is_ok_and(|v| v == w::Visibility::Collapsed) {
+                return Loading::Over;
+            }
+            if element == root {
+                return Loading::ToCome;
+            }
+            current = w::VisualTreeHelper::GetParent(&object).ok();
+        }
+        Loading::Over
+    }
+
     pub(super) fn synthesize_input(&mut self, id: NodeId, input: &SyntheticInput) -> Result<(), ActionError> {
         if let SyntheticInput::PointerEnter | SyntheticInput::PointerLeave = input {
             let hover = {
