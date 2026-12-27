@@ -53,7 +53,7 @@ don't stop your app compiling.
 | Platform | Backend | Needs |
 |---|---|---|
 | macOS 11+ | AppKit | Nothing else |
-| Windows 10 1809+ (packaged apps) or 11 | WinUI 3 | The MSVC toolchain, and the Windows App Runtime 2.4 or later installed |
+| Windows 11 24H2+, or Windows 10 1809+ for packaged apps | WinUI 3 | The MSVC toolchain, and the Windows App Runtime 2.4 or later installed |
 | Linux (default) | GTK 4 | GTK 4.10+ and libadwaita 1.4+ development files |
 | Linux (KDE Plasma) | Qt Quick + Kirigami | Qt 6.5+ development files (Qt Quick, Qt Quick Controls, Qt Widgets); at run time Kirigami 6.13+ and `qqc2-desktop-style`, with Breeze for Plasma's look (without it, Fusion) |
 

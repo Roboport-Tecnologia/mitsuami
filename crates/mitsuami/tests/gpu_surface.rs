@@ -1183,7 +1183,7 @@ async fn keeps_its_caret(app: TestApp) {
 /// folds in, Control types nothing, a dead key composes with the next
 /// key, AltGr types what the layout gives it (reported with Control and
 /// Alt held, as Windows has it), and characters no key typed are an input
-/// method's.
+/// method's. The right Shift is itself flagged as an extended key too.
 #[cfg(windows)]
 #[mitsuami_test::test(core)]
 async fn types_through_windows_text_input(app: TestApp) {
@@ -1303,6 +1303,25 @@ async fn types_through_windows_text_input(app: TestApp) {
     });
     assert_eq!(altgr, Some(Modifiers { control: true, alt: true, ..Modifiers::default() }), "{log:?}");
     assert!(log.borrow().contains(&SurfaceInput::Text("日".to_owned())), "{log:?}");
+
+    // The right Shift flagged as an extended key, as a grab's low-level
+    // keyboard hook has it.
+    let extended = 1 | 0x36 << 16 | 1 << 24;
+    for (msg, l) in [(0x100, extended), (0x101, extended | 3 << 30)] {
+        unsafe { PostMessageW(focus, msg, SHIFT as usize, l) };
+        app.settle().await;
+    }
+    let shift: Vec<(KeyCode, u32, bool)> = log
+        .borrow()
+        .iter()
+        .rev()
+        .take(2)
+        .filter_map(|input| match input {
+            SurfaceInput::Key { code, native, pressed, .. } => Some((*code, *native, *pressed)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(shift, [(KeyCode::ShiftRight, 0xE036, false), (KeyCode::ShiftRight, 0xE036, true)], "{log:?}");
 }
 
 /// Whether Windows' text services (TSF) have a document with a context

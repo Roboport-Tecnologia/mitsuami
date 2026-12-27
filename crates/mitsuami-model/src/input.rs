@@ -287,6 +287,8 @@ impl KeyCode {
             0xE01C => NumpadEnter,
             0xE01D => ControlRight,
             0xE035 => NumpadDivide,
+            // Low-level keyboard hooks flag the right Shift as extended.
+            0xE036 => ShiftRight,
             0xE037 => PrintScreen,
             0xE038 => AltRight,
             0xE045 => NumLock,
