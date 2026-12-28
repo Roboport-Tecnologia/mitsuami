@@ -357,7 +357,7 @@ async fn selectable_text_reaches_the_label(app: TestApp) {
 /// The theme's colours follow the theme while the app runs, those GTK's
 /// theme has no class for too: a hint made in the dark stayed white on a
 /// light window (extras' text areas).
-#[cfg(all(target_os = "linux", any(feature = "gtk", feature = "gtk-kde")))]
+#[cfg(all(target_os = "linux", not(feature = "kde")))]
 #[mitsuami_test::test(core)]
 async fn theme_colours_follow_the_theme(app: TestApp) {
     use mitsuami::core::UiCore;
