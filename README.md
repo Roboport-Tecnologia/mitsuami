@@ -1,14 +1,32 @@
 # mitsuami
 
-Native, declarative, cross-platform UI for Rust.
+Native desktop apps, in the language you already write.
 [mitsuami.roboport.com.br](https://mitsuami.roboport.com.br)
 
-You write one UI with a Vue-inspired layer: signals, components and
-flexbox/grid layout. Each platform shows it with its own controls: AppKit on
-macOS, WinUI 3 on Windows, and GTK 4 on Linux, or Qt Quick with Kirigami for
-KDE Plasma. A button is an `NSButton` on macOS, a `gtk::Button` on GNOME, and
-it looks, sizes and behaves as that platform's buttons do. mitsuami doesn't
-try to make platforms look the same.
+You write one UI, and each platform shows it with its own controls: AppKit
+on macOS, WinUI 3 on Windows, and GTK 4 on Linux, or Qt Quick with Kirigami
+for KDE Plasma. A button is an `NSButton` on macOS, a `gtk::Button` on GNOME,
+and it looks, sizes and behaves as that platform's buttons do. mitsuami
+doesn't try to make platforms look the same.
+
+mitsuami is written in Rust, and used from Rust, C, C++, C#, Python and Go.
+Plug-ins add widgets that work from any language on its C API.
+
+## Pick your language
+
+| Language | Project | How you write the UI | Status |
+|---|---|---|---|
+| Rust | **mitsuami**, this repository | Signals, components and `view!`, inspired by Vue | [On crates.io](https://crates.io/crates/mitsuami) |
+| C and C++ | [libmitsuami](https://github.com/Roboport-Tecnologia/libmitsuami) | C99 helpers, or C++17 classes with lambdas for events | Build it from source |
+| C# | [mitsuamia](https://github.com/Roboport-Tecnologia/mitsuamia) | Classes and events, bound to your view models | Build it from source |
+| Python | [pymitsuami](https://github.com/Roboport-Tecnologia/pymitsuami) | Typed classes, with requests to `await` | Work in progress |
+| Go | [gomitsuami](https://github.com/Roboport-Tecnologia/gomitsuami) | A type per control, with its properties and events | Work in progress |
+
+The C API can do everything a Rust app can: lists of thousands of rows,
+trees, menus, dialogs, the tray, accessibility, localization, native tweaks
+and GPU surfaces. The bindings are generated from it, so they cover the same
+ground, and each is written the way its language is. Their READMEs say how
+far along they are. A counter in Rust:
 
 ```rust
 use mitsuami::prelude::*;
@@ -28,11 +46,80 @@ fn main() {
 }
 ```
 
-More in [the examples](#examples): one per widget, and a few whole apps in
-[`crates/mitsuami/examples`](crates/mitsuami/examples) and
-[`examples`](examples).
+And in C#:
 
-## Getting started
+```csharp
+using Mitsuamia;
+
+Application.Run("com.example.Counter", "Counter", () =>
+{
+    var clicks = 0;
+    var label = new TextBlock("Not clicked yet");
+    var button = new Button("Click me");
+    button.Clicked += () => label.Text = $"Clicked {++clicks} times";
+
+    _ = new Window("Counter", new(320, 0), WindowSizing.FitContentHeight)
+    {
+        Content = new Column(label, button) { Gap = Spacing.Md, Padding = Spacing.Lg },
+    };
+});
+```
+
+## How it fits together
+
+```text
+ Rust apps      C and C++ apps    C#, Python and Go apps
+     │                │                     │
+     │                │           mitsuamia, pymitsuami, gomitsuami
+     │                │                     │
+     │                └──── libmitsuami ────┘ ◄── plug-ins: mitsuami-extras, yours
+     │                           │
+     │                    the C API (mimi*)
+     │                           │
+     └──────── mitsuami ─────────┘
+                   │
+   AppKit · WinUI 3 · GTK 4 · Kirigami
+```
+
+- **One core.** Layout, accessibility, focus and the native backends are
+  written once, here. A fix to a control reaches every language.
+- **A C API kept at parity.** A feature lands in Rust and in C in the same
+  change, with a test in each. It's designed after Vulkan's and OpenXR's, in
+  [`crates/mitsuami-ffi`](crates/mitsuami-ffi).
+- **Generated bindings.** A registry describes the whole C API, and the
+  bindings are generated from it. To bring mitsuami to another language,
+  start from [libmitsuami](https://github.com/Roboport-Tecnologia/libmitsuami)
+  and that registry.
+
+### Plug-ins
+
+A widget written against the C API lives in a library of its own, which any
+app that has the API loads as it runs, whatever language either is written
+in. One in Rust is built with the same builders and `view!` as an app.
+
+- [mitsuami-extras](https://github.com/Roboport-Tecnologia/mitsuami-extras):
+  widgets some platforms have no native control for, built there the way
+  that platform's own apps build them. It's a Rust crate too.
+- [bemtvi](https://github.com/bemtvi/bemtvi)'s editor: a whole modal code
+  editor to embed in an app.
+
+How to write one is in [`crates/mitsuami-ffi`](crates/mitsuami-ffi)'s README
+and [`DESIGN.md`](crates/mitsuami-ffi/DESIGN.md) §10.
+
+### Made with mitsuami
+
+- [bemtvi](https://github.com/bemtvi/bemtvi), a vim-style editor: its GUI is
+  a Rust app that draws its text on a `GpuSurface`.
+- [SourceGit on mitsuami](https://github.com/Roboport-Tecnologia/sourcegit/tree/mitsuami),
+  a port of the Git client from Avalonia, in C#. It keeps upstream's view
+  models, and shows its diffs in bemtvi's editor, the plug-in.
+- The [showcase](examples/showcase), every control in one window, and its
+  twin [in C](https://github.com/Roboport-Tecnologia/mitsuami-c-showcase).
+
+The rest of this page is about mitsuami in Rust. For another language, go to
+its project above.
+
+## Getting started in Rust
 
 ```toml
 [dependencies]
@@ -152,28 +239,6 @@ Two are crates of their own, so the workspace doesn't build wgpu:
   to with wgpu from a thread of its own: a cube in space to spin, and to
   fly around with the pointer captured.
   `cargo run --manifest-path examples/gpu-surface/Cargo.toml`
-
-## Other languages
-
-The C API (`mimi*`, [`crates/mitsuami-ffi`](crates/mitsuami-ffi)) is first
-class: everything a Rust app can do, a C app can, but for the reactive
-layer and `view!`, which each language writes its own way. It's designed
-after Vulkan's and OpenXR's, with a registry for generating bindings.
-
-- [libmitsuami](https://github.com/Roboport-Tecnologia/libmitsuami): the
-  C API as one shared library for C and C++, packaged for CMake, Meson,
-  pkg-config and make, with C and C++ wrappers.
-- [mitsuamia](https://github.com/Roboport-Tecnologia/mitsuamia): C#
-  bindings, for apps written in .NET.
-- [pymitsuami](https://github.com/Roboport-Tecnologia/pymitsuami): Python
-  bindings, over libmitsuami.
-
-The same API takes plug-ins: a widget written against the C calls alone,
-in its own shared library, that any library with the API loads, from
-`MIMI_EXTENSION_PATH` or the `mitsuami/extensions` folder beside it.
-[mitsuami-extras](https://github.com/Roboport-Tecnologia/mitsuami-extras)'
-widgets and bemtvi's editor are plug-ins. How to write one is in
-[`crates/mitsuami-ffi`](crates/mitsuami-ffi)'s README and `DESIGN.md` §10.
 
 ## Testing your app
 
