@@ -334,6 +334,32 @@ mod checks {
         f.ui.core().tick();
     }
 
+    /// XAML shows one `ContentDialog` at a time: over one of the app's own,
+    /// `ShowAsync` fails at once, and the alert answers what Escape would.
+    /// Its first button, which nobody chose, may be the one that deletes.
+    pub fn an_alert_over_the_apps_own_dialog_isnt_answered_yes(f: &Fixture) {
+        let host = window(f, "alert host");
+        pump_until(&f.ui, "the window's XAML root", || {
+            root(f, host).cast::<w::IUIElement>().unwrap().XamlRoot().is_ok()
+        });
+        let own = w::ContentDialog::new().unwrap();
+        let xaml_root = root(f, host).cast::<w::IUIElement>().unwrap().XamlRoot().unwrap();
+        own.cast::<w::IUIElement>().unwrap().SetXamlRoot(&xaml_root).unwrap();
+        let shown = own.cast::<w::IContentDialog>().unwrap().ShowAsync().unwrap();
+
+        let reply = f.ui.alert(Some(host), Alert::new("Delete it?").button("Delete").button("Cancel"));
+        let answer = Rc::new(Cell::new(None));
+        let a = answer.clone();
+        f.ui.spawn_local(async move { a.set(Some(reply.await)) });
+        pump_until(&f.ui, "the alert's answer", || answer.get().is_some());
+        assert_eq!(answer.get(), Some(1), "Cancel, as Escape would");
+
+        shown.Cancel().unwrap();
+        f.ui.destroy(host);
+        f.ui.core().tick();
+        mitsuami_winui::pump();
+    }
+
     /// A path with a NUL in it is refused: Windows would read it cut at the
     /// NUL, and recycle (or launch) the folder it names, not the file.
     pub fn a_path_with_a_nul_is_refused(f: &Fixture) {
@@ -552,13 +578,17 @@ fn main() {
     use std::panic::{AssertUnwindSafe, catch_unwind};
 
     type Check = (&'static str, fn(&checks::Fixture));
-    let checks: [Check; 13] = [
+    let checks: [Check; 14] = [
         ("clipboard_round_trips", checks::clipboard_round_trips),
         ("menus_are_installed_and_activate", checks::menus_are_installed_and_activate),
         ("window_menus_nest_and_check", checks::window_menus_nest_and_check),
         ("dialogs_show_only_their_own_menus", checks::dialogs_show_only_their_own_menus),
         ("alerts_are_answered_through_their_dialog", checks::alerts_are_answered_through_their_dialog),
         ("an_alert_that_cant_show_lets_the_next_one", checks::an_alert_that_cant_show_lets_the_next_one),
+        (
+            "an_alert_over_the_apps_own_dialog_isnt_answered_yes",
+            checks::an_alert_over_the_apps_own_dialog_isnt_answered_yes,
+        ),
         ("a_path_with_a_nul_is_refused", checks::a_path_with_a_nul_is_refused),
         ("open_pickers_report_cancellation", checks::open_pickers_report_cancellation),
         ("dialogs_close_with_their_window", checks::dialogs_close_with_their_window),
