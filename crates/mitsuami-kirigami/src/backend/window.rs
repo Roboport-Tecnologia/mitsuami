@@ -355,9 +355,8 @@ impl WindowRoot {
         self.apply_min();
         // In full screen, maximized, or just out of either, the window's
         // size is the platform's, which wouldn't grow it: the content takes
-        // the change. A menu bar back after full screen otherwise asked for
-        // a taller window, which a tiled one never got, and the content's
-        // size was never reported.
+        // the change. A taller window asked for there may never come (a
+        // tiled one), and the content's size would never be reported.
         if self.state_changed.replace(false) || self.in_full_screen() || self.is_maximized() {
             self.requested.set(None);
             self.host_resized();

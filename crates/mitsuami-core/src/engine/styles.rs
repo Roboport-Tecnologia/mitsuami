@@ -283,7 +283,7 @@ impl Inner {
 
     /// A `Split`'s tracks along it: its first pane at the app's or the
     /// user's size (its content's, until there's one), kept within the
-    /// panes' least sizes and the split's last length; the divider; the
+    /// panes' least sizes; the divider; the
     /// second pane with what's left. And the least sizes, which the
     /// platform stops the divider at, and which panes show: a hidden (or
     /// missing) pane's track and the divider's are empty, and the other

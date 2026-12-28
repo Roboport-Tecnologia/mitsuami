@@ -17,7 +17,7 @@
 //!
 //! Both take no input (an empty input region, an empty input shape), so
 //! the toolkit keeps the pointer, and the backend places them over their
-//! widget after each of the window's frames. Each lives as long as the
+//! widget at each of the window's frames. Each lives as long as the
 //! app's handle, so a GPU surface made on it never outlives it. Other
 //! displays (GTK's Broadway, Qt's offscreen platform) get a [`NoSurface`].
 //!

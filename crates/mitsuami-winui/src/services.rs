@@ -559,10 +559,11 @@ fn show_next_alert(backend: WinUiHandle, queue: Rc<RefCell<AlertQueue>>) {
     })();
     let count = buttons.len();
     let answer = move |result: Option<w::ContentDialogResult>| match result {
-        Some(w::ContentDialogResult::Primary) | None => 0,
+        Some(w::ContentDialogResult::Primary) => 0,
         Some(w::ContentDialogResult::Secondary) => 1,
-        // Close (or Escape): the last button.
-        Some(_) => count - 1,
+        // Close (or Escape): the last button. So is one that failed to
+        // show: nobody chose the first.
+        Some(_) | None => count - 1,
     };
     match shown {
         Ok(operation) => {

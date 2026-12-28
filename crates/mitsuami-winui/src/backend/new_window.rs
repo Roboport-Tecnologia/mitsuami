@@ -20,8 +20,6 @@ use super::{MenuItems, R, State, Widget, WindowIcon, WindowParts};
 use crate::bindings as w;
 use crate::runtime;
 
-/// `WM_CLOSE`, which the close button and Alt+F4 end in: the app window
-/// raises `Closing`, which asks the app.
 /// Whether the app runs from a package (MSIX), which has its own id and
 /// icon.
 pub(crate) fn packaged() -> bool {
@@ -85,6 +83,8 @@ pub(super) fn icon_size(icon: w::HICON) -> Option<(u32, u32)> {
     (read != 0).then_some((bitmap.bmWidth.max(0) as u32, height.max(0) as u32))
 }
 
+/// `WM_CLOSE`, which the close button and Alt+F4 end in: the app window
+/// raises `Closing`, which asks the app.
 pub(super) fn request_close(hwnd: w::HWND) {
     unsafe { _ = w::PostMessageW(hwnd, w::WM_CLOSE as u32, 0, 0) };
 }

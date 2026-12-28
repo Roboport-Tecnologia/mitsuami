@@ -329,7 +329,7 @@ impl Keys {
 impl ItemState {
     /// Shows the surface over the item while the item and its window are
     /// shown, and places it. Run on every change that may move it and
-    /// after each of the window's frames.
+    /// at each of the window's frames.
     fn sync(this: &Weak<RefCell<ItemState>>) {
         let Some(this) = this.upgrade() else { return };
         let mut state = this.borrow_mut();

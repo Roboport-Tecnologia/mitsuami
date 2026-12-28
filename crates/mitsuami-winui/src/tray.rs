@@ -1,6 +1,6 @@
 //! The tray icon on Windows: a notification area icon (`Shell_NotifyIconW`,
 //! `NOTIFYICON_VERSION_4`), which WinUI doesn't wrap. Its callbacks come to
-//! a message-only window of its own. A click, left or right, opens its
+//! a hidden top-level window of its own. A click, left or right, opens its
 //! menu, a Win32 popup menu (`TrackPopupMenuEx` after
 //! `SetForegroundWindow`), as Windows 11's own tray menus are: a XAML
 //! flyout would need a window to show in. The icon has a GUID made from

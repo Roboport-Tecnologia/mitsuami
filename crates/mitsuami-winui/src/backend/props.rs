@@ -481,7 +481,6 @@ impl State {
             (Prop::Placeholder(t), Widget::Field(f) | Widget::TextArea { field: f, .. }) => {
                 f.cast::<w::ITextBox>()?.SetPlaceholderText(t)?
             }
-            // Still focusable and selectable, so its text can be copied.
             // The touch keyboard's layout, and the input panel's.
             (Prop::InputPurpose(purpose), Widget::Field(f)) => {
                 let name = w::InputScopeName::new()?;
@@ -507,6 +506,7 @@ impl State {
                     if *on { w::ScrollBarVisibility::Disabled } else { w::ScrollBarVisibility::Auto },
                 )?;
             }
+            // Still focusable and selectable, so its text can be copied.
             (Prop::ReadOnly(r), Widget::Field(f) | Widget::TextArea { field: f, .. }) => {
                 f.cast::<w::ITextBox>()?.SetIsReadOnly(*r)?
             }

@@ -229,10 +229,6 @@ impl SearchInput {
         self
     }
 
-    /// Called with the text when the platform asks for a search: as the
-    /// user types, after a pause where the platform waits for one (AppKit,
-    /// GTK, Qt) and at once where it doesn't (WinUI); on Return; and when
-    /// the field is cleared. Not for text the app set.
     /// Takes `key` before the field's own use of it (the arrows, Return,
     /// Escape; the suggestions' still come first), and runs `handler` when
     /// it's pressed in the field.
@@ -245,6 +241,10 @@ impl SearchInput {
         self
     }
 
+    /// Called with the text when the platform asks for a search: as the
+    /// user types, after a pause where the platform waits for one (AppKit,
+    /// GTK, Qt) and at once where it doesn't (WinUI); on Return; and when
+    /// the field is cleared. Not for text the app set.
     pub fn on_search(mut self, handler: impl Fn(String) + 'static) -> SearchInput {
         self.0.on(move |event| {
             if let UiEvent::Search(text) = event {

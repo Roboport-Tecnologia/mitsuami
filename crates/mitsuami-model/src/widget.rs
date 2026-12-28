@@ -136,7 +136,7 @@ pub enum WidgetKind {
     /// gtk::ProgressBar, QQC2.ProgressBar): a [`Prop::Progress`].
     Progress,
     /// A native spinner for work of unknown length (a spinning
-    /// NSProgressIndicator, gtk::Spinner, ProgressRing,
+    /// NSProgressIndicator, AdwSpinner, ProgressRing,
     /// QQC2.BusyIndicator). It spins while [`Prop::Running`], and shows
     /// nothing otherwise.
     Spinner,
@@ -195,8 +195,8 @@ pub enum WidgetKind {
     Table,
     /// A native tree: a `List` whose rows nest, opened and closed by a
     /// disclosure the platform draws (NSOutlineView, a gtk::ListView over a
-    /// gtk::TreeListModel with gtk::TreeExpanders, a QML TreeView, WinUI's
-    /// TreeView). Its data is [`Prop::TreeRows`], the rows that show; its
+    /// gtk::TreeListModel with gtk::TreeExpanders, a QML TreeView, a
+    /// WinUI ListView of TreeViewItems). Its data is [`Prop::TreeRows`], the rows that show; its
     /// selection, scrolling and native children are a `List`'s. The user
     /// opens and closes rows (`RowExpanded`), and the platform says how
     /// far it indents their content (`TreeIndent`).

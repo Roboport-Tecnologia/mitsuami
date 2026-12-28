@@ -76,7 +76,7 @@ impl Progress {
 }
 
 /// A spinner, as the platform draws one, for work of unknown length: a
-/// spinning `NSProgressIndicator`, `gtk::Spinner`, `ProgressRing`,
+/// spinning `NSProgressIndicator`, `AdwSpinner`, `ProgressRing`,
 /// `QQC2.BusyIndicator`. It spins while running (from the start, unless
 /// told otherwise), and shows nothing while stopped, keeping its place. Its
 /// label is its accessible name.

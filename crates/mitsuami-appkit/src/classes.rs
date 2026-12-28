@@ -1181,10 +1181,6 @@ impl WindowDelegate {
         self.ivars().placement.get()
     }
 
-    /// Places and sizes the window at the app's frame, no larger than the
-    /// visible area of the screen it lands on, and moved onto it (a screen
-    /// unplugged since the frame was saved takes it to the main one), as
-    /// AppKit's saved frames are restored.
     /// Zoomed, miniaturized or in full screen (or on its way): not at its own frame.
     fn away_from_its_frame(&self, window: &NSWindow) -> bool {
         window.isMiniaturized()
@@ -1225,6 +1221,10 @@ impl WindowDelegate {
         self.set_frame(window, WindowFrame { position, size });
     }
 
+    /// Places and sizes the window at the app's frame, no larger than the
+    /// visible area of the screen it lands on, and moved onto it (a screen
+    /// unplugged since the frame was saved takes it to the main one), as
+    /// AppKit's saved frames are restored.
     pub(crate) fn set_frame(&self, window: &NSWindow, frame: WindowFrame) {
         self.ivars().frame.set(Some(frame));
         // Zoomed, miniaturized or in full screen: the frame it goes back to. (A

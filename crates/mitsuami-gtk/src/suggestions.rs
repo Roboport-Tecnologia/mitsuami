@@ -180,8 +180,8 @@ impl Suggestions {
             } else {
                 // A shown popover is laid out in its surface's size, and
                 // only `present` measures it again: the entry's own
-                // allocation doesn't, so it grew or shrank only when shown
-                // anew (the maintainer's report, 2026-10-24).
+                // allocation doesn't, and it would grow or shrink only
+                // when shown anew.
                 inner.popover.present();
             }
         } else if inner.popover.is_visible() {

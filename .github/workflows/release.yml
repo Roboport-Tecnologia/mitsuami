@@ -190,9 +190,8 @@ jobs:
   # distribution with a toolkit new enough, whose glibc is then the oldest
   # it runs on. Ubuntu 24.04 is the first with GTK 4.10 and libadwaita
   # 1.4. Fedora 42 has Kirigami 6.25 on glibc 2.41: Debian 13, on the
-  # same glibc, has 6.13, older than the backend (it has no
-  # `Theme.fixedWidthFont`), and Arch (the KDE tests') would ask for this
-  # month's glibc. GTK's headers are in both: `mitsuami-test`, which the
+  # same glibc, has 6.13, the oldest the backend runs on, and Arch
+  # (the KDE tests') would ask for this month's glibc. GTK's headers are in both: `mitsuami-test`, which the
   # Files example can use (a dev-dependency), has the GTK backend on
   # Linux; the KDE binary doesn't link it. librsvg2-common is only a
   # recommends of GTK, so it's named: without its pixbuf loader the

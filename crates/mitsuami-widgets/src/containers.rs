@@ -121,7 +121,8 @@ impl Container {
     /// scrolls: put it at the top of the window's content, over the scroll
     /// view it stays above. On macOS it goes in the title bar, in the
     /// bar's glass, and the scroll view runs up under it, as Safari's and
-    /// Mail's bars do; elsewhere it stays at the content's top as it is.
+    /// Mail's bars do; on GTK it goes in the window's second top bar, under
+    /// the header bar; elsewhere it stays at the content's top as it is.
     ///
     /// ```ignore
     /// Column::new().children((
@@ -143,9 +144,10 @@ impl Container {
     }
 
     /// Makes it a pane down its window's side that navigates, one the app
-    /// builds itself (the rail that picks a Git client's pages): on WinUI under tabs in the
-    /// title bar, it's on the same layer as the chosen tab and a header,
-    /// as WinUI's guidance has for navigation. Elsewhere it's left as is.
+    /// builds itself (the rail that picks a Git client's pages): on WinUI
+    /// under tabs in the title bar, it's on the same layer as the chosen
+    /// tab and a header, as WinUI's guidance has for navigation, and on GTK
+    /// it takes libadwaita's sidebar style. Elsewhere it's left as is.
     pub fn sidebar_pane(mut self, pane: impl IntoValue<bool>) -> Container {
         self.0.prop(pane.into_value(), Prop::SidebarPane);
         self
