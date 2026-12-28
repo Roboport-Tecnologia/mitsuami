@@ -49,6 +49,9 @@ const COPY: MimiShortcut =
 /// A disabled item's.
 const PRINT: MimiShortcut =
     MimiShortcut { key: MIMI_KEY_CHARACTER, character: 'p' as u32, modifiers: MIMI_SHORTCUT_MODIFIER_PRIMARY_BIT };
+/// Finder's Move to Trash: its key's character isn't its key equivalent's.
+const TRASH: MimiShortcut =
+    MimiShortcut { key: MIMI_KEY_BACKSPACE, character: 0, modifiers: MIMI_SHORTCUT_MODIFIER_PRIMARY_BIT };
 const BOLD: MimiShortcut =
     MimiShortcut { key: MIMI_KEY_CHARACTER, character: 'b' as u32, modifiers: MIMI_SHORTCUT_MODIFIER_PRIMARY_BIT };
 
@@ -216,12 +219,13 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
                 MimiMenuItem { shortcut: EDIT, ..item(MIMI_MENU_ITEM_KIND_ITEM, 10, c"Edit Notes") },
                 MimiMenuItem { shortcut: COPY, ..item(MIMI_MENU_ITEM_KIND_ITEM, 12, c"Copy") },
                 MimiMenuItem { shortcut: PRINT, disabled: MIMI_TRUE, ..item(MIMI_MENU_ITEM_KIND_ITEM, 13, c"Print") },
+                MimiMenuItem { shortcut: TRASH, ..item(MIMI_MENU_ITEM_KIND_ITEM, 14, c"Move to Trash") },
                 item(MIMI_MENU_ITEM_KIND_SUBMENU_END, 0, c""),
                 item(MIMI_MENU_ITEM_KIND_SUBMENU_BEGIN, 0, c"Go"),
                 MimiMenuItem { shortcut: BACK, ..item(MIMI_MENU_ITEM_KIND_ITEM, 8, c"Back") },
                 item(MIMI_MENU_ITEM_KIND_SUBMENU_END, 0, c""),
             ];
-            assert_eq!(unsafe { mimiSetMenuBar(instance, MimiNode::NULL, 9, menus.as_ptr()) }, MIMI_SUCCESS);
+            assert_eq!(unsafe { mimiSetMenuBar(instance, MimiNode::NULL, 10, menus.as_ptr()) }, MIMI_SUCCESS);
 
             assert_eq!(mimiFocusNode(button), MIMI_SUCCESS);
             // Pressed once the window shows, a turn apart; ended whatever
@@ -269,6 +273,10 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
                         assert_eq!(copied, if kept { MIMI_ERROR_FEATURE_UNSUPPORTED } else { MIMI_SUCCESS });
                         assert_eq!(CHOSEN.with(|c| c.borrow().last() == Some(&12)), !kept);
                         CHOSEN.with(|c| c.borrow_mut().retain(|id| *id != 12));
+                    }
+                    if cfg!(target_os = "macos") {
+                        assert_eq!(unsafe { mimiPressKeyROP(button, &TRASH) }, MIMI_SUCCESS);
+                        assert_eq!(CHOSEN.with(|c| c.borrow_mut().pop()), Some(14));
                     }
                     let opened = unsafe { mimiPressKeyROP(main, &EDIT) };
                     let editor = EDITOR.with(Cell::get);

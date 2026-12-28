@@ -11,7 +11,7 @@ use objc2_app_kit::{NSApplication, NSEvent, NSEventModifierFlags, NSEventType, N
 use objc2_foundation::{NSPoint, NSString};
 
 use crate::classes::HostView;
-use crate::services::{event_character, key_of};
+use crate::services::{event_character, key_character, key_of};
 
 /// What a node takes, and where it reports it.
 pub(crate) struct Keys {
@@ -58,6 +58,17 @@ pub(crate) fn shortcut_of(event: &NSEvent) -> Option<Shortcut> {
 
 /// A key down of this shortcut in `window`, as the keyboard sends it.
 pub(crate) fn key_event(window: &NSWindow, shortcut: Shortcut) -> Option<Retained<NSEvent>> {
+    event_with(window, shortcut, event_character(shortcut.key))
+}
+
+/// The same for a menu to find its item by. The Delete (⌫) key's own
+/// character isn't its key equivalent's, and AppKit takes one for the
+/// other only in an event the keyboard sent.
+pub(crate) fn menu_event(window: &NSWindow, shortcut: Shortcut) -> Option<Retained<NSEvent>> {
+    event_with(window, shortcut, key_character(shortcut.key))
+}
+
+fn event_with(window: &NSWindow, shortcut: Shortcut, character: char) -> Option<Retained<NSEvent>> {
     let code = (0..0x7F).find(|c| KeyCode::from_mac(*c) == KeyCode::from_key(shortcut.key))?;
     let mut flags = NSEventModifierFlags::empty();
     for (held, flag) in [
@@ -69,7 +80,6 @@ pub(crate) fn key_event(window: &NSWindow, shortcut: Shortcut) -> Option<Retaine
             flags |= flag;
         }
     }
-    let character = event_character(shortcut.key);
     // Keys that type nothing are function keys (the arrows are on the
     // keypad too), as AppKit marks them.
     if ('\u{f700}'..='\u{f8ff}').contains(&character) {

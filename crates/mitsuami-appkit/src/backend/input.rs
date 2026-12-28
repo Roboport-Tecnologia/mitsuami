@@ -297,7 +297,7 @@ impl AppKitBackend {
         // With nothing of ours borrowed: the item's action runs in it.
         if let Some(menus) = menus {
             let window = focus_for_key(&view)?;
-            let event = crate::keys::key_event(&window, shortcut).ok_or(ActionError::Unsupported)?;
+            let event = crate::keys::menu_event(&window, shortcut).ok_or(ActionError::Unsupported)?;
             match menus.press(&window, shortcut, &event) {
                 Some(true) => return Ok(()),
                 // A disabled item keeps its key from the views.
@@ -319,10 +319,15 @@ impl AppKitBackend {
     fn post_key(&self, view: &NSView, shortcut: Shortcut) -> Result<(), ActionError> {
         let window = focus_for_key(view)?;
         let event = crate::keys::key_event(&window, shortcut).ok_or(ActionError::Unsupported)?;
-        // Through the event queue, as the keyboard's: the app's current
-        // event is the last it took from there, and text views' delegates
-        // read the key from it (`keys::take_unused`).
-        let app = NSApplication::sharedApplication(MainThreadMarker::from(view));
+        self.send_event(&window, event);
+        Ok(())
+    }
+
+    /// Through the event queue, as the keyboard's: the app's current event
+    /// is the last it took from there, and text views' delegates read the
+    /// key from it (`keys::take_unused`).
+    fn send_event(&self, window: &NSWindow, event: Retained<NSEvent>) {
+        let app = NSApplication::sharedApplication(MainThreadMarker::from(window));
         app.postEvent_atStart(&event, true);
         let taken = unsafe {
             app.nextEventMatchingMask_untilDate_inMode_dequeue(
@@ -333,16 +338,20 @@ impl AppKitBackend {
             )
         };
         window.sendEvent(&taken.unwrap_or(event));
-        Ok(())
     }
 
     /// Escape, as the keyboard sends it to the focused view's window: a key
     /// equivalent first (a Cancel button's), then to the first responder,
     /// whose unhandled `cancelOperation:` reaches the window's delegate.
     fn escape(&self, id: NodeId) -> Result<(), ActionError> {
-        // In a popover, which tests can't show: it closes, as its own
-        // window would on the key (see `crate::popover`).
-        {
+        // In a popover it closes it, as its own window would on the key
+        // (see `crate::popover`), unless the node takes Escape itself.
+        let own = {
+            let state = self.state.borrow();
+            let node = state.nodes.get(&id).ok_or(ActionError::UnknownNode)?;
+            node._target.as_ref().and_then(|t| t.keys()).is_some_and(|k| k.contains(&Shortcut::new(Key::Escape)))
+        };
+        if !own {
             let state = self.state.borrow();
             let mut node = Some(id);
             while let Some(n) = node.and_then(|n| state.nodes.get(&n)) {
@@ -374,7 +383,7 @@ impl AppKitBackend {
         )
         .ok_or(ActionError::Unsupported)?;
         if !window.performKeyEquivalent(&event) {
-            window.sendEvent(&event);
+            self.send_event(&window, event);
         }
         Ok(())
     }
