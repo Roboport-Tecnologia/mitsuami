@@ -1,6 +1,6 @@
 //! Text: style classes, Pango attributes, label and icon colours, text areas.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
 use gtk::pango;
@@ -22,26 +22,61 @@ pub(super) fn text_style_class(style: TextStyle) -> Option<&'static str> {
 
 pub(super) const TEXT_STYLE_CLASSES: [&str; 5] = ["title-1", "title-2", "heading", "caption", "monospace"];
 
-/// Text colours the theme has a class for, so they follow it (light, dark,
-/// high contrast, the accent). The rest are Pango attributes.
+/// The classes of the theme's colours, so what wears one follows the theme
+/// (light, dark, high contrast, the accent): its own, and ours where it
+/// has none (`theme_colors`). A fixed colour is a Pango attribute or, on
+/// an icon, a rule.
 pub(super) fn color_class(color: Color) -> Option<&'static str> {
-    match color {
-        Color::SecondaryLabel => Some("dim-label"),
-        Color::Accent => Some("accent"),
-        Color::Error => Some("error"),
-        Color::Warning => Some("warning"),
-        Color::Success => Some("success"),
-        _ => None,
-    }
+    COLOR_CLASSES.iter().find(|(_, c)| *c == color).map(|(class, _)| *class)
 }
 
-pub(super) const COLOR_CLASSES: [(&str, Color); 5] = [
+pub(super) const COLOR_CLASSES: [(&str, Color); 10] = [
     ("dim-label", Color::SecondaryLabel),
     ("accent", Color::Accent),
     ("error", Color::Error),
     ("warning", Color::Warning),
     ("success", Color::Success),
+    ("mitsuami-placeholder", Color::Placeholder),
+    ("mitsuami-separator", Color::Separator),
+    ("mitsuami-control-background", Color::ControlBackground),
+    ("mitsuami-window-background", Color::WindowBackground),
+    ("mitsuami-on-accent", Color::OnAccent),
 ];
+
+/// The rules of our colour classes, for the display's style sheet: the
+/// colours `custom::rgba` gives drawn widgets, by the names of the theme
+/// in use. Looked up when set instead, they stayed as they were when the
+/// theme changed: a hint made in the dark was white on a light window.
+fn theme_colors() -> String {
+    // As the theme fades an entry's own placeholder.
+    let mut css = String::from("label.mitsuami-placeholder, image.mitsuami-placeholder { opacity: 0.5; }\n");
+    let [control, window, on_accent] = if adw::is_initialized() {
+        ["view_bg_color", "window_bg_color", "accent_fg_color"]
+    } else {
+        ["theme_base_color", "theme_bg_color", "theme_selected_fg_color"]
+    };
+    for (class, name) in [
+        ("separator", "borders"),
+        ("control-background", control),
+        ("window-background", window),
+        ("on-accent", on_accent),
+    ] {
+        css += &format!("label.mitsuami-{class}, image.mitsuami-{class} {{ color: @{name}; }}\n");
+    }
+    css
+}
+
+/// Loads `theme_colors` for the display, once.
+pub(super) fn load_theme_colors() {
+    thread_local!(static LOADED: Cell<bool> = const { Cell::new(false) });
+    if LOADED.replace(true) {
+        return;
+    }
+    let Some(display) = gtk::gdk::Display::default() else { return };
+    let provider = gtk::CssProvider::new();
+    provider.load_from_data(&theme_colors());
+    gtk::style_context_add_provider_for_display(&display, &provider, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
+}
 
 /// Replaces a label's Pango attributes of these types with `new`, keeping
 /// the others: colour, weight and slant are set one at a time.
@@ -80,25 +115,12 @@ pub(super) fn font_weight(weight: i32) -> FontWeight {
     }
 }
 
-/// A label's colour as its classes and attributes show it. Theme colours
-/// without a class are attributes that can't be told from `Rgba`, so
-/// those come from what the app set.
+/// A label's colour as its classes and attributes show it.
 pub(super) fn label_color(label: &gtk::Label, set: Option<Color>) -> Option<Color> {
     if let Some((_, color)) = COLOR_CLASSES.iter().find(|(class, _)| label.has_css_class(class)) {
         return Some(*color);
     }
     let Some(fg) = find_attr(label, pango::AttrType::Foreground) else { return set.map(|_| Color::Label) };
-    // Theme colours resolved when they were set: what was sent.
-    if let Some(
-        c @ (Color::Separator
-        | Color::ControlBackground
-        | Color::WindowBackground
-        | Color::Placeholder
-        | Color::OnAccent),
-    ) = set
-    {
-        return Some(c);
-    }
     let fg = fg.downcast_ref::<pango::AttrColor>()?.color();
     let alpha = find_attr(label, pango::AttrType::ForegroundAlpha)
         .and_then(|a| a.downcast_ref::<pango::AttrInt>().map(|a| a.value()))
@@ -113,8 +135,8 @@ const ICON_COLOR_CLASS: &str = "mitsuami-color-";
 
 /// Colours an icon, as symbolic icons take CSS `color`: a semantic colour
 /// by the label's style class, which follows the theme; `Label` by none;
-/// others (fixed, or theme colours without a class, resolved now) by a
-/// class of their own, whose rule goes in a style sheet for the display.
+/// a fixed one by a class of its own, whose rule goes in a style sheet for
+/// the display.
 /// The rule stays while the returned value is kept.
 pub(super) fn set_icon_color(image: &gtk::Image, color: Color) -> Option<IconColorRule> {
     for class in image.css_classes() {
@@ -207,8 +229,7 @@ pub(super) fn flush_icon_colors() {
     });
 }
 
-/// An icon's colour as its classes show it. Theme colours without a class
-/// can't be told from `Rgba`, so those come from what the app set.
+/// An icon's colour as its classes show it.
 pub(super) fn icon_color(image: &gtk::Image, set: Option<Color>) -> Option<Color> {
     if let Some((_, color)) = COLOR_CLASSES.iter().find(|(class, _)| image.has_css_class(class)) {
         return Some(*color);
@@ -217,16 +238,6 @@ pub(super) fn icon_color(image: &gtk::Image, set: Option<Color>) -> Option<Color
     let Some(hex) = classes.iter().find_map(|c| c.strip_prefix(ICON_COLOR_CLASS)) else {
         return set.map(|_| Color::Label);
     };
-    if let Some(
-        c @ (Color::Separator
-        | Color::ControlBackground
-        | Color::WindowBackground
-        | Color::Placeholder
-        | Color::OnAccent),
-    ) = set
-    {
-        return Some(c);
-    }
     let byte = |at: usize| hex.get(at..at + 2).and_then(|h| u8::from_str_radix(h, 16).ok());
     Some(Color::Rgba(byte(0)?, byte(2)?, byte(4)?, byte(6)?))
 }

@@ -541,6 +541,7 @@ impl GtkBackend {
                 settings.set_gtk_theme_name(Some("Adwaita"));
             }
         }
+        text::load_theme_colors();
         let state = Rc::new(RefCell::new(State {
             options,
             nodes: HashMap::new(),

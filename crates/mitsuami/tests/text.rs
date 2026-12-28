@@ -354,4 +354,52 @@ async fn selectable_text_reaches_the_label(app: TestApp) {
     app.expect(by_role(Role::StaticText, "ABCD-1234")).to_be_visible().await;
 }
 
+/// The theme's colours follow the theme while the app runs, those GTK's
+/// theme has no class for too: a hint made in the dark stayed white on a
+/// light window (extras' text areas).
+#[cfg(all(target_os = "linux", any(feature = "gtk", feature = "gtk-kde")))]
+#[mitsuami_test::test(core)]
+async fn theme_colours_follow_the_theme(app: TestApp) {
+    use mitsuami::core::UiCore;
+    use mitsuami::gtk::adw::{ColorScheme, StyleManager};
+    if app.backend_name() != "gtk" {
+        return;
+    }
+    app.mount(|| {
+        Column::new().padding(10).children((
+            Text::new("Hint hint hint").color(Color::Placeholder).test_id("placeholder"),
+            Text::new("Hint hint hint").color(Color::WindowBackground).test_id("background"),
+        ))
+    });
+    // The strongest difference from the window's background in a text.
+    let contrast = async |id: &str| {
+        let image = app.ui().core().capture(app.window()).await.expect("a capture");
+        let frame = app.get_by_test_id(id).frame();
+        let px = |x: f32, y: f32| {
+            let i = ((y * image.scale_factor) as usize * image.width as usize + (x * image.scale_factor) as usize) * 4;
+            [0, 1, 2].map(|c| i32::from(image.rgba[i + c]))
+        };
+        let background = px(2.0, 2.0);
+        let mut most = 0;
+        for y in frame.y() as i32..(frame.y() + frame.height()) as i32 {
+            for x in frame.x() as i32..(frame.x() + frame.width()) as i32 {
+                let at = px(x as f32, y as f32);
+                most = most.max((0..3).map(|c| (at[c] - background[c]).abs()).max().unwrap());
+            }
+        }
+        most
+    };
+    let manager = StyleManager::default();
+    let before = manager.color_scheme();
+    let mut seen = Vec::new();
+    for scheme in [ColorScheme::ForceLight, ColorScheme::ForceDark, ColorScheme::ForceLight] {
+        manager.set_color_scheme(scheme);
+        app.settle().await;
+        seen.push((contrast("placeholder").await, contrast("background").await));
+    }
+    manager.set_color_scheme(before);
+    // The hint shows on either, and the window's own colour on neither.
+    assert!(seen.iter().all(|(hint, same)| *hint > 60 && *same < 10), "{seen:?}");
+}
+
 mitsuami_test::main!();
