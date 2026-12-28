@@ -467,4 +467,46 @@ async fn a_log_given_its_text_from_the_start_shows_its_end(app: TestApp) {
     }
 }
 
+/// A log following its end that goes just as its text is laid out, before
+/// GTK has scrolled it there: the scroll came to a text view that was gone,
+/// and GTK ended the process (gomitsuami's showcase, on Wayland).
+#[cfg(all(target_os = "linux", not(feature = "kde")))]
+#[mitsuami_test::test(core)]
+async fn a_log_that_goes_as_it_is_laid_out_scrolls_no_more(app: TestApp) {
+    use std::cell::Cell;
+
+    use mitsuami::gtk::gtk::{ScrolledWindow, TextView, glib, prelude::*};
+    if app.backend_name() != "gtk" {
+        return;
+    }
+    let (shown, laid_out) = (signal(true), Rc::new(Cell::new(0)));
+    let (seen, ui) = (laid_out.clone(), app.ui().clone());
+    app.mount(move || {
+        Show::new(shown, move || {
+            let (seen, ui) = (seen.clone(), ui.clone());
+            let tweak = mitsuami::gtk::tweak(move |view: &TextView| {
+                let scrolled = view.parent().and_downcast::<ScrolledWindow>().expect("a scrolled window");
+                let (seen, ui) = (seen.clone(), ui.clone());
+                scrolled.vadjustment().connect_changed(move |_| {
+                    // Gone before the scroll asked for now.
+                    let (seen, ui) = (seen.clone(), ui.clone());
+                    glib::idle_add_local_full(glib::Priority::HIGH_IDLE, move || {
+                        seen.set(seen.get() + 1);
+                        shown.set(false);
+                        ui.core().tick();
+                        glib::ControlFlow::Break
+                    });
+                });
+            });
+            let text = (1..=200).map(|i| format!("line {i}\n")).collect::<String>();
+            TextArea::new().a11y_label("Log").lines(3).read_only(true).follows_end(true).value(text).native(tweak)
+        })
+    });
+    for _ in 0..10 {
+        shown.set(true);
+        app.settle().await;
+    }
+    assert!(laid_out.get() > 0, "it was laid out");
+}
+
 mitsuami_test::main!();

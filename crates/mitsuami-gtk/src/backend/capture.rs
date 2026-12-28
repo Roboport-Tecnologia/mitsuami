@@ -7,9 +7,9 @@ use std::rc::Rc;
 
 use gtk::prelude::*;
 use gtk::{gdk, glib, graphene, gsk};
-use mitsuami_core::NodeId;
 use mitsuami_core::backend::{CaptureError, Image};
 use mitsuami_core::services::Reply;
+use mitsuami_core::{NodeId, Size};
 
 use super::{GtkBackend, Widget};
 
@@ -98,22 +98,84 @@ fn draw_over(image: &mut Image, over: &Image, x: i64, y: i64) {
 /// How long a capture waits for a window's resize to arrive.
 const RESIZE_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
 
+/// A capture under way: what it draws, and the size it should have.
+struct Capture {
+    /// Weakly: its own frames hold the capture, which ends, unanswered, with
+    /// a widget that goes before it's drawn.
+    widget: glib::WeakRef<gtk::Widget>,
+    popovers: Vec<gtk::Popover>,
+    /// The size as it is now: a window's can change while it's captured.
+    size: Box<dyn Fn() -> (i32, i32)>,
+    started: std::time::Instant,
+    reply: Cell<Option<Reply<Result<Image, CaptureError>>>>,
+}
+
+impl Capture {
+    /// Draws at the next frame, or a later one if the widget isn't its size
+    /// by then: a window on its way to another size (the app's, a sidebar's
+    /// width, a compositor that tiles it as it opens) is captured at that
+    /// size. GTK gets there at a later frame, and on a display nobody
+    /// watches frames are far apart.
+    fn at_next_frame(self: Rc<Self>) {
+        // Tick callbacks run before layout; paint comes after it, in the
+        // same frame.
+        let Some(widget) = self.widget.upgrade() else { return };
+        widget.add_tick_callback(move |widget, clock| {
+            if !widget.is_mapped() {
+                return glib::ControlFlow::Continue;
+            }
+            let handler: Rc<Cell<Option<glib::SignalHandlerId>>> = Rc::default();
+            let (capture, slot) = (self.clone(), handler.clone());
+            handler.set(Some(clock.connect_after_paint(move |clock| {
+                if let Some(handler) = slot.take() {
+                    clock.disconnect(handler);
+                    capture.clone().painted();
+                }
+            })));
+            glib::ControlFlow::Break
+        });
+    }
+
+    fn painted(self: Rc<Self>) {
+        let Some(widget) = self.widget.upgrade() else { return };
+        let (now, target) = ((widget.width(), widget.height()), (self.size)());
+        if now != target && self.started.elapsed() < RESIZE_WAIT {
+            return self.at_next_frame();
+        }
+        let Some(reply) = self.reply.take() else { return };
+        reply(if now == target {
+            render(&widget, target).map(|image| with_popovers(image, &widget, &self.popovers))
+        } else {
+            Err(CaptureError::Failed(format!("the widget is {}×{}, not {}×{}", now.0, now.1, target.0, target.1)))
+        });
+    }
+}
+
 impl GtkBackend {
     pub(super) fn capture_node(&mut self, id: NodeId, reply: Reply<Result<Image, CaptureError>>) {
-        // A window on its way to another size (a sidebar's width changed,
-        // say) is captured at that size: GTK gets there at a later frame,
-        // and on a display nobody watches frames are far apart.
-        let (widget, size, resizing, popovers) = {
+        let capture = {
             let state = self.state.borrow();
             let Some(node) = state.nodes.get(&id) else { return reply(Err(CaptureError::UnknownNode)) };
-            let (size, resizing) = match &node.widget {
+            let whole = |size: Size| (size.width.round() as i32, size.height.round() as i32);
+            let widget = node.widget.widget().clone();
+            let size: Box<dyn Fn() -> (i32, i32)> = match &node.widget {
                 Widget::Window(parts) => {
-                    let root = parts.host.window_root().expect("window hosts have a root");
-                    (root.resizing.get().unwrap_or(root.size.get()), root.resizing.get().is_some())
+                    let host = parts.host.downgrade();
+                    Box::new(move || {
+                        let host = host.upgrade();
+                        let root = host.as_ref().and_then(|host| host.window_root());
+                        whole(root.map(|root| root.resizing.get().unwrap_or(root.size.get())).unwrap_or_default())
+                    })
                 }
-                _ => (state.frames.borrow().get(node.widget.widget()).map(|f| f.size).unwrap_or_default(), false),
+                _ => {
+                    let (frames, widget) = (state.frames.clone(), widget.downgrade());
+                    Box::new(move || {
+                        let frame = widget.upgrade().and_then(|w| frames.borrow().get(&w).copied());
+                        whole(frame.map(|f| f.size).unwrap_or_default())
+                    })
+                }
             };
-            let popovers: Vec<gtk::Popover> = state
+            let popovers = state
                 .nodes
                 .values()
                 .filter_map(|n| match &n.widget {
@@ -123,41 +185,9 @@ impl GtkBackend {
                 .filter(|p| p.shown())
                 .map(|p| p.popover.clone())
                 .collect();
-            (node.widget.widget().clone(), size, resizing, popovers)
+            let started = std::time::Instant::now();
+            Capture { widget: widget.downgrade(), popovers, size, started, reply: Cell::new(Some(reply)) }
         };
-        let target = (size.width.round() as i32, size.height.round() as i32);
-        let reply = Rc::new(Cell::new(Some(reply)));
-        let started = std::time::Instant::now();
-        // Tick callbacks run before layout; paint comes after it, in the
-        // same frame.
-        widget.add_tick_callback(move |widget, clock| {
-            if !widget.is_mapped() {
-                return glib::ControlFlow::Continue;
-            }
-            if resizing && (widget.width(), widget.height()) != target && started.elapsed() < RESIZE_WAIT {
-                return glib::ControlFlow::Continue;
-            }
-            let handler: Rc<Cell<Option<glib::SignalHandlerId>>> = Rc::default();
-            let (reply, widget, slot, popovers) = (reply.clone(), widget.clone(), handler.clone(), popovers.clone());
-            handler.set(Some(clock.connect_after_paint(move |clock| {
-                if let Some(reply) = reply.take() {
-                    reply(if (widget.width(), widget.height()) == target {
-                        render(&widget, target).map(|image| with_popovers(image, &widget, &popovers))
-                    } else {
-                        Err(CaptureError::Failed(format!(
-                            "the widget is {}×{}, not {}×{}",
-                            widget.width(),
-                            widget.height(),
-                            target.0,
-                            target.1
-                        )))
-                    });
-                }
-                if let Some(handler) = slot.take() {
-                    clock.disconnect(handler);
-                }
-            })));
-            glib::ControlFlow::Break
-        });
+        Rc::new(capture).at_next_frame();
     }
 }

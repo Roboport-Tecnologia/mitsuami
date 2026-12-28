@@ -278,14 +278,21 @@ impl State {
                 let following = Rc::new(Cell::new(false));
                 let v = scrolled.vadjustment();
                 let (follow, queued) = (following.clone(), Rc::new(Cell::new(false)));
+                let area = view.downgrade();
                 v.connect_changed(move |v| {
                     // Once GTK is done with it: the text view sets the
                     // value it keeps as it updates the range.
                     if follow.get() && !queued.replace(true) {
-                        let (v, follow, queued) = (v.clone(), follow.clone(), queued.clone());
+                        let (v, area) = (v.downgrade(), area.clone());
+                        let (follow, queued) = (follow.clone(), queued.clone());
                         glib::idle_add_local_once(move || {
                             queued.set(false);
-                            if follow.get() {
+                            let (Some(v), Some(area)) = (v.upgrade(), area.upgrade()) else { return };
+                            // Gone from its window meanwhile (a page closed
+                            // as its log grew): the text view snaps the value
+                            // to its window's pixels, and GTK ends the
+                            // process where it has none.
+                            if follow.get() && area.native().is_some() {
                                 v.set_value(v.upper() - v.page_size());
                             }
                         });

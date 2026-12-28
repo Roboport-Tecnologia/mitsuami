@@ -1260,4 +1260,36 @@ async fn sized_by_its_content_it_is_no_windows_tab(app: TestApp) {
     assert_eq!(mode("dialog"), NSWindowTabbingMode::Disallowed);
 }
 
+/// A capture asked for as the window's size changes under it, as a
+/// compositor that tiles windows changes one as it opens, has the size it
+/// ends at: GTK's failed, for the size it was asked at (gomitsuami's, on
+/// sway).
+#[cfg(all(target_os = "linux", not(feature = "kde")))]
+#[mitsuami_test::test(core)]
+async fn a_capture_has_the_size_its_window_ends_at(app: TestApp) {
+    use mitsuami::gtk::gtk::{self, prelude::*};
+    if app.backend_name() != "gtk" {
+        return;
+    }
+    let label: Rc<std::cell::RefCell<Option<gtk::Label>>> = Rc::default();
+    let seen = label.clone();
+    let tweak = mitsuami::gtk::tweak(move |l: &gtk::Label| *seen.borrow_mut() = Some(l.clone()));
+    app.mount(move || Text::new("Screen").native(tweak));
+    app.settle().await;
+    let root = label.borrow().as_ref().and_then(|l| l.root()).expect("in a window");
+    let window = root.downcast::<gtk::Window>().expect("a window");
+
+    let capture = app.ui().core().capture(app.window());
+    window.set_default_size(500, 300);
+    let image = capture.await.expect("captured");
+    app.settle().await;
+    let shown = app.ui().core().window_size(app.window()).expect("sized");
+    let whole = |points: f32| (points * image.scale_factor).round() as u32;
+    assert_eq!((image.width, image.height), (whole(shown.width), whole(shown.height)));
+    // A Wayland compositor's answer can put the size back.
+    if !WidgetExt::display(&window).type_().name().contains("Wayland") {
+        assert_ne!(shown, Size::new(800.0, 600.0), "it was resized");
+    }
+}
+
 mitsuami_test::main!();
