@@ -94,8 +94,8 @@ pub fn notify(notification: Notification) -> impl Future<Output = Result<(), Ser
 }
 
 /// Ends the app once this turn is done, windows open or not; see
-/// [`Ui::quit`]. An app that [runs without windows](Core::set_runs_without_windows)
-/// ends this way.
+/// [`Ui::quit`](crate::Ui::quit). An app that runs without windows
+/// (`App::runs_without_windows`) ends this way.
 pub fn quit() {
     ui().quit();
 }

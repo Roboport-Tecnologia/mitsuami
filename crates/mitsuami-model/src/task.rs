@@ -1,4 +1,4 @@
-//! Async on the UI thread: a small executor driven by [`Core::tick`], timers
+//! Async on the UI thread: a small executor driven by `Core::tick`, timers
 //! on a swappable clock, and a bridge for work done on other threads.
 //!
 //! - [`spawn_local`] runs a future on the UI thread. It is owned by the
@@ -9,8 +9,6 @@
 //!   (on the UI thread) with its result.
 //! - [`sleep`] waits on the `Ui`'s clock: real time in apps, a manual clock in
 //!   tests.
-//!
-//! [`Core::tick`]: crate::Core::tick
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashSet, VecDeque};

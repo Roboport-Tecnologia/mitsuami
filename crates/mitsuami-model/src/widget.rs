@@ -1117,7 +1117,7 @@ pub enum Prop {
     /// The user can resize a window. Without, only the app sets its size;
     /// sent only if the app chose.
     Resizable(bool),
-    /// A window's restored frame (see [`WindowFrame`]). The app's places
+    /// A window's restored frame (see [`WindowFrame`](crate::WindowFrame)). The app's places
     /// and sizes the window, moved onto a screen if it's on none any more
     /// and no larger than that screen's work area; the user moving or
     /// resizing it changes it too: the backend reports `FrameChanged`

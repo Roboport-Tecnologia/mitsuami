@@ -73,7 +73,7 @@ struct State {
     tray_host_away: bool,
 }
 
-/// Install with [`Ui::set_services`](mitsuami_core::Ui::set_services).
+/// Install with [`Core::set_services`](mitsuami_core::Core::set_services).
 #[derive(Default)]
 pub struct FakeServices {
     state: Rc<RefCell<State>>,

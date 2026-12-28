@@ -415,7 +415,7 @@ impl Core {
         })
     }
 
-    /// Keeps the app running while no window is open, until [`Ui::quit`]:
+    /// Keeps the app running while no window is open, until [`Ui::quit`](crate::Ui::quit):
     /// for an app that waits before it shows one, as for a notification's
     /// click or a request from another process. Without, an app ends when
     /// its last window closes.
@@ -432,7 +432,7 @@ impl Core {
         self.changed();
     }
 
-    /// Whether the run loop should end now: [`Ui::quit`] was called, or no
+    /// Whether the run loop should end now: [`Ui::quit`](crate::Ui::quit) was called, or no
     /// window is open and the app doesn't run without them. Backends ask
     /// after each turn, and before running at all.
     pub fn should_end(&self) -> bool {

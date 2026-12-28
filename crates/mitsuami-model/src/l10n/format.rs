@@ -9,9 +9,7 @@ use fluent_bundle::types::{FluentNumberCurrencyDisplayStyle, FluentNumberOptions
 use fluent_bundle::{FluentArgs, FluentValue};
 
 /// The user's languages and how they write numbers and dates, as the
-/// platform has them. Each backend gives one ([`Backend::locale`]).
-///
-/// [`Backend::locale`]: crate::Backend::locale
+/// platform has them. Each backend gives one (`Backend::locale`).
 pub trait PlatformLocale {
     /// The languages the user prefers, most preferred first, as BCP 47
     /// tags (`"pt-BR"`, `"zh-Hant-TW"`).

@@ -82,7 +82,7 @@ impl FontSizes {
     }
 }
 
-/// Raw input for [`Backend::synthesize`].
+/// Raw input for the backend's `synthesize`.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SyntheticInput {
     /// A key pressed and released, on its own.

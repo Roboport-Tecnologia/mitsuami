@@ -4,7 +4,7 @@
 //! Widgets' context menus are made of the same menus.
 //!
 //! [`Services`] is the contract each platform implements, separately from
-//! the widget [`Backend`](crate::Backend). Tests install a scripted fake in
+//! the widget `Backend`. Tests install a scripted fake in
 //! its place, so they never open real dialogs or touch the real clipboard.
 //!
 //! App code uses the async functions here (`alert(...).await`, …) or the

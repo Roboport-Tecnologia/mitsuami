@@ -388,7 +388,7 @@ pub fn tr(id: &str, args: &[(&str, Arg)]) -> String {
     tr_from(domain(), id, args)
 }
 
-/// [`tr`] in a domain's catalogs (see [`set_domain_locales`]), wherever
+/// [`tr`](fn@tr) in a domain's catalogs (see [`set_domain_locales`]), wherever
 /// it's called.
 pub fn tr_in(domain: &str, id: &str, args: &[(&str, Arg)]) -> String {
     tr_from(Some(domain), id, args)

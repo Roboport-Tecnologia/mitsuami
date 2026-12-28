@@ -19,7 +19,7 @@ Plug-ins add widgets that work from any language on its C API.
 | Rust | **mitsuami**, this repository | Signals, components and `view!`, inspired by Vue | [On crates.io](https://crates.io/crates/mitsuami) |
 | C and C++ | [libmitsuami](https://github.com/Roboport-Tecnologia/libmitsuami) | C99 helpers, or C++17 classes with lambdas for events | Build it from source |
 | C# | [mitsuamia](https://github.com/Roboport-Tecnologia/mitsuamia) | Classes and events, bound to your view models | Build it from source |
-| Python | [pymitsuami](https://github.com/Roboport-Tecnologia/pymitsuami) | Typed classes, with requests to `await` | Work in progress |
+| Python | [pymitsuami](https://github.com/Roboport-Tecnologia/pymitsuami) | Typed classes, with signals for events | Build it from source |
 | Go | [gomitsuami](https://github.com/Roboport-Tecnologia/gomitsuami) | A type per control, with its properties and events | Work in progress |
 
 A counter in Rust:

@@ -13,7 +13,7 @@ pub enum EventValue {
     Bool(bool),
     /// A `Slider`'s or `NumberInput`'s new value.
     Number(f64),
-    /// A `ColorWell`'s new colour, an opaque [`Color::Rgba`].
+    /// A `ColorWell`'s new colour, an opaque [`Color::Rgba`](crate::Color::Rgba).
     Color(crate::draw::Color),
     /// A `List`'s or `Table`'s selected rows.
     Rows(Vec<RowKey>),

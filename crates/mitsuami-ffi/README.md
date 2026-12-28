@@ -8,8 +8,10 @@ write. Writing an app in C or C++, use
 instead: it builds this crate as one shared library, packaged for CMake,
 Meson, pkg-config and make, with C and C++ wrappers over these calls
 (`mitsuami_helpers.h`, `mitsuami.hpp`). Bindings for other languages
-start from it too: [mitsuamia](https://github.com/Roboport-Tecnologia/mitsuamia),
-C#'s, binds libmitsuami's library and generates its wrappers from the
+start from it too: [mitsuamia](https://github.com/Roboport-Tecnologia/mitsuamia)
+(C#), [pymitsuami](https://github.com/Roboport-Tecnologia/pymitsuami)
+(Python) and [gomitsuami](https://github.com/Roboport-Tecnologia/gomitsuami)
+(Go) bind libmitsuami's library and generate their wrappers from the
 registry below. Read on to write a binding, or a plug-in.
 
 mitsuami's C API, for C and for bindings to other languages. It's designed
@@ -237,7 +239,7 @@ instance per user session, running without windows, the debug messenger,
 `MIMI_INSTANCE_CREATE_EMBEDDED_BIT` for a host that runs its own loop),
 `mimiRunInstance`, `mimiPumpEvents` (embedded), `mimiRequestExit`,
 `mimiDestroyInstance`, `mimiGetApiVersion`, `mimiGetToolkit` (which
-toolkit the library was built for, as Rust's `platform!` arms name them),
+toolkit the app runs on, as Rust's `platform!` arms name them),
 `mimiEnumerateInstanceExtensionProperties`, `mimiResultToString`,
 `mimiGetPlatformMetrics`, `mimiGetInstanceTime` (the clock its timers run
 by, a test's own in a test), `MIMI_TYPE_EVENT_DATA_REOPENED`.
