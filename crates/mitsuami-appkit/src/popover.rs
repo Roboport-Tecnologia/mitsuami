@@ -10,9 +10,8 @@
 //! AppKit shows a popover only from a window on screen, and tests never
 //! show windows: there, its parent's window is ordered in, invisible and
 //! leaving the pointer to what's under it, and so is the popover's own.
-//! It really shows, where it would, and a capture draws it in. Its window
-//! is never key there, so Escape in it closes it as the popover's own
-//! window would (`dismiss`).
+//! It really shows, where it would, and a capture draws it in. A test's
+//! Escape in it closes it as the popover's own window would (`dismiss`).
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -143,7 +142,9 @@ impl Popover {
     }
 
     /// Shows it once it's wanted, has a size and its parent is in a
-    /// window; closes it when it's no longer wanted.
+    /// window on screen; closes it when it's no longer wanted. AppKit shows
+    /// none from a window that isn't: one shown as its window opens waits
+    /// for it (`window_shown`).
     fn sync(&self) {
         // Closing, it still says it shows; shown again then, AppKit ends
         // the close and shows it again once that's done (a probe's log:
@@ -163,7 +164,10 @@ impl Popover {
         }
         let Some(anchor) = self.state.anchor.borrow().clone() else { return };
         let Some(window) = anchor.window() else { return };
-        if !self.state.on_screen && !window.isVisible() {
+        if !window.isVisible() {
+            if self.state.on_screen {
+                return;
+            }
             unseen(&window);
             window.orderFrontRegardless();
         }
@@ -175,6 +179,14 @@ impl Popover {
             && let Some(window) = self.host.window()
         {
             unseen(&window);
+        }
+    }
+
+    /// This window is on screen now: shown in it if it's wanted.
+    pub(crate) fn window_shown(&self, shown: &NSWindow) {
+        let window = self.state.anchor.borrow().as_ref().and_then(|anchor| anchor.window());
+        if window.is_some_and(|window| std::ptr::eq(&*window, shown)) {
+            self.sync();
         }
     }
 
@@ -199,9 +211,10 @@ impl Popover {
     }
 
     /// The user's Escape in it, in tests: it closes, and says so, as
-    /// AppKit's transient popover does.
+    /// AppKit's transient popover does. On screen too: a key sent to its
+    /// window by hand leaves it open, where the keyboard's closes it.
     pub(crate) fn dismiss(&self) -> bool {
-        if self.state.on_screen || !self.shown() {
+        if !self.shown() {
             return false;
         }
         self.state.wanted.set(false);

@@ -80,6 +80,12 @@ impl AppKitHandle {
                 _delegate.apply_full_screen(&window);
                 _delegate.report_frame(&window);
             }
+            // The popovers in it shown before it was.
+            for node in self.state.borrow().nodes.values() {
+                if let Widget::Popover(popover) = &node.widget {
+                    popover.window_shown(&window);
+                }
+            }
             // The dialogs asked for on it before it was shown.
             let waiting = {
                 let mut state = self.state.borrow_mut();

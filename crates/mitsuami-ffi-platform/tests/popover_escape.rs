@@ -2,7 +2,7 @@
 //! WinUI took the key and left the popover open, as only tests' unseen
 //! windows were closed for (mitsuamia's showcase flow). Then a second
 //! instance runs after the first, on the same thread, as apps in one process
-//! do. Windows' own: its windows show for a moment.
+//! do. On Windows and macOS: its windows show for a moment.
 
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
@@ -128,8 +128,9 @@ fn run() {
 }
 
 fn main() {
-    if !cfg!(windows) || !std::env::var("MITSUAMI_NATIVE").is_ok_and(|v| v == "1") {
-        return println!("not Windows, or MITSUAMI_NATIVE isn't 1: no run");
+    let runs = cfg!(any(windows, target_os = "macos"));
+    if !runs || !std::env::var("MITSUAMI_NATIVE").is_ok_and(|v| v == "1") {
+        return println!("not Windows or macOS, or MITSUAMI_NATIVE isn't 1: no run");
     }
     mitsuami_test::init_native_platform();
     run();
