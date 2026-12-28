@@ -57,5 +57,9 @@ name = "new_window_input"
 harness = false
 
 [[test]]
+name = "popover_escape"
+harness = false
+
+[[test]]
 name = "header"
 harness = false

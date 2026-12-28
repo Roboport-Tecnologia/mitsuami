@@ -29,8 +29,6 @@ struct State {
     /// again before that, it shows again then.
     hiding: Cell<bool>,
     anchor: RefCell<Option<w::FrameworkElement>>,
-    /// Windows are shown: off in tests (see above).
-    on_screen: bool,
     /// What's in it that was measured out of a live tree, where controls
     /// have no style: a `Button` measures 0 × 19.
     unstyled: RefCell<HashSet<NodeId>>,
@@ -62,7 +60,6 @@ impl Popover {
             wanted: Cell::new(false),
             hiding: Cell::new(false),
             anchor: RefCell::new(None),
-            on_screen,
             unstyled: RefCell::default(),
         });
         let (closing, reported, shown, content) = (state.clone(), events.clone(), flyout.clone(), host.clone());
@@ -139,10 +136,11 @@ impl Popover {
         if self.state.hiding.get() { self.state.wanted.get() } else { self.is_open() }
     }
 
-    /// The user's Escape in it, in tests: it closes, and says so, as the
-    /// flyout's light dismiss does.
+    /// The user's Escape in it, synthesized: it closes, and says so, as
+    /// the flyout's light dismiss does. On screen too, where an app is
+    /// driven through the C API's testing extension.
     pub(crate) fn dismiss(&self) -> bool {
-        if self.state.on_screen || !self.shown() {
+        if !self.shown() {
             return false;
         }
         // No longer wanted, its `Closed` isn't reported again.

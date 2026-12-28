@@ -4,6 +4,7 @@
 //! messages themselves, so they decide when to tick.
 
 use std::cell::Cell;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use windows_core::{Array, HSTRING, Interface, PCWSTR, PWSTR, Ref, Result, implement_decl, w};
@@ -14,6 +15,9 @@ use crate::bindings::*;
 /// version we were built against (2.4.0.0).
 const FRAMEWORK_FAMILY: PCWSTR = w!("Microsoft.WindowsAppRuntime.2_8wekyb3d8bbwe");
 const MIN_VERSION: u64 = 0x0002_0004_0000_0000;
+
+/// Whether a thread of the process started XAML, or tried to.
+static STARTED: AtomicBool = AtomicBool::new(false);
 
 thread_local! {
     static READY: Cell<bool> = const { Cell::new(false) };
@@ -45,16 +49,23 @@ pub fn start() -> std::result::Result<(), String> {
     if READY.get() {
         return Ok(());
     }
-    try_init().map_err(|error| {
-        // Installing the runtime wouldn't help there.
-        if error.code() == OLD_WINDOWS {
-            return error.message();
-        }
-        format!(
-            "mitsuami-winui: could not start WinUI ({error}). Mitsuami needs the Windows App Runtime 2.4 or later: \
-             https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads"
-        )
-    })?;
+    dpi_aware();
+    // A package declares the runtime as a dependency in its manifest, and
+    // Windows adds it to the package graph before we start. For any other
+    // app it's one to install where it can't be had.
+    if !crate::backend::packaged() {
+        bootstrapped().map_err(|error| {
+            // Installing the runtime wouldn't help there.
+            if error.code() == OLD_WINDOWS {
+                return error.message();
+            }
+            format!(
+                "mitsuami-winui: could not start WinUI ({error}). Mitsuami needs the Windows App Runtime 2.4 or later: \
+                 https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads"
+            )
+        })?;
+    }
+    try_init().map_err(|error| format!("mitsuami-winui: could not start WinUI ({error})."))?;
     READY.set(true);
     Ok(())
 }
@@ -71,18 +82,20 @@ pub(crate) fn dpi_aware() {
 }
 
 fn try_init() -> Result<()> {
-    dpi_aware();
-    // A package declares the runtime as a dependency in its manifest, and
-    // Windows adds it to the package graph before we start.
-    if !crate::backend::packaged() {
-        bootstrapped()?;
-    }
     unsafe {
         let hr = CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32);
         if hr == RPC_E_CHANGED_MODE {
             return Err(windows_core::Error::new(hr, "WinUI needs a single-threaded apartment"));
         }
         hr.ok()?;
+    }
+    // XAML starts once a process: on a second thread it fails with an error
+    // that says nothing of it.
+    if STARTED.swap(true, Ordering::Relaxed) {
+        return Err(windows_core::Error::new(
+            WRONG_THREAD,
+            "it already started on another thread, and starts once a process: run every app on that thread",
+        ));
     }
     // Order matters: the dispatcher queue, then the Application (XAML reads
     // it when it starts), then XAML itself. They live as long as the thread,
@@ -146,6 +159,9 @@ fn bootstrap() -> Result<()> {
         added.ok()
     }
 }
+
+/// What starting WinUI on a second thread fails with: `RPC_E_WRONG_THREAD`.
+const WRONG_THREAD: windows_core::HRESULT = windows_core::HRESULT(0x8001_010Eu32 as i32);
 
 type TryCreatePackageDependency = unsafe extern "system" fn(
     PSID,

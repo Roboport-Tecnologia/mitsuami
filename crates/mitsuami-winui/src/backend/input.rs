@@ -310,8 +310,8 @@ impl WinUiBackend {
         if *key == Key::Escape && self.send_key(id, Shortcut::new(*key)).is_ok() {
             return Ok(());
         }
-        // In a popover, which tests can't show: it closes, as the flyout's
-        // light dismiss would on the key (see `crate::popover`).
+        // In a popover: it closes, as the flyout's light dismiss would on
+        // the key (see `crate::popover`).
         if *key == Key::Escape {
             let state = self.state.borrow();
             let mut current = Some(id);
