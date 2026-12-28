@@ -1381,14 +1381,16 @@ Known to be missing where it hasn't run:
 
 In the order it's needed.
 
-**1. Publishing.** mitsuami-ffi, mitsuami-sys and mitsuami-ffi-gen go to
-crates.io with mitsuami 3.0, the generator installable (`cargo install
-mitsuami-ffi-gen`), and mitsuami-model, mitsuami-widgets and
-mitsuami-calls with them. It holds the core's registry and header by
-`include_str!` from mitsuami-ffi's folder, which a published crate
-hasn't: the header test writes copies into the generator's own crate,
-checked stale as the rest is. Until then they come from git, and a
-plug-in's manifest names the branch.
+**1. Publishing.** mitsuami-ffi, mitsuami-ffi-platform, mitsuami-sys and
+mitsuami-ffi-gen go to crates.io with mitsuami 3.0, the generator
+installable (`cargo install mitsuami-ffi-gen`), and mitsuami-model,
+mitsuami-widgets and mitsuami-calls with them. They're ready: each builds
+from its package. The generator holds the core's registry and header as
+copies in its own crate (`core/`), as a published one hasn't
+mitsuami-ffi's folder; the header test writes them, checked stale as the
+rest is. mitsuami and mitsuami-ffi take the test kit by path alone, as it
+depends on both and crates.io takes no cycle. Until 3.0 they come from
+git, and a plug-in's manifest names the branch.
 
 **2. Unloading.** Not designed, and not planned: a registered extension
 lives as long as the process. Its listeners and the app's handles to its

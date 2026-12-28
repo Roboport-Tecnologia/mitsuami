@@ -8,8 +8,6 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
-# Not published until the ABI settles.
-publish = false
 # Its C header, for crates that package it (`DEP_MITSUAMI_INCLUDE`).
 links = "mitsuami"
 
@@ -43,7 +41,9 @@ png.workspace = true
 libc.workspace = true
 
 [dev-dependencies]
-mitsuami-test.workspace = true
+# By path alone, as in mitsuami: it depends on this crate, and crates.io
+# takes no cycle.
+mitsuami-test = { path = "../mitsuami-test" }
 # Generates the header, the registry and the command table (tests/header.rs).
 mitsuami-ffi-gen.workspace = true
 # Views built on the calls, in the parity test.

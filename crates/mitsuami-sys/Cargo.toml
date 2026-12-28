@@ -8,8 +8,6 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
-# Not published until the ABI settles, as mitsuami-ffi.
-publish = false
 
 # No dependencies: it declares, and links nothing. A plug-in that linked
 # mitsuami would be a second core in the app's process.

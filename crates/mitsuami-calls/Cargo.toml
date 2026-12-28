@@ -8,8 +8,6 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
-# Not published until the ABI settles, as mitsuami-sys.
-publish = false
 
 # The model and the calls only: no core, which would be a second one in a
 # host's process.

@@ -55,7 +55,10 @@ mitsuami-win32 = { workspace = true, optional = true }
 [dev-dependencies]
 # A backend a test wraps, to run app code where a platform does.
 mitsuami-headless.workspace = true
-mitsuami-test = { workspace = true, features = ["calls"] }
+# By path alone, with no version: it depends on mitsuami, through
+# mitsuami-ffi, and crates.io takes no cycle. Cargo leaves it out of what's
+# published.
+mitsuami-test = { path = "../mitsuami-test", features = ["calls"] }
 
 [[test]]
 name = "counter"

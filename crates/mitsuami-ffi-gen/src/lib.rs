@@ -96,9 +96,10 @@ pub struct Library {
 }
 
 /// The core's registry and header, as this generator was built with them:
-/// what a plug-in is generated against.
-const CORE_REGISTRY: &str = include_str!("../../mitsuami-ffi/registry/mimi.xml");
-const CORE_HEADER: &str = include_str!("../../mitsuami-ffi/include/mitsuami/mitsuami.h");
+/// what a plug-in is generated against. Copies of mitsuami-ffi's, whose
+/// folder a published generator hasn't, written and checked with them.
+const CORE_REGISTRY: &str = include_str!("../core/mimi.xml");
+const CORE_HEADER: &str = include_str!("../core/mitsuami.h");
 
 /// The numbers of extensions nobody reserved (`MIMI_ADHOC_EXTENSION_NUMBER_FIRST`
 /// to `…_LAST`): theirs go with a tag that starts with `X`.
@@ -439,9 +440,14 @@ pub fn generate(library: &Library) {
                 "mitsuami.h",
                 "MimiNode node = MIMI_NULL_HANDLE; return MIMI_FAILED(mimiDestroyNode(node));",
             );
+            let registry = registry(&api, &reservations);
+            // The generator's own copies, for plug-ins (`CORE_HEADER`).
+            let held = dir.join("../mitsuami-ffi-gen/core");
             vec![
+                (held.join("mitsuami.h"), header.clone()),
+                (held.join("mimi.xml"), Text::Final(registry.clone())),
                 (dir.join("include/mitsuami/mitsuami.h"), header),
-                (dir.join("registry/mimi.xml"), Text::Final(registry(&api, &reservations))),
+                (dir.join("registry/mimi.xml"), Text::Final(registry)),
                 (dir.join("src/commands.rs"), Text::Final(commands(&api))),
                 (dir.join("src/defaults.rs"), Text::Final(rustfmt(dir, defaults(&api)))),
                 (dir.join("../mitsuami-sys/src/lib.rs"), Text::Final(rustfmt(dir, rust_sys(&api)))),
@@ -3322,6 +3328,7 @@ const NO_CLANG_FORMAT: &str = "clang-format 23.1.5 isn't installed, so the heade
 
 /// A file to write: final, or a header that would be clang-format's but
 /// isn't, as the right clang-format isn't installed.
+#[derive(Clone)]
 enum Text {
     Final(String),
     Unformatted(String),

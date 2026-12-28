@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Publishes every workspace crate whose version isn't on crates.io yet, so
-# a release can be resumed. crates.io rate-limits the creation of new
+# a release can be resumed, but for those marked `publish = false`. crates.io rate-limits the creation of new
 # crates, so a failed upload is retried after a pause.
 set -uo pipefail
 
@@ -17,7 +17,7 @@ for attempt in $(seq "$attempts"); do
     else
       pending+=("$name")
     fi
-  done < <(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | "\(.name) \(.version)"' | tr -d '\r')
+  done < <(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.publish != []) | "\(.name) \(.version)"' | tr -d '\r')
 
   if [ ${#pending[@]} -eq 0 ]; then
     echo "Every crate is published."

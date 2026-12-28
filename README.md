@@ -233,11 +233,11 @@ review` shows the changed captures in the browser.
 | `mitsuami-kirigami` | Qt Quick and Kirigami backend (Linux, KDE Plasma; the `kde` feature) |
 | `mitsuami-linux` | `GpuSurface` for GTK and Kirigami: a Wayland subsurface or an X11 child window |
 | `mitsuami-winui` | WinUI 3 backend (Windows) |
-| `mitsuami-ffi` | The C API (`mimi*`), at parity with Rust's, for C and bindings to other languages (not published yet) |
+| `mitsuami-ffi` | The C API (`mimi*`), at parity with Rust's, for C and bindings to other languages |
 | `mitsuami-ffi-platform` | The C API's platform extensions: native views and tweaks, GPU surfaces' handles, and `MIMI_ROP_testing` |
 | `mitsuami-ffi-gen` | Generates the C API's headers and registry, and its extensions', from their source; a plug-in's author runs it too |
-| `mitsuami-sys` | The C API declared for Rust, for plug-ins written in Rust (not published yet) |
-| `mitsuami-calls` | The model carried out over the C calls: what a Rust plug-in builds its views on, and how the test kit runs the suites through C (not published yet) |
+| `mitsuami-sys` | The C API declared for Rust, for plug-ins written in Rust |
+| `mitsuami-calls` | The model carried out over the C calls: what a Rust plug-in builds its views on, and how the test kit runs the suites through C |
 
 ## Working on mitsuami
 
