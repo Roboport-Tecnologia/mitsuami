@@ -119,6 +119,10 @@ pub(crate) struct WindowRoot {
     frame_held: Cell<bool>,
     /// The app's `Placement`, if it chose.
     placement: Cell<Option<mitsuami_core::Placement>>,
+    /// A size it was just given, kept through the compositor's messages.
+    kept: Cell<Option<window::KeptSize>>,
+    /// Asks for the kept size again, out of the layout that undid it.
+    ask_again: std::cell::OnceCell<ffi::Timer>,
 }
 
 /// `TextEdit.NoWrap` and `TextEdit.Wrap` (at word boundaries, or anywhere).

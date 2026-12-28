@@ -777,6 +777,34 @@ async fn the_app_resizes_it_before_it_shows(app: TestApp) {
     app.expect(by_test_id("fill")).to_have_frame(Rect::new(0.0, 0.0, 640.0, 300.0)).await;
 }
 
+/// Resized as the focus comes back to it: a Wayland compositor's message
+/// on its way then carries the size it had, and doesn't undo the app's
+/// (bemtvi's, on KWin). Only a real compositor sends one, and not in time
+/// at every turn, so it's tried a few times.
+#[mitsuami_test::test]
+async fn a_size_holds_as_the_focus_comes_back(app: TestApp) {
+    let open = signal(false);
+    app.mount(move || Window::new("Machine").open(open).content(|| Text::new("Machine settings")));
+    // Time for the compositor to answer, without its answer being read.
+    let answer = || std::thread::sleep(std::time::Duration::from_millis(100));
+    for _ in 0..6 {
+        app.ui().core().set_window_size(app.window(), Size::new(700.0, 500.0));
+        open.set(true);
+        app.settle().await;
+        answer();
+        app.settle().await;
+
+        open.set(false);
+        app.ui().core().tick();
+        answer();
+        app.ui().core().set_window_size(app.window(), Size::new(640.0, 320.0));
+        app.settle().await;
+        answer();
+        app.settle().await;
+        assert_eq!(app.ui().core().window_size(app.window()), Some(Size::new(640.0, 320.0)));
+    }
+}
+
 /// `view!` takes them as attributes.
 #[mitsuami_test::test]
 async fn full_screen_and_minimum_size_in_view_macros(app: TestApp) {

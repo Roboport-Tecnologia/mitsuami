@@ -2,6 +2,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use mitsuami_core::{Command, NodeId, Prop, SidebarSectionData, Size, UiEvent};
 
@@ -21,6 +22,27 @@ const MINIMIZED: i32 = 0x1;
 
 /// `QWINDOWSIZE_MAX`, a window's largest side and its default maximum.
 const WINDOW_SIZE_MAX: i32 = 16_777_215;
+
+/// A size just given to a shown window, kept through a Wayland
+/// compositor's message on its way with the size the window had: KWin
+/// sends one as it gives a window the focus, and Qt takes that size over
+/// the one asked for since. If the window goes back to exactly the size it
+/// had, this one is asked for again, twice at most and within
+/// [`KeptSize::FOR`], as GTK's backend does. Any other size is the
+/// compositor's, and so is one of a window maximized or in full screen.
+#[derive(Clone, Copy)]
+pub(super) struct KeptSize {
+    /// The content size asked for.
+    size: Size,
+    /// The window's own size as it was asked.
+    before: (i32, i32),
+    until: Instant,
+    asks: u8,
+}
+
+impl KeptSize {
+    const FOR: Duration = Duration::from_millis(500);
+}
 
 impl WindowRoot {
     pub(super) fn host_size(&self) -> Size {
@@ -63,6 +85,7 @@ impl WindowRoot {
         let header = self.header();
         let height = (size.height as f64 + header).round();
         let width = (size.width as f64 + self.side()).round();
+        self.keep(size, (width as i32, height as i32));
         // A locked height moves with it, and a fixed size: let go first,
         // so neither bound is past the other on the way.
         if !self.resizable.get() {
@@ -79,6 +102,62 @@ impl WindowRoot {
         }
         self.window.set_real("width", width);
         self.window.set_real("height", height);
+    }
+
+    fn window_size(&self) -> (i32, i32) {
+        (self.window.int("width"), self.window.int("height"))
+    }
+
+    /// Keeps `size`, for which the window is to be `window` large, in place
+    /// of one given before.
+    fn keep(&self, size: Size, window: (i32, i32)) {
+        let before = self.window_size();
+        if before == window {
+            // Nothing to undo, but for the same size asked for already.
+            self.kept.set(self.kept.get().filter(|kept| kept.size == size));
+        } else if self.shown() && crate::ffi::wayland_display().is_some() {
+            self.kept.set(Some(KeptSize { size, before, until: Instant::now() + KeptSize::FOR, asks: 2 }));
+        }
+    }
+
+    /// The kept size, if the window went back to the one it had before.
+    fn undone(&self) -> Option<KeptSize> {
+        self.kept.get().filter(|kept| {
+            self.window_size() == kept.before
+                && Instant::now() < kept.until
+                && self.window.window_states() & (MAXIMIZED | FULL_SCREEN | MINIMIZED) == 0
+        })
+    }
+
+    /// Whether a compositor's message undid the size it was given, which is
+    /// asked for again then: the size it's back to isn't reported.
+    fn put_back(&self) -> bool {
+        let Some(kept) = self.undone() else { return false };
+        if kept.asks == 0 {
+            // The compositor's say: reported as any size it gives.
+            self.kept.set(None);
+            self.requested.set(None);
+            return false;
+        }
+        self.requested.set(Some(kept.size));
+        if let Some(timer) = self.ask_again.get() {
+            timer.start(0);
+        }
+        true
+    }
+
+    fn ask_again(&self) {
+        let Some(kept) = self.undone() else {
+            // It changed again meanwhile, or it's too late: a request left
+            // standing would hold back what it reports.
+            if self.requested.get() == self.kept.take().map(|kept| kept.size) {
+                self.requested.set(None);
+                self.host_resized();
+            }
+            return;
+        };
+        self.place(kept.size);
+        self.kept.set(Some(KeptSize { asks: kept.asks.saturating_sub(1), ..kept }));
     }
 
     /// The user can't resize it: Qt has no such flag on Linux, and KWin
@@ -293,6 +372,9 @@ impl WindowRoot {
     /// The host changed size: report it, unless it's on its way to a size
     /// the core asked for.
     fn host_resized(&self) {
+        if self.put_back() {
+            return;
+        }
         let size = self.host_size();
         if let Some(requested) = self.requested.get() {
             let close = (size.width - requested.width).abs() < 1.0 && (size.height - requested.height).abs() < 1.0;
@@ -460,6 +542,7 @@ impl WindowRoot {
             && (self.window.real("height") - height).abs() < 1.0
         {
             self.requested.set(None);
+            self.kept.set(self.kept.get().filter(|kept| kept.size == size));
             if self.size.replace(host) != host {
                 self.events.emit(self.id, UiEvent::WindowResized(host));
             }
@@ -522,7 +605,27 @@ impl State {
             centre_on_show: Cell::new(false),
             frame_held: Cell::new(false),
             placement: Cell::new(None),
+            kept: Cell::new(None),
+            ask_again: std::cell::OnceCell::new(),
         });
+        let weak = Rc::downgrade(&root);
+        let _ = root.ask_again.set(crate::ffi::Timer::new(move || {
+            if let Some(root) = weak.upgrade() {
+                root.ask_again();
+            }
+        }));
+        // Its size undone before its content was laid out at it: the host
+        // never changed, and wouldn't say.
+        for signal in ["widthChanged(int)", "heightChanged(int)"] {
+            let weak = Rc::downgrade(&root);
+            window.connect(signal, move || {
+                if let Some(root) = weak.upgrade()
+                    && root.undone().is_some()
+                {
+                    root.host_resized();
+                }
+            });
+        }
         // Moved: its restored frame (X11; Wayland doesn't say).
         for signal in ["xChanged(int)", "yChanged(int)"] {
             let weak = Rc::downgrade(&root);
