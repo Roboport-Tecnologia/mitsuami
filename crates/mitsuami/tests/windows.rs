@@ -1217,4 +1217,47 @@ async fn the_window_presented_becomes_active(app: TestApp) {
     assert_eq!(app.headless().active_window(), machine_ref.get_untracked());
 }
 
+/// A window as high as its content, and a dialog, are never tabs of
+/// another window: with "Prefer tabs" at Always, macOS made them the main
+/// window's, which took their height. The rest follow the user's setting.
+#[cfg(target_os = "macos")]
+#[mitsuami_test::test(core)]
+async fn sized_by_its_content_it_is_no_windows_tab(app: TestApp) {
+    use mitsuami::appkit::objc2::rc::Retained;
+    use mitsuami::appkit::objc2_app_kit::{NSTextField, NSWindowTabbingMode};
+    use std::cell::RefCell;
+    let shown: Rc<RefCell<Vec<Retained<NSTextField>>>> = Rc::default();
+    let keep = shown.clone();
+    let text = move |name: &'static str| {
+        let keep = keep.clone();
+        move || {
+            let keep = keep.clone();
+            Text::new(name).native(mitsuami::appkit::tweak(move |l: &NSTextField| {
+                if !keep.borrow().iter().any(|kept| std::ptr::eq(&**kept, l)) {
+                    keep.borrow_mut().push(Retained::from(l));
+                }
+            }))
+        }
+    };
+    app.mount(move || {
+        Column::new().children((
+            Window::new("Main").size(Size::new(400.0, 300.0)).content(text("main")),
+            Window::new("Editor").size(WindowSize::FollowHeight(300.0)).content(text("follows")),
+            Window::new("Settings").size(Size::new(300.0, 200.0)).modal(Modality::Window).content(text("dialog")),
+        ))
+    });
+    app.settle().await;
+    if app.is_headless() {
+        return;
+    }
+    let mode = |name: &str| {
+        let shown = shown.borrow();
+        let label = shown.iter().find(|l| l.stringValue().to_string() == name).expect("the label");
+        label.window().expect("in its window").tabbingMode()
+    };
+    assert_eq!(mode("main"), NSWindowTabbingMode::Automatic);
+    assert_eq!(mode("follows"), NSWindowTabbingMode::Disallowed);
+    assert_eq!(mode("dialog"), NSWindowTabbingMode::Disallowed);
+}
+
 mitsuami_test::main!();

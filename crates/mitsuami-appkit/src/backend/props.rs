@@ -11,7 +11,8 @@ use objc2_app_kit::{
     NSAccessibility, NSButton, NSColor, NSControlStateValueMixed, NSControlStateValueOff, NSControlStateValueOn,
     NSImageScaling, NSLineBreakMode, NSMenu, NSMenuItem, NSProgressIndicatorStyle, NSSlider, NSTextAlignment,
     NSTextContent, NSTextContentType, NSTextContentTypeEmailAddress, NSTextContentTypeTelephoneNumber,
-    NSTextContentTypeURL, NSTextField, NSUserInterfaceLayoutDirection, NSView, NSWindowStyleMask,
+    NSTextContentTypeURL, NSTextField, NSUserInterfaceLayoutDirection, NSView, NSWindow, NSWindowStyleMask,
+    NSWindowTabbingMode,
 };
 
 use crate::classes::ClosureTarget;
@@ -73,11 +74,13 @@ impl State {
             }
             (Prop::MinSize(min), Widget::Window { window, _delegate, .. }) => _delegate.set_min_size(window, *min),
             (Prop::HeightFollowsContent(on), Widget::Window { window, _delegate, .. }) => {
-                _delegate.set_height_locked(window, *on)
+                _delegate.set_height_locked(window, *on);
+                set_tabbing(window, *on || node.modal.is_some());
             }
             // Acted on when the window is shown.
-            (Prop::Modal { owner, modality }, Widget::Window { _delegate, .. }) => {
+            (Prop::Modal { owner, modality }, Widget::Window { window, _delegate, .. }) => {
                 _delegate.set_modal(true);
+                set_tabbing(window, true);
                 node.modal = Some((*owner, *modality));
             }
             (Prop::Text(t), Widget::Label(l)) => l.setStringValue(&ns(t)),
@@ -838,4 +841,14 @@ fn set_context_menu(widget: &Widget, menu: Option<&NSMenu>) {
         _ => {}
     }
     set(widget.view());
+}
+
+/// Whether a window can be a tab of another. With System Settings' "Prefer
+/// tabs when opening documents" at Always, AppKit opens an app's windows as
+/// tabs of the one in front, and a tab group's windows share one frame: a
+/// window as high as its content made the app's main window that high too.
+/// So such a window, and a dialog, stay windows of their own, as documents'
+/// apps keep theirs; the rest follow the user's setting.
+fn set_tabbing(window: &NSWindow, alone: bool) {
+    window.setTabbingMode(if alone { NSWindowTabbingMode::Disallowed } else { NSWindowTabbingMode::Automatic });
 }
