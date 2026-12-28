@@ -22,26 +22,6 @@ Plug-ins add widgets that work from any language on its C API.
 | Python | [pymitsuami](https://github.com/Roboport-Tecnologia/pymitsuami) | Typed classes, with signals for events | Build it from source |
 | Go | [gomitsuami](https://github.com/Roboport-Tecnologia/gomitsuami) | A type per control, with its properties and events | Work in progress |
 
-A counter in Rust:
-
-```rust
-use mitsuami::prelude::*;
-
-fn hello() -> impl View {
-    let clicks = signal(0);
-    view! {
-        <Column padding=Spacing::Xl gap=Spacing::Md>
-            <Text>{move || format!("Clicked {} times", clicks.get())}</Text>
-            <Button @click=move || clicks.update(|c| *c += 1)>"Click me"</Button>
-        </Column>
-    }
-}
-
-fn main() {
-    App::new().window("Hello", Size::new(320.0, 160.0), hello).run();
-}
-```
-
 ## How it fits together
 
 ```text
@@ -105,6 +85,29 @@ mitsuami = "2.7"
 [dev-dependencies]
 mitsuami-test = "2.7"
 ```
+
+A counter:
+
+```rust
+use mitsuami::prelude::*;
+
+fn hello() -> impl View {
+    let clicks = signal(0);
+    view! {
+        <Column padding=Spacing::Xl gap=Spacing::Md>
+            <Text>{move || format!("Clicked {} times", clicks.get())}</Text>
+            <Button @click=move || clicks.update(|c| *c += 1)>"Click me"</Button>
+        </Column>
+    }
+}
+
+fn main() {
+    App::new().window("Hello", Size::new(320.0, 160.0), hello).run();
+}
+```
+
+There's more in [the examples](#examples): one per widget, and a few whole
+apps.
 
 The backend is picked by the target OS; there's nothing to configure. Rust
 1.95 or newer (edition 2024).
