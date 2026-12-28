@@ -62,12 +62,31 @@ define_class!(
     }
 );
 
-/// The app's notification center, with its delegate. Outside a bundle
-/// there's none: `currentNotificationCenter` raises an exception for a
-/// process with no bundle id (the test kit's, an example run with
-/// `cargo run`).
+/// Whether the process is an app to Launch Services, which has its
+/// notification center: `currentNotificationCenter` raises an exception for
+/// one that isn't, which ends it (it's raised where none can be caught). It
+/// takes a bundle id, and a bundle named `.app` or of an app's type. The
+/// test kit's and an example run with `cargo run` have none, and the
+/// `dotnet` command, which runs .NET apps in development, has an id in its
+/// executable and neither of the others.
+fn is_app() -> bool {
+    let bundle = NSBundle::mainBundle();
+    let of_type = || {
+        bundle
+            .objectForInfoDictionaryKey(&NSString::from_str("CFBundlePackageType"))
+            .and_then(|kind| kind.downcast::<NSString>().ok())
+            .is_some_and(|kind| kind.to_string() == "APPL")
+    };
+    let named = || bundle.bundleURL().pathExtension().is_some_and(|extension| extension.to_string() == "app");
+    bundle.bundleIdentifier().is_some() && (named() || of_type())
+}
+
+/// The app's notification center, with its delegate. `None` where the
+/// process isn't an app's.
 fn center() -> Option<Retained<UNUserNotificationCenter>> {
-    NSBundle::mainBundle().bundleIdentifier()?;
+    if !is_app() {
+        return None;
+    }
     let center = UNUserNotificationCenter::currentNotificationCenter();
     DELEGATE.with(|delegate| {
         let mut delegate = delegate.borrow_mut();
