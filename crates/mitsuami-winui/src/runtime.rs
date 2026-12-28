@@ -16,7 +16,8 @@ use crate::bindings::*;
 const FRAMEWORK_FAMILY: PCWSTR = w!("Microsoft.WindowsAppRuntime.2_8wekyb3d8bbwe");
 const MIN_VERSION: u64 = 0x0002_0004_0000_0000;
 
-/// Whether a thread of the process started XAML, or tried to.
+/// Whether a thread of the process started XAML. Set once it's up: after a
+/// failed start, another try is told its own error.
 static STARTED: AtomicBool = AtomicBool::new(false);
 
 thread_local! {
@@ -66,6 +67,7 @@ pub fn start() -> std::result::Result<(), String> {
         })?;
     }
     try_init().map_err(|error| format!("mitsuami-winui: could not start WinUI ({error})."))?;
+    STARTED.store(true, Ordering::Relaxed);
     READY.set(true);
     Ok(())
 }
@@ -91,7 +93,7 @@ fn try_init() -> Result<()> {
     }
     // XAML starts once a process: on a second thread it fails with an error
     // that says nothing of it.
-    if STARTED.swap(true, Ordering::Relaxed) {
+    if STARTED.load(Ordering::Relaxed) {
         return Err(windows_core::Error::new(
             WRONG_THREAD,
             "it already started on another thread, and starts once a process: run every app on that thread",
