@@ -7,6 +7,7 @@ Windows.Win32.HINSTANCE
 Windows.Win32.WPARAM
 Windows.Win32.LPARAM
 Windows.Win32.LRESULT
+Windows.Win32.GetAsyncKeyState
 Windows.Win32.GetLastError
 Windows.Win32.GetModuleHandleW
 Windows.Win32.LoadLibraryW

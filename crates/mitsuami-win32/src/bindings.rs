@@ -48,6 +48,7 @@ windows_core::link!("kernel32.dll" "system" fn FileTimeToSystemTime(lpfiletime :
 windows_core::link!("user32.dll" "system" fn FillRect(hdc : HDC, lprc : *const RECT, hbr : HBRUSH) -> i32);
 windows_core::link!("user32.dll" "system" fn GetActiveWindow() -> HWND);
 windows_core::link!("user32.dll" "system" fn GetAncestor(hwnd : HWND, gaflags : u32) -> HWND);
+windows_core::link!("user32.dll" "system" fn GetAsyncKeyState(vkey : i32) -> i16);
 windows_core::link!("user32.dll" "system" fn GetClientRect(hwnd : HWND, lprect : *mut RECT) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn GetClipboardData(uformat : u32) -> HANDLE);
 windows_core::link!("shell32.dll" "system" fn GetCurrentProcessExplicitAppUserModelID(appid : *mut windows_core::PWSTR) -> windows_core::HRESULT);

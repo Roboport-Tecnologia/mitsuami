@@ -60,6 +60,10 @@ name = "popover_escape"
 harness = false
 
 [[test]]
+name = "surface_input"
+harness = false
+
+[[test]]
 name = "header"
 harness = false
 

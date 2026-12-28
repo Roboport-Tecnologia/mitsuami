@@ -581,7 +581,7 @@ async fn one_lock_letting_go_leaves_another(app: TestApp) {
     app.settle().await;
 }
 
-/// On WinUI, one surface's pointer lock ends another's: a process has one
+/// On Windows, one surface's pointer lock ends another's: a process has one
 /// cursor clip and one mouse Raw Input registration, and the first hears
 /// its lock went, as it hears its keyboard grab go. Only where the platform
 /// gave the first its lock (its window is the active one). The core holds
@@ -589,7 +589,7 @@ async fn one_lock_letting_go_leaves_another(app: TestApp) {
 #[cfg(windows)]
 #[mitsuami_test::test]
 async fn a_second_lock_ends_the_first(app: TestApp) {
-    if app.backend_name() != "winui" {
+    if app.is_headless() {
         return;
     }
     let (first, second) = (signal(true), signal(false));

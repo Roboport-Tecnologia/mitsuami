@@ -184,11 +184,6 @@ struct HostState {
     /// Keys down, by scan code: for the grab's repeats and modifiers, and
     /// to let go of them when focus goes.
     keys_down: HashSet<u32>,
-    /// Keys whose press the grab's hook kept from the system. A release
-    /// whose press the system had (the key went down before the grab
-    /// began) goes on to the system too, or Windows holds the key down
-    /// after the window goes: a Windows key stuck pressed on the desktop.
-    hooked_down: HashSet<u32>,
     /// The cursor the core set, and the one made from its image, at the
     /// scale it was made for.
     cursor: Option<Cursor>,
@@ -261,7 +256,6 @@ impl SurfaceHost {
                 keys_down: HashSet::new(),
                 held: Vec::new(),
                 flush_queued: false,
-                hooked_down: HashSet::new(),
                 cursor: None,
                 made: None,
                 text_input: None,
@@ -1256,7 +1250,6 @@ impl HostState {
             return;
         }
         self.grabbed = true;
-        self.hooked_down.clear();
         GRAB.with(|g| *g.borrow_mut() = Some((hook, self.me.clone())));
     }
 
@@ -1279,17 +1272,16 @@ impl HostState {
     }
 
     /// A key the hook took: reported, with its repeat and the modifiers
-    /// held, from the keys it saw go down. False for a release whose press
-    /// the system had, which the system must have too.
+    /// held, from the keys it saw go down. False for the release of a key
+    /// Windows has down (pressed before the grab began), which Windows must
+    /// have too, or it holds the key down after the window goes: a Windows
+    /// key stuck pressed on the desktop. The hook runs before Windows notes
+    /// the key, and a press it takes is never noted, so one that repeats in
+    /// the grab is still Windows' to release.
     fn hooked_key(&mut self, key: &w::KBDLLHOOKSTRUCT) -> bool {
         let native = key.scanCode | if key.flags & w::LLKHF_EXTENDED as u32 != 0 { 0xE000 } else { 0 };
         let pressed = key.flags & w::LLKHF_UP as u32 == 0;
-        let swallow = if pressed {
-            self.hooked_down.insert(native);
-            true
-        } else {
-            self.hooked_down.remove(&native)
-        };
+        let swallow = pressed || unsafe { w::GetAsyncKeyState(key.vkCode as i32) } >= 0;
         let repeat = pressed && !self.keys_down.insert(native);
         if !pressed {
             self.keys_down.remove(&native);

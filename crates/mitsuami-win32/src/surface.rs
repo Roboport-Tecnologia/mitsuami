@@ -300,16 +300,35 @@ fn screen_rect(hwnd: w::HWND) -> Option<w::RECT> {
 /// Takes a lock or grab that's asked for, once the surface is in the
 /// foreground window and has a size; else reports it ended.
 fn try_pending(shared: &Shared, id: NodeId) {
-    let mut ended = Vec::new();
+    let mut ended: Vec<(NodeId, UiEvent)> = Vec::new();
     let mut focus = None;
     {
         let mut surfaces = shared.surfaces.borrow_mut();
-        let Some(surface) = surfaces.get_mut(&id) else { return };
+        let Some(surface) = surfaces.get(&id) else { return };
         let hwnd = surface.hwnd as w::HWND;
+        let (lock, grab) = (surface.lock_asked && !surface.locked, surface.grab_asked && !surface.grabbed);
         let root = unsafe { w::GetAncestor(hwnd, w::GA_ROOT as u32) };
         let foreground = unsafe { w::GetForegroundWindow() } == root && root != runtime::parking();
         let Some(rect) = screen_rect(hwnd) else { return };
-        if surface.lock_asked && !surface.locked {
+        if foreground {
+            // A process has one cursor clip, one mouse Raw Input registration
+            // and one grab: they're taken from another surface, which hears
+            // it. Left with it, that one took this one's away as it let go.
+            for (other, surface) in surfaces.iter_mut().filter(|(other, _)| **other != id) {
+                if lock && surface.locked {
+                    release_lock(surface);
+                    surface.lock_asked = false;
+                    ended.push((*other, UiEvent::PointerLockEnded));
+                }
+                if grab && surface.grabbed {
+                    release_grab(surface);
+                    surface.grab_asked = false;
+                    ended.push((*other, UiEvent::KeyboardGrabEnded));
+                }
+            }
+        }
+        let Some(surface) = surfaces.get_mut(&id) else { return };
+        if lock {
             if foreground {
                 surface.locked = true;
                 unsafe {
@@ -320,16 +339,15 @@ fn try_pending(shared: &Shared, id: NodeId) {
                 register_raw(surface, true);
             } else {
                 surface.lock_asked = false;
-                ended.push(UiEvent::PointerLockEnded);
+                ended.push((id, UiEvent::PointerLockEnded));
             }
         }
-        if surface.grab_asked && !surface.grabbed {
-            if foreground {
+        if grab {
+            if foreground && hook(surface, id) {
                 focus = Some(hwnd);
-                hook(surface, id);
             } else {
                 surface.grab_asked = false;
-                ended.push(UiEvent::KeyboardGrabEnded);
+                ended.push((id, UiEvent::KeyboardGrabEnded));
             }
         }
     }
@@ -338,7 +356,7 @@ fn try_pending(shared: &Shared, id: NodeId) {
     if let Some(hwnd) = focus {
         unsafe { w::SetFocus(hwnd) };
     }
-    for event in ended {
+    for (id, event) in ended {
         shared.emit(id, event);
     }
 }
@@ -377,16 +395,14 @@ fn register_raw(surface: &mut Surface, on: bool) {
     surface.raw = on && done.as_bool();
 }
 
-/// Installs the keyboard hook for this surface.
-fn hook(surface: &mut Surface, id: NodeId) {
-    if let Some((old, _)) = GRAB.take() {
-        unsafe { _ = w::UnhookWindowsHookEx(old as w::HHOOK) };
-    }
+/// Installs the keyboard hook for this surface: whether Windows let it.
+fn hook(surface: &mut Surface, id: NodeId) -> bool {
     let hook = unsafe { w::SetWindowsHookExW(w::WH_KEYBOARD_LL, Some(keyboard_hook), runtime::module(), 0) };
     if !hook.is_null() {
         surface.grabbed = true;
         GRAB.set(Some((hook as isize, id)));
     }
+    surface.grabbed
 }
 
 /// Lets go of the keyboard, without a report.
@@ -589,13 +605,18 @@ fn key(shared: &Shared, id: NodeId, hwnd: w::HWND, wparam: w::WPARAM, lparam: w:
     }
 }
 
-/// A key the hook took: reported, its modifiers from the keys it saw.
-fn hooked_key(shared: &Shared, id: NodeId, key: &w::KBDLLHOOKSTRUCT) {
+/// A key the hook took: reported, its modifiers from the keys it saw. False
+/// for the release of a key Windows has down (pressed before the grab
+/// began), which Windows must have too, or it holds the key down after the
+/// window goes. The hook runs before Windows notes the key, and a press it
+/// takes is never noted.
+fn hooked_key(shared: &Shared, id: NodeId, key: &w::KBDLLHOOKSTRUCT) -> bool {
     let native = key.scanCode | if key.flags & w::LLKHF_EXTENDED as u32 != 0 { 0xE000 } else { 0 };
     let pressed = key.flags & w::LLKHF_UP as u32 == 0;
+    let swallow = pressed || unsafe { w::GetAsyncKeyState(key.vkCode as i32) } >= 0;
     let (repeat, modifiers) = {
         let mut surfaces = shared.surfaces.borrow_mut();
-        let Some(surface) = surfaces.get_mut(&id) else { return };
+        let Some(surface) = surfaces.get_mut(&id) else { return swallow };
         let repeat = pressed && !surface.keys_down.insert(native);
         if !pressed {
             surface.keys_down.remove(&native);
@@ -618,6 +639,7 @@ fn hooked_key(shared: &Shared, id: NodeId, key: &w::KBDLLHOOKSTRUCT) {
         id,
         UiEvent::SurfaceInput(SurfaceInput::Key { code, native, pressed, repeat, modifiers, text: None, unmodified }),
     );
+    swallow
 }
 
 unsafe extern "system" fn keyboard_hook(code: i32, wparam: w::WPARAM, lparam: w::LPARAM) -> w::LRESULT {
@@ -631,8 +653,9 @@ unsafe extern "system" fn keyboard_hook(code: i32, wparam: w::WPARAM, lparam: w:
     {
         // SAFETY: a low-level keyboard hook's `lparam` is its event.
         let key = unsafe { &*(lparam as *const w::KBDLLHOOKSTRUCT) };
-        hooked_key(&shared, id, key);
-        return 1;
+        if hooked_key(&shared, id, key) {
+            return 1;
+        }
     }
     unsafe { w::CallNextHookEx(std::ptr::null_mut(), code, wparam, lparam) }
 }
