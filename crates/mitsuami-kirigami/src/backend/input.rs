@@ -154,18 +154,18 @@ impl KirigamiBackend {
         if kind == WidgetKind::GpuSurface {
             return self.surface_input(id, widget_item, window, input);
         }
-        // The drop area's own handling, with the state let go: its reports
-        // may wake the run loop.
+        // Through Qt's own drag events, with the state let go: the drop
+        // area's reports may wake the run loop.
         if let SyntheticInput::DragFiles(_) | SyntheticInput::DragLeave | SyntheticInput::DropFiles(_) = input {
-            let drop = {
+            let area = {
                 let state = self.state.borrow();
                 let node = state.nodes.get(&id).ok_or(ActionError::UnknownNode)?;
-                node.file_drop.as_ref().map(|area| area.input()).ok_or(ActionError::Unsupported)?
+                node.file_drop.as_ref().map(|drop| drop.area()).ok_or(ActionError::Unsupported)?
             };
             match input {
-                SyntheticInput::DragFiles(paths) => drop.enter(paths),
-                SyntheticInput::DragLeave => drop.leave(),
-                SyntheticInput::DropFiles(paths) => drop.dropped(paths),
+                SyntheticInput::DragFiles(paths) => area.drag_files(paths, false),
+                SyntheticInput::DragLeave => area.drag_leave(),
+                SyntheticInput::DropFiles(paths) => area.drag_files(paths, true),
                 _ => unreachable!(),
             }
             return Ok(());

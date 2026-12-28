@@ -57,6 +57,29 @@ async fn takes_the_files_and_folders_it_accepts(app: TestApp) {
     assert_eq!(names(&dropped[0]), ["game.iso", "Photos", "DISC.CUE"]);
 }
 
+/// The app gets the names as they are: spaces and signs, a line end, and on
+/// Linux one that isn't UTF-8.
+#[cfg(unix)]
+#[mitsuami_test::test]
+async fn gives_names_as_they_are(app: TestApp) {
+    let dir = fixtures("names");
+    let mut paths = vec![dir.join("olá #1 100%.txt"), dir.join("two\nlines.txt")];
+    // macOS keeps names in UTF-8.
+    #[cfg(not(target_os = "macos"))]
+    paths.push(dir.join(std::os::unix::ffi::OsStrExt::from_bytes(b"caf\xe9.txt") as &std::ffi::OsStr));
+    for path in &paths {
+        std::fs::write(path, b"").unwrap();
+    }
+    let dropped = Rc::new(RefCell::new(Vec::new()));
+    let log = dropped.clone();
+    app.mount(move || {
+        Column::new().test_id("drop").file_drop(FileDrop::files()).on_drop(move |p| log.borrow_mut().extend(p))
+    });
+
+    app.get(by_test_id("drop")).drop_files(&paths).await;
+    assert_eq!(*dropped.borrow(), paths);
+}
+
 /// Files it takes show while they're over it, for the app's highlight;
 /// others don't, and dropping them does nothing.
 #[mitsuami_test::test]

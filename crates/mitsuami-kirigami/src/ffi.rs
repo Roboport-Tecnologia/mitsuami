@@ -172,6 +172,8 @@ shim! {
     fn mq_set_clipboard_text(text: *const c_char);
     fn mq_trash(path: *const c_char) -> *mut c_char;
     fn mq_open_url(url: *const c_char) -> i32;
+    fn mq_drag_files(area: Raw, uris: *const c_char, drop: i32);
+    fn mq_drag_leave(area: Raw);
     fn mq_set_notify_callback(callback: extern "C" fn(u64, i32, u32, u32, *const c_char));
     fn mq_watch_notifications(key: u64) -> i32;
     fn mq_notify(key: u64, replaces: u32, title: *const c_char, body: *const c_char);
@@ -1186,6 +1188,20 @@ impl QmlObject {
     pub(crate) fn file_icon_by_name(self, path: &std::path::Path, folder: bool) {
         let Some(raw) = self.live() else { return };
         unsafe { mq_file_icon_by_name(raw, c(&path.to_string_lossy()).as_ptr(), folder as i32) }
+    }
+
+    /// Drags files over a `DropArea`, or drops them on it, as Qt would tell
+    /// it of a real drag, for tests.
+    pub(crate) fn drag_files(self, paths: &[std::path::PathBuf], drop: bool) {
+        let Some(raw) = self.live() else { return };
+        let uris: String = paths.iter().map(|path| crate::list::file_url(path) + "\r\n").collect();
+        unsafe { mq_drag_files(raw, c(&uris).as_ptr(), i32::from(drop)) }
+    }
+
+    /// Takes a drag off a `DropArea`, for tests.
+    pub(crate) fn drag_leave(self) {
+        let Some(raw) = self.live() else { return };
+        unsafe { mq_drag_leave(raw) }
     }
 
     /// A `url` or `list<url>` property as local paths.

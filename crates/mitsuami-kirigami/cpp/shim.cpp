@@ -18,6 +18,9 @@
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QDesktopServices>
+#include <QDragEnterEvent>
+#include <QDragLeaveEvent>
+#include <QDropEvent>
 #include <QFile>
 #include <QFileInfo>
 #include <QFont>
@@ -1801,6 +1804,36 @@ void mq_add_icon_fallback_path(const char* path) {
   QStringList paths = QIcon::fallbackSearchPaths();
   const QString dir = QString::fromUtf8(path);
   if (!paths.contains(dir)) QIcon::setFallbackSearchPaths(paths << dir);
+}
+
+// Files dragged over a DropArea, or dropped on it, for tests: the events a
+// real drag's end as, with the data one carries, sent to the area itself,
+// as one that has no size is never under a pointer.
+void mq_drag_files(QObject* area, const char* uris, int32_t drop) {
+  auto* item = static_cast<QQuickItem*>(area);
+  QMimeData data;
+  data.setData("text/uri-list", uris);
+  const QPointF at(item->width() / 2, item->height() / 2);
+  // A drop is of what's over the area already, if something is.
+  if (item->property("containsDrag").toBool() && !drop) mq_drag_leave(area);
+  if (!item->property("containsDrag").toBool()) {
+    // Newer Qt has one that takes a QPointF, which the oldest here hasn't.
+    QT_WARNING_PUSH
+    QT_WARNING_DISABLE_DEPRECATED
+    QDragEnterEvent enter(at.toPoint(), Qt::CopyAction, &data, Qt::LeftButton,
+                          Qt::NoModifier);
+    QT_WARNING_POP
+    QCoreApplication::sendEvent(item, &enter);
+  }
+  // Refused, a platform drops nothing.
+  if (!drop || !item->property("containsDrag").toBool()) return;
+  QDropEvent dropped(at, Qt::CopyAction, &data, Qt::LeftButton, Qt::NoModifier);
+  QCoreApplication::sendEvent(item, &dropped);
+}
+
+void mq_drag_leave(QObject* area) {
+  QDragLeaveEvent leave;
+  QCoreApplication::sendEvent(area, &leave);
 }
 
 // kde-open (or xdg-open, or the portal), as KDE apps open files and links.

@@ -102,28 +102,10 @@ impl FileDropArea {
         self.area.destroy();
     }
 
-    /// The drag handling the QML signals run, for `synthesize` to run
-    /// with the backend's state let go (reports may wake the run loop).
-    pub(crate) fn input(&self) -> DropInput {
-        DropInput(self.shared.clone())
-    }
-}
-
-pub(crate) struct DropInput(Rc<Shared>);
-
-impl DropInput {
-    /// Files entering it.
-    pub(crate) fn enter(&self, paths: &[PathBuf]) {
-        self.0.enter(paths);
-    }
-
-    pub(crate) fn leave(&self) {
-        self.0.leave();
-    }
-
-    /// A drop: it enters first, as a real drop has.
-    pub(crate) fn dropped(&self, paths: &[PathBuf]) {
-        self.0.dropped(paths);
+    /// The drop area itself, for `synthesize` to drag files over, with the
+    /// backend's state let go: its reports may wake the run loop.
+    pub(crate) fn area(&self) -> QmlObject {
+        self.area
     }
 }
 

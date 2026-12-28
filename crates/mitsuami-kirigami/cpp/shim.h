@@ -330,6 +330,8 @@ int32_t mq_file_icon_loads(void);
 void mq_add_icon_fallback_path(const char* path);
 // Opens a local path (is_path) or a URL in its app; 0 if nothing did.
 int32_t mq_open_url(const char* url);
+void mq_drag_files(QObject* area, const char* uris, int32_t drop);
+void mq_drag_leave(QObject* area);
 
 // Notifications, through the freedesktop.org server on the session bus.
 void mq_set_notify_callback(mq_notify_callback callback);
