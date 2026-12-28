@@ -22,11 +22,7 @@ Plug-ins add widgets that work from any language on its C API.
 | Python | [pymitsuami](https://github.com/Roboport-Tecnologia/pymitsuami) | Typed classes, with requests to `await` | Work in progress |
 | Go | [gomitsuami](https://github.com/Roboport-Tecnologia/gomitsuami) | A type per control, with its properties and events | Work in progress |
 
-The C API can do everything a Rust app can: lists of thousands of rows,
-trees, menus, dialogs, the tray, accessibility, localization, native tweaks
-and GPU surfaces. The bindings are generated from it, so they cover the same
-ground, and each is written the way its language is. Their READMEs say how
-far along they are. A counter in Rust:
+A counter in Rust:
 
 ```rust
 use mitsuami::prelude::*;
@@ -83,9 +79,9 @@ Application.Run("com.example.Counter", "Counter", () =>
 
 - **One core.** Layout, accessibility, focus and the native backends are
   written once, here. A fix to a control reaches every language.
-- **A C API kept at parity.** A feature lands in Rust and in C in the same
-  change, with a test in each. It's designed after Vulkan's and OpenXR's, in
-  [`crates/mitsuami-ffi`](crates/mitsuami-ffi).
+- **A C API kept at parity.** What a Rust app can do, a C app can: a feature
+  lands in both in the same change, with a test in each. It's designed after
+  Vulkan's and OpenXR's, in [`crates/mitsuami-ffi`](crates/mitsuami-ffi).
 - **Generated bindings.** A registry describes the whole C API, and the
   bindings are generated from it. To bring mitsuami to another language,
   start from [libmitsuami](https://github.com/Roboport-Tecnologia/libmitsuami)
