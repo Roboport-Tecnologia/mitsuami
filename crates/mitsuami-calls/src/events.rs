@@ -90,7 +90,9 @@ pub fn carried(event: &UiEvent) -> EventCarried {
             SurfaceInput::Scroll { .. } => sys::MIMI_TYPE_EVENT_DATA_SURFACE_SCROLL,
             SurfaceInput::Motion { .. } => sys::MIMI_TYPE_EVENT_DATA_SURFACE_MOTION,
             SurfaceInput::RawMotion { .. } => sys::MIMI_TYPE_EVENT_DATA_SURFACE_RAW_MOTION,
-            // An app matches it with a `_` arm too: it grows.
+            // It grows, so every crate but its own needs this arm. No kind
+            // is meant to reach it: `samples` has one of each, and parity.rs
+            // fails on one C doesn't carry.
             _ => return EventCarried::Gap("a surface's input C has no event for"),
         }),
         UiEvent::PointerLockEnded => Node(sys::MIMI_TYPE_EVENT_DATA_POINTER_LOCK_ENDED),
@@ -109,10 +111,9 @@ pub fn carried(event: &UiEvent) -> EventCarried {
 /// One core event of each shape C carries.
 pub fn samples() -> Vec<UiEvent> {
     let row = RowKey(1);
-    let held = Modifiers { shift: true, control: false, alt: false, meta: false };
     let at = Point::new(3.0, 4.0);
     let size = SurfaceSize { width: 640, height: 480, scale: 2.0 };
-    vec![
+    let mut events = vec![
         UiEvent::Click,
         UiEvent::DoubleClick,
         UiEvent::Changed(EventValue::Text("text".into())),
@@ -152,32 +153,12 @@ pub fn samples() -> Vec<UiEvent> {
         UiEvent::RowExpanded(row, true),
         UiEvent::Pointer(PointerEvent { kind: PointerKind::Down, position: at }),
         UiEvent::SurfaceResized(size),
-        UiEvent::SurfaceInput(SurfaceInput::Key {
-            code: KeyCode::KeyA,
-            native: 30,
-            pressed: true,
-            repeat: false,
-            modifiers: held,
-            text: Some("A".into()),
-            unmodified: Some('a'),
-        }),
-        UiEvent::SurfaceInput(SurfaceInput::Text("text".into())),
-        UiEvent::SurfaceInput(SurfaceInput::Preedit { text: "pre".into(), cursor: Some(1) }),
-        UiEvent::SurfaceInput(SurfaceInput::DeleteSurrounding { before: 1, after: 2 }),
-        UiEvent::SurfaceInput(SurfaceInput::PointerMoved { position: at, modifiers: held }),
-        UiEvent::SurfaceInput(SurfaceInput::PointerLeft),
-        UiEvent::SurfaceInput(SurfaceInput::Button {
-            button: MouseButton::Secondary,
-            pressed: true,
-            position: at,
-            modifiers: held,
-        }),
-        UiEvent::SurfaceInput(SurfaceInput::Scroll { delta: ScrollDelta::Lines { x: 0.0, y: 1.0 }, modifiers: held }),
-        UiEvent::SurfaceInput(SurfaceInput::Motion { dx: 1.0, dy: 2.0 }),
-        UiEvent::SurfaceInput(SurfaceInput::RawMotion { dx: 1.0, dy: 2.0 }),
         UiEvent::PointerLockEnded,
         UiEvent::KeyboardGrabEnded,
-    ]
+    ];
+    // All of them, by the compiler: see `one_of_each`.
+    events.extend(SurfaceInput::one_of_each().into_iter().map(UiEvent::SurfaceInput));
+    events
 }
 
 /// The samples a C event carries.

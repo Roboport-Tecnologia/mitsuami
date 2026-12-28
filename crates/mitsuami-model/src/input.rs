@@ -77,6 +77,47 @@ pub enum SurfaceInput {
     RawMotion { dx: f32, dy: f32 },
 }
 
+impl SurfaceInput {
+    /// One of each kind, for the test that each crosses the C API. Another
+    /// crate has to match them with a `_` arm, which lets a new kind by
+    /// without a word. This match has none, so a new kind doesn't build
+    /// until it's given a place here, and the test then fails until C
+    /// carries it.
+    #[doc(hidden)]
+    pub fn one_of_each() -> Vec<SurfaceInput> {
+        let modifiers = Modifiers { shift: true, ..Modifiers::default() };
+        let position = Point::new(3.0, 4.0);
+        let first = SurfaceInput::Key {
+            code: KeyCode::KeyA,
+            native: 30,
+            pressed: true,
+            repeat: false,
+            modifiers,
+            text: Some("A".into()),
+            unmodified: Some('a'),
+        };
+        // Each kind gives the next one.
+        let next = |input: &SurfaceInput| match input {
+            SurfaceInput::Key { .. } => Some(SurfaceInput::Text("text".into())),
+            SurfaceInput::Text(_) => Some(SurfaceInput::Preedit { text: "pre".into(), cursor: Some(1) }),
+            SurfaceInput::Preedit { .. } => Some(SurfaceInput::DeleteSurrounding { before: 1, after: 2 }),
+            SurfaceInput::DeleteSurrounding { .. } => Some(SurfaceInput::PointerMoved { position, modifiers }),
+            SurfaceInput::PointerMoved { .. } => Some(SurfaceInput::PointerLeft),
+            SurfaceInput::PointerLeft => {
+                Some(SurfaceInput::Button { button: MouseButton::Secondary, pressed: true, position, modifiers })
+            }
+            SurfaceInput::Button { .. } => {
+                Some(SurfaceInput::Scroll { delta: ScrollDelta::Lines { x: 0.0, y: 1.0 }, modifiers })
+            }
+            SurfaceInput::Scroll { .. } => Some(SurfaceInput::Motion { dx: 1.0, dy: 2.0 }),
+            SurfaceInput::Motion { .. } => Some(SurfaceInput::RawMotion { dx: 1.0, dy: 2.0 }),
+            // The last: a new kind goes after it.
+            SurfaceInput::RawMotion { .. } => None,
+        };
+        std::iter::successors(Some(first), next).collect()
+    }
+}
+
 /// How far a scroll went.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ScrollDelta {

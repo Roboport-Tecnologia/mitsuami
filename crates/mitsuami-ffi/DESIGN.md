@@ -1516,7 +1516,10 @@ generator's `@default`s (§12a) are already read this way. Built in
 mitsuami-calls: `table` (properties, node kinds, colours, roles, window
 sizing), `layout` (a `MimiLayoutInfo`, field by field) and `events`
 (which C event carries each `UiEvent`, a sample of each, and the decoding
-back), each matching the model's values with no `_` arm.
+back), each matching the model's values with no `_` arm. `SurfaceInput`
+grows (`#[non_exhaustive]`), so there every crate but the model needs
+one: the model lists one of each kind itself (`one_of_each`), where the
+compiler finds one left out, and `parity.rs` sends each through C.
 
 **The crates.** A plug-in must have the types and the handle, and must
 not have the tree, layout and the backends, or it's a second core. So
