@@ -260,11 +260,22 @@ impl App {
         {
             started = Some(mitsuami_kirigami::start(info, setup, ended));
         }
-        #[cfg(all(target_os = "linux", feature = "gtk", not(feature = "kde")))]
+        #[cfg(all(target_os = "linux", feature = "gtk", not(feature = "kde"), not(feature = "gtk-kde")))]
         {
             started = Some(mitsuami_gtk::start(info, setup, ended));
         }
-        #[cfg(not(any(target_os = "macos", all(target_os = "linux", any(feature = "gtk", feature = "kde")))))]
+        // The one chosen, as `run` starts it.
+        #[cfg(all(target_os = "linux", feature = "gtk-kde", not(feature = "kde")))]
+        {
+            started = Some(match crate::toolkit() {
+                crate::Toolkit::Kirigami => mitsuami_kirigami::start(info, setup, ended),
+                _ => mitsuami_gtk::start(info, setup, ended),
+            });
+        }
+        #[cfg(not(any(
+            target_os = "macos",
+            all(target_os = "linux", any(feature = "gtk", feature = "kde", feature = "gtk-kde"))
+        )))]
         {
             let _ = (info, setup, ended);
             started = None;

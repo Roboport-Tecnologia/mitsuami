@@ -37,6 +37,9 @@ unsafe extern "C" fn on_event(event: *const MimiEventDataBaseHeader, _user: *mut
         MIMI_TYPE_EVENT_DATA_INSTANCE_READY => {
             let instance = unsafe { (*(event as *const MimiEventDataInstanceReady)).instance };
             INSTANCE.with(|i| i.set(instance));
+            // The toolkit started is the one chosen, where a build has two.
+            let ui = extend::instance_ui(instance).unwrap_or_else(|_| panic!("the instance's Ui"));
+            assert_eq!(ui.toolkit(), mitsuami::toolkit());
             let title = c"Embedded";
             let info = MimiWindowCreateInfo {
                 r#type: MIMI_TYPE_WINDOW_CREATE_INFO,
