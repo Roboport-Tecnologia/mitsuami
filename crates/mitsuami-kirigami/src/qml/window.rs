@@ -111,6 +111,9 @@ Kirigami.ApplicationWindow {
     // Settings has its categories. Side by side in a wide window, one at a
     // time in a narrow one, the sidebar first.
     property Item mitsuamiSidebar: null
+    // The height the page row is laid out at: the window's own once its
+    // resize has reached what's in it, which it hasn't in the same turn.
+    readonly property real mitsuamiLaidOutHeight: pageStack.height
     // How much wider the window is than its content.
     readonly property real mitsuamiSidebarWidth:
         mitsuamiSidebar && mitsuamiSidebarIn && pageStack.wideMode ? mitsuamiSidebar.width : 0

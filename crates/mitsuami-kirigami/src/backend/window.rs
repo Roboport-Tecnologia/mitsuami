@@ -29,12 +29,16 @@ impl WindowRoot {
 
     /// The toolbar's height. Kirigami lays out its page stack when it
     /// polishes, before a frame, so the window's items are polished first.
+    /// Against the height they're laid out at, not the window's, which is
+    /// ahead of them until its resize event: a window sized twice before it
+    /// showed (opened at a frame, say) had no toolbar by the second, showed
+    /// that much too short, and KWin put it back there once corrected.
     fn header(&self) -> f64 {
         if let Some(header) = self.header.get() {
             return header;
         }
         self.window.polish_items();
-        let header = self.window.real("height") - self.host.real("height");
+        let header = self.window.real("mitsuamiLaidOutHeight") - self.host.real("height");
         header.max(0.0)
     }
 
