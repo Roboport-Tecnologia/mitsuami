@@ -193,8 +193,14 @@ pub(crate) fn file_url(path: &Path) -> String {
     url
 }
 
+/// A path that may be relative, to the current folder, as a URL, which
+/// can't be; an empty path's is empty.
+pub(crate) fn absolute_url(path: &Path) -> String {
+    std::path::absolute(path).map(|path| file_url(&path)).unwrap_or_default()
+}
+
 /// The path of a `file://` URL.
-fn local_path(url: &str) -> Option<PathBuf> {
+pub(crate) fn local_path(url: &str) -> Option<PathBuf> {
     use std::os::unix::ffi::OsStringExt;
     let encoded = url.strip_prefix("file://")?.as_bytes();
     let mut bytes = Vec::with_capacity(encoded.len());

@@ -1435,21 +1435,24 @@ char* mq_get_str_list(QObject* o, const char* name) {
   return dup(o->property(name).toStringList().join('\n'));
 }
 
-void mq_set_url(QObject* o, const char* name, const char* path) {
-  o->setProperty(name, QUrl::fromLocalFile(QString::fromUtf8(path)));
+void mq_set_url(QObject* o, const char* name, const char* url) {
+  o->setProperty(name, QUrl::fromEncoded(url));
 }
 
-// A url or list of urls, as local paths, one per line.
+// A url or list of urls, those of local files, one per line and encoded: a
+// path as Qt's text loses the bytes of a name that isn't UTF-8.
 char* mq_get_paths(QObject* o, const char* name) {
   QVariant value = o->property(name);
-  QStringList paths;
+  QStringList urls;
+  auto add = [&urls](const QUrl& url) {
+    if (url.isLocalFile() && !url.path().isEmpty())
+      urls << "file://" + url.path(QUrl::FullyEncoded);
+  };
   if (value.canConvert<QList<QUrl>>())
-    for (const QUrl& url : value.value<QList<QUrl>>())
-      paths << url.toLocalFile();
+    for (const QUrl& url : value.value<QList<QUrl>>()) add(url);
   else if (value.canConvert<QUrl>())
-    paths << value.toUrl().toLocalFile();
-  paths.removeAll(QString());
-  return dup(paths.join('\n'));
+    add(value.toUrl());
+  return dup(urls.join('\n'));
 }
 
 // A font property's size in logical pixels.
@@ -1801,10 +1804,8 @@ void mq_add_icon_fallback_path(const char* path) {
 }
 
 // kde-open (or xdg-open, or the portal), as KDE apps open files and links.
-int32_t mq_open_url(const char* target, int32_t is_path) {
-  QString text = QString::fromUtf8(target);
-  return QDesktopServices::openUrl(is_path ? QUrl::fromLocalFile(text)
-                                           : QUrl(text));
+int32_t mq_open_url(const char* url) {
+  return QDesktopServices::openUrl(QUrl(QString::fromUtf8(url)));
 }
 
 // ------------------------------------------------------------ locale

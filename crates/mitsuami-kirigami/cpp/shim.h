@@ -220,7 +220,7 @@ void mq_set_str_list(QObject* object, const char* name,
                      const char* const* items, int32_t count);
 // One item per line.
 char* mq_get_str_list(QObject* object, const char* name);
-void mq_set_url(QObject* object, const char* name, const char* path);
+void mq_set_url(QObject* object, const char* name, const char* url);
 char* mq_get_paths(QObject* object, const char* name);
 double mq_font_px(QObject* object, const char* name);
 
@@ -329,7 +329,7 @@ int32_t mq_file_icon_loads(void);
 // Where icons are found by name when the theme has none of that name.
 void mq_add_icon_fallback_path(const char* path);
 // Opens a local path (is_path) or a URL in its app; 0 if nothing did.
-int32_t mq_open_url(const char* target, int32_t is_path);
+int32_t mq_open_url(const char* url);
 
 // Notifications, through the freedesktop.org server on the session bus.
 void mq_set_notify_callback(mq_notify_callback callback);

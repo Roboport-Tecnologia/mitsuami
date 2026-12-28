@@ -132,7 +132,7 @@ shim! {
     fn mq_get_object(o: Raw, name: *const c_char) -> Raw;
     fn mq_set_str_list(o: Raw, name: *const c_char, items: *const *const c_char, count: i32);
     fn mq_get_str_list(o: Raw, name: *const c_char) -> *mut c_char;
-    fn mq_set_url(o: Raw, name: *const c_char, path: *const c_char);
+    fn mq_set_url(o: Raw, name: *const c_char, url: *const c_char);
     fn mq_get_paths(o: Raw, name: *const c_char) -> *mut c_char;
     fn mq_font_px(o: Raw, name: *const c_char) -> f64;
 
@@ -171,7 +171,7 @@ shim! {
     fn mq_clipboard_text() -> *mut c_char;
     fn mq_set_clipboard_text(text: *const c_char);
     fn mq_trash(path: *const c_char) -> *mut c_char;
-    fn mq_open_url(target: *const c_char, is_path: i32) -> i32;
+    fn mq_open_url(url: *const c_char) -> i32;
     fn mq_set_notify_callback(callback: extern "C" fn(u64, i32, u32, u32, *const c_char));
     fn mq_watch_notifications(key: u64) -> i32;
     fn mq_notify(key: u64, replaces: u32, title: *const c_char, body: *const c_char);
@@ -616,8 +616,8 @@ pub(crate) fn set_clipboard_text(text: &str) {
 }
 
 /// Moves an item to the trash; `Err` says why not.
-pub(crate) fn trash(path: &std::path::Path) -> Result<(), String> {
-    let why = unsafe { mq_trash(c(&path.to_string_lossy()).as_ptr()) };
+pub(crate) fn trash(path: &str) -> Result<(), String> {
+    let why = unsafe { mq_trash(c(path).as_ptr()) };
     if why.is_null() { Ok(()) } else { Err(owned(why)) }
 }
 
@@ -632,9 +632,9 @@ pub(crate) fn add_icon_fallback_path(dir: &std::path::Path) {
     unsafe { mq_add_icon_fallback_path(c(&dir.to_string_lossy()).as_ptr()) }
 }
 
-/// Opens a local path or a URL in its app; `false` if nothing did.
-pub(crate) fn open_url(target: &str, is_path: bool) -> bool {
-    unsafe { mq_open_url(c(target).as_ptr(), i32::from(is_path)) != 0 }
+/// Opens a URL, a file's too, in its app; `false` if nothing did.
+pub(crate) fn open_url(url: &str) -> bool {
+    unsafe { mq_open_url(c(url).as_ptr()) != 0 }
 }
 
 /// Calls `f` with what the notification server says of notifications;
@@ -1165,7 +1165,7 @@ impl QmlObject {
 
     pub(crate) fn set_url(self, name: &str, path: &std::path::Path) {
         let Some(raw) = self.live() else { return };
-        unsafe { mq_set_url(raw, c(name).as_ptr(), c(&path.to_string_lossy()).as_ptr()) }
+        unsafe { mq_set_url(raw, c(name).as_ptr(), c(&crate::list::absolute_url(path)).as_ptr()) }
     }
 
     /// Sets a url property from a url, not a path.
@@ -1192,7 +1192,7 @@ impl QmlObject {
     pub(crate) fn paths(self, name: &str) -> Vec<std::path::PathBuf> {
         let Some(raw) = self.live() else { return Default::default() };
         let joined = owned(unsafe { mq_get_paths(raw, c(name).as_ptr()) });
-        joined.lines().filter(|l| !l.is_empty()).map(Into::into).collect()
+        joined.lines().filter_map(crate::list::local_path).collect()
     }
 
     /// A `font` property's size, in logical pixels.

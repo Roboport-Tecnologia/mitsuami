@@ -14,7 +14,7 @@ mod checks {
     use mitsuami_core::backend::{Key, SyntheticInput};
     use mitsuami_core::services::{
         Alert, FileFilter, Menu, MenuBar, MenuCheck, MenuEntry, MenuItem, MenuItemData, MenuOnOpen, MenuRole, OpenFile,
-        Shortcut,
+        SaveFile, Shortcut,
     };
     use mitsuami_core::{Core, Modality, Prop, Size, Ui, UiCore, WidgetKind};
     use mitsuami_kirigami::{BackendOptions, KirigamiBackend, KirigamiHandle};
@@ -377,6 +377,78 @@ mod checks {
         std::fs::remove_file(info).unwrap();
     }
 
+    /// A name that isn't UTF-8, which Qt can't hold, is trashed all the
+    /// same, and can be restored: its `.trashinfo` has the name's bytes.
+    pub fn trash_takes_a_name_that_isnt_utf8(f: &Fixture) {
+        use std::os::unix::ffi::{OsStrExt, OsStringExt};
+        let data = std::env::var_os("XDG_DATA_HOME")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| std::env::home_dir().unwrap().join(".local/share"));
+        let mut name = format!("mitsuami-trash-check-{}-caf", std::process::id()).into_bytes();
+        name.push(0xe9); // "é" in Latin-1.
+        let name = std::ffi::OsString::from_vec(name);
+        let file = data.join(&name);
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::write(&file, b"trash me").unwrap();
+        assert_eq!(answered(f, f.ui.trash(None, vec![file.clone()])), Ok(()));
+        assert!(!file.exists(), "the file left its folder");
+        let mut info = name.as_bytes().to_vec();
+        info.extend(b".trashinfo");
+        let info = data.join("Trash/info").join(std::ffi::OsString::from_vec(info));
+        let trashed = data.join("Trash/files").join(&name);
+        assert!(trashed.exists(), "in the trash");
+        assert!(std::fs::read_to_string(&info).unwrap().contains("caf%E9"), "what restoring it needs");
+        std::fs::remove_file(trashed).unwrap();
+        std::fs::remove_file(info).unwrap();
+    }
+
+    /// Nothing is done to a path cut at a NUL, which names something else:
+    /// the folder a file is in, here.
+    pub fn a_path_with_a_nul_is_refused(f: &Fixture) {
+        use mitsuami_core::services::{Launch, ServiceError};
+        let folder = std::env::temp_dir().join(format!("mitsuami-nul-check-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = std::path::PathBuf::from(format!("{}\0/file.txt", folder.display()));
+        let trashed = answered(f, f.ui.trash(None, vec![path.clone()]));
+        assert!(matches!(trashed, Err(ServiceError::Failed(_))), "{trashed:?}");
+        assert!(folder.exists(), "its folder wasn't trashed in its place");
+        let launched = answered(f, f.ui.launch(None, Launch::Path(path)));
+        assert!(matches!(launched, Err(ServiceError::Failed(_))), "{launched:?}");
+        std::fs::remove_dir(folder).unwrap();
+    }
+
+    /// A file dialog's paths are the names' own bytes: one that isn't
+    /// UTF-8, and one with a line end.
+    pub fn file_dialogs_answer_with_names_as_they_are(f: &Fixture) {
+        use std::os::unix::ffi::OsStringExt;
+        let folder = std::env::temp_dir().join(format!("mitsuami-names-check-{}", std::process::id()));
+        for name in [b"caf\xe9".to_vec(), b"two\nlines # 100%".to_vec()] {
+            let folder = folder.join(std::ffi::OsString::from_vec(name));
+            std::fs::create_dir_all(&folder).unwrap();
+            let window = f.ui.create_window("dialog host", Size::new(400.0, 300.0));
+            f.ui.core().tick();
+            let answer = Rc::new(RefCell::new(None));
+            let a = answer.clone();
+            let reply = f.ui.save_file(Some(window), SaveFile::new().start_folder(&folder).name("notes.txt"));
+            f.ui.spawn_local(async move { *a.borrow_mut() = Some(reply.await) });
+            pump_until(f, "the file dialog", || !f.handle.open_dialogs().is_empty());
+            f.handle.open_dialogs()[0].invoke("accept");
+            pump_until(f, "the answer", || answer.borrow().is_some());
+            assert_eq!(*answer.borrow(), Some(Some(folder.join("notes.txt"))));
+            f.ui.destroy(window);
+            f.ui.core().tick();
+        }
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    fn answered<T: 'static>(f: &Fixture, reply: impl Future<Output = T> + 'static) -> T {
+        let answer = Rc::new(RefCell::new(None));
+        let a = answer.clone();
+        f.ui.spawn_local(async move { *a.borrow_mut() = Some(reply.await) });
+        pump_until(f, "the answer", || answer.borrow().is_some());
+        answer.take().unwrap()
+    }
+
     /// Withdrawing a notification never shown asks the server nothing and
     /// changes nothing. None is posted here: one would show on the desktop
     /// of whoever runs the tests.
@@ -392,7 +464,7 @@ fn main() {
     use std::panic::{AssertUnwindSafe, catch_unwind};
 
     type Check = (&'static str, fn(&checks::Fixture));
-    let checks: [Check; 15] = [
+    let checks: [Check; 18] = [
         ("clipboard_round_trips", checks::clipboard_round_trips),
         ("menus_are_installed_and_activate", checks::menus_are_installed_and_activate),
         ("menus_built_as_a_key_opens_them", checks::menus_built_as_a_key_opens_them),
@@ -410,6 +482,9 @@ fn main() {
             checks::file_dialogs_start_in_their_folder_and_offer_every_file,
         ),
         ("trash_moves_files_to_the_home_trash", checks::trash_moves_files_to_the_home_trash),
+        ("trash_takes_a_name_that_isnt_utf8", checks::trash_takes_a_name_that_isnt_utf8),
+        ("a_path_with_a_nul_is_refused", checks::a_path_with_a_nul_is_refused),
+        ("file_dialogs_answer_with_names_as_they_are", checks::file_dialogs_answer_with_names_as_they_are),
         ("withdrawing_an_unknown_notification_does_nothing", checks::withdrawing_an_unknown_notification_does_nothing),
     ];
     let filter: Vec<String> = std::env::args().skip(1).filter(|a| !a.starts_with('-')).collect();

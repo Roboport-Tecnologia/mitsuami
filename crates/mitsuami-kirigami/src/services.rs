@@ -709,6 +709,16 @@ impl KirigamiServices {
     }
 }
 
+/// Refuses a path with a NUL in it, which no file has: the platform would
+/// take it cut there, and it names something else, such as the folder the
+/// file is in.
+fn names_a_file(path: &std::path::Path) -> Result<(), ServiceError> {
+    if path.as_os_str().as_encoded_bytes().contains(&0) {
+        return Err(ServiceError::Failed(format!("{} names no file", path.display())));
+    }
+    Ok(())
+}
+
 impl Services for KirigamiServices {
     /// Qt's clipboard answers right away.
     fn clipboard_text(&mut self, reply: Reply<Option<String>>) {
@@ -851,17 +861,29 @@ impl Services for KirigamiServices {
     /// Qt's trash (`QFile::moveToTrash`) is the freedesktop.org one KIO
     /// uses, so Dolphin restores from it. It moves synchronously, and
     /// doesn't say when a disk has no trash, so every failure is `Failed`.
+    /// Qt holds a path as text, so a name that isn't UTF-8 goes to the same
+    /// trash through GIO.
     fn trash(&mut self, _parent: Option<NodeId>, paths: &[PathBuf], reply: Reply<Result<(), ServiceError>>) {
-        reply(paths.iter().try_for_each(|path| ffi::trash(path).map_err(ServiceError::Failed)));
+        reply(paths.iter().try_for_each(|path| {
+            names_a_file(path)?;
+            match path.to_str() {
+                Some(path) => ffi::trash(path).map_err(ServiceError::Failed),
+                None => mitsuami_linux::trash::trash(path),
+            }
+        }));
     }
 
     /// `QDesktopServices::openUrl`: kde-open on Plasma, the portal in a
     /// sandbox. Qt only says whether it worked, and what fails is nearly
-    /// always that no app opens it, so a failure is `Unavailable`.
+    /// always that no app opens it, so a failure is `Unavailable`. A path
+    /// goes as its URL, which holds the name's bytes, UTF-8 or not.
     fn launch(&mut self, _parent: Option<NodeId>, target: &Launch, reply: Reply<Result<(), ServiceError>>) {
         let opened = match target {
-            Launch::Path(path) => ffi::open_url(&path.to_string_lossy(), true),
-            Launch::Url(url) => ffi::open_url(url, false),
+            Launch::Path(path) => match names_a_file(path) {
+                Ok(()) => ffi::open_url(&crate::list::absolute_url(path)),
+                Err(why) => return reply(Err(why)),
+            },
+            Launch::Url(url) => ffi::open_url(url),
         };
         reply(if opened { Ok(()) } else { Err(ServiceError::Unavailable) });
     }

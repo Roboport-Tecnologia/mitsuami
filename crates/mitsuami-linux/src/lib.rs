@@ -25,8 +25,11 @@
 //! backend sends what they report to its UI thread.
 //!
 //! The tray icon ([`tray`]) is a StatusNotifierItem over GIO's D-Bus,
-//! which both toolkits' loops run.
+//! which both toolkits' loops run. The trash ([`trash`]) is GIO's too, for
+//! the names Qt can't hold.
 
+#[cfg(target_os = "linux")]
+pub mod trash;
 #[cfg(target_os = "linux")]
 pub mod tray;
 #[cfg(target_os = "linux")]
