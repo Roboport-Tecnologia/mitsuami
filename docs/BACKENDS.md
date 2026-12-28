@@ -1,6 +1,6 @@
 # Writing a mitsuami backend
 
-This guide is for writing a platform backend: what the core sends, what it expects back, and the rules the test suites enforce. The four backends follow it: AppKit (`crates/mitsuami-appkit`), GTK 4 (`crates/mitsuami-gtk`), WinUI 3 (`crates/mitsuami-winui`) and Qt Quick with Kirigami (`crates/mitsuami-kirigami`), which shows a toolkit without Rust bindings: a small C++ layer, and QML created per node. A fifth, Win32 (`crates/mitsuami-win32`, `mitsuami`'s `win32` feature), has the classic Windows controls for apps that can't ask for the Windows App Runtime; it's experimental and doesn't implement every widget yet, and ARCHITECTURE.md §15 (Win32) says how it does each, so the tables here leave it out. AppKit's is the reference the others were written from. Many of the rules here were learned the hard way; [ARCHITECTURE.md](ARCHITECTURE.md) §13–§15 has how each platform does each widget, and why.
+This guide is for writing a platform backend: what the core sends, what it expects back, and the rules the test suites enforce. The four backends follow it: AppKit (`crates/mitsuami-appkit`), GTK 4 (`crates/mitsuami-gtk`), WinUI 3 (`crates/mitsuami-winui`) and Qt Quick with Kirigami (`crates/mitsuami-kirigami`), which shows a toolkit without Rust bindings: a small C++ layer, and QML created per node. A fifth, Win32 (`crates/mitsuami-win32`, `mitsuami`'s `win32` feature), has the classic Windows controls for apps that can't ask for the Windows App Runtime; it's experimental and doesn't implement every widget yet, and ARCHITECTURE.md §15 (Win32) says how it does each, so the tables here leave it out. AppKit's is the reference the others were written from. [ARCHITECTURE.md](ARCHITECTURE.md) §13–§15 has how each platform does each widget, and why.
 
 **Background:** read [ARCHITECTURE.md](ARCHITECTURE.md) §3–§6 first.
 
@@ -472,7 +472,7 @@ The core refuses `perform` and `synthesize` at a node it hides (a hidden style, 
 
 RGBA8 at backing scale, rows top to bottom. Reply when the image is ready, right away if possible, or with a `CaptureError` (`UnknownNode`, `Unsupported`, `Failed`).
 
-- AppKit: `cacheDisplayInRect:toBitmapImageRep:`, which replies at once, after laying the window out (`layoutSubtreeIfNeeded`). The test window is never key, so captures show the unfocused-window look (grey default buttons).
+- AppKit: `cacheDisplayInRect:toBitmapImageRep:`, which replies at once, after laying the window out (`layoutSubtreeIfNeeded`). The window is drawn as the active one, as users see it, though a test's is never key.
 - GTK: `gtk::WidgetPaintable`, a snapshot and `render_texture` (the Cairo renderer, so captures don't depend on the GPU), then download. Replies from the frame clock's `after-paint`, once the widget is mapped and laid out.
 - WinUI: `RenderTargetBitmap.RenderAsync`, then `GetPixelsAsync`, replying from the completion.
 - Qt Quick: `QQuickWindow::grabWindow`, which renders right away (in software on the offscreen platform), cropped to the node.
@@ -774,7 +774,7 @@ cargo run --manifest-path examples/showcase/Cargo.toml       # look at it: every
 - **Visual baselines** are stored per backend and machine image in `tests/visual/<name>/<image>/` (ARCHITECTURE.md §12), and so are native command, tree and wireframe snapshots, in `tests/snapshots/<name>/<image>/`; the accessibility tree's are shared, at the top. The first run records them on your machine; look at them. `MITSUAMI_UPDATE_SNAPSHOTS=1` accepts every mismatch, and `MITSUAMI_SKIP_MACHINE_SNAPSHOTS=1` skips the machine's snapshots and baselines. Don't set `MITSUAMI_IMAGE` locally: you'd record into CI's directory. CI records its own: a failing run uploads them, and `.github/scripts/accept-snapshots.sh <run id>` accepts them. Missing or failing visual baselines are expected until the maintainer reviews them.
 - **Headless-only tests** (`#[mitsuami_test::test(headless)]`: fake metrics, simulated system changes) are skipped in native runs.
 - **Your real services** aren't exercised by app tests, which use a scripted fake. Copy `mitsuami-appkit/tests/services.rs`: a private clipboard if possible, the real menu structure plus an activation (submenus, check marks, roles, a window's own menus), an alert answered through its real button, a cancelled file dialog, an alert and a file dialog that close with their window, and a file of the test's own moved to the user's trash (and deleted from there).
-- **Type-check what you can't run.** The GTK, Kirigami and WinUI backends type-check from macOS (CLAUDE.md has the commands); say in ARCHITECTURE.md what has only been type-checked.
+- **Type-check what you can't run.** The GTK, Kirigami and WinUI backends type-check from macOS (CLAUDE.md has the commands); say in the commit message what has only been type-checked.
 
 ## 18. Suggested order
 

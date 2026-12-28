@@ -288,7 +288,7 @@ review` shows the changed captures in the browser.
 
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): the design, how each
   widget and window feature works on every platform (§13, §14), what each
-  backend taught (§15), and the plan (§16).
+  toolkit demands of its backend (§15), and the scope and known gaps (§16).
 - [`docs/BACKENDS.md`](docs/BACKENDS.md): the backend contract. Writing a
   backend starts there.
 - [`CLAUDE.md`](CLAUDE.md): the project's rules, including what adding a

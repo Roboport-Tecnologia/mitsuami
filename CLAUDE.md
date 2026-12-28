@@ -103,8 +103,8 @@ app can. A feature isn't done until it's in both, in the same change:
   `.github/apps/` the AppImages and the signed, notarized macOS bundles.
 - `docs/BACKENDS.md` is the backend contract; `docs/ARCHITECTURE.md` has the
   design (§1–§12), a section per widget (§13) and per window and shell
-  feature (§14), each ending with where it has run, what each backend
-  taught (§15), and the plan (§16).
+  feature (§14), what each toolkit demands of its backend (§15), and the
+  scope and known gaps (§16).
 
 ## Adding a widget
 
@@ -163,7 +163,7 @@ Backend rules the tests enforce:
   `.github/scripts/accept-snapshots.sh <run id>`.
 - Don't run CI for now, for the same reason as visual baselines below:
   development moves too fast. Type-check the other platforms from macOS
-  (below) and say in `docs/ARCHITECTURE.md` what only type-checks; the
+  (below) and say in the commit message what only type-checks; the
   maintainer runs CI in a later pass.
 - Some input can't be simulated here, e.g. holding a button down: AppKit's
   tracking loops read the physical mouse button, and posting real events
@@ -203,7 +203,7 @@ cd crates/mitsuami-kirigami && Q=/opt/homebrew/lib && clang++ -std=c++17 -fsynta
   QtQuickControls2 QtWidgets QtQmlIntegration QtDBus; do echo -I$Q/$f.framework/Headers; done) \
   -I$(echo $Q/QtGui.framework/Headers/6.*/QtGui) cpp/shim.cpp
 ```
- Say in `docs/ARCHITECTURE.md` when code was only type-checked.
+Say in the commit message when code was only type-checked.
 
 WinUI bindings are generated: add types and members to
 `crates/mitsuami-winui/bindgen/filter.txt`, then
@@ -280,6 +280,12 @@ crates.io, tag `vX.Y.Z+ghfixN`: it rebuilds them without publishing.
   it's installed; a finding that's the analyzer's mistake takes a
   `// NOLINTNEXTLINE(<check>)` under a line saying why.
 
+- Docs say how things are, not how they came to be: the design in the
+  present tense, how each platform does it and why, and its limits. What
+  ran where and when, who found what, what a bug was and what's left to
+  check go in commit messages, not in `docs/` or a crate's `DESIGN.md`.
+  What was learned stays, as the rule and its reason. Keep section
+  numbers: code and other projects cite them.
 - Match the surrounding code's comment density and voice: short, plain
   sentences that say why.
 - Commit subjects are imperative and plain ("Show Lists as gtk::ListViews on
