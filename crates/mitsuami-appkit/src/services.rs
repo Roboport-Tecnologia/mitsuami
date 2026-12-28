@@ -19,19 +19,21 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol, Sel};
 use objc2::{ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAlert, NSAlertFirstButtonReturn, NSAlertStyle, NSApplication, NSControlStateValueOff, NSControlStateValueOn,
-    NSEvent, NSEventModifierFlags, NSMenu, NSMenuItem, NSModalResponse, NSModalResponseCancel, NSModalResponseOK,
-    NSOpenPanel, NSPasteboard, NSPasteboardTypeString, NSRunningApplication, NSSavePanel, NSWindow,
-    NSWindowDidBecomeMainNotification, NSWindowDidResignMainNotification, NSWorkspace, NSWorkspaceOpenConfiguration,
+    NSAccessibility, NSAlert, NSAlertFirstButtonReturn, NSAlertStyle, NSApplication, NSControlStateValueOff,
+    NSControlStateValueOn, NSEvent, NSEventModifierFlags, NSMenu, NSMenuItem, NSModalResponse, NSModalResponseCancel,
+    NSModalResponseOK, NSOpenPanel, NSPasteboard, NSPasteboardTypeString, NSPopUpButton, NSRunningApplication,
+    NSSavePanel, NSView, NSWindow, NSWindowDidBecomeMainNotification, NSWindowDidResignMainNotification, NSWorkspace,
+    NSWorkspaceOpenConfiguration,
 };
 use objc2_core_foundation::{CFRunLoop, kCFRunLoopCommonModes};
 use objc2_foundation::{
     NSArray, NSCocoaErrorDomain, NSError, NSFeatureUnsupportedError, NSFileManager, NSNotification,
-    NSNotificationCenter, NSOSStatusErrorDomain, NSString, NSURL, NSUserCancelledError,
+    NSNotificationCenter, NSOSStatusErrorDomain, NSPoint, NSRect, NSSize, NSString, NSURL, NSUserCancelledError,
 };
 use objc2_uniform_type_identifiers::UTType;
 
 use crate::backend::AppKitHandle;
+use crate::classes::ClosureTarget;
 
 /// The menus the bar shows: the app's, and the main window's own.
 struct Menus {
@@ -228,10 +230,8 @@ fn path(url: &NSURL) -> Option<PathBuf> {
     url.path().map(|p| PathBuf::from(p.to_string()))
 }
 
-/// The types a panel allows: every filter's at once, since AppKit's panels
-/// have no filter menu. Every file when a filter lets every file through,
-/// so a file the types miss can still be chosen, as on the platforms where
-/// the user picks that filter.
+/// The types these filters allow, all at once. Every file (`None`) when one
+/// of them lets every file through.
 fn content_types(filters: &[FileFilter]) -> Option<Retained<NSArray<UTType>>> {
     if filters.iter().any(FileFilter::is_all) {
         return None;
@@ -242,6 +242,52 @@ fn content_types(filters: &[FileFilter]) -> Option<Retained<NSArray<UTType>>> {
         .filter_map(|ext| UTType::typeWithFilenameExtension(&ns(ext.trim_start_matches('.'))))
         .collect();
     (!types.is_empty()).then(|| NSArray::from_retained_slice(&types))
+}
+
+/// Around the file type menu in an open panel.
+const TYPE_MENU_INSET: f64 = 12.0;
+
+/// The menu an open panel offers its filters in, the first one chosen, as
+/// the other platforms' dialogs do. An `NSOpenPanel` has none of its own: an
+/// app puts one in its accessory view and changes the types the panel
+/// enables, as AppKit's header has it (`allowedContentTypes`). The menu only
+/// holds a weak reference to the target returned.
+fn add_type_menu(mtm: MainThreadMarker, panel: &NSOpenPanel, filters: &[FileFilter]) -> Retained<ClosureTarget> {
+    let button = NSPopUpButton::initWithFrame_pullsDown(NSPopUpButton::alloc(mtm), NSRect::ZERO, false);
+    if let Some(menu) = button.menu() {
+        for filter in filters {
+            // Not `addItemWithTitle:`, which drops an earlier item of the
+            // same title.
+            menu.addItem(&item(mtm, &filter.name, None, ""));
+        }
+    }
+    button.selectItemAtIndex(0);
+    button.setAccessibilityLabel(Some(&ns(&tr("mitsuami-file-types", &[]))));
+    let types: Vec<_> = filters.iter().map(|f| content_types(std::slice::from_ref(f)).unwrap_or_default()).collect();
+    let target = {
+        let panel = panel.retain();
+        ClosureTarget::new(mtm, move |sender| {
+            let chosen = sender.downcast_ref::<NSPopUpButton>().map(|b| b.indexOfSelectedItem());
+            if let Some(types) = chosen.and_then(|i| types.get(usize::try_from(i).ok()?)) {
+                panel.setAllowedContentTypes(types);
+            }
+        })
+    };
+    // SAFETY: the target takes its sender, and the panel's answer keeps it.
+    unsafe {
+        button.setTarget(Some(&target));
+        button.setAction(Some(sel!(fire:)));
+    }
+    button.sizeToFit();
+    let size = button.frame().size;
+    button.setFrameOrigin(NSPoint::new(TYPE_MENU_INSET, TYPE_MENU_INSET));
+    let room = NSSize::new(size.width + 2.0 * TYPE_MENU_INSET, size.height + 2.0 * TYPE_MENU_INSET);
+    let view = NSView::initWithFrame(NSView::alloc(mtm), NSRect::new(NSPoint::ZERO, room));
+    view.addSubview(&button);
+    panel.setAccessoryView(Some(&view));
+    // Shown at once: AppKit keeps it behind an Options button otherwise.
+    panel.setAccessoryViewDisclosed(true);
+    target
 }
 
 /// Moves an item to its disk's trash, where Finder's Put Back finds it.
@@ -583,13 +629,18 @@ impl Services for AppKitServices {
         if let Some(title) = &request.title {
             panel.setMessage(Some(&ns(title)));
         }
-        if let Some(types) = content_types(&request.filters) {
+        // Folders have no types.
+        let filters = if request.directories { &[][..] } else { &request.filters[..] };
+        // The first filter's, which the menu starts on.
+        if let Some(types) = filters.first().and_then(|first| content_types(std::slice::from_ref(first))) {
             panel.setAllowedContentTypes(&types);
         }
+        let menu = (filters.len() > 1).then(|| add_type_menu(self.mtm, &panel, filters));
         start_in(&panel, &request.start_folder);
         let reply = once(reply);
         let chosen = panel.clone();
         let answer = Rc::new(move |response: NSModalResponse| {
+            let _kept = &menu;
             reply((response == NSModalResponseOK).then(|| chosen.URLs().iter().filter_map(|u| path(&u)).collect()));
         });
         self.present_panel(id, parent, panel.into_super(), answer);
@@ -609,6 +660,11 @@ impl Services for AppKitServices {
         }
         if let Some(types) = content_types(&request.filters) {
             panel.setAllowedContentTypes(&types);
+            // The panel's own menu of the types it saves, which gives the
+            // name its extension (macOS 15).
+            if types.count() > 1 && panel.respondsToSelector(sel!(setShowsContentTypes:)) {
+                panel.setShowsContentTypes(true);
+            }
         }
         start_in(&panel, &request.start_folder);
         let reply = once(reply);

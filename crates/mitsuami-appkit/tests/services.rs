@@ -12,14 +12,15 @@ mod checks {
 
     use mitsuami_appkit::{AppKitBackend, AppKitHandle, BackendOptions, NativeView};
     use mitsuami_core::services::{
-        Alert, Menu, MenuBar, MenuItem, MenuRole, Notification, OpenFile, ServiceError, Shortcut,
+        Alert, FileFilter, Menu, MenuBar, MenuItem, MenuRole, Notification, OpenFile, SaveFile, ServiceError, Shortcut,
     };
     use mitsuami_core::{Core, Key, Size, Ui, UiCore, View};
     use objc2::rc::Retained;
-    use objc2::runtime::AnyObject;
+    use objc2::runtime::{AnyObject, NSObjectProtocol};
+    use objc2::sel;
     use objc2_app_kit::{
         NSApplication, NSButton, NSControlStateValueOff, NSControlStateValueOn, NSEventModifierFlags, NSMenu,
-        NSMenuItem, NSSavePanel, NSView, NSWindow, NSWindowDidBecomeMainNotification,
+        NSMenuItem, NSPopUpButton, NSSavePanel, NSView, NSWindow, NSWindowDidBecomeMainNotification,
         NSWindowDidResignMainNotification,
     };
     use objc2_foundation::{NSDate, NSNotificationCenter, NSRunLoop};
@@ -337,6 +338,81 @@ mod checks {
         f.ui.core().tick();
     }
 
+    /// An open panel offers several filters in a menu, the first one chosen,
+    /// and enables the chosen one's files; one filter needs no menu.
+    pub fn open_panels_offer_their_filters(f: &Fixture) {
+        let window = f.ui.create_window("panel host", Size::new(600.0, 400.0));
+        f.ui.core().tick();
+        let images = || FileFilter::new("Images", ["png", "jpg"]);
+        let ask = |request: OpenFile| {
+            let reply = f.ui.open_file(Some(window), request);
+            f.ui.spawn_local(async move {
+                reply.await;
+            });
+            pump(&f.ui);
+            sheet_of(&f.handle.ns_window(window).unwrap()).downcast::<NSSavePanel>().expect("an open panel")
+        };
+        let types = |panel: &NSSavePanel| -> Vec<String> {
+            panel.allowedContentTypes().iter().map(|t| t.identifier().to_string()).collect()
+        };
+
+        let panel = ask(OpenFile::new().filter(images()).filter(FileFilter::all("All files")));
+        let accessory = panel.accessoryView().expect("the menu's view");
+        let menu = accessory.subviews().iter().find_map(|v| v.downcast::<NSPopUpButton>().ok()).expect("the menu");
+        let titles: Vec<String> = menu.itemArray().iter().map(|i| i.title().to_string()).collect();
+        assert_eq!(titles, ["Images", "All files"]);
+        assert_eq!(menu.indexOfSelectedItem(), 0);
+        assert_eq!(types(&panel), ["public.png", "public.jpeg"]);
+        for (index, expected) in [(1, &[][..]), (0, &["public.png", "public.jpeg"][..])] {
+            menu.selectItemAtIndex(index);
+            unsafe { menu.sendAction_to(menu.action(), menu.target().as_deref()) };
+            assert_eq!(types(&panel), expected, "filter {index}");
+        }
+        unsafe { panel.cancel(None) };
+        pump(&f.ui);
+
+        let panel = ask(OpenFile::new().filter(images()));
+        assert!(panel.accessoryView().is_none(), "one filter needs no menu");
+        assert_eq!(types(&panel), ["public.png", "public.jpeg"]);
+        unsafe { panel.cancel(None) };
+        pump(&f.ui);
+
+        let panel = ask(OpenFile::new().directories().filter(images()).filter(FileFilter::all("All files")));
+        assert!(panel.accessoryView().is_none(), "folders have no types");
+        assert!(types(&panel).is_empty());
+        unsafe { panel.cancel(None) };
+        pump(&f.ui);
+        f.ui.destroy(window);
+        f.ui.core().tick();
+    }
+
+    /// A save panel shows its own menu of the types it can save, where
+    /// there are several (macOS 15).
+    pub fn save_panels_offer_their_types(f: &Fixture) {
+        let window = f.ui.create_window("panel host", Size::new(600.0, 400.0));
+        f.ui.core().tick();
+        let png = || FileFilter::new("PNG image", ["png"]);
+        for (request, several) in [
+            (SaveFile::new().filter(png()).filter(FileFilter::new("JPEG image", ["jpg", "jpeg"])), true),
+            (SaveFile::new().filter(png()), false),
+            (SaveFile::new().filter(png()).filter(FileFilter::all("All files")), false),
+        ] {
+            let reply = f.ui.save_file(Some(window), request);
+            f.ui.spawn_local(async move {
+                reply.await;
+            });
+            pump(&f.ui);
+            let panel = sheet_of(&f.handle.ns_window(window).unwrap()).downcast::<NSSavePanel>().expect("a save panel");
+            if panel.respondsToSelector(sel!(showsContentTypes)) {
+                assert_eq!(panel.showsContentTypes(), several);
+            }
+            unsafe { panel.cancel(None) };
+            pump(&f.ui);
+        }
+        f.ui.destroy(window);
+        f.ui.core().tick();
+    }
+
     /// A folder panel has New Folder, which AppKit's open panel leaves off;
     /// a file panel keeps AppKit's default.
     pub fn folder_panels_can_make_folders(f: &Fixture) {
@@ -501,13 +577,15 @@ fn main() {
     use std::panic::{AssertUnwindSafe, catch_unwind};
 
     type Check = (&'static str, fn(&checks::Fixture));
-    let checks: [Check; 12] = [
+    let checks: [Check; 14] = [
         ("clipboard_round_trips", checks::clipboard_round_trips),
         ("menus_are_installed_and_activate", checks::menus_are_installed_and_activate),
         ("submenus_check_marks_and_roles", checks::submenus_check_marks_and_roles),
         ("window_menus_are_there_while_it_is_main", checks::window_menus_are_there_while_it_is_main),
         ("alerts_are_answered_through_their_sheet", checks::alerts_are_answered_through_their_sheet),
         ("open_panels_report_cancellation", checks::open_panels_report_cancellation),
+        ("open_panels_offer_their_filters", checks::open_panels_offer_their_filters),
+        ("save_panels_offer_their_types", checks::save_panels_offer_their_types),
         ("folder_panels_can_make_folders", checks::folder_panels_can_make_folders),
         ("sheets_end_with_their_window", checks::sheets_end_with_their_window),
         ("sheets_no_one_awaits_end", checks::sheets_no_one_awaits_end),

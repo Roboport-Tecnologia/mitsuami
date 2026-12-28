@@ -33,6 +33,12 @@ mitsuami-quit-reason = Asking before it quits
 # The button of an alert the app gave none.
 mitsuami-alert-ok = OK
 
+## File dialogs.
+
+# What the menu of a dialog's filters is to assistive technology, where the
+# backend makes one.
+mitsuami-file-types = File types
+
 ## Document tabs.
 
 # The button that asks for a new tab, where the backend makes one.
