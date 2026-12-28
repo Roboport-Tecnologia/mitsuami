@@ -306,6 +306,12 @@ impl State {
                 // of the class it's called on.
                 let field: Retained<NSSearchField> =
                     unsafe { msg_send![<NSSearchField as objc2::ClassType>::class(), textFieldWithString: &*ns("")] };
+                // Made so, it also sends its action as the user leaves it,
+                // which a search field's `init` doesn't: the same search
+                // again.
+                if let Some(cell) = field.cell() {
+                    cell.setSendsActionOnEndEditing(false);
+                }
                 if let Some(target) = &target {
                     // SAFETY: the node keeps the target alive as long as the field.
                     unsafe {

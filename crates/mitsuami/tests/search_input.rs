@@ -132,6 +132,37 @@ async fn searches_on_return_when_told(app: TestApp) {
     assert_eq!(searches.borrow().last().map(String::as_str), Some(""));
 }
 
+/// Leaving the field searches for nothing more: neither again for what was
+/// searched, nor at all for what waits for Return (found by mitsuamia:
+/// AppKit's field sent its action as its editing ended).
+#[mitsuami_test::test]
+async fn leaving_the_field_searches_for_nothing(app: TestApp) {
+    let searches = Rc::new(RefCell::new(Vec::new()));
+    let log = searches.clone();
+    app.mount(move || {
+        let search = |label: &'static str, on_return: bool| {
+            let log = log.clone();
+            SearchInput::new()
+                .a11y_label(label)
+                .search_on_return(on_return)
+                .on_search(move |q| log.borrow_mut().push(format!("{label}: {q}")))
+        };
+        Column::new().padding(16).children((
+            search("Search", false),
+            search("On Return", true),
+            TextInput::new().a11y_label("Name"),
+        ))
+    });
+    app.get_by_label("Search").type_text("b").await;
+    wait_past_the_search_delay(&app).await;
+    assert_eq!(*searches.borrow(), ["Search: b"]);
+    app.get_by_label("On Return").type_text("c").await;
+    wait_past_the_search_delay(&app).await;
+    app.get_by_label("Name").type_text("Ada").await;
+    wait_past_the_search_delay(&app).await;
+    assert_eq!(*searches.borrow(), ["Search: b"]);
+}
+
 /// Emptying the field searches for nothing, as its clear button does.
 #[mitsuami_test::test]
 async fn clearing_searches_for_nothing(app: TestApp) {
@@ -390,6 +421,24 @@ async fn its_own_keys_come_before_its_editing(app: TestApp) {
     text.press(Key::Down).await;
     app.expect(by_text("picked 11")).to_exist().await;
     assert_eq!(text.value().as_deref(), Some("x"));
+}
+
+/// Escape too, which a field would use to clear itself or close a dialog
+/// (found by mitsuamia: AppKit's test input sent it past the field).
+#[mitsuami_test::test]
+async fn escape_is_a_fields_own_key(app: TestApp) {
+    let cancelled = signal(0);
+    app.mount(move || {
+        Column::new().children((
+            TextInput::new().a11y_label("Name").on_key(Key::Escape, move || cancelled.update(|c| *c += 1)),
+            Text::new(move || format!("cancelled {}", cancelled.get())),
+        ))
+    });
+    let field = app.get_by_label("Name");
+    field.fill("Ada").await;
+    field.press(Key::Escape).await;
+    app.expect(by_text("cancelled 1")).to_exist().await;
+    assert_eq!(field.value().as_deref(), Some("Ada"), "the field keeps its text");
 }
 
 mitsuami_test::main!();
