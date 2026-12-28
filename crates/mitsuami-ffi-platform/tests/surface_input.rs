@@ -328,9 +328,10 @@ mod checks {
 
 fn main() {
     let on = |name| std::env::var(name).is_ok_and(|v| v == "1");
-    if !cfg!(windows) || !on("MITSUAMI_NATIVE") || !on("MITSUAMI_SHOW_WINDOWS") {
-        return println!("not Windows, or MITSUAMI_NATIVE and MITSUAMI_SHOW_WINDOWS aren't 1: no run");
+    if cfg!(windows) && on("MITSUAMI_NATIVE") && on("MITSUAMI_SHOW_WINDOWS") {
+        #[cfg(windows)]
+        checks::run();
+    } else {
+        println!("not Windows, or MITSUAMI_NATIVE and MITSUAMI_SHOW_WINDOWS aren't 1: no run");
     }
-    #[cfg(windows)]
-    checks::run();
 }
