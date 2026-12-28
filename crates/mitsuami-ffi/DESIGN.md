@@ -7,11 +7,11 @@ binding generators already know, and it's judged on two things equally:
 a call is safe to get wrong (an error, never undefined behaviour), and a
 call is pleasant to write.
 
-This document is the design as it stands: what the API is and why (§1 to
-§12), what it asks of the core (§13), where it has run and what's
-designed but not built (§14), and how it may change once released (§15).
-What happened on the way is in the repository's history, and each
-feature's own notes are in `docs/ARCHITECTURE.md`.
+This document says what the API is and why (§1 to §12b), what it asks of
+the core (§13), how mitsuami's Rust API is one source over the core and
+over these calls (§14), and how the API may change (§15). How to use it is
+in the README, and how each platform does each feature in
+`docs/ARCHITECTURE.md`.
 
 What the design holds to, each answered below:
 
@@ -90,7 +90,7 @@ MIMI_DEFINE_HANDLE(MimiNode)
 On 64-bit targets each handle is its own pointer type, so passing a timer
 where a node goes is a compile error, `if (!node)` works, and a debugger
 shows the value. Under the pointer is an id, never a real address: the
-core's ids become 64-bit and are never reused, in the process and not
+core's ids are 64-bit and never reused, in the process and not
 only in one instance (node ids too, which the core counts across its
 `Ui`s), so a stale handle is never another object, even the next
 instance's. A call with a destroyed handle returns
@@ -113,8 +113,7 @@ one is `MIMI_ERROR_VALIDATION_FAILURE`, not a crash.
 
 That includes the structs passed in arrays that describe something:
 `MimiMenuItem`, `MimiAlertButton`, `MimiFileFilter`. Vulkan left `sType`
-out of its array elements and had to ship `VkAttachmentDescription2`; a
-menu item will want an icon one day. Only values that are complete by
+out of its array elements and had to ship `VkAttachmentDescription2`. Only values that are complete by
 definition go without: `MimiLength`, `MimiEdges`, `MimiTrack`, `MimiColor`,
 `MimiExtent2Df`, `MimiOffset2Df`, `MimiRect2Df`, `MimiInsets` and
 `MimiShortcut`, whose modifiers are a flags field
@@ -157,7 +156,8 @@ Every function that can fail returns `MimiResult`, an `int32_t`:
   this platform), `MIMI_ERROR_EXTENSION_NOT_PRESENT`,
   `MIMI_ERROR_FUNCTION_UNSUPPORTED` (its extension wasn't enabled),
   `MIMI_ERROR_API_VERSION_UNSUPPORTED`, `MIMI_ERROR_LIMIT_REACHED`,
-  `MIMI_ERROR_FILE_ACCESS_ERROR`, `MIMI_ERROR_RUNTIME_FAILURE`.
+  `MIMI_ERROR_FILE_ACCESS_ERROR`, `MIMI_ERROR_INITIALIZATION_FAILED` (the
+  platform couldn't start), `MIMI_ERROR_RUNTIME_FAILURE`.
 
 `MIMI_SUCCEEDED(r)`, `MIMI_FAILED(r)` and `MIMI_UNQUALIFIED_SUCCESS(r)` test them;
 `mimiResultToString` names one.
@@ -187,9 +187,9 @@ the layers give beyond the checks, the messenger gives:
 - **Names.** `mimiSetNodeDebugName(node, "save button")` names a node for
   messages only: the callback data carries the `node` a message is about
   and its `nodeName`, so a message says which widget, not node 4123.
-- **Warnings**, for what's allowed and probably a mistake: nodes alive
-  when the instance is destroyed, a node destroyed without ever being in
-  a window, a button no assistive technology can name (an image or icon
+- **Warnings**, for what's allowed and probably a mistake: a node destroyed
+  without ever being in a window, one left out of every window as the run
+  ends, a button no assistive technology can name (an image or icon
   without a name is decorative, as Rust's are). The call succeeds; the
   warning has an id like any message.
 - **A trace.** At `VERBOSE`, every call with its handles and its result,
@@ -210,8 +210,8 @@ MimiResult mimiRequestExit(MimiInstance instance);
 MimiResult mimiDestroyInstance(MimiInstance instance);
 ```
 
-`MimiInstanceCreateInfo` holds an `MimiApplicationInfo` (id, name, version,
-the API version it was written for), the extensions to enable, the icon,
+`MimiInstanceCreateInfo` holds a `MimiApplicationInfo` (id, name, the API
+version it was written for), the extensions to enable, the icon,
 `flags` (`MIMI_INSTANCE_CREATE_SINGLE_INSTANCE_BIT`,
 `MIMI_INSTANCE_CREATE_RUNS_WITHOUT_WINDOWS_BIT`,
 `MIMI_INSTANCE_CREATE_EMBEDDED_BIT`) and `pfnEventCallback`, which is
@@ -384,8 +384,8 @@ API's own nodes (a plug-in, §10; a wrapper library) hears with listeners
 instead, each with data of its own: a node's events
 (`mimiAddNodeListener`, before the app hears them), and alone, in the
 app's place, a request's answer (`mimiSetRequestListener`), a timer's
-firing (`mimiSetTimerListener`) and what its own threads post
-(`mimiPostCallback`). §10 says what each is for.
+firing (`mimiSetTimerListener`), its menus' choices (`mimiSetMenuListener`) and
+what its own threads post (`mimiPostCallback`). §10 says what each is for.
 
 **Callbacks** remain only where the library needs an answer synchronously,
 during layout or drawing: building and releasing a virtual list's or
@@ -412,7 +412,7 @@ stays its list's: it can't be destroyed or moved.
   may also carry the lone surrogates a UTF-16 name can hold), so every
   file the platform names reaches the app as it is and the app can name
   any. The registry marks them `path="true"`, for the wrappers to give a
-  path type (`docs/paths-and-fatal-errors.md`). On macOS they're UTF-8
+  path type. On macOS they're UTF-8
   anyway: APFS and HFS+ keep names in it, and AppKit holds paths as
   strings (a list's dragged files, `NSURL`s made from them), so the tests
   pass a name that isn't UTF-8 through AppKit only on the other Unixes.
@@ -478,16 +478,14 @@ grid's tracks, which the struct can only count, come from
 `mimiGetGridTracks`. `mimiGetSuggestionCount` with
 `mimiGetSuggestionTitle` and `mimiGetSuggestionDetail` (a string each, so
 every call is one plain two-call), `mimiGetKeys`, `mimiGetA11yRole` and
-`mimiGetA11yLabelledBy` are their setters' other halves. What a host's Rust set and the API has no value for (a length
-that's a share of the window, a reversed direction) is given as the
-nearest it has: auto, the direction's axis.
+`mimiGetA11yLabelledBy` are their setters' other halves.
 
 A property set on a kind of node that never takes it (a checkbox's
 `CHECKED` on a text) is `MIMI_ERROR_VALIDATION_FAILURE`, as any wrong
 argument is: mitsuami's Rust builders don't compile it, and C has only
 this. It's not the same as a property a kind takes and one platform has
-no use for, which is passed through, as everywhere in mitsuami, with §5's
-warning. Which kinds take which is the core's to say (§13).
+no use for, which is passed through and ignored there, as everywhere in
+mitsuami. Which kinds take which is the core's to say (§13).
 
 That `int32_t` is the one place the compiler can't check, so
 libmitsuami's `mitsuami/mitsuami_helpers.h`, generated from the registry
@@ -501,14 +499,17 @@ something handed only a node (a helper that makes a child in a parent, a
 control made of others) needs no instance passed beside it.
 
 Layout is one struct: `mimiSetLayout(node, const MimiLayoutInfo *)` sets the
-fields its `mask` names (direction, wrapping, gaps, padding, margins,
-sizes, basis, grow, shrink, alignment, position, grid tracks, hidden) and
+fields its `mask` names (flex, grid or block, direction, wrapping, gaps,
+padding, margins, sizes and their least and most, aspect ratio, basis,
+grow, shrink, alignment, position, a grid's tracks and a child's place in
+them, hidden) and
 leaves the rest, so a node's whole layout is one call and changing one
 field is a short one; fields the mask leaves out aren't read. Lengths are
-`MimiLength { MimiLengthUnit unit; float value; }`, made by the header's
-inline `mimiLengthPoints`, `mimiLengthSpacing`, `mimiLengthPercent` and
-`mimiLengthFr` (C++ has no compound literals, so not macros). Sizes and rects that come back are `MimiExtent2Df`, `MimiOffset2Df` and
-`MimiRect2Df`, as OpenXR names them.
+`MimiLength { MimiLengthUnit unit; float value; }`, each unit with an inline
+function in the header that makes one (`mimiLengthPoints`,
+`mimiLengthSpacing`, `mimiLengthPercent`, `mimiLengthFr`…): functions, not
+macros, as C++ has no compound literals. Sizes and rects that come back are
+`MimiExtent2Df`, `MimiOffset2Df` and `MimiRect2Df`, as OpenXR names them.
 
 Children: `mimiAppendChildren(parent, count, children)` (one or many),
 `mimiInsertChild`, `mimiSetChildren(parent, count, children)` (a parent's
@@ -554,18 +555,16 @@ There are two places an extension can be.
 **In the library**: the core's own, in mitsuami-ffi-platform. They reach
 into the backends, so they're Rust on mitsuami and compiled with it:
 
-- `MIMI_ROP_gtk_native`, `MIMI_ROP_appkit_native`, `MIMI_ROP_winui_native`,
-  `MIMI_ROP_qt_native` (with QML): platform tweaks and native views;
-  `MIMI_ROP_win32_native`, the classic controls' tweaks (a node's `HWND`),
-  as the Win32 backend has no native views yet. Each
-  is its toolkit's, and a library has the one it was built for, which
-  `mimiGetToolkit` names (`MIMI_TOOLKIT_GTK`, `…_APPKIT`, `…_WINUI`,
-  `…_QT`, `…_WIN32`): a binding loading whatever library is installed asks
-  it, where Rust picks with `platform!` as it builds. A library built with
-  both of a platform's toolkits (mitsuami's `gtk-kde`, `win32-fallback`)
-  has both's extensions, and runs on the one chosen as the app starts:
-  `mimiGetToolkit` says which, as Rust's `toolkit()` does, and the other's
-  extension refuses its calls (`MIMI_ERROR_FEATURE_UNSUPPORTED`).
+- `MIMI_ROP_gtk_native`, `MIMI_ROP_appkit_native`, `MIMI_ROP_winui_native`
+  and `MIMI_ROP_qt_native` (with QML): a platform's tweaks and native
+  views. `MIMI_ROP_win32_native` has the classic controls' tweaks (a
+  node's `HWND`), as the Win32 backend has no native views. A library has
+  those of the toolkits it's built with, and an app runs on one of them,
+  which `mimiGetToolkit` names (`MIMI_TOOLKIT_GTK`, `…_APPKIT`, `…_WINUI`,
+  `…_QT`, `…_WIN32`): a binding asks it, as the library installed may be
+  any, where Rust picks with `platform!` as it builds. With both of a
+  platform's (mitsuami's `gtk-kde`, `win32-fallback`), the other
+  toolkit's extension refuses its calls (`MIMI_ERROR_FEATURE_UNSUPPORTED`).
 - A GPU surface's handles per platform (`MIMI_ROP_wayland_surface`,
   `…_xlib_surface`, `…_xcb_surface`, `…_appkit_surface`,
   `…_win32_surface`), as Vulkan's `VK_KHR_*_surface` are.
@@ -576,10 +575,11 @@ into the backends, so they're Rust on mitsuami and compiled with it:
   description, value), acts on them through the platform's
   accessibility, and gives them input through the platform as the user
   does (keys, typing, scrolling, the pointer over them, clicks on a box
-  that hears them, double clicks, clicks at a point in a drawn node, files dragged in, rows dragged by
-  the app's keys, a row added to a selection); and it asks a window to
+  that hears them, double clicks, clicks at a point in a drawn node,
+  files dragged in, rows dragged by the app's keys, a row added to a
+  selection); and it asks a window to
   close as its close button does, and lists the open windows, the app's
-  own dialogs too. Version 4 gives a test's instance the kit's scripted
+  own dialogs too. It gives a test's instance the kit's scripted
   platform services, asked for before the instance is ready
   (`mimiUseScriptedServicesROP`, through `extend::when_attached`): the
   test takes what the app asked (alerts, file dialogs, trash, launches)
@@ -636,8 +636,9 @@ lookup, `loadInfo->pfnGetProcAddr`, through which the plug-in gets every
 instance, and a plug-in is loaded before there is one and called with
 nothing but a node, so its lookup gives all of the core's. It keeps the
 pointers; it links none of the functions. What it returns but
-`MIMI_SUCCESS` fails the load. A plug-in stays loaded for the process:
-there's no unloading (§14).
+`MIMI_SUCCESS` fails the load. A plug-in stays loaded for the process.
+There's no unloading: its listeners, and the app's handles to its nodes,
+would have to end first.
 
 It then registers what it holds, once per extension:
 
@@ -652,6 +653,7 @@ typedef struct MimiExtensionRegistrationInfo {
     uint32_t requiredExtensionCount; const char *const *requiredExtensionNames;
     uint32_t functionCount;          const MimiExtensionFunction *functions;
     uint32_t usedExtensionCount;     const char *const *usedExtensionNames;
+    PFN_mimiInstanceEnding pfnInstanceEnding;   /* may be NULL */
 } MimiExtensionRegistrationInfo;
 
 MimiResult mimiRegisterExtension(const MimiExtensionRegistrationInfo *registrationInfo);
@@ -696,7 +698,7 @@ Every library file in a folder, in name order. One that doesn't load, or
 whose extension an earlier one registered, is passed over, with why on
 stderr (there's no messenger yet). One with no `mimiExtensionMain` is
 passed over quietly: a folder may hold a plug-in's own dependencies, or a
-build's other libraries (a cargo target folder, found by pymitsuami).
+build's other libraries, as a cargo target folder does.
 So installing an extension is putting a file in a folder, and removing it
 is taking the file out.
 
@@ -738,6 +740,9 @@ Beyond what an app does, it has to keep out of the app's way: a node's
 | That state again, from a node the app passes it | `mimiGetNodeListenerData(node, pfnListener, &found, &userData)` |
 | The answer to what it asked the platform (a dialog, the clipboard) | `mimiSetRequestListener(request, pfnListener, userData)` |
 | Its own timers | `mimiSetTimerListener(timer, pfnListener, userData)` |
+| What's chosen in the app menus it set | `mimiSetMenuListener(instance, pfnListener, userData)` |
+| The app's events about no node: a notification clicked, a later launch, the language | `mimiAddInstanceListener(instance, pfnListener, userData)` |
+| To let go of what it keeps per instance, as one ends | `pfnInstanceEnding`, in its registration |
 | The way back from its own threads | `mimiPostCallback(instance, pfnCallback, userData)` |
 | To tell the app something | `mimiEmitEvent(instance, event)` |
 | To give the app a request it answers later | `mimiCreateRequest`, `mimiAnswerRequest` |
@@ -745,7 +750,7 @@ Beyond what an app does, it has to keep out of the app's way: a node's
 | To know it's called on the instance's thread, where what it keeps per instance lives | `mimiIsInstanceThread(instance, &isInstanceThread)` |
 | To say what's wrong with a call to it | `mimiSubmitDebugMessage(instance, severity, data)` |
 | Its own translations, in the app's language | `mimiSetExtensionLocales(instance, name, count, locales, fallback)`, `mimiTranslateExtension(instance, name, id, …)` |
-| The app's language, and its changes | `mimiGetLanguage`, and `MIMI_TYPE_EVENT_DATA_LANGUAGE_CHANGED` heard with `mimiAddInstanceListener` |
+| The app's language, and its changes | `mimiGetLanguage`, and `MIMI_TYPE_EVENT_DATA_LANGUAGE_CHANGED` heard with the instance's listener |
 | Numbers and dates outside its messages, the user's way | `mimiFormatNumber(instance, value, &format, …)`, `mimiFormatDateTime(instance, seconds, &format, …)` |
 
 - **A node's listener** hears each event about the node before the app's
@@ -772,6 +777,9 @@ Beyond what an app does, it has to keep out of the app's way: a node's
   request's is set as the request is made (an answer never comes inside
   the call that makes it) and goes with its one answer; a timer's goes
   with the timer.
+- **An instance's end** is told once, before anything else of it goes: the
+  library calls `pfnInstanceEnding`, then answers the requests that wait,
+  cancelled, then the nodes' listeners hear `NODE_DESTROYED`.
 - **`mimiPostCallback`** runs a function on the instance's thread, in
   turn with what `mimiPostEvent` posts, from any thread: the wake of a
   plug-in's own threads, which the app's `POSTED` event isn't for.
@@ -906,11 +914,11 @@ What only it has, it sets through its own functions. Where it's several
 nodes the app hears from (a text area in a column), its create info has
 a `userData` for each, and its create call gives each back.
 
-#### Writing one in Rust: mitsuami-sys
+#### Writing one in Rust
 
-mitsuami-sys is the API declared for Rust, and all a plug-in depends on
-of ours. It links nothing, so it's no second core. It's generated with
-the header, from the same source (§12a), but for `plugin.rs`:
+mitsuami-sys is the API declared for Rust. It links nothing, so it's no
+second core. It's generated with the header, from the same source (§12a),
+but for `plugin.rs`:
 
 - `lib.rs`: the core's types, constants and structs (each with a
   `Default` that's zero with its `type` set), and `Api`, every function
@@ -963,19 +971,31 @@ Its crate is a `cdylib`. Its types and constants are worth a file of
 their own (`src/api.rs`) on the API's types alone, as its tests take that
 file too (below).
 
-mitsuami's builders, the reactive layer and `view!` are for apps on the
-Rust API. A plug-in can't use them: they're the core. So a control that's
-both a Rust view and a C extension is built twice today, as extras' are
-(§14, "The seam", is the design that makes it once).
+**With mitsuami's own builders.** A plug-in writes its controls as an app
+does, with the builders, signals and `view!`, on two more crates:
+mitsuami-widgets (its `prelude`), and mitsuami-calls, whose
+`Calls::start(api, instance)` gives a `Ui` that carries a view out over
+the calls (§14). Neither has the core in it. So a control that's both a
+Rust view and a C extension is one source: mitsuami-extras is a crate for
+Rust apps, and its plug-in builds the same views on `Calls`. Such a crate
+of views depends on mitsuami-widgets, not on `mitsuami`, which brings the
+core and a backend. Three things are the plug-in's to do:
 
-A view written on mitsuami's Rust API has its calls here, one for one.
-What a plug-in's author looks for first:
+- keep the `Ui` and the views' scopes per instance, and let go of them in
+  `instance_ending`;
+- give the nodes its C functions return the app's `userData`
+  (`Calls::set_user_data`), as their views made them without one;
+- name its catalogs' domain where it builds its views
+  (`l10n::with_domain`), so `t!` finds its own messages.
+
+**On the calls alone**, what a view does has its call. What a plug-in's
+author looks for first:
 
 | In Rust | On the calls |
 |---|---|
 | `Column`, `Row`, `align`, `gap`, `grow`, children | `mimiCreateNode`, `mimiSetLayout`, `mimiAppendChildren` |
 | `.hidden(…)`, `.absolute()` with `top`, `start`, `end` | `MimiLayoutInfo`'s `hidden`, `position` and `inset`, by mask |
-| A prop a signal drives (`.text(move \|\| …)`) | The setter, called from a listener: there are no signals across the calls |
+| A prop a signal drives (`.text(move \|\| …)`) | The setter, called from a listener |
 | `bind(signal)`, `on_click`, `on_change` | `mimiAddNodeListener`, and the event's type |
 | `platform! { macos \| gtk => … }` | `mimiGetToolkit`, asked as it runs: one library serves each OS's toolkits |
 | `ui.metrics()` | `mimiGetPlatformMetrics`, `mimiGetTextAreaInsets` |
@@ -1004,7 +1024,8 @@ mitsuami-ffi-gen <crate folder> [--check] [--reservations <file>]
 mitsuami-ffi-gen adhoc <MIMI_XTAG_name>
 ```
 
-- It holds the core's registry and header as it was built, so it needs
+- It holds the core's registry and header as it was built (copies in its
+  own crate, `core/`, which the core's header test writes), so it needs
   none of mitsuami's source. Any 1.x generator serves any 1.x extension,
   as a minor version only adds (§15); 2.0 has its own.
 - `--check` writes nothing and fails if either file is stale: what an
@@ -1044,6 +1065,9 @@ its nodes as any test does, headless and natively.
   can't see is work a plug-in does off the turn, on a thread of its own,
   until that comes back by `mimiPostCallback` or a timer: a test waits
   for what it shows, as it would for any app's.
+- The kit's private display on GTK (Broadway) has no GPU surface, nor has
+  Qt's offscreen platform. A plug-in that draws on one tests its drawing
+  with `MITSUAMI_SHOW_WINDOWS=1`, on a compositor.
 
 #### Shipping one
 
@@ -1059,13 +1083,21 @@ distribution may put that one file in a package of its own.
 
 ## 11. Threads
 
-Every call is on the instance's thread, except:
-`mimiPostEvent`, `mimiPostCallback`, `mimiIsExtensionEnabled`,
-`mimiIsInstanceThread`, `mimiSubmitDebugMessage`, `mimiAcquireSurface`,
-`mimiReleaseSurface` and the surface queries (any thread), and `mimiResultToString`,
-`mimiGetApiVersion`, `mimiGetToolkit`,
-`mimiEnumerateInstanceExtensionProperties`, `mimiRegisterExtension`,
-`mimiLoadExtensionLibrary` (any thread, no instance needed).
+Every call is on the instance's thread, except those the registry marks
+`thread="any"`:
+
+- on an instance: `mimiPostEvent`, `mimiPostCallback`,
+  `mimiIsExtensionEnabled`, `mimiIsInstanceThread`,
+  `mimiSubmitDebugMessage`, `mimiGetInstanceProcAddr`;
+- on a surface: `mimiAcquireSurface`, `mimiReleaseSurface`,
+  `mimiGetSurfaceSize`, `mimiGetSurfacePlatform`;
+- on neither: `mimiCreateInstance`, whose thread becomes the instance's;
+  `mimiGetApiVersion`, `mimiGetToolkit`,
+  `mimiEnumerateInstanceExtensionProperties`, `mimiRegisterExtension`,
+  `mimiLoadExtensionLibrary`, and what only reads its arguments
+  (`mimiGetEventNode`, `mimiGetEventRequest`, `mimiResultToString`,
+  `mimiKeyCodeToString`, `mimiCountGraphemes`).
+
 A call on another thread fails with `MIMI_ERROR_WRONG_THREAD`.
 `mimiShowFatalError` needs no instance but a thread the platform's toolkit
 can show it from: the instance's, or with none the process's main thread
@@ -1202,8 +1234,7 @@ are generated by libmitsuami, from the registry alone:
 `mitsuami.hpp` is header-only, so there's no libmitsuami++ to build: it
 installs as a component of its own (the CMake target `mitsuami::mitsuami++`,
 `mitsuami++.pc`, a Meson dependency), which a distribution may package
-apart. It moves to a project of its own only if it comes to be released
-on its own.
+apart.
 
 **C, without state: `mitsuami/mitsuami_helpers.h`.** `static inline`
 functions and macros that keep nothing, so they mix with the calls under
@@ -1239,31 +1270,21 @@ mimiButton(column, "Click me", app);
 The macros are C99's compound literals, which C++ doesn't have: this
 header is for C.
 
-**C, with state: `mitsuami/mitsuami_app.h`.** Handlers per node and per
-request in place of the one switch, as GTK's `g_signal_connect`:
-
-```c
-mimiOnClicked(button, on_click, app);
-mimiAlertThen(window, &alert, on_answer, app);
-```
-
-It takes the instance's event callback for itself, keeps the handlers by
-node id (so `userData` stays the app's) and forgets a node's at its
-`NODE_DESTROYED`. One C file of the app defines
-`MIMI_APP_IMPLEMENTATION` before including it, as stb's headers have it,
-so there's still one library to link. An app that uses it gets its
-events from it, not from `pfnEventCallback`. It isn't written (§14).
+There's no C wrapper that keeps handlers per node, as GTK's
+`g_signal_connect` does: a C app has one switch on the event's type, with
+the cast helpers above, and its state in each node's `userData`.
 
 **C++: `mitsuami/mitsuami.hpp`**, as Vulkan-Hpp is to Vulkan, in the
 namespace `mimi`; C++17, with C++20 where it's there.
 
 ```cpp
-mimi::App app{{.id = "com.example.counter", .name = "Counter"}};
+mimi::App app{{.id = "com.example.Counter", .name = "Counter"}};
+unsigned clicks = 0;
 app.onReady([&] {
     auto window = app.window({.title = "Counter", .size = {320, 0}});
-    auto column = window.add<mimi::Container>(mimi::Layout{}.gap(mimi::Spacing::eMd));
-    auto label = column.add<mimi::Text>("Not clicked yet");
-    column.add<mimi::Button>("Click me").onClicked([&clicks, label] {
+    auto column = window.addColumn(mimi::Layout{}.gap(mimi::Spacing::eMd));
+    auto label = column.addText("Not clicked yet");
+    column.addButton("Click me").onClicked([&clicks, label] {
         label.setText("Clicked " + std::to_string(++clicks) + " times");
     });
 });
@@ -1298,17 +1319,15 @@ return app.run();
 It owns the instance's event callback, as every binding does.
 
 **What they share** is the registry, not code: the C helpers are made of
-compound literals C++ can't compile, and a table of `std::function`s is
-shorter than a C one made to compile as both. So the two are generated
-from the same facts (§12a), name the same things the same way
-(`mimiOnClicked`, `onClicked`), end a handler at the same moment, and are
-shown by the same example, the counter, which libmitsuami's tests build
-three ways: on the ABI, with the helpers, and in C++.
+compound literals C++ can't compile, and lambdas kept by node are the C++
+header's alone. Both are generated from the same facts (§12a) and name the
+same things the same way (`mimiSetTextf`, `setText`). libmitsuami's tests
+build the counter three ways: on the ABI, with the helpers, and in C++.
 
 ## 13. What the API asks of the core
 
 The API is a layer over the core's `Ui`, and adds nothing the Rust API
-lacks. What it relies on, each part of mitsuami 3.0:
+lacks. What it relies on:
 
 - `NodeId` is 64-bit, counted across the process's `Ui`s, and never
   reused (it can't wrap in practice: 2⁶⁴ nodes). A handle is its id.
@@ -1337,152 +1356,60 @@ lacks. What it relies on, each part of mitsuami 3.0:
 Plug-ins ask nothing of the core: everything in §10 is in mitsuami-ffi,
 over the same `Ui`.
 
-## 14. Where it stands, and what's next
+## 14. The seam: one Rust API, over the core or the calls
 
-Nothing is released: 1.0 is this document made true and run everywhere.
-The API is whole, and at parity with the Rust API: what a Rust app can
-do, a C app can, and a feature lands in both at once. The exceptions are
-the reactive layer and `view!`, which are Rust's way of writing a UI,
-and which bindings write in their own language over these calls.
-
-### Where it has run
-
-| | Headless | GTK | Kirigami | AppKit | WinUI |
-|---|---|---|---|---|---|
-| The core (`tests/ffi.rs`, `runs.rs`, `dialog_cancel.rs`) | yes | yes | yes | yes | yes |
-| The platform extensions and `MIMI_ROP_testing` | yes | yes | yes | lists, enables and acquires a surface; calls none of their functions | yes, tweaks, native views and the app-wide choices too |
-| Embedded mode (`tests/embedded.rs`) | yes | yes | yes | yes | refused, as designed (§6) |
-| The header and `examples/counter.c`, warnings as errors | | `cc`, `c++` | | Apple clang, C99 and C11 | MSVC: default C, C11, C17, C++17 |
-| Plug-ins: registering and the calls of §10 (`tests/plugins.rs`) | yes | yes | yes | yes | yes |
-| Plug-ins: the loader and discovery | yes | yes | yes | yes | yes, elevated too (by hand) |
-| The calls (`tests/parity.rs`) | yes, 18 tests | yes, 18 | yes, 18 | yes, 18 | yes, 18 |
-| The widgets' suites on the calls (`MITSUAMI_CALLS=1`) | yes | yes | yes | yes | yes |
-| `MIMI_ROP_extras` as a plug-in | yes | yes | yes | yes | yes |
-| A Rust plug-in's own library translating through its host (`tests/plugin_library.rs`) | yes | | | | |
-| `MIMI_BTV_editor` as a plug-in, drawing | yes | yes, on Wayland | | yes | yes, on Win32 |
-
-Empty is not run. libmitsuami's packaging test builds and runs C and C++
-apps on the core, with extras' plug-in installed and without, on Linux,
-macOS and Windows.
-
-Known to be missing where it hasn't run:
-
-- Embedded mode's second instance in one process: an instance made after
-  another was destroyed inside a pump (GTK keeps its tick scheduler only
-  while it's still its own) runs headless in the tests, never natively.
-
-- The editor's X11 surface handles are untried: on Linux it has drawn on
-  Wayland only.
-- GTK's private test display (Broadway) has no GPU surface, so a plug-in
-  that draws on one is tested there without its renderer, as headless.
-  Drawing is tested with `MITSUAMI_SHOW_WINDOWS=1`, on a compositor.
-
-### What's next
-
-In the order it's needed.
-
-**1. Publishing.** mitsuami-ffi, mitsuami-ffi-platform, mitsuami-sys and
-mitsuami-ffi-gen go to crates.io with mitsuami 3.0, the generator
-installable (`cargo install mitsuami-ffi-gen`), and mitsuami-model,
-mitsuami-widgets and mitsuami-calls with them. They're ready: each builds
-from its package. The generator holds the core's registry and header as
-copies in its own crate (`core/`), as a published one hasn't
-mitsuami-ffi's folder; the header test writes them, checked stale as the
-rest is. mitsuami and mitsuami-ffi take the test kit by path alone, as it
-depends on both and crates.io takes no cycle. Until 3.0 they come from
-git, and a plug-in's manifest names the branch.
-
-**2. Unloading.** Not designed, and not planned: a registered extension
-lives as long as the process. Its listeners and the app's handles to its
-nodes would have to end first, and nothing asks for it.
-
-Done since: a plug-in hears each instance that enabled it end
-(`pfnInstanceEnding` in its registration), once and first, before the
-library answers what waits and tells its listeners their nodes ended,
-so it lets go of what it keeps per instance; the loader runs everywhere (Windows discovery leaves a
-folder's protection to the installer, §10); destroying an instance
-whose run didn't end answers what waits, cancelled, before its
-listeners hear their nodes end; one Rust API on both sides of the calls
-(the seam, below).
-
-**On hold:**
-
-- `mitsuami_app.h` (§12b): handlers per node in C. The C showcase moved
-  to the helpers without it, on the one switch.
-- The warning for a property a platform ignores (§5): no backend says
-  yet which it ignores.
-- `mitsuami.hpp` as a project of its own (§12b): only if it comes to be
-  released on its own.
-
-### The seam: one Rust API, the core or the calls under it
-
-Steps 1 to 5 of the order below are built: the operations are a trait,
-`Operations` (`mitsuami-model/src/ui.rs`), and the `Ui` a view is
-handed is a handle over one, carried out by the `Core` or, in a plug-in,
-by `mitsuami-calls`' `Calls` over the C API. The model is a crate of its
-own, `mitsuami-model`, apart from the core; extras' widgets and bemtvi's
-editor are each one source, built on either. What follows is the design,
-and each step below says what it became and what's left of it.
-
-**The observation.** mitsuami's Rust API has three layers, and only the
-bottom one knows a platform:
+mitsuami's Rust API has three layers, and only the bottom one knows a
+platform:
 
 ```
 view!, #[component], signals        Rust's own, over the builders
-builders, View, lists, services     call a Ui's operations
+builders, View, lists, services     ask a Ui's operations
 the Ui                              the tree, layout, the backends
 ```
 
 The builders never reach a backend. They ask a `Ui` to make a node of a
 kind, set a prop, set a style, put a child in, hear an event, run a task,
 ask a service. `mimi*` is a C ABI over that same `Ui`, call for call. So
-the builders and a C app are two clients of one list of operations, and
-today that list is written down twice without either saying so: as the
-`Ui`'s methods, and as the header.
+the builders and a C app are two clients of one list of operations.
 
-**The seam.** The `Ui` a view is handed becomes a handle over those
-operations, with two things that carry them out:
+That list is a trait, `Operations` (`mitsuami-model/src/ui.rs`), and the
+`Ui` a view is handed is a handle over one of two things that carry it
+out:
 
-- *The core*: today's `Ui`, in the library and in a Rust app. Nothing
-  about it changes: the same tree, the same turn.
-- *The calls*: each operation done through `mimi*`, in a plug-in. No
-  tree of its own: the host's is the tree.
+- *The core* (`Core`, in mitsuami-core): in the library, and in a Rust
+  app. It has the tree, layout and the turn, and drives a backend.
+- *The calls* (`Calls`, in mitsuami-calls): in a plug-in. Each operation
+  is done through `mimi*`. It has no tree of its own: the host's is the
+  tree.
 
-Everything above the seam is one source, compiled for either:
-the builders, `View`, the reactive layer, `view!`, and a crate of
-controls written on them. `View::build(self, ui: &Ui)` keeps its
-signature, so no app and no control changes. mitsuami-extras is one
-crate again, a library for Rust apps and, with an entry point
-(`mimiExtensionMain`) and its C functions over the same views, a
-plug-in. bemtvi's editor is its view, `bemtvi-mitsuami`, on the calls,
-and its second host goes.
+Everything above the seam is one source for both: the builders, `View`,
+the reactive layer, `view!`, and any crate of controls written on them.
+A plug-in has its own copy of the reactive layer: signals and effects
+never cross, only handles and callbacks do.
 
-A plug-in has the reactive layer in it, its own copy: signals and effects
-never cross, only handles and callbacks do. It has no core in it.
+### The operations
 
-**What the seam is made of.** What the builder side calls on a `Ui`
-today, which is a small part of what a `Ui` has:
-
-| A view does | On the core | On the calls |
+| A view | On the core | On the calls |
 |---|---|---|
 | Makes a node, a window | `create`, `create_window` | `mimiCreateNode` and the create calls of lists, tables, trees, drawn nodes, scroll views; `mimiCreateWindow` |
-| Sets what it shows | `set_prop` | the typed setters (§9), `mimiSetRows` and the rest by prop |
-| Lays it out | `set_style`, `update_style` | `mimiSetLayout`, and the two enum properties that are style |
-| Names it for assistive technology and tests | `set_a11y`, `update_a11y`, `set_test_id` | the `A11Y_*` and `TEST_ID` properties, `mimiSetA11yRole`, `mimiSetA11yLabelledBy` |
+| Sets what it shows | `set_prop` | The typed setters (§9), `mimiSetRows` and the rest by prop |
+| Lays it out | `set_style`, `update_style` | `mimiSetLayout`, and the enum properties that are style |
+| Names it for assistive technology and tests | `set_a11y`, `update_a11y`, `set_test_id` | The `A11Y_*` and `TEST_ID` properties, `mimiSetA11yRole`, `mimiSetA11yLabelledBy` |
 | Builds its tree | `append_child`, `insert_child`, `set_children`, `destroy` | `mimiAppendChildren`, `mimiInsertChild`, `mimiSetChildren`, `mimiDestroyNode` |
 | Hears it | `on_event` | `mimiAddNodeListener`, the event decoded |
 | Asks about it | `exists`, `kind`, `props`, `style`, `a11y`, `parent`, `children`, `frame`, `visible_rect`, `window_of`, `metrics` | `mimiIsNodeValid`, `mimiGetNodeKind`, the getters (§9), `mimiGetParent`, `mimiEnumerateChildren`, `mimiGetNodeFrame`, `mimiGetVisibleRect`, `mimiGetPlatformMetrics` |
 | Moves focus and scrolls | `focus`, `focused`, `set_tab_index`, `select_text`, `present`, `scroll_to`, `scroll_into_view`, `scroll_to_row` | `mimiFocusNode`, `mimiGetFocusedNode`, `mimiSetTabIndex`, `mimiSelectText`, `mimiPresentWindow`, `mimiScrollTo`, `mimiScrollIntoView`, `mimiScrollToRow` |
-| Asks a service | `alert`, `open_file`, `save_file`, `clipboard_text`, `set_clipboard_text`, `trash`, `launch`, `notify` | the request, with `mimiSetRequestListener`: its future resolves at the answer |
-| Sets menus | `set_menu`, `set_window_menu`, `set_tray` | `mimiSetMenu`, `mimiSetMenuBar`, `mimiSetTray` |
-| Runs later | `spawn_local`, `sleep`, `now`, a task's cancelling, a timer's waking | a task polled from `mimiPostCallback`; a one-shot timer with `mimiSetTimerListener` |
-| Watches a size | `observe_size`, `unobserve_size`, `measured_size` (`use_size`, `use_viewport`) | a node listener's layout event and `mimiGetNodeFrame` |
-| Shows rows | `scroll_to_row`, `splice_rows` | the list's and table's row calls |
-| Sends a composed widget's event | `emit` | `mimiEmitEvent` |
-| Hears the app | `on_notification_activated`, `on_reopen`, `tray_shown`, `quit`, `withdraw_notification` | their listeners and calls, or "not on the calls" where a plug-in can't |
-| Translates | `t!`, `tr!`, `l10n::language()`, a library's catalogs (`l10n::set_domain_locales`, `with_domain`), `l10n::format_number`, `format_date_time` | `mimiTranslate`, `mimiTranslateExtension`, `mimiSetExtensionLocales`, `mimiGetLanguage`, `LANGUAGE_CHANGED`, `mimiFormatNumber`, `mimiFormatDateTime` |
+| Asks a service | `alert`, `open_file`, `save_file`, `clipboard_text`, `set_clipboard_text`, `trash`, `launch`, `notify` | The request, with `mimiSetRequestListener`: its future resolves at the answer |
+| Sets menus | `set_menu`, `set_window_menu`, `set_tray` | `mimiSetMenu`, `mimiSetMenuBar`, `mimiSetTray`, with `mimiSetMenuListener` for the app's |
+| Runs later | `spawn_local`, `sleep`, `now` | A task polled from `mimiPostCallback`; a one-shot timer with `mimiSetTimerListener`; `mimiGetInstanceTime` |
+| Watches a size | `observe_size`, `unobserve_size`, `measured_size` | `MIMI_BOOL_PROPERTY_REPORTS_SIZE`, and `NODE_RESIZED` |
+| Changes rows | `splice_rows` | The list's and table's row calls |
+| Sends a composed widget's event | `emit` | Handed to its handlers on the calls' side, in the next turn: a Rust value no C event carries |
+| Hears the app | `on_notification_activated`, `on_reopen`, `tray_shown`, `quit`, `withdraw_notification` | `mimiAddInstanceListener`, and the calls of each |
+| Translates | `t!`, `tr!`, `l10n::language()`, `set_domain_locales`, `format_number`, `format_date_time` | `mimiTranslate`, `mimiTranslateExtension`, `mimiGetLanguage`, `mimiSetExtensionLocales`, `mimiFormatNumber`, `mimiFormatDateTime` |
 
-The rest of a `Ui` isn't the seam's, and stays the core's alone:
+The rest is the core's alone, reached with `ui.core()` (`UiCore`), which
+panics on a `Ui` over the calls:
 
 - *Running it*: `tick`, `commit`, `process_events`, the clock, the
   services installed, the app's info. The host runs the `Ui`; a plug-in
@@ -1491,245 +1418,108 @@ The rest of a `Ui` isn't the seam's, and stays the core's alone:
   `synthesize`, the accessibility tree. The test kit drives the host's
   `Ui`, where a plug-in's nodes are; from C that's `MIMI_ROP_testing`.
 
-**Parity, by the compiler.** The rule is that what a Rust app can do, a
-C app can. Today an audit holds it. With the seam it holds by
-construction, twice:
+### Parity, by the compiler
 
-- An operation added to the seam has to be given both ways. Until
-  there's a call for it, the calls' side doesn't build.
+What a Rust app can do, a C app can, and the seam holds it:
+
+- An operation has to be given both ways: without its call, the calls'
+  side doesn't build.
 - The values that cross are exhaustive enums, matched without a `_` arm
-  as the backends match them: a new `Prop`, kind of node or event fails
+  as the backends match them. A new `Prop`, kind of node or event fails
   to build in the calls' side until the API has its property, kind or
   event struct.
 
-So the Rust API can't grow ahead of the C API by oversight. It can only
-do it by someone writing "not on the calls" in a match arm, where it's
-read.
+So the Rust API can grow ahead of the C API only where someone writes in a
+match arm why something isn't on the calls. `SurfaceInput` is
+`#[non_exhaustive]`, so outside the model it can't be matched that way: the
+model lists one of each kind itself (`one_of_each`), where the compiler
+finds one left out, and `tests/parity.rs` sends each through C.
 
-**One table, both ways.** A `Prop` and a C property, a `UiEvent` and an
-event struct, a `Style` and a `MimiLayoutInfo` each correspond one to
-one. mitsuami-ffi reads the C side into the core's (the setters, §9) and
-since the getters also writes the core's back out (§9), each by hand, in
-two places. The calls' side needs both again, the other way round. They
-become one description per property, event and layout field, from which
-each direction comes, in a crate both sides have: what the setters, the
-getters, the events the library sends and the calls' side all read. The
-generator's `@default`s (§12a) are already read this way. Built in
-mitsuami-calls: `table` (properties, node kinds, colours, roles, window
-sizing), `layout` (a `MimiLayoutInfo`, field by field) and `events`
-(which C event carries each `UiEvent`, a sample of each, and the decoding
-back), each matching the model's values with no `_` arm. `SurfaceInput`
-grows (`#[non_exhaustive]`), so there every crate but the model needs
-one: the model lists one of each kind itself (`one_of_each`), where the
-compiler finds one left out, and `parity.rs` sends each through C.
+### One table, both ways
 
-**The crates.** A plug-in must have the types and the handle, and must
-not have the tree, layout and the backends, or it's a second core. So
-mitsuami-core divides:
+A `Prop` and a C property, a `UiEvent` and an event struct, a `Style` and a
+`MimiLayoutInfo` each correspond one to one. One description of each, in
+mitsuami-calls, is read in both directions, by mitsuami-ffi's setters,
+getters and events and by the calls' side:
 
-- *The model*: `NodeId`, the kinds, `Prop`, `Style` and units, the
-  events, the services' requests, the `Ui` handle and its operations,
-  `View`, the element, list, table and tree builders, tasks. What a view
+- `table`: properties, node kinds, colours, roles and window sizing.
+  `carried` says of every `Prop` which property or call sets it, or why
+  none does: it's made with its node, it's a platform extension's, or it's
+  the core's own.
+- `layout`: a `MimiLayoutInfo`, field by field.
+- `events`: which C event carries each `UiEvent`, a sample of each, and
+  the decoding back.
+
+### The crates
+
+A plug-in must have the types and the handle, and must not have the tree,
+layout and the backends, or it's a second core:
+
+- *mitsuami-model*: the kinds, `Prop`, `Style` and units, events, the
+  services' requests, the `Ui` handle and `Operations`, `View`, the
+  element, list, table and tree builders, tasks, localization. What a view
   is written with.
-- *The core*: the tree, layout, the turn, the backend contract and the
-  `Command` protocol. The one thing that carries the operations out for
-  real. It gives the model's names again, so `mitsuami::core::Prop` is
-  where it was.
-- *The calls' side*: the operations over mitsuami-sys, with the table.
-  What a plug-in has in the core's place.
+- *mitsuami-core*: the tree, layout, the turn, the backend contract and
+  the `Command` protocol. It re-exports the model at the same paths.
+- *mitsuami-calls*: the operations over mitsuami-sys, with the table.
 
-mitsuami-widgets and mitsuami-macros need the model only. An app's
-`mitsuami` is the model and the core, as now; a plug-in's is the model
-and the calls' side, by a feature, under the same `mitsuami::prelude`.
-That's a change to the crates' layout and not to what an app writes,
-and it's mitsuami 3.0's to make, while 3.0 isn't out.
+mitsuami-widgets and mitsuami-macros need the model only.
 
-**What differs on the calls.**
+### What differs on the calls
 
-- *A failure*: the core's operations can't fail, and a call can (a node
-  gone, a kind that doesn't take a prop). The builders can't make most
-  of them, as they don't compile a prop its kind doesn't take; the rest
-  are said by the debug messenger, as a C app's are, and the operation
-  does nothing.
-- *An ask is a call*: `ui.kind(node)` and its like read the tree on the
-  core and cross the calls in a plug-in. A view that asks in a loop pays
-  for it there.
-- *Closures*: an event's handler, a list's row builder, a drawn node's
-  draw are closures in Rust and callbacks with `userData` in C. The
-  calls' side boxes each and frees it at its node's `NODE_DESTROYED`,
-  which a listener always hears (§10).
-- *The scope*: a view's reactive scope ends with its node. On the core
-  the node's handler going ends it; on the calls it's the listener's
-  `NODE_DESTROYED`.
-- *Translations*: a plug-in's library has its own copy of the model,
-  with no `Ui` of its own to translate with. `Calls::start` gives that
-  copy the host's (`mitsuami_calls::l10n::OverCalls`): a library's
-  catalogs (`l10n::set_domain_locales`) go to the host with
-  `mimiSetExtensionLocales`, under the domain's name, which is its
-  extension's; `t!` and `tr!` come back from `mimiTranslateExtension`
-  (`mimiTranslate` outside any domain), formatted by the host, so
-  numbers and dates are its platform's; `l10n::format_number` and
-  `format_date_time` outside messages are `mimiFormatNumber`'s and
-  `mimiFormatDateTime`'s; `l10n::language()` is `mimiGetLanguage`'s;
-  and `LANGUAGE_CHANGED` reads every message again.
-  Linked into the host (the test kit's calls), the model is the host's,
-  and the domain is in its localization directly. Either way the views
-  name their domain where they're built, `l10n::with_domain`, as a
-  library of views on the core does: the calls can't tell a plug-in's
-  views from the app's it's handed.
-  `tests/plugin_library.rs` runs the plug-in's case, with one built as
-  a library of its own (`tests/l10n-plugin`): one linked into the host
-  has the host's model.
+- *A failure.* The core's operations can't fail, and a call can (a node
+  gone, a kind that doesn't take a prop). The builders don't compile most
+  of them; the rest are said by the debug messenger, as a C app's are, and
+  the operation does nothing. `Calls::gaps` lists them.
+- *An ask is a call.* `ui.kind(node)` and its like read the tree on the
+  core and cross the calls in a plug-in, so a view that asks in a loop
+  pays for it there.
+- *Closures.* An event's handler, a list's row builder and a drawn node's
+  draw are closures in Rust and callbacks with `userData` in C. The calls'
+  side boxes each and frees it at its node's `NODE_DESTROYED`, which a
+  listener always hears (§10). A view's reactive scope ends there too.
+- *Rows.* The library makes a list's rows and a table's cells as they
+  show (`pfnBuildRow`, `pfnBuildCell`), and the model's `List` and `Table`
+  mount the row's view into the node it gives. A table's row goes with
+  its last cell.
+- *Surfaces.* One is acquired at `SURFACE_READY`, with its handles from
+  the surface extension the instance enabled (§10, *used*).
+- *Translations.* A plug-in's library has its own copy of the model, with
+  no localization of its own. `Calls::start` gives that copy the host's
+  (`mitsuami_calls::l10n::OverCalls`): its catalogs go to the host under
+  its domain's name, which is its extension's; `t!` and `tr!` come back
+  from `mimiTranslateExtension` (`mimiTranslate` outside any domain),
+  formatted by the host; and `LANGUAGE_CHANGED` reads every message again.
+  Linked into the host, as the test kit's calls are, the model is the
+  host's, and so are the domains.
 
-**What can't cross.** A custom widget (`CustomWidget`, a kind of its own
-with a render per backend) is code in the backends: its crate is the
-core's side by what it is, and can't be a plug-in. A plug-in draws, or
-wraps a native view through its platform's extension, or composes. That
-is §10's limit, unchanged.
+### What can't cross
 
-**What the API lacked, that the calls found.** All added: reversed
-directions, lengths that are shares of the window (`MIMI_LENGTH_UNIT_VW`,
-`VH`, `VMIN`, `VMAX`), a grid track of its least content
-(`MIN_CONTENT`), a layout's `display` (flex, grid, block) and
-`alignContent`, taking a table's sort away (`MIMI_SORT_ORDER_NONE`), a
-scroll view's axes after it's made (`MIMI_ENUM_PROPERTY_SCROLL_AXES`), a
-tray icon from an image's bytes or with one for dark backgrounds, a
-launch's working directory, the app's menus' choices heard by the
-plug-in that set them (`mimiSetMenuListener`), the app's events about
-no node heard by a plug-in with the app (`mimiAddInstanceListener`: a
-notification clicked, the app launched again, the language changed), its
-instance ending (`pfnInstanceEnding`), and its own translations in the
-app's language (`mimiSetExtensionLocales`, `mimiTranslateExtension`, and
-`MIMI_TRANSLATION_ARG_TYPE_NONE` for an argument with no value), and
-numbers and dates written by the platform outside messages
-(`mimiFormatNumber`, `mimiFormatDateTime`). The calls say a gap only for what can't cross:
-surface input added to the model after the C API (it grows), and a
-style's own scrolling on a node that isn't a scroll view.
+A custom widget (`CustomWidget`, a kind of its own with a render per
+backend) is code in the backends, so it can't be in a plug-in. A plug-in
+draws, wraps a native view through its platform's extension, or composes,
+which is §10's limit. A style's own scrolling, on a node that isn't a
+scroll view, isn't in the API either.
 
-**Proving it.** The widgets' tests (`crates/mitsuami/tests`) build views
-and check them through the test kit. Run a second time with the views
-built on the calls' side, over the same headless core in the same
-process, they check every builder through the C API: the functions are
-linked in, so no library is loaded, and the calls' side takes them from
-`mimiGetInstanceProcAddr`. A widget whose test passes on the core and
-fails on the calls has found a gap. That run is the parity test, and it
-replaces the audit.
+### How it's tested
 
-It runs: `MITSUAMI_CALLS=1 cargo test -p mitsuami` builds each test's
-views on the calls (mitsuami-test's `calls` feature), and the whole
-suite passes there. The tests that reach the `Core` itself (`ui.core()`,
-the backend's own state) are marked `core` and left out of that run,
-and a gap the calls report fails the test that met it. `tests/parity.rs`
-in mitsuami-ffi keeps its own checks: every event C carries, sent
-through the calls.
-
-What the run found and fixed: a page chosen before a tab view has its
-pages; a row's view rebuilt before its old one's end was heard; a node
-ref's size following it to the node built after; an alert closed with
-its window answering its cancel button; a tree's spinner held back
-twice, once in the plug-in and again in the library, which now says it
-holds it back (`delays_spinners`); a row's context menu found through
-the containers a cell's view sits in.
-
-**In order.**
-
-1. (Built.) The operations, as a trait the core's `Ui` implements, with the
-   builders moved onto it. No behaviour changes; the headless and native
-   suites say so.
-   What isn't an operation (running the `Ui`, testing it, the backends'
-   calls) is the `Core`'s, which a host reaches with `ui.core()`; on a
-   `Ui` over the calls that panics, and views can't name it, so they use
-   operations only.
-2. (Built.) The model apart from the core, as crates. `mitsuami-model`
-   has what views are written with and no tree; `mitsuami-core` has the
-   `Core`, the tree, layout, `Command` and the backend contract, and
-   re-exports the model at the same paths, so `mitsuami::core::Prop`
-   is where it was. mitsuami-widgets depends on the model alone. A
-   host reaches a `Ui`'s core with `ui.core()` (`UiCore`), and makes
-   one with `Core::start(backend)`.
-3. (Built.) The table, with the setters, getters and
-   events of mitsuami-ffi read from it. The header doesn't change; its
-   test says so. It's `mitsuami-calls`' `table`: a two-way map per C
-   property (texts, flags, numbers, colours, strings, every choice's
-   enum), which mitsuami-ffi's setters read and its getters through them,
-   and `carried`, which says for every `Prop`, with no `_` arm, the
-   property or call that sets it, or why none does: made with its node,
-   a platform's extension's, the core's own from the style (a text's
-   alignment, a node's direction, a split's panes), or a gap. It names
-   no gap today. `layout` and `events` are the layout's and the events'
-   tables, both ways: `mimiSetLayout` and `mimiGetLayout`, the library's
-   events and the calls' decoding read them.
-4. (Built, but for the widgets' suites.) The calls' side, and the widgets' tests run on it. The
-   gaps it finds, closed. `mitsuami-calls`' `Calls` is an `Operations`
-   over mitsuami-sys's `Api`: `Calls::start(api, instance)` gives a
-   plug-in its `Ui`. It makes nodes and windows, sets props through the
-   table (a range and its step through `mimiSetNumberRange`), the layout
-   through `mitsuami-calls`' `layout`, accessibility and test ids, builds
-   the tree, asks about nodes, focuses and scrolls, hears a node's
-   clicks, changes, submits, searches, focus and hover through a listener
-   (freed at `NODE_DESTROYED`), and every other event C carries, and runs
-   tasks and timers from `mimiPostCallback` and C timers. Props with a
-   call of their own go through it (keys, file drops, suggestions, vector
-   icons, image pixels, sidebar sections, row files, windows' frame,
-   least size and modality), as do roles, labelling nodes and windows
-   sized by their content. A scroll view is the library's
-   (`mimiCreateScrollView`), its content the view's own; a tree is
-   `mimiCreateTree`'s, its rows given as top rows, each open row's
-   children and the open set; a window's own menus, the app's menu bar
-   and the tray go through `mimiSetMenuBar` and `mimiSetTray`, and run
-   their handlers when the window, or for the app's, the listener
-   `mimiSetMenuListener` sets, hears a choice. What it can't carry it says to the debug messenger and lists in
-   `Calls::gaps` ("What the API lacks", above). Every service is a future over its request
-   (alerts, dialogs, the clipboard, the trash, launching, notifications),
-   answered by the request's listener. A node's menus (a context menu,
-   a menu button's) go through `mimiSetMenu`; one built as it opens is
-   built at `MENU_OPENING`, and a choice comes back as the core's. A GPU surface is acquired at `SURFACE_READY`,
-   with its handles from the surface extension the instance enabled, and
-   hears its resizes, input and window as on the core. A list is made by
-   `mimiCreateList`: as the library builds a row (`pfnBuildRow`), the
-   model's `List` hears `RowShown` and mounts into the library's row
-   node, and hears `RowHidden` when the library lets it go. A table is
-   made by `mimiCreateTable` with its columns: a row's first cell the
-   library builds (`pfnBuildCell`) mounts the model's row, each cell
-   takes the library's cell node, or a container moved into it when the
-   library builds it, and the row goes with its last cell. A composed widget's own events go to its handlers on
-   the calls' side, in the next turn, as on the core: a Rust value no C
-   event carries. A size watched follows `NODE_RESIZED`, which the
-   calls' side turns on (`REPORTS_SIZE`) for each node a view watches. `mitsuami-ffi/tests/parity.rs` builds views
-   on it over the headless core in the test's process, through the
-   lookup a plug-in is handed (`host::proc_addr`): texts, buttons,
-   checkboxes, switches, text fields, sliders, selects, progress bars,
-   separators, flex and reversed layout, lists, tables, trees, scroll
-   views, menus, a window's and the app's menus, the tray, services, surfaces, props set by their
-   own calls, roles and window sizing pass with no gap, and every event C
-   carries crosses and comes back as it left. The widgets' own suites
-   don't run on it yet. Extras' plug-in, the first on it, asked for
-   three things the API now has: `mimiSetNodeUserData`, so a node a
-   Rust view made carries the `userData` its C function promised;
-   `MimiPlatformMetrics`' spacing scale and containers' insets, so the
-   calls' metrics are the core's; and `Ui::toolkit` (`Toolkit`, from
-   `mimiGetToolkit` on the calls, the backend's on the core), so a view
-   built once for GTK's library and Qt's picks at run time where
-   `platform!` picks at compile time. A crate of views depends on
-   `mitsuami-widgets` (its `prelude`), not on `mitsuami`, which brings
-   the core and a backend.
-5. (Built.) Extras as one crate. bemtvi's editor on its view. Extras'
-   widgets are one source, in the published crate on `mitsuami-widgets`
-   alone; its plug-in (the unpublished `mitsuami-extras-ffi`) builds them
-   on `Calls`, tags them with the app's `userData`, and links no core.
-   bemtvi's editor view builds on the model and the widgets, and its
-   plug-in builds it on `Calls`: its second host is gone, and it draws on
-   a GPU surface acquired through the calls, on GTK on Wayland (a headless
-   sway with `WLR_RENDERER=gles2` and floating windows).
+`MITSUAMI_CALLS=1 cargo test -p mitsuami` runs the widgets' own suites
+with each test's views built on the calls (mitsuami-test's `calls`
+feature), over the same core in the same process: every builder, checked
+through the C API. A gap the calls report fails the test that met it. A
+test that reaches the `Core` itself is marked `core` and left out of that
+run. `tests/parity.rs` sends every event C carries through the calls and
+back, and `tests/plugin_library.rs` loads a plug-in built as a library of
+its own (`tests/l10n-plugin`), which has its own copy of the model as a
+real one does.
 
 ## 15. Compatibility
 
-Once 1.0 is released, the API changes in only these ways. A minor version
-adds; a patch fixes; anything else waits for 2.0, a new soname
-(`libmitsuami.so.2`) beside the old one. Until then nothing is released,
-and the API is shaped so the rules can hold: every create and request
-info has `flags`, and every struct the app allocates that may grow has
-`type` and `next`.
+From 1.0 on, the API changes in only these ways. A minor version adds; a
+patch fixes; anything else waits for 2.0, a new soname (`libmitsuami.so.2`)
+beside the old one. The API is shaped so the rules can hold: every create
+and request info has `flags`, and every struct the app allocates that may
+grow has `type` and `next`.
 
 **What a minor version may add:**
 - Functions, structs, handles, node kinds, properties, event types,
@@ -1801,11 +1591,10 @@ parameters' names too, which bindings call by), a member added, moved,
 retyped or taken from a struct the app allocates or a value struct, a
 struct only the library allocates (`returnedonly`) changed but at its
 end, and a value's or an extension's number moved. Comments and registry
-attributes are left out, as words. Until 1.0 a baseline is a snapshot,
-and a break is made on purpose: `MITSUAMI_ACCEPT_ABI_BREAK=1 cargo test
--p mitsuami-ffi-gen --test compat` makes the registries as they are the
-baselines. From 1.0 a baseline is the last release's, written as the
-release is made. A plug-in's author checks a fragment the same way:
+attributes are left out, as words. A baseline is the last release's
+registry, and becomes the new one as a release is made
+(`MITSUAMI_ACCEPT_ABI_BREAK=1 cargo test -p mitsuami-ffi-gen --test
+compat`, which before 1.0 also accepts a break made on purpose). A plug-in's author checks a fragment the same way:
 `mitsuami-ffi-gen compat <old.xml> <new.xml>`.
 
 **Plug-ins** are held by the same rules from the other side: what a

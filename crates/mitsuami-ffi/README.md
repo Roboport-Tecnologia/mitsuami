@@ -393,14 +393,16 @@ by the crate that makes the library
 libmitsuami's is ours, as mitsuami-ffi alone isn't a shared library).
 Each with its own header:
 
-- Native views and tweaks, one per toolkit (`mimiGetToolkit` says which):
+- Native views and tweaks, one per toolkit (`mimiGetToolkit` says which
+  the app runs on):
   - `MIMI_ROP_gtk_native`;
   - `MIMI_ROP_qt_native`: QML (`mimiLoadQmlROP`), a property's setters
     and getters, and finding an object;
   - `MIMI_ROP_appkit_native`;
   - `MIMI_ROP_winui_native`: a XAML property set by name, resources
     merged, and the app-wide choices: the toolbar's and menu bar's
-    places, where windows open, and the menu bar in full screen.
+    places, where windows open, and the menu bar in full screen;
+  - `MIMI_ROP_win32_native`: tweaks only.
 - A GPU surface's handles: `MIMI_ROP_wayland_surface`, `_xlib_surface`,
   `_xcb_surface`, `_appkit_surface`, `_win32_surface`.
 - `MIMI_ROP_testing`, for tests (below).

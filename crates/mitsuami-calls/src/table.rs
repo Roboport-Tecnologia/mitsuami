@@ -100,8 +100,8 @@ pub enum Carried {
     /// Not the core API's: a platform's extension carries it, or it's code in
     /// the backends (§10's limit).
     Elsewhere(&'static str),
-    /// The C API has no way to set it yet: a gap, which the calls' side
-    /// finds and closes (DESIGN.md §14, step 4).
+    /// The C API has no way to set it: a gap, which fails the test that
+    /// meets it (DESIGN.md §14).
     Gap(&'static str),
 }
 

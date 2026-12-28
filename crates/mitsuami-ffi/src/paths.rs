@@ -1,6 +1,6 @@
 //! Paths at the boundary: in the platform's own encoding, not UTF-8, so
 //! every file the platform names reaches the app as it is, and the app can
-//! name every file (`docs/paths-and-fatal-errors.md`). On Unix that's the
+//! name every file (`DESIGN.md` §8). On Unix that's the
 //! path's bytes; on Windows, WTF-8, UTF-8 that may also carry the lone
 //! surrogates a UTF-16 name can hold. Marked `@path` in the source,
 //! `path="true"` in the registry.
